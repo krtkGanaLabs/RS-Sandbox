@@ -81,6 +81,8 @@ namespace redsquirrel
 		SteeringMailbox* steering = nullptr;   // notes sent while the run works; a long node takes them between steps
 		AgentServices* services = nullptr;     // models and tools; flows without agents leave it empty
 		int depth = 0;                         // 0 for a run; one more inside each sub-flow
+		int stepCap = 0;                       // a nested flow: at most this many steps (its flow's stepCap); 0: no cap
+		int stepsDone = 0;                     // steps this nested run has made (Start and End are not counted)
 		bool simulate = false;                 // with dryRun: machine steps answer from their own simulated values (the Tests editor's Sim) and asserts really check
 		bool dryRun = false;                   // only the logic runs; every other step is skipped and marked as stubbed
 

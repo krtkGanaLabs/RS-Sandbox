@@ -54,6 +54,7 @@ namespace redsquirrel
 		std::filesystem::path personRepo;   // the person's repository folder: never written
 		bool task = true;                   // false: a Review job, read tools only
 		std::string baseRev;                // Task: the commit the worktree started from (the change is what differs from it)
+		std::string agentBranch;            // Task: the job's own agent branch (agent/<job>); the merge tools merge this branch and no other
 	};
 	struct AgentPathCheck
 	{

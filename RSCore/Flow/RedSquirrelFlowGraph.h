@@ -66,6 +66,7 @@ namespace redsquirrel
 		std::string section;   // where the flow picker files it: "Git, read only", "Search", ...; empty: the team's or yours
 		std::vector<std::string> tags;   // for finding a flow in the library: "pr", "offline", "small", ...
 		std::string stage;               // "beta" for a preset still being tried out; empty for a finished flow
+		int stepCap = 0;                 // Run flow: at most this many steps when this flow runs nested inside another (12 for Merge agent branch); 0: no cap
 		std::vector<FlowFrame> frames;   // titled rectangles around nodes; a removed node leaves its frame
 
 	private:

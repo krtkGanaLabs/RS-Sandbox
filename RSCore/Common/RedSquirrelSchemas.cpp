@@ -701,7 +701,7 @@ namespace redsquirrel
      Written by FlowToXml and read by FlowFromXml. Two roots: <RedSquirrelFlow schema="2"> is the flow file (what the editor
      saves); <APACE FileType="RedSquirrelFlow"> is the older file, still read and never written. Unknown node types and
      settings are skipped with a warning on load. -->
-<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" version="2">
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" version="3">
 	<!-- The flow file (schema 2). -->
 	<xs:element name="RedSquirrelFlow">
 		<xs:complexType>
@@ -712,6 +712,8 @@ namespace redsquirrel
 				<xs:element name="section" type="xs:string" minOccurs="0"/>
 				<!-- "beta" for a preset still being tried out; left out for a finished flow. -->
 				<xs:element name="stage" type="xs:string" minOccurs="0"/>
+				<!-- Run flow: at most this many steps when the flow runs nested inside another; left out for no cap. -->
+				<xs:element name="stepCap" type="xs:int" minOccurs="0"/>
 				<!-- Words to find the flow by in the library: pr, offline, small, ... -->
 				<xs:element name="tags" minOccurs="0">
 					<xs:complexType>
@@ -837,6 +839,7 @@ namespace redsquirrel
 			<xs:element name="section" type="xs:string" minOccurs="0"/>
 			<!-- "beta" for a preset still being tried out; left out for a finished flow. -->
 			<xs:element name="stage" type="xs:string" minOccurs="0"/>
+			<xs:element name="stepCap" type="xs:int" minOccurs="0"/>
 			<!-- Words to find the flow by in the library: pr, offline, small, ... -->
 			<xs:element name="tags" minOccurs="0">
 				<xs:complexType>

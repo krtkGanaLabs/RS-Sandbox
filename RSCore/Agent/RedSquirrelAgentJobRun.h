@@ -54,6 +54,14 @@ namespace redsquirrel
 	// Task: one commit per step (the commit itself is the doStep callback). Pauses after each step; after the last only when pauseAfterLast.
 	AgentJobScript AgentJobStubTask(int commits, int failStep, int failTimes, int stepMillis, bool pauseAfterLast);
 
+	class AgentJobRun;
+	// What a job's closing flow (the Run flow node at the end of a Task flow) hands back: how the job ends.
+	struct AgentJobFinish
+	{
+		std::string status = "Done";   // Done, Stopped or Failed
+		std::string reason;            // the end reason of a Stopped or Failed job
+	};
+
 	struct AgentJobRunSetup
 	{
 		AgentJobMeta meta;                 // id, title, kind, preset, packetId, repo, branch, budget limits ...
@@ -74,6 +82,9 @@ namespace redsquirrel
 		// true: the job's files are written once, when it is over (a pause for the person is written too). Every save is a flushed write, which costs
 		// tens of milliseconds each on a disk watched by a virus scanner: the review eval does not need its files before the end.
 		bool saveOnlyAtEnd = false;
+		// Phase 3 step 5b: the Run flow node at the end of the job's own flow. Called once, on the thread of Advance, after the last step passed and before
+		// the job ends, with no lock held; it may block (a Confirm card). The job's Run flow row and the nested rows are made through BeginNested / AddNestedRow.
+		std::function<AgentJobFinish(AgentJobRun&)> finish;
 	};
 
 	class AgentJobRun
@@ -108,8 +119,30 @@ namespace redsquirrel
 			std::string tool;
 			std::string question;   // "Post comment to Azure DevOps?"
 			std::string accept;     // "Post comment"
+			// Phase 3 step 5b: a Confirm card with its own action (AwaitConfirm).
+			bool confirmCard = false;
+			std::string detail;     // the line under the question
+			std::string decline = "Decline";
+			std::string refusal;    // why the last click was refused; the card stays
 		};
 		bool AwaitApproval(const std::string& tool, const std::string& question, const std::string& accept);
+		// A Confirm card whose accept button does something (the move of the person's branch). Blocks like AwaitApproval; a click on accept runs `action`
+		// on this thread: "" means it worked (Confirmed), else the sentence is shown on the card and the card stays. decline answers Declined.
+		enum class ConfirmAnswer { Confirmed, Declined, Stopped };
+		ConfirmAnswer AwaitConfirm(const std::string& tool, const std::string& question, const std::string& detail, const std::string& accept, const std::string& decline,
+			const std::function<std::string()>& action);
+
+		// ---- a nested flow (Run flow) ----
+		// The Run flow row: one budgeted step of this job. Returns its n (the parent of the nested rows).
+		int BeginNested(const std::string& flowName, const std::string& inputs);
+		// A row of the nested flow under `parent`; save false leaves the write to SaveNow (once per step).
+		void AddNestedRow(int parent, int depth, const AgentNestedRow& row, bool save);
+		void EndNested(int parent, const std::string& result, long long durationMs);
+		void SaveNow() { Save(); }
+		void PollCancel();   // the task hub's flag becomes a stop request (a nested flow looks here between its steps)
+		const std::atomic<bool>& StopFlag() const { return stopRequested; }
+		std::string StopText() const;
+		bool BudgetLeft(std::string& which);   // false: "Budget reached: ..." is the reason, which says steps, minutes or tokens
 		void AnswerApproval(bool accepted);
 		Approval Approving() const;
 		bool StopRequested() const { return stopRequested.load() || aborted.load(); }

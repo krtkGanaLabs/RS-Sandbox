@@ -74,7 +74,25 @@ namespace redsquirrel
 		std::string cls;          // read, change, approve
 		std::string outcome;      // allowed, refused, declined
 		std::string reason;
+		// A row of a nested flow (Run flow, docs/plans/mergeflow.md): parent is the n of the Run flow row, depth 1, 2 ... Both 0 for the job's own rows.
+		int parent = 0;
+		int depth = 0;
 		bool IsToolCall() const { return !cls.empty(); }
+	};
+
+	// A row a nested flow adds to its job's journal (Run flow, docs/plans/mergeflow.md); the job gives it n, time, parent and depth.
+	struct AgentNestedRow
+	{
+		std::string step;                 // "Check the branches"
+		std::string tool;                 // merge.begin, build ... or the node type
+		std::string cls;                  // read, change, approve; empty for a plain node
+		std::string outcome;              // allowed, refused, declined, confirmed ...
+		std::string reason;
+		std::string inputs;
+		std::string result;
+		std::string model = "rules";
+		std::string state = "done";
+		long long durationMs = 0;
 	};
 
 	// A Review job's finding (the result file; the job record points at it).

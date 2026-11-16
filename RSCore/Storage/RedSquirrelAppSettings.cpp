@@ -83,6 +83,7 @@ namespace redsquirrel
 			{ "model_slot", "Who answers in Ask: local (the local model; the index answers when it is off), rules (always the index), or empty for the usual models", {}, "" },
 			{ "review_source", "Who explains the findings of a PR review: rules (the rule text, no model) or local (the local model writes the reason and the order; it never adds a finding)", { "rules", "local" }, "rules" },
 			{ "agent_api", "Let Copy to agent's Send to use an API model. This build has no provider: on or off, nothing is sent to one", { "on", "off" }, "off" },
+			{ "merge_resolver", "Who resolves the conflicts of Merge agent branch: rules (whitespace, identical change, include order; anything else stops with Needs you). v1 has no other resolver", { "rules" }, "rules" },
 			{ "workspace_folder", "The folder whose repositories the side bar lists; empty for the default", {}, "" },
 		};
 		return definitions;

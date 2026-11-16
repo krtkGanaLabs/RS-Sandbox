@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "RedSquirrelAgentBranch.h"
+#include "RedSquirrelAgentMerge.h"
 #include "RedSquirrelPaths.h"
 
 namespace redsquirrel
@@ -111,6 +112,18 @@ namespace redsquirrel
 				"lines changed", 2000, false, { "path" }, "same checks as file.write"));
 			specs.push_back(Spec("git.commit", AgentToolClass::Change, "Commit what file.write and file.patch changed, on the agent branch.", { Param("message", text, "one-line subject", true) },
 				"commit id", 10000, false, {}, "AgentCommitWritten (agent branch only; becomes a commit card)"));
+			specs.push_back(Spec("merge.begin", AgentToolClass::Change, "Make this job's merge branch at the tip of your branch and start merging the agent branch into it, in the agent worktree.",
+				{ Param("branch", text, "the job's own agent branch", true), Param("target", text, "the branch you have checked out", true), Param("target_tip", text, "its tip, full sha", true),
+					Param("merge_branch", text, "agent/<job>-merge", true) },
+				"clean, or the conflicted files with their kind", 120000, false, {}, "AgentMergeBeginMerge (merge --no-ff --no-commit; agent worktree only)"));
+			specs.push_back(Spec("merge.resolve", AgentToolClass::Change, "Resolve one conflicted file with the v1 rules (whitespace, identical change, include order).",
+				{ Param("path", text, "the conflicted file, relative to the worktree", true) }, "resolved with the rule and reason, or why not", 20000, false, { "path" },
+				"AgentMergeResolveFile (rules only; anything else stays for you)"));
+			specs.push_back(Spec("merge.commit", AgentToolClass::Change, "Make the one merge commit, with every resolution and its reason in the body.",
+				{ Param("target", text, "the branch you have checked out", true), Param("resolutions", ParameterKind::List, "path|rule|reason, one per resolution", false) }, "commit id", 60000, false, {},
+				"AgentMergeCommitMerge"));
+			specs.push_back(Spec("merge.abort", AgentToolClass::Change, "Abort the merge in progress in the agent worktree and delete this job's merge branch.",
+				{ Param("merge_branch", text, "agent/<job>-merge", true) }, "aborted", 60000, false, {}, "AgentMergeAbortMerge"));
 			specs.push_back(Approve("ado.comment", "Post a comment on the pull request or work item in Azure DevOps.", { Param("text", text, "the comment", true), Param("target", text, "pull request or item", false) },
 				"Post comment to Azure DevOps?", "Post comment"));
 			specs.push_back(Approve("ado.set_state", "Change the state of a work item in Azure DevOps.", { Param("item", text, "work item", true), Param("state", text, "new state", true) },
@@ -216,6 +229,79 @@ namespace redsquirrel
 		bool Contains(const std::vector<std::string>& list, const std::string& value)
 		{
 			return (std::find(list.begin(), list.end(), value) != list.end());
+		}
+	}
+
+
+	namespace
+	{
+		std::vector<std::string> SplitBar(const std::string& text)
+		{
+			std::vector<std::string> parts;
+			std::size_t start = 0;
+			for (;;)
+			{
+				const std::size_t bar = text.find('|', start);
+				parts.push_back(text.substr(start, bar == std::string::npos ? std::string::npos : bar - start));
+				if (bar == std::string::npos)
+					break;
+				start = bar + 1;
+			}
+			return parts;
+		}
+
+		// The merge tools: only with the job's worktree as the working folder and only for the job's own branch.
+		ToolResult MergeTool(const AgentSandbox& sandbox, const std::string& name, const Json& arguments)
+		{
+			if (!sandbox.task || sandbox.agentBranch.rfind("agent/", 0) != 0 || sandbox.root.empty())
+				return Failure("The merge tools need a Task job with its own agent branch.");
+			AgentMergeContext context;
+			context.worktree = sandbox.root;
+			context.personRepo = sandbox.personRepo;
+			context.agentBranch = sandbox.agentBranch;
+			context.job = sandbox.agentBranch.substr(6);
+			if (name == "merge.begin")
+			{
+				if (Str(arguments, "branch") != sandbox.agentBranch)
+					return Failure("Only this job's own branch (" + sandbox.agentBranch + ") can be merged.");
+				const AgentMergeBegin begin = AgentMergeBeginMerge(context, Str(arguments, "merge_branch"), Str(arguments, "target"), Str(arguments, "target_tip"));
+				if (!begin.ok)
+					return Failure(begin.problem);
+				Json conflicts = Json::array();
+				for (const AgentMergeConflict& conflict : begin.conflicts)
+					conflicts.push_back({ { "path", conflict.path }, { "kind", conflict.kind }, { "first_hunk", conflict.firstHunk } });
+				return { Json({ { "clean", begin.clean }, { "nothing_to_merge", begin.nothingToMerge }, { "merge_branch", begin.mergeBranch }, { "conflicts", conflicts } }).dump(), false };
+			}
+			if (name == "merge.resolve")
+			{
+				const AgentPathCheck check = AgentCheckPath(sandbox, Str(arguments, "path"), true);
+				if (!check.ok)
+					return Failure(check.reason);
+				const AgentMergeResolve resolve = AgentMergeResolveFile(context, check.relative);
+				return { Json({ { "resolved", resolve.resolved }, { "rule", resolve.rule }, { "reason", resolve.reason }, { "unresolved", resolve.unresolved },
+					{ "first_hunk", resolve.firstHunk } }).dump(), false };
+			}
+			if (name == "merge.commit")
+			{
+				std::vector<AgentMergeResolved> resolutions;
+				if (arguments.contains("resolutions") && arguments["resolutions"].is_array())
+					for (const Json& item : arguments["resolutions"])
+					{
+						if (!item.is_string())
+							continue;
+						const std::vector<std::string> parts = SplitBar(item.get<std::string>());
+						if (parts.size() >= 3)
+							resolutions.push_back({ parts[0], parts[1], parts[2] });
+					}
+				const AgentMergeCommitted committed = AgentMergeCommitMerge(context, Str(arguments, "target"), resolutions);
+				if (!committed.ok)
+					return Failure(committed.problem);
+				return { Json({ { "sha", committed.sha }, { "subject", committed.subject }, { "body", committed.body } }).dump(), false };
+			}
+			const AgentOutcome aborted = AgentMergeAbortMerge(context, Str(arguments, "merge_branch"));
+			if (!aborted.ok)
+				return Failure(aborted.problem);
+			return { "aborted; the agent worktree is back on " + sandbox.agentBranch, false };
 		}
 	}
 
@@ -832,6 +918,8 @@ namespace redsquirrel
 			text += "Results: not run here.";
 			return { text, false };
 		}
+		if (name == "merge.begin" || name == "merge.resolve" || name == "merge.commit" || name == "merge.abort")
+			return MergeTool(sandbox, name, arguments);
 		return Failure(name + " is not connected here");
 	}
 

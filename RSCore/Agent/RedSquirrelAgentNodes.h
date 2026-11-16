@@ -17,11 +17,27 @@
 namespace redsquirrel
 {
 	class LocalModelManager;
+	class AgentMergeRun;   // the Merge agent branch flow's host (RedSquirrelAgentMergeFlow.h)
 	struct BenchSession;   // the APACE link and the programs a run started (RedSquirrelBenchNodes.cpp)
 
 	// True for a caller that is an AI (an agent node, an MCP host): it may run a flow, but not answer a person's question
 	// or reach the machine.
 	bool CallerIsAi(const CommandCaller& caller);
+
+	// What a Run flow node tells the job that runs it (docs/plans/mergeflow.md): the nested flow began, a step of it ended, it ended.
+	struct AgentNestedEvent
+	{
+		enum class Kind { Begin, Step, End };
+		Kind kind = Kind::Step;
+		std::string flow;               // the nested flow's name
+		int depth = 1;                  // 1 for a flow a job's own flow calls
+		const FlowNode* node = nullptr; // Step: the node that ran
+		NodeState state = NodeState::Done;
+		std::string message;            // Step: its result text; End: the note (outputs that were not written)
+		long long durationMs = 0;
+		int stepsDone = 0;              // the nested steps made so far, and the flow's own cap (0: none)
+		int stepCap = 0;
+	};
 
 	// Models and tools for the agent nodes of a run. The callbacks are called on the run's thread:
 	// the UI queues what it shows and never draws from them.
@@ -50,6 +66,10 @@ namespace redsquirrel
 		std::function<std::unique_ptr<FlowGraph>(const std::string& name)> loadFlow;
 		// The model on this PC for the Agent loop's "local" slot; empty: the app's (LocalModelManager::Shared). Tests put their own.
 		LocalModelManager* localModel = nullptr;
+		// A job that runs a flow nested (Run flow) hears about it here, on the run's thread; empty: nobody listens.
+		std::function<void(const AgentNestedEvent&)> onNested;
+		// The Merge agent branch flow's host: the steps of that flow (NodeMergeStep) do their work through it. Empty outside a job.
+		std::shared_ptr<AgentMergeRun> merge;
 
 		const ChatProvider* Provider(const std::string& name) const;   // empty: the default; a part name: its provider
 	};
@@ -86,14 +106,17 @@ namespace redsquirrel
 		std::vector<std::string> Problems() const override;
 	};
 
-	// Runs another flow inside one step, on the same thread: the values it reads go in, the values it writes come
-	// back. Steps inside cannot wait for a person, so approvals belong in the outer flow; sub-flows nest up to 4 deep.
+	// Run flow (the node type is still NodeSubflow, so old flow files load): runs another flow inside one step, on the same thread. Only the
+	// listed values go in (an old node with an empty list still hands in all) and only the listed ones come back; a name the nested flow did not
+	// write comes back empty. If the nested flow sets end_reason it ends with it, the node stops the run with that reason. Nested flows nest up to
+	// 4 deep and have their own step cap (the flow's stepCap). A nested flow that waits for a person does so on the job's thread (a Confirm card
+	// the host shows); approvals of an ordinary run belong in the outer flow.
 	class NodeSubflow : public FlowNode
 	{
 	public:
 		static constexpr std::string_view typeDescription =
-			"Runs another flow as one step: it reads the listed values (all when empty), runs every step of that flow, and "
-			"hands the listed values back (all when empty). Approvals belong in the outer flow.";
+			"Run flow: runs another flow as one step. It reads the listed values (list them; an old node with none hands in all), runs every step of that "
+			"flow, and hands the listed values back. If the nested flow sets end_reason, this run stops with that reason.";
 		static constexpr std::string_view typeSummary = "Runs another flow as one step";
 		NodeSubflow();
 		NodeResult Execute(FlowContext& context) override;

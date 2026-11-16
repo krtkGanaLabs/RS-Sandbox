@@ -163,6 +163,11 @@ namespace redsquirrel
 			json["outcome"] = entry.outcome;
 			json["reason"] = entry.reason;
 		}
+		if (entry.depth > 0)
+		{
+			json["parent"] = entry.parent;
+			json["depth"] = entry.depth;
+		}
 		return json;
 	}
 
@@ -185,6 +190,8 @@ namespace redsquirrel
 		entry.cls = text("class");
 		entry.outcome = text("outcome");
 		entry.reason = text("reason");
+		entry.parent = json.value("parent", 0);
+		entry.depth = json.value("depth", 0);
 		return entry;
 	}
 

@@ -381,6 +381,20 @@ namespace redsquirrel
 			reason = loopState.stopReason;
 			confirming = loopState.confirming;
 		}
+		if (status == AgentLoopStatus::Done && setup.finish && !stopRequested.load())
+		{
+			std::string which;
+			if (!BudgetLeft(which))
+			{
+				End("Stopped", "Budget reached: " + which);
+				return;
+			}
+			AgentJobFinish done = setup.finish(*this);   // the Run flow node; may wait on a Confirm card; no lock held
+			if (stopRequested.load() && done.status == "Done")
+				done = { "Stopped", StopText() };
+			End(done.status, done.reason);
+			return;
+		}
 		if (status == AgentLoopStatus::Done)
 		{
 			if (setup.script.collectNode && !collected)
@@ -539,7 +553,11 @@ namespace redsquirrel
 			accumulated += (std::max)(Now() - segmentStart, 0.0);   // the clock stops while the person decides
 			waitingApproval = true;
 			approvalAnswer = 0;
-			approving = { true, tool, question, accept };
+			approving = Approval();
+			approving.active = true;
+			approving.tool = tool;
+			approving.question = question;
+			approving.accept = accept;
 			meta.status = "Waiting for you";
 			UpdateTime();
 		}
@@ -585,6 +603,172 @@ namespace redsquirrel
 			approvalAnswer = (accepted ? 1 : 2);
 		}
 		approvalChanged.notify_all();
+	}
+
+	AgentJobRun::ConfirmAnswer AgentJobRun::AwaitConfirm(const std::string& tool, const std::string& question, const std::string& detail, const std::string& accept,
+		const std::string& decline, const std::function<std::string()>& action)
+	{
+		{
+			std::unique_lock<std::mutex> guard(lock);
+			if (stopRequested.load() || aborted.load())
+				return ConfirmAnswer::Stopped;
+			UpdateTime();
+			accumulated += (std::max)(Now() - segmentStart, 0.0);   // the clock stops while the person decides
+			waitingApproval = true;
+			approvalAnswer = 0;
+			approving = Approval();
+			approving.active = true;
+			approving.tool = tool;
+			approving.question = question;
+			approving.accept = accept;
+			approving.confirmCard = true;
+			approving.detail = detail;
+			approving.decline = decline;
+			meta.status = "Waiting for you";
+			UpdateTime();
+		}
+		Save();
+		ConfirmAnswer answer = ConfirmAnswer::Stopped;
+		for (;;)
+		{
+			bool clicked = false;
+			{
+				std::unique_lock<std::mutex> guard(lock);
+				for (;;)
+				{
+					if (approvalAnswer != 0)
+					{
+						clicked = (approvalAnswer == 1);
+						if (!clicked)
+							answer = ConfirmAnswer::Declined;
+						break;
+					}
+					if (stopRequested.load() || aborted.load() || (hubCancel != nullptr && hubCancel->load()))
+					{
+						if (hubCancel != nullptr && hubCancel->load())
+						{
+							stopText = "Stopped (app closed)";
+							stopRequested = true;
+						}
+						answer = ConfirmAnswer::Stopped;
+						break;
+					}
+					approvalChanged.wait_for(guard, std::chrono::milliseconds(50));
+				}
+			}
+			if (!clicked)
+				break;
+			const std::string refusal = action ? action() : std::string();   // git work on this thread; no lock held
+			std::lock_guard<std::mutex> guard(lock);
+			if (refusal.empty())
+			{
+				answer = ConfirmAnswer::Confirmed;
+				break;
+			}
+			approving.refusal = refusal;   // the card stays; the next click asks again
+			approvalAnswer = 0;
+		}
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			waitingApproval = false;
+			approving = Approval();
+			approvalAnswer = 0;
+			segmentStart = Now();
+			if (!meta.Over())
+				meta.status = "Running";
+		}
+		Save();
+		return answer;
+	}
+
+	int AgentJobRun::BeginNested(const std::string& flowName, const std::string& inputs)
+	{
+		int n = 0;
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			AgentJobEntry entry;
+			entry.n = static_cast<int>(journal.size()) + 1;
+			entry.time = NowUtc();
+			entry.step = "Run flow: " + flowName;
+			entry.tool = "run_flow";
+			entry.inputs = AgentJobClip(inputs);
+			entry.result = "running";
+			entry.model = "rules";
+			n = entry.n;
+			journal.push_back(std::move(entry));
+			++meta.budget.stepsUsed;   // the call is one step of this job, however many steps the nested flow makes
+			journalDirty = true;
+		}
+		Save();
+		return n;
+	}
+
+	void AgentJobRun::AddNestedRow(int parent, int depth, const AgentNestedRow& row, bool save)
+	{
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			if (aborted.load())
+				return;
+			AgentJobEntry entry;
+			entry.n = static_cast<int>(journal.size()) + 1;
+			entry.time = NowUtc();
+			entry.step = row.step;
+			entry.tool = row.tool;
+			entry.inputs = AgentJobClip(row.inputs);
+			entry.result = AgentJobClip(row.result);
+			entry.model = row.model;
+			entry.durationMs = row.durationMs;
+			entry.state = row.state;
+			entry.cls = row.cls;
+			entry.outcome = row.outcome;
+			entry.reason = AgentJobClip(row.reason);
+			entry.parent = parent;
+			entry.depth = (std::max)(depth, 1);
+			journal.push_back(std::move(entry));
+			UpdateTime();
+			journalDirty = true;
+		}
+		if (save)
+			Save();
+	}
+
+	void AgentJobRun::EndNested(int parent, const std::string& result, long long durationMs)
+	{
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			for (AgentJobEntry& entry : journal)
+				if (entry.n == parent)
+				{
+					entry.result = AgentJobClip(result);
+					entry.durationMs = durationMs;
+				}
+			journalDirty = true;
+		}
+		Save();
+	}
+
+	void AgentJobRun::PollCancel()
+	{
+		if (hubCancel != nullptr && hubCancel->load())
+		{
+			std::lock_guard<std::mutex> guard(lock);
+			stopText = "Stopped (app closed)";
+			stopRequested = true;
+		}
+	}
+
+	std::string AgentJobRun::StopText() const
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		return stopText;
+	}
+
+	bool AgentJobRun::BudgetLeft(std::string& which)
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		UpdateTime();
+		which = meta.budget.Exhausted();
+		return which.empty();
 	}
 
 	AgentJobRun::Approval AgentJobRun::Approving() const

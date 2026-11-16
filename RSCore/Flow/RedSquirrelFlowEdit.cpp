@@ -312,6 +312,7 @@ namespace redsquirrel
 		flow.section = other.section;
 		flow.tags = other.tags;
 		flow.stage = other.stage;
+		flow.stepCap = other.stepCap;
 	}
 
 	void FlowUndo::Reset(const FlowGraph& flow)

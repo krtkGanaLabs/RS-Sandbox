@@ -1361,6 +1361,22 @@
    ]
   },
   {
+   "dsl": "merge.step:check>merge.step:branch>merge.step:merge>merge.step:resolve>merge.step:commit>merge.step:build>merge.step:tests>merge.step:move",
+   "file": "agent/agent-merge-branch.xml",
+   "id": "agent-merge-branch",
+   "name": "Merge agent branch",
+   "needsModel": false,
+   "purpose": "Brings an agent branch into the branch you have checked out: a merge branch in the agent worktree, rule resolutions, one merge commit, build and targeted tests, then a Confirm card; your branch moves only by a fast-forward when you confirm",
+   "section": "Agent",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "agent",
+    "merge",
+    "offline"
+   ]
+  },
+  {
    "dsl": "pr.context:small>agent.loop:8>human.show:\"Review findings\"",
    "file": "agent/agent-review-pr.xml",
    "id": "agent-review-pr",
@@ -1378,18 +1394,19 @@
    ]
   },
   {
-   "dsl": "pr.context:small>agent.loop:6>human.approve>human.show:\"Task result\"",
+   "dsl": "pr.context:small>agent.loop:6>human.approve>human.show:\"Task result\">human.ask:\"Merge the agent branch into your branch when the job is done? (yes or no; the default is no)\">Branch>Value>flow",
    "file": "agent/agent-task-step.xml",
    "id": "agent-task-step",
    "name": "Task (step by step)",
    "needsModel": false,
-   "purpose": "An agent job works on its own branch in a worktree: each step is checked and committed, then it waits for you to confirm",
+   "purpose": "An agent job works on its own branch in a worktree: each step is checked and committed, then it waits for you to confirm; at the end it can ask to merge the agent branch into your branch (default no)",
    "section": "Agent",
    "stage": "beta",
    "tags": [
     "beta",
     "agent",
     "task",
+    "merge",
     "loop",
     "offline"
    ]

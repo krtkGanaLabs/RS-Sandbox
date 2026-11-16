@@ -717,6 +717,7 @@ namespace redsquirrel
 			Command("report.export", "export_report", R"({ "title": "{{param}}", "text": "{{in}}" })", "any", "report", "report",
 				"A shareable report file with pictures of the code", "Report"),
 			Node("flow", "NodeSubflow", { { "flow", "{{param}}" } }, "any", "", "", "Runs another flow by its name"),
+			Node("merge.step", "NodeMergeStep", { { "step", "{{param}}" } }, "", "", "", "A step of the Merge agent branch flow (param: check, branch, merge, resolve, commit, build, tests or move)", "check"),
 			// Loops (name(body)); the body reads the item
 			Loop("each.file", "NodeForEach", { { "from", "{{in.name}}.data" }, { "split", "json" }, { "path", "files" }, { "itemTo", "file" }, { "most", "200" },
 				{ "onError", "skip" } }, "diff", "file", "file", "Once per changed file of git.diff (file.path)"),

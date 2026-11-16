@@ -6,6 +6,7 @@
 #include <cctype>
 
 #include "RedSquirrelAgentLoopNode.h"
+#include "RedSquirrelAgentMergeFlow.h"
 #include "RedSquirrelAgentNodes.h"
 #include "RedSquirrelBenchNodes.h"
 #include "RedSquirrelFlowControl.h"
@@ -142,6 +143,7 @@ namespace redsquirrel
 			{ Port("answer", "Answer", PortType::Text, "output", false, "The agent's answer") }));
 		registry.Register(Spec<NodeTool>("Agent/Tool", {},
 			{ Port("result", "Result", PortType::Text, "output", false, "What the tool returned") }));
+		registry.Register(Spec<NodeMergeStep>("Agent/MergeStep"));
 
 		// ---- Tools ------------------------------------------------------------------------------------------
 		registry.Register(Spec<NodeCommand>("Tools/Command", {},

@@ -9,8 +9,11 @@
 
 #include "RedSquirrelModelNodes.h"
 #include "RedSquirrelAgentLoopNode.h"
+#include "RedSquirrelAgentMergeFlow.h"
 
 #include <algorithm>
+#include <chrono>
+#include <optional>
 
 #include "RedSquirrelCodePrNodes.h"
 #include "RedSquirrelGitFileDataNodes.h"
@@ -214,17 +217,17 @@ namespace redsquirrel
 	NodeSubflow::NodeSubflow()
 	{
 		AddProperty({ "flow", "Flow", PropertyKind::Text, "", {}, "The flow to run, by its name" });
-		AddProperty({ "inputs", "Reads", PropertyKind::List, "", {}, "Values handed in; empty hands in all" });
-		AddProperty({ "outputs", "Hands back", PropertyKind::List, "", {}, "Values handed back; empty hands back all" });
+		AddProperty({ "inputs", "Reads", PropertyKind::List, "", {}, "Values handed in by name; list them (an old node with none hands in all)" });
+		AddProperty({ "outputs", "Hands back", PropertyKind::List, "", {}, "Values handed back by name; a name the nested flow did not write comes back empty" });
 	}
 
 	NodeResult NodeSubflow::Execute(FlowContext& context)
 	{
 		const std::string flowName = Text("flow");
 		if (context.services == nullptr || !context.services->loadFlow)
-			return "Sub-flows need the flow library; run this flow from the chat or the Flows page";
+			return "Run flow needs the flow library; run this flow from the chat or the Flows page";
 		if (context.depth >= 4)
-			return ("Sub-flows nest more than 4 deep at " + flowName + "; does a flow run itself?");
+			return ("Run flow nests more than 4 deep at " + flowName + "; does a flow run itself?");
 		std::unique_ptr<FlowGraph> inner = context.services->loadFlow(flowName);
 		if (!inner)
 			return ("No flow named " + flowName);
@@ -233,19 +236,58 @@ namespace redsquirrel
 		innerContext.steering = context.steering;
 		innerContext.services = context.services;
 		innerContext.depth = context.depth + 1;
+		innerContext.stepCap = inner->stepCap;
 		const std::vector<std::string> inputs = List("inputs");
 		if (inputs.empty())
 			innerContext.values = context.values;
 		for (const std::string& input : inputs)
 			if (const auto found = context.values.find(input); found != context.values.end())
 				innerContext.values[input] = found->second;
+		const auto tell = [&](AgentNestedEvent::Kind kind, const std::string& message)
+		{
+			if (!context.services->onNested)
+				return;
+			AgentNestedEvent event;
+			event.kind = kind;
+			event.flow = flowName;
+			event.depth = innerContext.depth;
+			event.message = message;
+			event.stepsDone = innerContext.stepsDone;
+			event.stepCap = innerContext.stepCap;
+			context.services->onNested(event);
+		};
+		tell(AgentNestedEvent::Kind::Begin, std::string());
 		const NodeResult result = RunFlowInline(*inner, innerContext);
+		const std::vector<std::string> outputs = List("outputs");
+		std::string note;
+		if (result.state == NodeState::Done)
+		{
+			for (const std::string& output : outputs)
+			{
+				const auto found = innerContext.values.find(output);
+				if (found == innerContext.values.end())
+				{
+					context.values[output] = std::string();
+					note += (note.empty() ? "" : ", ") + output;
+				}
+				else
+					context.values[output] = found->second;
+			}
+			if (outputs.empty())
+				for (const auto& [key, value] : innerContext.values)
+					context.values[key] = value;
+			if (!note.empty())
+				note = "not written by " + flowName + ": " + note;
+		}
+		tell(AgentNestedEvent::Kind::End, note);
 		if (result.state != NodeState::Done)
 			return (flowName + ": " + result.message);
-		const std::vector<std::string> outputs = List("outputs");
-		for (const auto& [key, value] : innerContext.values)
-			if (outputs.empty() || std::find(outputs.begin(), outputs.end(), key) != outputs.end())
-				context.values[key] = value;
+		const auto reason = innerContext.values.find("end_reason");
+		if (reason != innerContext.values.end() && !reason->second.empty())
+		{
+			context.values["end_reason"] = reason->second;
+			return reason->second;   // the nested flow ended with a reason: this run stops with it
+		}
 		return NodeState::Done;
 	}
 
@@ -268,6 +310,10 @@ namespace redsquirrel
 				continue;
 			if (++visits[node->id] > flow.VisitLimit(node->id))
 				return (node->name + " ran " + std::to_string(flow.VisitLimit(node->id)) + " times; the flow allows no more");
+			const bool counted = (context.depth > 0 && node->id != kStartNodeId && node->id != kEndNodeId);
+			if (counted && context.stepCap > 0 && context.stepsDone >= context.stepCap)
+				return ("The nested flow " + flow.name + " ran more than its " + std::to_string(context.stepCap) + " steps");
+			const auto began = std::chrono::steady_clock::now();
 			NodeResult result = NodeState::Error;
 			try
 			{
@@ -279,6 +325,24 @@ namespace redsquirrel
 			catch (const std::exception& error)
 			{
 				result = NodeResult(std::string("Failed: ") + error.what());
+			}
+			if (counted)
+			{
+				++context.stepsDone;
+				if (context.services != nullptr && context.services->onNested)
+				{
+					AgentNestedEvent event;
+					event.kind = AgentNestedEvent::Kind::Step;
+					event.flow = flow.name;
+					event.depth = context.depth;
+					event.node = node;
+					event.state = result.state;
+					event.message = result.message;
+					event.durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count();
+					event.stepsDone = context.stepsDone;
+					event.stepCap = context.stepCap;
+					context.services->onNested(event);
+				}
 			}
 			if (result.state == NodeState::Ready)
 				return (node->name + " waits for a person; put approvals in the outer flow");
@@ -310,6 +374,7 @@ namespace redsquirrel
 		registry.Register<NodeAgent>("Agent/Agent");
 		registry.Register<NodeTool>("Agent/Tool");
 		registry.Register<NodeSubflow>("Flow/Subflow");
+		RegisterMergeNodes(registry);
 		RegisterModelNodes(registry);
 		RegisterAgentLoopNode(registry);
 		RegisterHumanNodes(registry);

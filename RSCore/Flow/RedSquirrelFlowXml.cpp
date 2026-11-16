@@ -101,6 +101,8 @@ namespace redsquirrel
 			AddText(document, root, "section", flow.section);
 		if (!flow.stage.empty())
 			AddText(document, root, "stage", flow.stage);
+		if (flow.stepCap > 0)
+			AddText(document, root, "stepCap", std::to_string(flow.stepCap));
 		if (!flow.tags.empty())
 		{
 			XMLElement* tags = document.NewElement("tags");
@@ -261,6 +263,10 @@ namespace redsquirrel
 			flow.description = TextOf(element, "description");
 			flow.section = TextOf(element, "section");
 			flow.stage = TextOf(element, "stage");
+			{
+				const std::string cap = TextOf(element, "stepCap");
+				flow.stepCap = (cap.empty() || cap.find_first_not_of("0123456789") != std::string::npos || cap.size() > 4) ? 0 : std::atoi(cap.c_str());
+			}
 			if (const XMLElement* tags = element->FirstChildElement("tags"))
 				for (const XMLElement* tag = tags->FirstChildElement(tagName); tag; tag = tag->NextSiblingElement(tagName))
 					if (tag->GetText())
