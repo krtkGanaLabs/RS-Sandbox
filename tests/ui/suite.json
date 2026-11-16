@@ -300,6 +300,14 @@
    "purpose": "Nested Merge agent branch flow: a Task job calls it through Run flow (nested journal rows); clean merge then Confirm fast-forwards the person's branch; a conflict rules cannot resolve stops with Needs you and touches nothing; a dirty working copy refuses Confirm."
   },
   {
+   "name": "automode",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": true,
+   "purpose": "Auto mode for Task jobs: no confirm between steps, one review card with all commits (Skip, Accept all), Needs you on a failing check and at the merge Confirm, Pause after this step, and the mode switch."
+  },
+  {
    "name": "nightly",
    "maker": "focus",
    "tier": "merge",

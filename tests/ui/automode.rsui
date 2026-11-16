@@ -1,0 +1,188 @@
+# FROZEN acceptance script (Auto mode for Task jobs, Phase 3 step 7): written before the code. Plan: docs/plans/automode.md.
+# A Task job can run in auto mode: no confirm between steps, still one commit per step on the agent branch only, then one review card at the end.
+#   A: an auto job with 3 steps runs to the end without a single confirm (job_confirms_asked=0) and shows one card "3 commits waiting"; Skip 2,
+#      then Accept all; the agent branch has 2 commits. Nothing is merged.
+#   B: an auto job whose step 2 fails its check 5 times stops "Needs you" at step 2 (retries used up); Stop ends it.
+#   C: an auto job with merge=yes runs its steps and the nested merge without a confirm and stops at the final Confirm move; Not now moves nothing.
+#   D: Pause after this step turns a running auto job into a step job (it waits on "Step 1 of 3 done"); Continue in auto mode turns it back and it ends.
+#   E: the mode switch of the Jobs place: "New Task jobs: Auto" gives the next job auto, "New Task jobs: Step by step" gives step.
+# Offline; no push, no fetch, no Azure DevOps key.
+#   RedSquirrelApp.exe --script tests\ui\automode.rsui --shots out\ui-shots-automode
+#
+# Assumed by Auto mode (no such option or key exists yet; names may change, the walk must not lose a check):
+#   do "agent.stub_task" name=<n> commits=<c> mode=auto|step   existing action with one new option; without mode the Jobs place switch decides (default step).
+#                                            Every Task start opens the job in the Jobs place (JobsOpen) when it has a name. merge=yes, fail_step, fail_times,
+#                                            max_retries are the existing options.
+#   do "agent.stub_speed" mode=slow|fast     existing; slow so that a running state can be seen, fast: about 0.1 s a step. It also reaches a job that runs.
+#   Jobs place: two buttons above the list/job view, "New Task jobs: Step by step" and "New Task jobs: Auto" (the chosen one is marked).
+#   Job view (auto): while a step works the button "Pause after this step"; then the text "Pausing after this step" until the confirm card shows.
+#     On the confirm card of a step job: "Continue in auto mode" (beside Continue / Stop here).
+#     Review card (any Task job that is over with undecided commits): text "3 commits waiting", button "Accept all"; the commit cards below keep
+#     "Skip <n>", "Edit message <n>", "Accept <n>". Summary after the last decision: "2 commits accepted, 1 skipped" (existing).
+#     Needs you cards: escalation card (existing) "Needs you", "Step 2 failed its check 3 times", "Continue" / "Stop"; merge Confirm card (existing)
+#     "Move story/1114-mine to", "Confirm move", "Not now".
+#   expect state (all new unless marked existing):
+#     job_mode=auto|step                     the open job's mode
+#     job_confirms_asked=<n>                 between-step confirm cards the open job showed
+#     job_waiting_reason=none|step_confirm|escalation|budget|approval|merge_confirm
+#     commits_waiting=<n>                    unreviewed commits of jobs that are over (what Home says)
+#     job_mode_next=auto|step                what the switch gives the next Task job
+#     existing: job_name, job_status, job_commits, job_escalated, job_end_reason, agent_review_accepted, agent_review_skipped, agent_branch_commits,
+#       merge_confirm, merge_user_tip_unchanged, merge_user_clean_until_confirm, merge_pushed, merge_network, merge_ado, jobs_pushed, jobs_network, jobs_ado,
+#       agent_user_head_unchanged, branch
+# maker: focus
+timeout 60
+wait 2
+wait ready
+do "agent.stub_speed" mode=fast
+do "pr.review_branch" branch=story/1114-mine
+wait 4
+expect state branch=story/1114-mine
+
+# ---- Case A: auto, 3 steps, no confirm, one review card -------------------------------------------------------------------------------
+do "agent.stub_task" name=autoA commits=3 mode=auto
+wait 4
+expect state job_name=autoA
+expect state job_mode=auto
+expect state job_status=Done
+expect state job_commits=3
+expect state job_confirms_asked=0
+expect state job_waiting_reason=none
+expect state commits_waiting=3
+expect text "3 commits waiting"
+expect item "Accept all"
+expect item "Skip 2"
+expect item "Edit message 2"
+expect no item "Continue"
+expect state agent_user_head_unchanged=yes
+screenshot "01-review-card"
+
+# Skip the second commit: the agent branch is rebuilt without it; then accept the rest in one click.
+click "Skip 2"
+wait 3
+expect state agent_review_skipped=1
+expect state agent_branch_commits=2
+expect state commits_waiting=2
+expect text "2 commits waiting"
+click "Accept all"
+wait 2
+expect state commits_waiting=0
+expect state agent_review_accepted=2
+expect state agent_branch_commits=2
+expect text "2 commits accepted, 1 skipped"
+expect no item "Accept all"
+expect state agent_user_head_unchanged=yes
+
+# ---- Case B: auto, the check of step 2 fails 5 times -> Needs you at step 2 -------------------------------------------------------------
+do "pr.review_branch" branch=story/1114-mine
+wait 3
+do "agent.stub_task" name=autoB commits=3 mode=auto fail_step=2 fail_times=5
+wait 4
+expect state job_name=autoB
+expect state job_mode=auto
+expect state job_status="Waiting for you"
+expect state job_waiting_reason=escalation
+expect state job_escalated=yes
+expect state job_confirms_asked=0
+expect state job_commits=1
+expect text "Needs you"
+expect text "Step 2 failed its check 3 times"
+expect item "Continue"
+expect item "Stop"
+screenshot "02-needs-you-step-2"
+click "Stop"
+wait 2
+expect state job_status=Stopped
+expect state job_end_reason="Stopped by you"
+expect state job_waiting_reason=none
+expect state job_commits=1
+
+# ---- Case C: auto with merge=yes -> runs to the Confirm move and stops there --------------------------------------------------------------
+do "pr.review_branch" branch=story/1114-mine
+wait 3
+do "agent.stub_task" name=autoC commits=2 mode=auto merge=yes
+wait 6
+expect state job_name=autoC
+expect state job_mode=auto
+expect state job_status="Waiting for you"
+expect state job_waiting_reason=merge_confirm
+expect state job_confirms_asked=0
+expect state job_commits=2
+expect state merge_confirm=pending
+expect text "Move story/1114-mine to"
+expect item "Confirm move"
+expect item "Not now"
+expect state merge_user_tip_unchanged=yes
+expect state merge_user_clean_until_confirm=yes
+expect state merge_pushed=no
+screenshot "03-merge-confirm"
+click "Not now"
+wait 3
+expect state merge_confirm=declined
+expect state merge_user_tip_unchanged=yes
+expect state merge_user_clean_until_confirm=yes
+
+# ---- Case D: Pause after this step, then back to auto -----------------------------------------------------------------------------------
+do "agent.stub_speed" mode=slow
+do "pr.review_branch" branch=story/1114-mine
+wait 3
+do "agent.stub_task" name=autoD commits=3 mode=auto
+wait 1
+expect state job_name=autoD
+expect state job_mode=auto
+expect state job_status=Running
+expect item "Pause after this step"
+click "Pause after this step"
+wait 1
+expect state job_mode=step
+wait 4
+expect state job_status="Waiting for you"
+expect state job_waiting_reason=step_confirm
+expect state job_confirms_asked=1
+expect text "of 3 done"
+expect item "Continue in auto mode"
+expect item "Stop here"
+screenshot "04-paused-after-step"
+do "agent.stub_speed" mode=fast
+click "Continue in auto mode"
+wait 4
+expect state job_mode=auto
+expect state job_status=Done
+expect state job_commits=3
+expect state job_confirms_asked=1
+expect state job_waiting_reason=none
+
+# ---- Case E: the mode switch of the Jobs place -------------------------------------------------------------------------------------------
+expect state job_mode_next=step
+click "New Task jobs: Auto"
+expect state job_mode_next=auto
+do "pr.review_branch" branch=story/1114-mine
+wait 3
+do "agent.stub_task" name=autoE commits=1
+wait 3
+expect state job_name=autoE
+expect state job_mode=auto
+expect state job_status=Done
+expect state job_confirms_asked=0
+click "New Task jobs: Step by step"
+expect state job_mode_next=step
+do "pr.review_branch" branch=story/1114-mine
+wait 3
+do "agent.stub_task" name=stepF commits=2
+wait 3
+expect state job_name=stepF
+expect state job_mode=step
+expect state job_status="Waiting for you"
+expect state job_waiting_reason=step_confirm
+expect state job_confirms_asked=1
+expect item "Continue"
+click "Stop here"
+wait 2
+expect state job_status=Stopped
+
+# Nothing left the machine in any case; nobody's branch moved.
+expect state jobs_pushed=no
+expect state jobs_network=no
+expect state jobs_ado=no
+expect state agent_user_head_unchanged=yes
+expect state branch=story/1114-mine
