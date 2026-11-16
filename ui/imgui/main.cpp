@@ -285,6 +285,7 @@ int main(int argc, char** argv)
 		for (const redsquirrel::TaskInfo& task : redsquirrel::TaskHub::Instance().Snapshot().active)
 			still += (still.empty() ? "" : "; ") + task.title + " (" + redsquirrel::TaskStateName(task.state) + ", " + redsquirrel::TaskLaneName(task.lane) + ")";
 		redsquirrel::Log(redsquirrel::LogLevel::Warning, "Closing took over 4 s; ending the process" + (still.empty() ? std::string() : "; still active: " + still));
+		redsquirrel::LogFlush();   // the process ends below without running exit hooks
 #ifdef _WIN32
 		// _Exit runs DLL detach code, which can wait forever on a lock a stopped thread held; this cannot.
 		TerminateProcess(GetCurrentProcess(), static_cast<UINT>(exitCode));
