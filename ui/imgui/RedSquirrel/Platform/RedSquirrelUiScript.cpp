@@ -556,6 +556,10 @@ namespace redsquirrel
 			{
 				if (!window->Active || window->Hidden || window->IsFallbackWindow || ((window->Flags & ImGuiWindowFlags_ChildWindow) != 0 && !window->DockIsActive))
 					continue;
+				// Only a window drawn in this very frame, open and with a size, can cover anything (one that was drawn earlier and is
+				// not now - a place the person left - is not on screen).
+				if (window->LastFrameActive != ctx->FrameCount || window->Collapsed || window->Size.x <= 0.0f || window->Size.y <= 0.0f)
+					continue;
 				RedSquirrelUiScript::CoverWindow cover;
 				cover.id = window->ID;
 				cover.minX = window->Pos.x;

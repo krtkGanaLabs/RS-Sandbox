@@ -35,7 +35,9 @@ namespace
 	};
 
 	// What else is drawn after the page window, for the front-window tests.
-	enum class Extra { None, Popup, SecondWindow };
+	enum class Extra { None, Popup, SecondWindow, Ghost, Places };
+	int frameNumber = 0;   // frames played in this run (Ghost / Places switch after a few)
+	constexpr int switchFrame = 20;
 	Extra extra = Extra::None;
 	int saveHit = 0;      // 1: the button of the page, 2: the one of the other window / popup
 
@@ -65,6 +67,26 @@ namespace
 
 	void DrawPage(const Page& page, bool* clicked)
 	{
+		if (extra == Extra::Places)
+		{
+			// Two full-size windows of one place each; only one is begun per frame, the other is switched to after a few frames.
+			const bool second = frameNumber >= switchFrame;
+			ImGui::SetNextWindowPos(ImVec2(0, 0));
+			ImGui::SetNextWindowSize(ImVec2(1600, 1000));
+			ImGui::Begin(second ? "Place B" : "Place A", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings);
+			if (ImGui::Button(second ? "Beta" : "Alpha"))
+				saveHit = second ? 2 : 1;
+			ImGui::End();
+			return;
+		}
+		if (extra == Extra::Ghost && frameNumber < switchFrame)
+		{
+			// A full-size window drawn in the first frames only, begun after the page so it would be in front.
+			ImGui::SetNextWindowPos(ImVec2(0, 0));
+			ImGui::SetNextWindowSize(ImVec2(1600, 1000));
+			ImGui::Begin("Ghost", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings);
+			ImGui::End();
+		}
 		ImGui::SetNextWindowPos(ImVec2(0, 0));
 		ImGui::SetNextWindowSize(ImVec2(1600, 1000));
 		char title[32];
@@ -230,12 +252,14 @@ namespace
 			return result;
 		}
 		double now = 100.0;
+		frameNumber = 0;
 		for (int frame = 0; frame < maxFrames && !script.Done(); ++frame)
 		{
 			now += 1.0 / 60.0;
 			io.DeltaTime = 1.0f / 60.0f;
 			ImGui::NewFrame();
 			DrawPage(page, clicked);
+			++frameNumber;
 			script.AfterFrame(now);
 			ImGui::Render();
 		}
@@ -435,5 +459,27 @@ TEST(UiScriptSeek, SameLabelInTwoOrdinaryWindowsPicksTheFrontOne)
 	const Result result = Play(page, "timeout 20\nclick \"Save\"\n", &clicked);
 	extra = Extra::None;
 	ExpectAllPassed(result, 1);
+	EXPECT_EQ(saveHit, 2) << Describe(result);
+}
+
+TEST(UiScriptSeek, AWindowDrawnEarlierButNotThisFrameNeverCovers)
+{
+	Page page{ { { Block::Lines, 3 } } };
+	bool clicked = false;
+	extra = Extra::Ghost;   // "Ghost" covers the whole screen for a few frames, then is no longer begun
+	const Result result = Play(page, "timeout 20\nexpect item \"Refresh\"\nclick \"Refresh\"\n", &clicked);
+	extra = Extra::None;
+	ExpectAllPassed(result, 2);
+}
+
+TEST(UiScriptSeek, SwitchingBetweenTwoFullSizePlacesLeavesTheCurrentOneUncovered)
+{
+	Page page;
+	bool clicked = false;
+	saveHit = 0;
+	extra = Extra::Places;
+	const Result result = Play(page, "timeout 20\nexpect item \"Beta\"\nclick \"Beta\"\n", &clicked);
+	extra = Extra::None;
+	ExpectAllPassed(result, 2);
 	EXPECT_EQ(saveHit, 2) << Describe(result);
 }
