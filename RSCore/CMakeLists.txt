@@ -227,6 +227,7 @@ add_library(RSCore STATIC
     Triage/RedSquirrelTriage.cpp
     Triage/RedSquirrelTriageDemo.cpp
     Triage/RedSquirrelTriageSources.cpp
+    Bisect/RedSquirrelBisect.cpp
     Git/RedSquirrelBranchReplay.cpp
     Git/RedSquirrelGitPlace.cpp
     Git/RedSquirrelGitWorkspace.cpp
@@ -280,6 +281,7 @@ target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Gear"
     "${CMAKE_CURRENT_SOURCE_DIR}/Nightly"
     "${CMAKE_CURRENT_SOURCE_DIR}/Triage"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Bisect"
     "${CMAKE_CURRENT_SOURCE_DIR}/Git"
     "${CMAKE_CURRENT_SOURCE_DIR}/GuideMe"
     "${CMAKE_CURRENT_SOURCE_DIR}/Index"
@@ -412,6 +414,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelNightlyNodeTests.cpp
         Tests/RedSquirrelTriageTests.cpp
         Tests/RedSquirrelTriageJobTests.cpp
+        Tests/RedSquirrelBisectTests.cpp
         Tests/RedSquirrelBranchReplayTests.cpp
         Tests/RedSquirrelGitTests.cpp
         Tests/RedSquirrelGraphLayoutTests.cpp
