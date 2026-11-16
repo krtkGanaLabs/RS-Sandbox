@@ -988,6 +988,7 @@ namespace redsquirrel
 					if (!started.refusal.empty())
 						return started.refusal;
 					ShowPlace(8);
+					JobsOpen(started.id);   // the triage cards are on the job's page
 					return std::string();
 				});
 		}
@@ -1016,6 +1017,7 @@ namespace redsquirrel
 				if (!started.refusal.empty())
 					return no(started.refusal);
 				ShowPlace(8);
+				JobsOpen(started.id);
 				return done("A failure triage job started; it is in the Jobs place");
 			} });
 		hub.Register({ "agent.stub_speed", "Scripted agent speed", "How long each scripted step of the next agent jobs takes: slow (about 1.5 s, so Running can be seen) or fast (about 0.1 s).",

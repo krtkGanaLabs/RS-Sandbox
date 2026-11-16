@@ -590,6 +590,8 @@ namespace redsquirrel
 						std::lock_guard<std::mutex> guard(inner.lock);
 						inner.refused = (started.problem.empty() ? started.refusal : started.problem);
 					}
+					else
+						JobsOpen(started.id);
 				}
 				ImGui::EndDisabled();
 				ImGui::SameLine();
