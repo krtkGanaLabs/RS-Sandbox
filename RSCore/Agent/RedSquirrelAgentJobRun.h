@@ -146,6 +146,8 @@ namespace redsquirrel
 		void AnswerApproval(bool accepted);
 		Approval Approving() const;
 		bool StopRequested() const { return stopRequested.load() || aborted.load(); }
+		// Stopped by you, aborted, or the task hub's flag is set: a child program of a tool should be killed.
+		bool CancelRequested() const { return StopRequested() || (hubCancel != nullptr && hubCancel->load()); }
 		// Tokens a step used outside the loop (the optional model step of a Review); counted in the job's budget.
 		void AddTokens(int tokens);
 		std::string ResultNote() const;

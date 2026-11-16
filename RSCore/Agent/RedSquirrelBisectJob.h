@@ -41,6 +41,9 @@ namespace redsquirrel
 		std::string name;   // "tools", "scripted"
 		std::function<BisectBuildResult(const std::filesystem::path& worktree, const std::string& sha)> build;
 		std::function<BisectTestResult(const std::filesystem::path& worktree, const std::string& sha, const std::string& filter)> runTest;
+		// Optional: the tools executor shares this with its build settings; MakeBisectJob sets it to "the job was stopped or cancelled", so a build
+		// or a test run in progress is killed at once.
+		std::shared_ptr<std::function<bool()>> stopCheck;
 	};
 
 	// build and tests.run through an AgentToolSession whose sandbox root is the worktree. `tests.run` answers "passed ..." or "failed ..." as its first word; a

@@ -6,6 +6,7 @@
 #include <sstream>
 
 #include "RedSquirrelAgentBranch.h"
+#include "RedSquirrelAgentBuildTools.h"
 #include "RedSquirrelAgentPacket.h"
 #include "RedSquirrelIds.h"
 #include "RedSquirrelPaths.h"
@@ -81,7 +82,8 @@ namespace redsquirrel
 	{
 		bool Unavailable(const AgentToolResult& answer)
 		{
-			return (answer.outcome != AgentToolOutcome::Allowed || answer.result.content.find("not connected here") != std::string::npos);
+			return (answer.outcome != AgentToolOutcome::Allowed || answer.result.content.find("not connected here") != std::string::npos
+				|| answer.result.content.rfind("No build command", 0) == 0);
 		}
 
 		std::string Short(const std::string& sha)
@@ -104,6 +106,8 @@ namespace redsquirrel
 	{
 		BisectExecutor executor;
 		executor.name = "tools";
+		if (backend.build)
+			executor.stopCheck = backend.build->cancelled;
 		const auto sandboxOf = [personRepo](const std::filesystem::path& worktree, const std::string& sha)
 		{
 			AgentSandbox sandbox;
@@ -228,6 +232,18 @@ namespace redsquirrel
 			if (std::filesystem::exists(path, error))
 				std::filesystem::remove_all(path, error);
 			AgentGit(repo, { "worktree", "prune" });
+			// The build folder of the build tool is a sibling of the worktree (<worktree>-build): it goes with it.
+			const std::filesystem::path built = path.parent_path() / (path.filename().string() + "-build");
+			if (std::filesystem::exists(built, error))
+				std::filesystem::remove_all(built, error);
+		}
+
+		// The Needs-you text when nothing can be built or tested: the tool's own refusal ("No build command for ...") as it is, else the generic sentence.
+		std::string UnavailableText(const std::string& note)
+		{
+			if (note.rfind("No build command", 0) == 0)
+				return note;
+			return ("Nothing can be built and tested here: " + note + ".");
 		}
 
 		std::string ResolveCommit(const std::filesystem::path& repo, const std::string& ref)
@@ -359,7 +375,7 @@ namespace redsquirrel
 			if (build.unavailable)
 			{
 				probe.unavailable = true;
-				probe.note = "the build tool is not connected here";
+				probe.note = (build.note.rfind("No build command", 0) == 0 ? build.note : std::string("the build tool is not connected here"));
 				probe.row.build = "not built";
 			}
 			else if (build.ok)
@@ -368,7 +384,7 @@ namespace redsquirrel
 				if (test.unavailable)
 				{
 					probe.unavailable = true;
-					probe.note = "the test tool is not connected here";
+					probe.note = (test.note.rfind("No build command", 0) == 0 ? test.note : std::string("the test tool is not connected here"));
 				}
 				else if (test.outcome == BisectTestOutcome::Passed)
 				{
@@ -554,7 +570,7 @@ namespace redsquirrel
 				if (!good.problem.empty())
 					stop(BisectEnd::CannotRun, good.problem);
 				else if (good.unavailable)
-					stop(BisectEnd::CannotRun, "Nothing can be built and tested here: " + good.note + ".");
+					stop(BisectEnd::CannotRun, UnavailableText(good.note));
 				else if (good.row.verdict == BisectVerdict::Bad)
 					stop(BisectEnd::GoodNotGood, BisectGoodNotGoodText(good.row.subject));
 				else if (good.row.verdict == BisectVerdict::Skip)
@@ -568,7 +584,7 @@ namespace redsquirrel
 				if (!bad.problem.empty())
 					stop(BisectEnd::CannotRun, bad.problem);
 				else if (bad.unavailable)
-					stop(BisectEnd::CannotRun, "Nothing can be built and tested here: " + bad.note + ".");
+					stop(BisectEnd::CannotRun, UnavailableText(bad.note));
 				else if (bad.row.verdict == BisectVerdict::Good)
 					stop(BisectEnd::BadNotBad, BisectBadNotBadText(bad.row.subject));
 				else if (bad.row.verdict == BisectVerdict::Skip)
@@ -601,7 +617,7 @@ namespace redsquirrel
 					}
 					if (probe.unavailable)
 					{
-						stop(BisectEnd::CannotRun, "Nothing can be built and tested here: " + probe.note + ".");
+						stop(BisectEnd::CannotRun, UnavailableText(probe.note));
 						break;
 					}
 					state->walk->Record(*next, probe.row.verdict);
@@ -670,6 +686,15 @@ namespace redsquirrel
 		};
 		handle.run = std::make_shared<AgentJobRun>(std::move(setup));
 		*holder = handle.run;
+		if (config.executor.stopCheck)
+		{
+			const std::weak_ptr<AgentJobRun> weak = handle.run;
+			*config.executor.stopCheck = [weak]()
+			{
+				const std::shared_ptr<AgentJobRun> run = weak.lock();
+				return (!run || run->CancelRequested());
+			};
+		}
 		return handle;
 	}
 

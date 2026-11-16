@@ -22,6 +22,8 @@
 
 namespace redsquirrel
 {
+	struct AgentBuildSettings;   // RedSquirrelAgentBuildTools.h
+
 	enum class AgentToolClass { Read, Change, Approve };
 	const char* AgentToolClassName(AgentToolClass kind);   // "read", "change", "approve"
 	CommandTier AgentToolTier(AgentToolClass kind);        // Navigate, Change, Approve: the same scale as commands and MCP hosts
@@ -142,6 +144,9 @@ namespace redsquirrel
 		// could not be read), and tests.targeted takes the changed files from here and does not ask git for the status of the folder.
 		std::function<bool(const std::string& relative, std::string& text)> readFile;
 		std::function<std::vector<std::string>()> changedFiles;
+		// The settings of the `build` and `tests.run` tools (RedSquirrelAgentBuildTools.h). Null: they answer "not connected here". Set without a build
+		// command: they refuse with "No build command for <repo>: set it in Settings > Nightly".
+		std::shared_ptr<AgentBuildSettings> build;
 		AgentToolBody runTests;   // optional: runs the picked tests; tests.targeted then adds their results
 	};
 

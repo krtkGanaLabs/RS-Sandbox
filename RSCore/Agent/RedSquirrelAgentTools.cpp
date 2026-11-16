@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "RedSquirrelAgentBranch.h"
+#include "RedSquirrelAgentBuildTools.h"
 #include "RedSquirrelAgentMerge.h"
 #include "RedSquirrelPaths.h"
 
@@ -99,11 +100,11 @@ namespace redsquirrel
 				{ "files" }, "static_checks"));
 			specs.push_back(Spec("tests.targeted", AgentToolClass::Read, "Pick the tests that cover the change (changed code and its callers), with a reason each, then run them.", {},
 				"the tests picked with reasons, then results", 120000, true, {}, "RedSquirrelGraphQueries (functions of the changed files, callers), test_run"));
-			specs.push_back(Spec("tests.run", AgentToolClass::Read, "Run tests by filter.", { Param("filter", text, "test filter", true) }, "pass/fail list, first failure", 300000, false, {},
-				"test_run"));
+			specs.push_back(Spec("tests.run", AgentToolClass::Read, "Run the gtest programs of the job's build with a filter.", { Param("filter", text, "gtest filter", true), Param("program", text, "one test program, default: all", false) }, "passed or failed with the failing lines", 900000, false, {},
+				"AgentTestsRunTool (FindProgramFile, gtest)"));
 			specs.back().review = false;
-			specs.push_back(Spec("build", AgentToolClass::Read, "Build the worktree.", { Param("target", text, "build target", false) }, "ok or first errors", 600000, false, {},
-				"the Build step of the Nightly runner"));
+			specs.push_back(Spec("build", AgentToolClass::Read, "Build the worktree.", { Param("target", text, "build target", false) }, "ok or failed with the first errors", 1800000, false, {},
+				"AgentBuildTool (the Nightly build command, in a build folder of the job)"));
 			specs.back().review = false;
 			specs.push_back(Spec("file.write", AgentToolClass::Change, "Write a file inside the job's worktree.", { Param("path", text, "relative to the worktree", true), Param("content", text, "the new content", true) },
 				"bytes written", 2000, false, { "path" }, "InsideRoot-checked write; AgentCommitWritten makes the commit"));
@@ -920,6 +921,8 @@ namespace redsquirrel
 		}
 		if (name == "merge.begin" || name == "merge.resolve" || name == "merge.commit" || name == "merge.abort")
 			return MergeTool(sandbox, name, arguments);
+		if ((name == "build" || name == "tests.run") && backend.build)
+			return (name == "build" ? AgentBuildTool(*backend.build, sandbox, arguments) : AgentTestsRunTool(*backend.build, sandbox, arguments));
 		return Failure(name + " is not connected here");
 	}
 

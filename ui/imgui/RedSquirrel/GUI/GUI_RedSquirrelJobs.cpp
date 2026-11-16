@@ -5,6 +5,7 @@
 #include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -19,6 +20,8 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelAgentBranch.h"
+#include "RedSquirrelAgentBuildTools.h"
+#include "RedSquirrelCapabilities.h"
 #include "RedSquirrelAgentJobRun.h"
 #include "RedSquirrelAgentJobs.h"
 #include "RedSquirrelAgentMerge.h"
@@ -2257,9 +2260,14 @@ namespace redsquirrel
 		config.good = good;
 		config.bad = bad;
 		config.test = test;
-		// The scripted oracle when do "agent.stub_bisect" armed it; else the read tools build and tests.run (not connected in this build: the job then stops with Needs you).
+		// The scripted oracle when do "agent.stub_bisect" armed it; else the read tools build and tests.run, with the Nightly build command (none set: the
+		// job stops with Needs you and says where to set it).
 		const BisectStubArm& arm = BisectArm();
-		config.executor = (arm.armed ? BisectScriptedExecutor(arm.script) : BisectToolsExecutor(AgentToolBackend(), repoRoot));
+		AgentToolBackend backend;
+		const std::string buildCommand = (RedSquirrelCapabilities::Setting("nightly_build_mode") == "command" ? RedSquirrelCapabilities::Setting("nightly_build_command") : std::string());
+		backend.build = std::make_shared<AgentBuildSettings>(AgentMakeBuildSettings(repositoryName, buildCommand,
+			std::atoi(RedSquirrelCapabilities::Setting("agent_build_timeout_seconds").c_str()), std::atoi(RedSquirrelCapabilities::Setting("agent_test_timeout_seconds").c_str())));
+		config.executor = (arm.armed ? BisectScriptedExecutor(arm.script) : BisectToolsExecutor(backend, repoRoot));
 		config.stepMillisNow = [] { return stepMillis.load(); };
 		BisectJobHandle made = MakeBisectJob(config);
 		if (!made.error.empty())

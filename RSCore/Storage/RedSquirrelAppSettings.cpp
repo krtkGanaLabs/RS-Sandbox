@@ -73,6 +73,8 @@ namespace redsquirrel
 				{ "fast", "merge", "full", "nightly" }, "nightly" },
 			{ "nightly_build_mode", "The Nightly build step: installed (use the running build) or command (run nightly_build_command first)", { "installed", "command" }, "installed" },
 			{ "nightly_build_command", "The build command of the Nightly check, e.g. cmake --build out/build/x64-release --config Release; used when nightly_build_mode is command", {}, "" },
+			{ "agent_build_timeout_seconds", "How long the build tool of an agent job (bisect, review, task) may run in the job's own worktree, in seconds; it uses the Nightly build command", {}, "1500" },
+			{ "agent_test_timeout_seconds", "How long the tests.run tool of an agent job may run the unit test programs, in seconds", {}, "600" },
 			{ "nightly_steps", "The steps of the Nightly check that are on: unit, ui, testbench, static, scale (comma separated; scale is off by default)", {}, "unit,ui,testbench,static" },
 			{ "nightly_repo", "The repository folder the Nightly check tests (its tests/ui, tests/scale and branch); empty is the open repository", {}, "" },
 			{ "nightly_gtest_filter", "A --gtest_filter for every unit test executable of the Nightly check, e.g. Nightly*:Axis.*; empty runs all unit tests", {}, "" },
