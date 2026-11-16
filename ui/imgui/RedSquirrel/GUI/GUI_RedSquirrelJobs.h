@@ -79,6 +79,8 @@ namespace redsquirrel
 	void JobsSetSlow(bool slow);   // do "agent.stub_speed": each scripted step takes about 1.5 s (slow) or 0.1 s
 	// The job to show in front of the list: the job view of a job just started.
 	void JobsOpen(const std::string& id);
+	// do "agent.stub_mcp_pending": seeds an MCP job that waits on the Confirm card of an approve-class tool and opens it.
+	void JobsStubMcpPending(const std::string& tool);
 	void JobsShowList();           // place.open place=jobs
 	// do "app.restart_soft": the jobs are read from disk again, the ones that were running become "Stopped (app closed)".
 	void JobsRestartSoft();

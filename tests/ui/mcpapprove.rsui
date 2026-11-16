@@ -1,0 +1,40 @@
+# MCP approvals (Phase 3 step 6, docs/plans/mcp.md). NOT frozen. An approve-class tool (ado.*) called by an outside agent through the MCP server leaves a
+# Confirm card on the job page: the tool, its arguments and the executor that asked. Decline records the answer (the outside agent is told "declined by the
+# person"); Approve records it and, until ADO writes exist, nothing is sent. The stub seeds the job the server would have made.
+#   RedSquirrelApp.exe --script tests\ui\mcpapprove.rsui --shots out\ui-shots-mcpapprove
+#   do "agent.stub_mcp_pending" tool=ado.comment    seeds an MCP job waiting on the card and opens it
+#   state keys: mcp_pending=<tool>|none, mcp_answer=approved|declined|none
+# maker: focus
+timeout 30
+wait 2
+wait ready
+
+do "agent.stub_mcp_pending" tool=ado.comment
+expect state place=jobs
+expect state job_executor=mcp
+expect state mcp_pending=ado.comment
+expect state mcp_answer=none
+expect text "Needs your OK"
+expect text "ado.comment"
+expect text "Looks fine"
+expect text "mcp executor"
+expect item "Approve"
+expect item "Decline"
+screenshot "01-card"
+
+click "Decline"
+expect state mcp_answer=declined
+expect state mcp_pending=none
+expect text "declined by the person"
+expect no item "Approve"
+screenshot "02-declined"
+
+do "agent.stub_mcp_pending" tool=ado.comment
+expect state mcp_pending=ado.comment
+expect state mcp_answer=none
+click "Approve"
+expect state mcp_answer=approved
+expect state mcp_pending=none
+expect text "Approved; ADO writes come later"
+expect state tools_ado_sent=no
+screenshot "03-approved"

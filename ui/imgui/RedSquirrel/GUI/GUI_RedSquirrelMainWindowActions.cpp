@@ -1119,6 +1119,16 @@ namespace redsquirrel
 				JobsOpen(started.id);
 				return done("A bisect job started; it is in the Jobs place");
 			} });
+		hub.Register({ "agent.stub_mcp_pending", "Seed an MCP approval card", "Test hook for the MCP Confirm card: makes a job of the executor mcp that waits for you on an approve-class tool "
+			"(tool: ado.comment, ado.set_state or ado.link; default ado.comment) with the arguments text=Looks fine, and opens it in the Jobs place. Approve or Decline records the answer; nothing is sent.",
+			{ argument("tool", "choice", false, { "ado.comment", "ado.set_state", "ado.link" }) }, UiActionClass::Change, {},
+			[this, done](const Json& arguments)
+			{
+				const std::string tool = Text(arguments, "tool");
+				JobsStubMcpPending(tool.empty() ? std::string("ado.comment") : tool);
+				ShowPlace(8);
+				return done("An MCP job waits for you on a Confirm card");
+			} });
 		hub.Register({ "agent.stub_speed", "Scripted agent speed", "How long each scripted step of the next agent jobs takes: slow (about 1.5 s, so Running can be seen) or fast (about 0.1 s).",
 			{ argument("mode", "choice", true, { "slow", "fast" }) }, UiActionClass::Change, {},
 			[done](const Json& arguments)

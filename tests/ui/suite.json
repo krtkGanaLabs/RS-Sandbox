@@ -64,6 +64,14 @@
    "purpose": "Agent tools: Tools list with class chips, worktree sandbox (outside the job's worktree, push is never allowed), Confirm for ado.comment, targeted tests with reasons, journal class and outcome."
   },
   {
+   "name": "mcpapprove",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 40,
+   "frozen": false,
+   "purpose": "MCP approvals: an approve-class tool called by an outside agent leaves a Confirm card on the job page; Decline and Approve record the answer and nothing is sent."
+  },
+  {
    "name": "mcpsettings",
    "maker": "focus",
    "tier": "merge",

@@ -8,8 +8,10 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <utility>
 #include <vector>
@@ -24,6 +26,7 @@
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelAgentJobRun.h"
 #include "RedSquirrelAgentJobs.h"
+#include "RedSquirrelAgentMcpApproval.h"
 #include "RedSquirrelAgentMerge.h"
 #include "RedSquirrelAgentMergeFlow.h"
 #include "RedSquirrelAgentNodes.h"
@@ -121,6 +124,28 @@ namespace redsquirrel
 			int commitsAtStart = 0;
 		};
 
+		// What the app knows of an MCP job's Confirm card (pending_approval.json and approval_answer.json), read off the UI thread.
+		struct McpCardView
+		{
+			std::optional<AgentMcpApprovalCard> pending;   // the oldest card without an answer
+			std::string lastAnswer;                        // approved, declined or empty
+			std::string lastTool;                          // the tool of that answer
+			bool answering = false;                        // the answer is being written
+		};
+
+		McpCardView ReadMcpCardView(const std::filesystem::path& jobFolder)
+		{
+			McpCardView view;
+			view.pending = AgentMcpNextPending(jobFolder);
+			const std::vector<AgentMcpApprovalAnswer> answers = AgentMcpReadAnswers(jobFolder);
+			if (!answers.empty())
+			{
+				view.lastAnswer = answers.back().answer;
+				view.lastTool = answers.back().tool;
+			}
+			return view;
+		}
+
 		struct Store
 		{
 			std::mutex lock;
@@ -132,6 +157,7 @@ namespace redsquirrel
 			std::string refused;
 			Replay replay;
 			int nextMode = -1;   // the Jobs place switch: -1 follows the setting, else an AgentTaskMode
+			std::map<std::string, McpCardView> mcpCards;   // job id -> the Confirm card an outside agent's approve-class call left, and the last answer
 		};
 
 		Store& Shared()
@@ -279,10 +305,12 @@ namespace redsquirrel
 				{
 					const std::filesystem::path data = DataFolder();
 					std::vector<std::shared_ptr<Entry>> read;
+					std::map<std::string, McpCardView> cards;
 					for (AgentJobMeta& meta : AgentJobLoadAll(data))
 					{
 						if (meta.executor != "mcp")
 							continue;
+						cards[meta.id] = ReadMcpCardView(AgentJobFolder(data, meta.id));
 						auto entry = std::make_shared<Entry>();
 						entry->id = meta.id;
 						entry->storedJournal = AgentJobLoadJournal(data, meta.id);
@@ -295,6 +323,13 @@ namespace redsquirrel
 					Store& inner = Shared();
 					{
 						std::lock_guard<std::mutex> guard(inner.lock);
+						for (auto& [jobId, cardView] : cards)
+						{
+							const auto kept = inner.mcpCards.find(jobId);
+							if (kept != inner.mcpCards.end() && kept->second.answering)
+								continue;   // the answer is being written: keep what the click showed
+							inner.mcpCards[jobId] = std::move(cardView);
+						}
 						for (std::shared_ptr<Entry>& fresh : read)
 						{
 							const auto known = std::find_if(inner.entries.begin(), inner.entries.end(), [&fresh](const std::shared_ptr<Entry>& entry) { return (entry->id == fresh->id); });
@@ -1747,6 +1782,73 @@ namespace redsquirrel
 			json["merge_ado"] = "no";
 		}
 
+		// The answer is written off the UI thread; the card shows the answer at once and the next read of the files agrees.
+		void AnswerMcpCard(const std::string& jobId, const AgentMcpApprovalCard& card, const std::string& answer)
+		{
+			Store& store = Shared();
+			{
+				std::lock_guard<std::mutex> guard(store.lock);
+				McpCardView& view = store.mcpCards[jobId];
+				view.answering = true;
+				view.pending.reset();
+				view.lastAnswer = answer;
+				view.lastTool = card.tool;
+			}
+			const int cardId = card.id;
+			TaskHub::Instance().Submit("Answer the MCP card", TaskKind::Model, [jobId, cardId, answer](TaskContext&)
+				{
+					std::string error;
+					const std::filesystem::path folder = AgentJobFolder(DataFolder(), jobId);
+					AgentMcpWriteAnswer(folder, cardId, answer, NowUtc(), error);   // refused when answered already: the files below say how it stands
+					McpCardView fresh = ReadMcpCardView(folder);
+					Store& inner = Shared();
+					std::lock_guard<std::mutex> guard(inner.lock);
+					inner.mcpCards[jobId] = std::move(fresh);
+				}, BackgroundLane());
+		}
+
+		// The Confirm card of an approve-class tool an outside agent called through the MCP server: the tool, its arguments, who asked. Approve and Decline only
+		// record the answer; no tool body runs here (ADO writes come in a later step and plug in where the answer is recorded).
+		void DrawMcpConfirmCard(const RedSquirrelTheme& theme, const std::string& jobId)
+		{
+			McpCardView view;
+			{
+				Store& store = Shared();
+				std::lock_guard<std::mutex> guard(store.lock);
+				const auto found = store.mcpCards.find(jobId);
+				if (found != store.mcpCards.end())
+					view = found->second;
+			}
+			if (view.pending)
+			{
+				const AgentMcpApprovalCard& card = *view.pending;
+				ImGui::Spacing();
+				if (ImGui::BeginChild("##mcpConfirm", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
+				{
+					ImGui::Text("Needs your OK");
+					ImGui::TextWrapped("%s", card.question.c_str());
+					ImGui::Text("Tool: %s", card.tool.c_str());
+					TextDisabledWrapped("Asked by the %s executor (an outside agent through the MCP server).", card.executor.c_str());
+					TextDisabledWrapped("Arguments: %s", card.arguments.dump(2).c_str());
+					if (ImGui::Button("Approve"))
+						AnswerMcpCard(jobId, card, kMcpAnswerApproved);
+					ImGui::SameLine();
+					if (ImGui::Button("Decline"))
+						AnswerMcpCard(jobId, card, kMcpAnswerDeclined);
+					TextDisabledWrapped("Nothing is sent to Azure DevOps. Decline tells the outside agent that you declined.");
+				}
+				ImGui::EndChild();
+			}
+			else if (!view.lastAnswer.empty())
+			{
+				ImGui::Spacing();
+				if (view.lastAnswer == kMcpAnswerApproved)
+					TextColoredWrapped(ToVec4(theme.Get(Token::Success)), "%s: %s.", view.lastTool.c_str(), kMcpApprovedText);
+				else
+					TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s: %s.", view.lastTool.c_str(), kMcpDeclinedText);
+			}
+		}
+
 		void DrawJob(const RedSquirrelTheme& theme, const std::shared_ptr<Entry>& entry)
 		{
 			Store& store = Shared();
@@ -1813,6 +1915,8 @@ namespace redsquirrel
 				ImGui::EndChild();
 			}
 			TextDisabledWrapped("Started %s on the Background lane, preset %s. Nothing is pushed, merged or written to Azure DevOps.", ShortTime(meta.started).c_str(), meta.preset.c_str());
+			if (meta.executor == "mcp")
+				DrawMcpConfirmCard(theme, meta.id);
 
 			// ---- the budget: three bars, side by side ----
 			SectionLabel(theme, "Budget");
@@ -2665,6 +2769,44 @@ namespace redsquirrel
 		store.replay = Replay();
 	}
 
+	// do "agent.stub_mcp_pending": an MCP job (executor mcp) that waits on a Confirm card for the tool, made as the MCP server would (job.json,
+	// pending_approval.json), then shown open. File IO on the Background lane; the job is open a moment later.
+	void JobsStubMcpPending(const std::string& tool)
+	{
+		TaskHub::Instance().Submit("Seed an MCP approval", TaskKind::Model, [tool](TaskContext&)
+			{
+				const std::filesystem::path data = DataFolder();
+				AgentJobMeta meta;
+				const long long stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+				char suffix[16] = {};
+				std::snprintf(suffix, sizeof(suffix), "%06llx", static_cast<unsigned long long>(stamp & 0xFFFFFF));
+				meta.id = std::string("mcp-stub-") + suffix;
+				meta.title = "MCP stub job";
+				meta.kind = "review";
+				meta.preset = "agent-review-pr";
+				meta.executor = "mcp";
+				meta.status = "Waiting for you";
+				meta.budget = AgentJobBudget::ForKind(meta.kind);
+				meta.started = NowUtc();
+				std::string error;
+				if (!AgentJobSaveMeta(data, meta, error))
+					return;
+				nlohmann::json card = { { "id", 1 }, { "tool", tool }, { "question", "Post comment to Azure DevOps?" }, { "accept", "Post comment" },
+					{ "arguments", { { "text", "Looks fine" } } }, { "time", NowUtc() }, { "executor", "mcp" } };
+				std::ofstream(AgentMcpPendingPath(AgentJobFolder(data, meta.id)), std::ios::binary | std::ios::trunc)
+					<< nlohmann::json{ { "version", 1 }, { "job", meta.id }, { "cards", nlohmann::json::array({ card }) } }.dump(2);
+				auto entry = std::make_shared<Entry>();
+				entry->id = meta.id;
+				entry->stored = meta;
+				Store& store = Shared();
+				std::lock_guard<std::mutex> guard(store.lock);
+				store.entries.push_back(entry);
+				store.mcpCards[meta.id] = ReadMcpCardView(AgentJobFolder(data, meta.id));
+				store.openId = meta.id;
+				store.replay = Replay();
+			}, BackgroundLane());
+	}
+
 	void JobsShowList()
 	{
 		EnsureLoaded();
@@ -2772,10 +2914,13 @@ namespace redsquirrel
 		std::string refused;
 		Replay replay;
 		bool loaded = false;
+		McpCardView mcpCard;
 		{
 			std::lock_guard<std::mutex> guard(store.lock);
 			entries = store.entries;
 			openId = store.openId;
+			if (const auto found = store.mcpCards.find(store.openId); found != store.mcpCards.end())
+				mcpCard = found->second;
 			filter = store.filter;
 			refused = store.refused;
 			replay = store.replay;
@@ -2818,6 +2963,8 @@ namespace redsquirrel
 		AddMergeState(json, entries);
 		json["commits_waiting"] = AgentBranchWaiting();
 		json["job_mode_next"] = AgentTaskModeName(NextTaskMode());
+		json["mcp_pending"] = mcpCard.pending ? mcpCard.pending->tool : std::string("none");   // the tool of the open MCP job's Confirm card
+		json["mcp_answer"] = mcpCard.lastAnswer.empty() ? std::string("none") : mcpCard.lastAnswer;   // approved or declined: the last answer on that job
 		if (openId.empty())
 			return json;
 		const std::shared_ptr<Entry> open = Find(openId);
