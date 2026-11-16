@@ -439,6 +439,9 @@ int main(int argc, char** argv)
 	{
 		options.command = "review_eval";   // the command is review_eval; the hyphen is how it is typed
 		options.refreshIndex = false;      // it reads git and the tree of each case's checkout, not the index
+		for (std::string& value : options.values)
+			if (value == "--verbose" || value == "-v")
+				value = "verbose=true";   // the time of every step of every case
 	}
 	if (options.command == "prcheck")
 	{

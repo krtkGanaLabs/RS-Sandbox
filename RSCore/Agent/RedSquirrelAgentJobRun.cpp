@@ -178,6 +178,14 @@ namespace redsquirrel
 			writeFindings = std::exchange(findingsDirty, false);
 			noteCopy = resultNote;
 		}
+		if (setup.saveOnlyAtEnd && metaCopy.Active() && metaCopy.status != "Waiting for you")
+		{
+			// Not written yet: what is dirty stays dirty for the save at the end.
+			std::lock_guard<std::mutex> guard(lock);
+			journalDirty = journalDirty || writeJournal;
+			findingsDirty = findingsDirty || writeFindings;
+			return;
+		}
 		std::lock_guard<std::mutex> writing(ioLock);
 		if (aborted.load())
 			return;

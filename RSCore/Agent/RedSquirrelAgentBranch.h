@@ -90,6 +90,14 @@ namespace redsquirrel
 	AgentGitRun AgentGit(const std::filesystem::path& folder, const std::vector<std::string>& arguments, std::chrono::seconds timeout = std::chrono::seconds(60),
 		const std::string& input = std::string());
 
+	// How many git processes this thread started and how long they took in all (read before and after a step to tell where the time went).
+	struct AgentGitStats
+	{
+		int calls = 0;
+		double seconds = 0.0;
+	};
+	AgentGitStats AgentGitThreadStats();
+
 	// What the person sees of their own folder; equal before and after a job (the test and the state key compare it).
 	struct AgentUserState
 	{

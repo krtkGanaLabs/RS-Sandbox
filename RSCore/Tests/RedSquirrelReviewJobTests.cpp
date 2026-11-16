@@ -246,3 +246,50 @@ TEST(ReviewJob, TheExplainPromptNamesOnlyTheFindingAndItsAnswerIsRead)
 	EXPECT_EQ(ReviewStepTitles(false).size(), 6u);
 	EXPECT_EQ(ReviewStepTitles(true).back(), "Explain and rank");
 }
+
+
+// The static step is the built-in rule checks: no analyser (MSVC Code Analysis, clang-tidy, cppcheck) is started by a review, so it is the same on every machine.
+TEST_F(ReviewJobFixture, TheStaticStepStartsNoAnalyserAndEveryProcessIsGit)
+{
+	ReviewJobHandle job = MakeReviewJob(ConfigFor(Case("R01")));
+	ASSERT_EQ(job.error, "");
+	job.run->Advance(nullptr);
+	ASSERT_EQ(job.run->Meta().status, "Done") << job.run->Meta().endReason;
+	bool staticRan = false;
+	for (const AgentJobEntry& entry : job.run->Journal())
+		if (entry.IsToolCall() && entry.tool == "static.run")
+		{
+			staticRan = true;
+			EXPECT_FALSE(entry.result.empty());
+		}
+	EXPECT_TRUE(staticRan);
+	// The static step started no process at all: git is the only program a review runs (counted per step), and "Analysers" is not one of its users.
+	bool found = false;
+	for (const ReviewStepTime& time : job.engine->StepTimes())
+		if (time.name == "Analysers")
+		{
+			found = true;
+			EXPECT_EQ(time.gitCalls, 0);
+		}
+	EXPECT_TRUE(found);
+}
+
+TEST_F(ReviewJobFixture, TheEvalWritesTheJobFilesOnceAtTheEndAndTimesEveryStep)
+{
+	ReviewEvalSetup setup;
+	setup.repoRoot = repo;
+	setup.dataFolder = folder / "evaljobs";
+	const ReviewGiven given = RunReviewCase(Case("R01"), setup, nullptr);
+	EXPECT_EQ(given.error, "");
+	std::set<std::string> names;
+	for (const ReviewStepTime& time : given.stepTimes)
+		names.insert(time.name);
+	for (const char* step : { "Changed functions", "Callers", "PR checks", "Analysers", "Heuristics", "Targeted tests", "Collect findings", "Changed functions: read the files",
+			"Job bookkeeping (journal, files)" })
+		EXPECT_EQ(names.count(step), 1u) << step;
+	// The files are there after the case.
+	std::size_t files = 0;
+	for (const auto& entry : std::filesystem::recursive_directory_iterator(setup.dataFolder))
+		files += (entry.is_regular_file() && entry.path().extension() == ".json" ? 1 : 0);
+	EXPECT_GE(files, 3u);
+}

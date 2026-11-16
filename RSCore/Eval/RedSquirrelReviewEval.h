@@ -65,6 +65,7 @@ namespace redsquirrel
 		std::string source = "rules";   // where the reasons came from: rules or local
 		std::string error;
 		std::string note;                // "nothing to review ..."
+		std::vector<ReviewStepTime> stepTimes;   // where the seconds went
 	};
 
 	struct ReviewRow
@@ -84,12 +85,14 @@ namespace redsquirrel
 		int steps = 0;
 		int tokens = 0;
 		std::string error;
+		std::vector<ReviewStepTime> stepTimes;   // per step: seconds and the git processes in it
 	};
 
 	struct ReviewRun
 	{
 		std::string when;   // "2026-11-15 12:03:41"
 		std::string slot;   // rules or local
+		bool externalAnalysers = false;   // the eval always reviews with the built-in checks only; recorded so a run says so
 		std::vector<ReviewRow> rows;
 		int Cases() const { return static_cast<int>(rows.size()); }
 		int Expected() const;
@@ -197,5 +200,8 @@ namespace redsquirrel
 	};
 
 	// The command review_eval (area "review", Navigate): the eval set run against this repository (rs review-eval [source=local]).
-	std::string ReviewRunText(const ReviewRun& run, const std::string& comparison);
+	// verbose: under each case, the time of every step (and of parts of the first) with the git processes started in it.
+	std::string ReviewRunText(const ReviewRun& run, const std::string& comparison, bool verbose = false);
+	// "Changed functions  1.20 s  (9 git, 1.05 s)" per line, for a tooltip or a detail row.
+	std::string ReviewStepTimesText(const std::vector<ReviewStepTime>& times);
 }

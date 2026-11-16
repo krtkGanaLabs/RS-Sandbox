@@ -12,7 +12,8 @@ namespace redsquirrel
 		registry.Add({ "review", "review_eval",
 			"Run the PR review evaluation set against this repository: each known branch is reviewed by the Review job on the rules (no model, no network) and scored "
 			"as found / missed / invented, with the time and the tokens, then compared with the last saved run. The cases are tests/eval/reviews.json.",
-			{ { "cases", ParameterKind::Text, "A review case file; empty is the one that ships with the program", false, "", {}, {}, {} } },
+			{ { "cases", ParameterKind::Text, "A review case file; empty is the one that ships with the program", false, "", {}, {}, {} },
+			  { "verbose", ParameterKind::Toggle, "Show the time of every step of every case, with the git processes in it", false, false, {}, {}, {} } },
 			CommandTier::Navigate, [root, dataFolder](const Json& arguments)
 			{
 				const std::string given = arguments.is_object() ? arguments.value("cases", std::string()) : std::string();
@@ -41,7 +42,7 @@ namespace redsquirrel
 					run.rows.push_back(ScoreReview(reviewCase, RunReviewCase(reviewCase, setup, nullptr)));
 				store.Save(run);
 				CommandResult result;
-				result.text = ReviewRunText(run, CompareReviewRuns(run, last ? &*last : nullptr));
+				result.text = ReviewRunText(run, CompareReviewRuns(run, last ? &*last : nullptr), arguments.is_object() && arguments.value("verbose", false));
 				result.data = ReviewRunToJson(run);
 				result.data["score"] = run.Score();
 				return result;

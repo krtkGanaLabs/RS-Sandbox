@@ -37,6 +37,15 @@ namespace redsquirrel
 	std::string ReviewExplainPrompt(const ReviewFinding& finding);
 	ReviewExplanation ReviewParseExplanation(const std::string& answer);
 
+	// Where a review's time went: one row per step (and a few parts of the first), with the git processes started in it.
+	struct ReviewStepTime
+	{
+		std::string name;       // "Changed functions", "Changed functions: read the tree", "Collect findings"
+		double seconds = 0.0;
+		int gitCalls = 0;       // git processes started during the step
+		double gitSeconds = 0.0;   // and the time they took in all
+	};
+
 	struct ReviewJobConfig
 	{
 		std::filesystem::path repoRoot;      // the person's folder: only read commands run there
@@ -51,6 +60,7 @@ namespace redsquirrel
 		std::function<int()> stepMillisNow;  // about how long each step takes (the walk's speed); empty: no pause
 		std::function<void(const AgentJobMeta&)> onEnd;   // after the job is over
 		int maxFilesParsed = 4000;
+		bool saveOnlyAtEnd = false;          // the job's files are written once, at the end (the eval: dozens of flushed writes per case cost seconds on Windows)
 	};
 
 	class ReviewJobEngine;
@@ -90,6 +100,8 @@ namespace redsquirrel
 		std::string Prepare();
 		// One planned step; its tool calls go through the session. "" or why the job fails.
 		std::string RunStep(int index, AgentToolSession& session, std::string& summary);
+		// The time of every step so far (the "Collect findings" row included once Collect ran).
+		std::vector<ReviewStepTime> StepTimes() const;
 		// After the planned steps: merge, dedupe, keep the changed lines, rank. Returns the row's result text; note is the line saved with the result.
 		std::string Collect(std::vector<AgentJobFinding>& findings, std::string& note);
 		void Cleanup();
@@ -106,6 +118,7 @@ namespace redsquirrel
 
 	private:
 		struct State;
+		std::string RunStepInner(int index, AgentToolSession& session, std::string& summary);
 		ReviewJobConfig config;
 		std::unique_ptr<State> state;
 	};

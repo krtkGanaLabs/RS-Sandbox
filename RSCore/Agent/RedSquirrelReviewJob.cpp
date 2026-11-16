@@ -439,6 +439,29 @@ namespace redsquirrel
 		std::function<bool()> stopped;
 		int pickedTests = 0;
 		std::filesystem::path repo;
+		std::vector<ReviewStepTime> times;
+
+		// Notes a part of the running step: the time since the last lap (or the step's start) and the git processes of it.
+		void Lap(const char* part)
+		{
+			const auto now = std::chrono::steady_clock::now();
+			const AgentGitStats git = AgentGitThreadStats();
+			ReviewStepTime time;
+			time.name = stepTitle + ": " + part;
+			time.seconds = std::chrono::duration<double>(now - lapAt).count();
+			time.gitCalls = git.calls - lapGit.calls;
+			time.gitSeconds = git.seconds - lapGit.seconds;
+			times.push_back(std::move(time));
+			lapAt = now;
+			lapGit = git;
+		}
+		void StartLaps()
+		{
+			lapAt = std::chrono::steady_clock::now();
+			lapGit = AgentGitThreadStats();
+		}
+		std::chrono::steady_clock::time_point lapAt = std::chrono::steady_clock::now();
+		AgentGitStats lapGit;
 
 		// The text of a file of the tip: from what step 1 read, else from the git objects (false: no such file, or over 2 MB).
 		bool TextOf(const std::string& path, std::string& text)
@@ -510,6 +533,20 @@ namespace redsquirrel
 	{
 		if (state->prepared)
 			return std::string();
+		const AgentGitStats gitBefore = AgentGitThreadStats();
+		const auto began = std::chrono::steady_clock::now();
+		struct Timed
+		{
+			State& work;
+			AgentGitStats gitBefore;
+			std::chrono::steady_clock::time_point began;
+			~Timed()
+			{
+				const AgentGitStats gitAfter = AgentGitThreadStats();
+				work.times.push_back({ "Find the branch and its base", std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count(), gitAfter.calls - gitBefore.calls,
+					gitAfter.seconds - gitBefore.seconds });
+			}
+		} timed{ *state, gitBefore, began };
 		const std::string branch = config.branch;
 		if (branch.empty() || branch[0] == '-' || branch.find_first_of(" \t\r\n") != std::string::npos)
 			return "The branch to review is not a branch name";
@@ -730,6 +767,28 @@ namespace redsquirrel
 	std::string ReviewJobEngine::RunStep(int index, AgentToolSession& session, std::string& summary)
 	{
 		State& work = *state;
+		const AgentGitStats gitBefore = AgentGitThreadStats();
+		const auto began = std::chrono::steady_clock::now();
+		const std::size_t firstPart = work.times.size();
+		const std::string problem = RunStepInner(index, session, summary);
+		const AgentGitStats gitAfter = AgentGitThreadStats();
+		ReviewStepTime whole;
+		whole.name = work.stepTitle;
+		whole.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+		whole.gitCalls = gitAfter.calls - gitBefore.calls;
+		whole.gitSeconds = gitAfter.seconds - gitBefore.seconds;
+		work.times.insert(work.times.begin() + static_cast<std::ptrdiff_t>(firstPart), whole);   // the parts the step noted follow their step
+		return problem;
+	}
+
+	std::vector<ReviewStepTime> ReviewJobEngine::StepTimes() const
+	{
+		return state->times;
+	}
+
+	std::string ReviewJobEngine::RunStepInner(int index, AgentToolSession& session, std::string& summary)
+	{
+		State& work = *state;
 		const auto teamRules = [&work]() -> const std::string*
 		{
 			const auto found = work.textOfPath.find(kTeamRulesPath);
@@ -750,6 +809,7 @@ namespace redsquirrel
 		// ---- 1. Changed functions ------------------------------------------------------------------------------------------------
 		if (index == 0)
 		{
+			work.StartLaps();
 			const std::string problem = Prepare();
 			if (!problem.empty())
 				return problem;
@@ -777,6 +837,7 @@ namespace redsquirrel
 						work.diff += part.result.content + "\n";
 				}
 			}
+			work.Lap("diff");
 			work.added = DiffAddedLines(work.diff);
 			work.removed = DiffRemovedLines(work.diff);
 			work.changedPaths = DiffNewPaths(work.diff);
@@ -805,7 +866,9 @@ namespace redsquirrel
 					if (scanned || changedSources.count(entry.path) != 0 || entry.path == kTeamRulesPath)
 						wanted.push_back(entry.sha);
 				}
+				work.Lap("list the tree");
 				FetchBlobs(config.repoRoot, wanted);
+				work.Lap("read the files");
 				for (TreeSource& source : sources)
 					BlobCache::Shared().Text(source.sha, source.text);
 				std::string loaded;   // the texts the later steps ask for are taken into textOfPath now
@@ -813,6 +876,7 @@ namespace redsquirrel
 					work.TextOf(path, loaded);
 				work.TextOf(kTeamRulesPath, loaded);
 				work.facts.Build(sources, config.maxFilesParsed, work.stopped);
+				work.Lap("parse the tree");
 			}
 			work.factsBuilt = true;
 			std::size_t functions = 0;
@@ -1028,6 +1092,27 @@ namespace redsquirrel
 	std::string ReviewJobEngine::Collect(std::vector<AgentJobFinding>& out, std::string& note)
 	{
 		State& work = *state;
+		const auto began = std::chrono::steady_clock::now();
+		struct Timed
+		{
+			State& work;
+			std::chrono::steady_clock::time_point began;
+			~Timed()
+			{
+				// Collect runs once before the explain step and once for the card: the times of both are added to one row.
+				const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+				for (ReviewStepTime& time : work.times)
+					if (time.name == "Collect findings")
+					{
+						time.seconds += seconds;
+						return;
+					}
+				ReviewStepTime time;
+				time.name = "Collect findings";
+				time.seconds = seconds;
+				work.times.push_back(std::move(time));
+			}
+		} timed{ work, began };
 		out.clear();
 		if (work.nothing)
 		{
@@ -1231,6 +1316,7 @@ namespace redsquirrel
 		for (const std::string& title : ReviewStepTitles(withModel))
 			setup.script.steps.push_back({ title, "", "" });
 		setup.stepMillisNow = config.stepMillisNow;
+		setup.saveOnlyAtEnd = config.saveOnlyAtEnd;
 
 		handle.engine = std::make_shared<ReviewJobEngine>(config);
 		handle.shared = std::make_shared<ReviewJobShared>();

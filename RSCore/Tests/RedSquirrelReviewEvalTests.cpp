@@ -145,6 +145,7 @@ TEST(ReviewEval, ARunKeepsItsNumbersThroughJson)
 	ReviewRow row = ScoreReview(TwoExpected(), given);
 	row.id = "RX";
 	row.branch = "story/x";
+	row.stepTimes = { { "Changed functions", 0.5, 3, 0.25 }, { "Changed functions: diff", 0.125, 1, 0.0625 } };
 	run.rows = { row };
 	const ReviewRun back = ReviewRunFromJson(ReviewRunToJson(run));
 	EXPECT_EQ(back.slot, "local");
@@ -156,6 +157,16 @@ TEST(ReviewEval, ARunKeepsItsNumbersThroughJson)
 	EXPECT_EQ(back.Tokens(), 40);
 	EXPECT_DOUBLE_EQ(back.Seconds(), 1.5);
 	EXPECT_EQ(back.Score(), "Score 1 of 2 found, 1 invented");
+	EXPECT_FALSE(back.externalAnalysers);   // the eval reviews with the built-in checks only, and the run says so
+	ASSERT_EQ(back.rows[0].stepTimes.size(), 2u);
+	EXPECT_EQ(back.rows[0].stepTimes[1].name, "Changed functions: diff");
+	EXPECT_EQ(back.rows[0].stepTimes[0].gitCalls, 3);
+	EXPECT_DOUBLE_EQ(back.rows[0].stepTimes[0].gitSeconds, 0.25);
+	const std::string plain = ReviewRunText(back, "", false);
+	const std::string verbose = ReviewRunText(back, "", true);
+	EXPECT_EQ(plain.find("Changed functions"), std::string::npos);
+	EXPECT_NE(verbose.find("Changed functions: diff"), std::string::npos);
+	EXPECT_NE(ReviewStepTimesText(back.rows[0].stepTimes).find("(3 git, 0.25 s)"), std::string::npos);
 }
 
 TEST(ReviewEval, TheComparisonNamesWhatMoved)

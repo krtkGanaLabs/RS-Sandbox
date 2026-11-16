@@ -208,6 +208,16 @@ namespace redsquirrel
 
 	// ---- git ---------------------------------------------------------------------------------------------------------------
 
+	namespace
+	{
+		thread_local AgentGitStats gitStats;
+	}
+
+	AgentGitStats AgentGitThreadStats()
+	{
+		return gitStats;
+	}
+
 	AgentGitRun AgentGit(const std::filesystem::path& folder, const std::vector<std::string>& arguments, std::chrono::seconds timeout, const std::string& input)
 	{
 		// No pager, no prompts, no editor, no signing and paths as they are: git must never wait for a person.
@@ -215,7 +225,10 @@ namespace redsquirrel
 			"-c", "commit.gpgsign=false", "-c", "core.editor=true" };
 		full.insert(full.end(), arguments.begin(), arguments.end());
 		static const ProcessEnvironment environment = { { "LC_ALL", "C" }, { "LANGUAGE", "C" }, { "GIT_TERMINAL_PROMPT", "0" }, { "GIT_EDITOR", "true" } };
+		const auto began = std::chrono::steady_clock::now();
 		const ProcessResult run = RunProcess("git", full, folder, input, timeout, environment);
+		++gitStats.calls;
+		gitStats.seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
 		AgentGitRun result;
 		result.ok = run.Succeeded();
 		result.exitCode = run.exitCode;

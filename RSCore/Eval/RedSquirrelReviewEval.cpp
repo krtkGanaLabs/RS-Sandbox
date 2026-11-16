@@ -250,6 +250,7 @@ namespace redsquirrel
 		row.expected = static_cast<int>(reviewCase.expect.size());
 		row.findings = static_cast<int>(given.findings.size());
 		row.seconds = given.seconds;
+		row.stepTimes = given.stepTimes;
 		row.steps = given.steps;
 		row.tokens = given.tokens;
 		row.error = given.error;
@@ -287,10 +288,15 @@ namespace redsquirrel
 	{
 		Json rows = Json::array();
 		for (const ReviewRow& row : run.rows)
+		{
+			Json times = Json::array();
+			for (const ReviewStepTime& time : row.stepTimes)
+				times.push_back({ { "name", time.name }, { "seconds", time.seconds }, { "git_calls", time.gitCalls }, { "git_seconds", time.gitSeconds } });
 			rows.push_back({ { "id", row.id }, { "branch", row.branch }, { "source", row.source }, { "expected", row.expected }, { "found", row.found }, { "missed", row.missed },
 				{ "invented", row.invented }, { "invented_findings", row.inventedFindings }, { "forbidden", row.forbidden }, { "forbidden_findings", row.forbiddenFindings },
-				{ "findings", row.findings }, { "seconds", row.seconds }, { "steps", row.steps }, { "tokens", row.tokens }, { "error", row.error } });
-		return { { "when", run.when }, { "slot", run.slot }, { "rows", rows } };
+				{ "findings", row.findings }, { "seconds", row.seconds }, { "steps", row.steps }, { "tokens", row.tokens }, { "error", row.error }, { "step_times", times } });
+		}
+		return { { "when", run.when }, { "slot", run.slot }, { "external_analysers", run.externalAnalysers }, { "rows", rows } };
 	}
 
 	ReviewRun ReviewRunFromJson(const Json& json)
@@ -300,6 +306,7 @@ namespace redsquirrel
 			return run;
 		run.when = json.value("when", std::string());
 		run.slot = json.value("slot", std::string("rules"));
+		run.externalAnalysers = json.value("external_analysers", false);
 		for (const Json& item : json.value("rows", Json::array()))
 		{
 			if (!item.is_object())
@@ -320,6 +327,9 @@ namespace redsquirrel
 			row.steps = item.value("steps", 0);
 			row.tokens = item.value("tokens", 0);
 			row.error = item.value("error", std::string());
+			for (const Json& time : item.value("step_times", Json::array()))
+				if (time.is_object())
+					row.stepTimes.push_back({ time.value("name", std::string()), time.value("seconds", 0.0), time.value("git_calls", 0), time.value("git_seconds", 0.0) });
 			run.rows.push_back(std::move(row));
 		}
 		return run;
@@ -434,6 +444,8 @@ namespace redsquirrel
 		config.title = "Review " + reviewCase.branch;
 		config.source = setup.source;
 		config.explain = setup.explain;
+		config.saveOnlyAtEnd = true;   // a case's files are written once; the eval has no use for them while the case runs
+		const auto madeAt = std::chrono::steady_clock::now();
 		ReviewJobHandle job = MakeReviewJob(config);
 		if (!job.error.empty())
 		{
@@ -443,6 +455,14 @@ namespace redsquirrel
 		const auto began = std::chrono::steady_clock::now();
 		job.run->Advance(cancel);
 		given.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+		given.stepTimes = job.engine->StepTimes();
+		// What the steps do not account for is the job's own bookkeeping (its journal and saved files) and the making of the job.
+		double inSteps = 0.0;
+		for (const ReviewStepTime& time : given.stepTimes)
+			if (time.name.find(": ") == std::string::npos)
+				inSteps += time.seconds;
+		given.stepTimes.push_back({ "Job bookkeeping (journal, files)", (std::max)(given.seconds - inSteps, 0.0), 0, 0.0 });
+		given.stepTimes.push_back({ "Making the job", std::chrono::duration<double>(began - madeAt).count(), 0, 0.0 });
 		const AgentJobMeta meta = job.run->Meta();
 		given.steps = meta.budget.stepsUsed;
 		given.tokens = meta.budget.tokensUsed;
@@ -702,7 +722,19 @@ namespace redsquirrel
 		return json;
 	}
 
-	std::string ReviewRunText(const ReviewRun& run, const std::string& comparison)
+	std::string ReviewStepTimesText(const std::vector<ReviewStepTime>& times)
+	{
+		std::string text;
+		for (const ReviewStepTime& time : times)
+		{
+			char line[160] = {};
+			std::snprintf(line, sizeof(line), "%.2f s  (%d git, %.2f s)", time.seconds, time.gitCalls, time.gitSeconds);
+			text += (text.empty() ? "" : "\n") + time.name + "  " + line;
+		}
+		return text;
+	}
+
+	std::string ReviewRunText(const ReviewRun& run, const std::string& comparison, bool verbose)
 	{
 		std::string text;
 		for (const ReviewRow& row : run.rows)
@@ -712,6 +744,15 @@ namespace redsquirrel
 			text += row.id + "  " + row.branch + "  found " + std::to_string(row.found) + " of " + std::to_string(row.expected) + "  missed " + std::to_string(row.expected - row.found)
 				+ "  invented " + std::to_string(row.invented) + "  " + seconds + "  " + std::to_string(row.tokens) + " tokens  steps " + std::to_string(row.steps)
 				+ (row.error.empty() ? "" : "  ERROR: " + row.error) + "\n";
+			if (verbose)
+			{
+				for (const ReviewStepTime& time : row.stepTimes)
+				{
+					char line[160] = {};
+					std::snprintf(line, sizeof(line), "%7.3f s  %2d git %7.3f s", time.seconds, time.gitCalls, time.gitSeconds);
+					text += std::string("      ") + line + "  " + time.name + "\n";
+				}
+			}
 			for (const std::string& missed : row.missed)
 				text += "      missed: " + missed + "\n";
 			for (const std::string& invented : row.inventedFindings)

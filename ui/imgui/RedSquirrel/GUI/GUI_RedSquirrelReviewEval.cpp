@@ -130,6 +130,8 @@ namespace redsquirrel
 				ImGui::TableNextColumn();
 				std::snprintf(seconds, sizeof(seconds), "%.2f s", row.seconds);
 				ImGui::TextUnformatted(seconds);
+				if (!row.stepTimes.empty() && ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s", ReviewStepTimesText(row.stepTimes).c_str());   // where the seconds went, step by step
 				ImGui::TableNextColumn();
 				ImGui::Text("%d", row.tokens);
 			}

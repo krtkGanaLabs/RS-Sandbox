@@ -71,6 +71,9 @@ namespace redsquirrel
 		std::function<std::string(std::vector<AgentJobFinding>& findings, std::string& note)> collect;
 		// About how long a step takes, read at every step (so a speed chosen later also reaches a job that already runs). Default: script.stepMillis.
 		std::function<int()> stepMillisNow;
+		// true: the job's files are written once, when it is over (a pause for the person is written too). Every save is a flushed write, which costs
+		// tens of milliseconds each on a disk watched by a virus scanner: the review eval does not need its files before the end.
+		bool saveOnlyAtEnd = false;
 	};
 
 	class AgentJobRun

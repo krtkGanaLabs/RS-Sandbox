@@ -115,6 +115,27 @@ TEST_F(AgentJobsTest, TheJournalIsOnDiskAfterEveryEntry)
 	EXPECT_TRUE(std::filesystem::exists(AgentJobFolder(data, "review-2") / "journal.json"));
 }
 
+TEST_F(AgentJobsTest, ASaveOnlyAtEndJobWritesNothingWhileItRunsAndEverythingWhenItIsOver)
+{
+	AgentJobRunSetup setup = Setup("review", "review-late", AgentJobStubReview(0));
+	setup.saveOnlyAtEnd = true;
+	bool anyFileWhileRunning = false;
+	setup.collect = [&](std::vector<AgentJobFinding>& findings, std::string& note)
+	{
+		anyFileWhileRunning = std::filesystem::exists(AgentJobFolder(data, "review-late") / "job.json");
+		findings.push_back({ "x", "a.cpp", 1, "warning", "t" });
+		note = "one";
+		return std::string("1 finding");
+	};
+	AgentJobRun run(setup);
+	run.Advance();
+	EXPECT_EQ(run.Meta().status, "Done");
+	EXPECT_FALSE(anyFileWhileRunning);
+	EXPECT_TRUE(std::filesystem::exists(AgentJobFolder(data, "review-late") / "job.json"));
+	EXPECT_EQ(AgentJobLoadJournal(data, "review-late").size(), run.Journal().size());
+	EXPECT_EQ(AgentJobLoadFindings(data, "review-late").size(), 1u);
+}
+
 TEST_F(AgentJobsTest, TheStepBudgetStopsAReviewAndKeepsTheFindingsSoFar)
 {
 	AgentJobRunSetup setup = Setup("review", "review-steps", AgentJobStubReview(0));
