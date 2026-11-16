@@ -1,0 +1,572 @@
+{
+ "about": "Known failed Nightly reports for the failure triage eval (see docs/plans/triage.md). Each case holds the failed report, the older reports (newest first) with their suite logs, and the commits in range, written inline; expect lists the groups a right triage names.",
+ "cases": [
+  {
+   "id": "T01",
+   "title": "One test failing in two suites with other numbers is one group; the commit that touches the stack frame is the top suspect",
+   "report": {
+    "started": "2026-11-16 02:30",
+    "commit": "bbbb000",
+    "suites": [
+     {
+      "name": "unit-core",
+      "part": "unit",
+      "log": "[ RUN      ] Axis.RetriggerKeepsTarget\ntests/AxisTests.cpp:12: Failure\nExpected equality of these values:\n  Target()\n    Which is: 12\n  0\n    at src/Axis.cpp:7 in Retrigger\n[  FAILED  ] Axis.RetriggerKeepsTarget (5 ms)\n",
+      "ran": true
+     },
+     {
+      "name": "unit-merge",
+      "part": "unit",
+      "log": "[ RUN      ] Axis.RetriggerKeepsTarget\ntests/AxisTests.cpp:12: Failure\nExpected equality of these values:\n  Target()\n    Which is: 7\n  0\n    at src/Axis.cpp:7 in Retrigger\n[  FAILED  ] Axis.RetriggerKeepsTarget (5 ms)\n",
+      "ran": true
+     }
+    ],
+    "failed": [
+     {
+      "suite": "unit-core",
+      "test": "Axis.RetriggerKeepsTarget"
+     },
+     {
+      "suite": "unit-merge",
+      "test": "Axis.RetriggerKeepsTarget"
+     }
+    ]
+   },
+   "history": [
+    {
+     "started": "2026-11-15 02:30",
+     "commit": "aaaa000",
+     "green": true,
+     "suites": [
+      {
+       "name": "unit-core",
+       "part": "unit",
+       "log": "",
+       "ran": true
+      },
+      {
+       "name": "unit-merge",
+       "part": "unit",
+       "log": "",
+       "ran": true
+      }
+     ]
+    }
+   ],
+   "commits": [
+    {
+     "sha": "c3c3c30",
+     "subject": "docs: describe the axis",
+     "files": [
+      "docs/axis.md"
+     ]
+    },
+    {
+     "sha": "c2c2c20",
+     "subject": "feat(axis): retrigger the move",
+     "files": [
+      "src/Axis.cpp",
+      "src/Axis.h"
+     ]
+    }
+   ],
+   "expect": [
+    {
+     "test": "Axis.RetriggerKeepsTarget",
+     "file": "tests/AxisTests.cpp",
+     "line": 12,
+     "failures": 2,
+     "flaky": false,
+     "top_suspect": "retrigger the move"
+    }
+   ]
+  },
+  {
+   "id": "T02",
+   "title": "The same test and place with two different messages are two groups",
+   "report": {
+    "started": "2026-11-16 02:30",
+    "commit": "bbbb000",
+    "suites": [
+     {
+      "name": "unit-core",
+      "part": "unit",
+      "log": "[ RUN      ] Calc.Adds\ntests/CalcTests.cpp:20: Failure\nExpected: 3\n  Actual: 4\n    at src/Calc.cpp:15 in Add\n[  FAILED  ] Calc.Adds (5 ms)\n",
+      "ran": true
+     },
+     {
+      "name": "unit-merge",
+      "part": "unit",
+      "log": "[ RUN      ] Calc.Adds\ntests/CalcTests.cpp:20: Failure\nExpected: \"ok\"\n  Actual: \"bad\"\n    at src/Calc.cpp:15 in Add\n[  FAILED  ] Calc.Adds (5 ms)\n",
+      "ran": true
+     }
+    ],
+    "failed": [
+     {
+      "suite": "unit-core",
+      "test": "Calc.Adds"
+     },
+     {
+      "suite": "unit-merge",
+      "test": "Calc.Adds"
+     }
+    ]
+   },
+   "history": [
+    {
+     "started": "2026-11-15 02:30",
+     "commit": "aaaa000",
+     "green": true,
+     "suites": [
+      {
+       "name": "unit-core",
+       "part": "unit",
+       "log": "",
+       "ran": true
+      },
+      {
+       "name": "unit-merge",
+       "part": "unit",
+       "log": "",
+       "ran": true
+      }
+     ]
+    }
+   ],
+   "commits": [
+    {
+     "sha": "d1d1d10",
+     "subject": "fix(calc): carry the digit",
+     "files": [
+      "src/Calc.cpp"
+     ]
+    }
+   ],
+   "expect": [
+    {
+     "test": "Calc.Adds",
+     "file": "tests/CalcTests.cpp",
+     "line": 20,
+     "failures": 1,
+     "flaky": false,
+     "top_suspect": "carry the digit"
+    },
+    {
+     "test": "Calc.Adds",
+     "file": "tests/CalcTests.cpp",
+     "line": 20,
+     "failures": 1,
+     "flaky": false,
+     "top_suspect": "carry the digit"
+    }
+   ]
+  },
+  {
+   "id": "T03",
+   "title": "Failed with the same signature in an older night and passed in others: flaky, no suspect touches the files",
+   "report": {
+    "started": "2026-11-16 02:30",
+    "commit": "bbbb000",
+    "suites": [
+     {
+      "name": "unit-io",
+      "part": "unit",
+      "log": "[ RUN      ] Io.ReadsBackSmall\ntests/IoTests.cpp:30: Failure\n02:31:42.903 reading /tmp/rs-io-3/small.bin\nExpected equality of these values:\n  ReadBack()\n    Which is: 3\n  8\n    at src/Io.cpp:41 in Io::ReadBack\n[  FAILED  ] Io.ReadsBackSmall (5 ms)\n",
+      "ran": true
+     }
+    ],
+    "failed": [
+     {
+      "suite": "unit-io",
+      "test": "Io.ReadsBackSmall"
+     }
+    ]
+   },
+   "history": [
+    {
+     "started": "2026-11-15 02:30",
+     "commit": "aaaa000",
+     "green": true,
+     "suites": [
+      {
+       "name": "unit-io",
+       "part": "unit",
+       "log": "[ RUN      ] Io.ReadsBackSmall\n[       OK ] Io.ReadsBackSmall (1 ms)\n",
+       "ran": true
+      }
+     ]
+    },
+    {
+     "started": "2026-11-14 02:30",
+     "commit": "aaaa000",
+     "green": false,
+     "suites": [
+      {
+       "name": "unit-io",
+       "part": "unit",
+       "log": "[ RUN      ] Io.ReadsBackSmall\ntests/IoTests.cpp:30: Failure\n02:30:07.120 reading /tmp/rs-io-5/small.bin\nExpected equality of these values:\n  ReadBack()\n    Which is: 5\n  8\n    at src/Io.cpp:41 in Io::ReadBack\n[  FAILED  ] Io.ReadsBackSmall (5 ms)\n",
+       "ran": true
+      }
+     ],
+     "failed": [
+      {
+       "suite": "unit-io",
+       "test": "Io.ReadsBackSmall"
+      }
+     ]
+    },
+    {
+     "started": "2026-11-13 02:30",
+     "commit": "aaaa000",
+     "green": true,
+     "suites": [
+      {
+       "name": "unit-io",
+       "part": "unit",
+       "log": "[ RUN      ] Io.ReadsBackSmall\n[       OK ] Io.ReadsBackSmall (1 ms)\n",
+       "ran": true
+      }
+     ]
+    }
+   ],
+   "commits": [
+    {
+     "sha": "e1e1e10",
+     "subject": "feat(ui): rename a button",
+     "files": [
+      "src/Button.cpp"
+     ]
+    }
+   ],
+   "expect": [
+    {
+     "test": "Io.ReadsBackSmall",
+     "file": "tests/IoTests.cpp",
+     "line": 30,
+     "failures": 1,
+     "flaky": true,
+     "top_suspect": "none"
+    }
+   ]
+  },
+  {
+   "id": "T04",
+   "title": "A test that failed in every older night is not flaky; a test whose older failure had another message is not flaky either",
+   "report": {
+    "started": "2026-11-16 02:30",
+    "commit": "bbbb000",
+    "suites": [
+     {
+      "name": "unit-io",
+      "part": "unit",
+      "log": "[ RUN      ] Io.ReadsBackSmall\ntests/IoTests.cpp:30: Failure\n02:31:42.903 reading /tmp/rs-io-3/small.bin\nExpected equality of these values:\n  ReadBack()\n    Which is: 3\n  8\n    at src/Io.cpp:41 in Io::ReadBack\n[  FAILED  ] Io.ReadsBackSmall (5 ms)\n[ RUN      ] Axis.RetriggerKeepsTarget\ntests/AxisTests.cpp:12: Failure\nExpected equality of these values:\n  Target()\n    Which is: 9\n  0\n    at src/Axis.cpp:7 in Retrigger\n[  FAILED  ] Axis.RetriggerKeepsTarget (5 ms)\n",
+      "ran": true
+     }
+    ],
+    "failed": [
+     {
+      "suite": "unit-io",
+      "test": "Io.ReadsBackSmall"
+     },
+     {
+      "suite": "unit-io",
+      "test": "Axis.RetriggerKeepsTarget"
+     }
+    ]
+   },
+   "history": [
+    {
+     "started": "2026-11-15 02:30",
+     "commit": "aaaa000",
+     "green": false,
+     "suites": [
+      {
+       "name": "unit-io",
+       "part": "unit",
+       "log": "[ RUN      ] Io.ReadsBackSmall\ntests/IoTests.cpp:30: Failure\n02:30:07.120 reading /tmp/rs-io-5/small.bin\nExpected equality of these values:\n  ReadBack()\n    Which is: 5\n  8\n    at src/Io.cpp:41 in Io::ReadBack\n[  FAILED  ] Io.ReadsBackSmall (5 ms)\n[ RUN      ] Axis.RetriggerKeepsTarget\ntests/AxisTests.cpp:12: Failure\nSomething else broke\n    at src/Axis.cpp:7 in Retrigger\n[  FAILED  ] Axis.RetriggerKeepsTarget (5 ms)\n",
+       "ran": true
+      }
+     ],
+     "failed": [
+      {
+       "suite": "unit-io",
+       "test": "Io.ReadsBackSmall"
+      },
+      {
+       "suite": "unit-io",
+       "test": "Axis.RetriggerKeepsTarget"
+      }
+     ]
+    },
+    {
+     "started": "2026-11-14 02:30",
+     "commit": "9999000",
+     "green": false,
+     "suites": [
+      {
+       "name": "unit-io",
+       "part": "unit",
+       "log": "[ RUN      ] Io.ReadsBackSmall\ntests/IoTests.cpp:30: Failure\n02:30:09.001 reading /tmp/rs-io-8/small.bin\nExpected equality of these values:\n  ReadBack()\n    Which is: 8\n  8\n    at src/Io.cpp:41 in Io::ReadBack\n[  FAILED  ] Io.ReadsBackSmall (5 ms)\n[ RUN      ] Axis.RetriggerKeepsTarget\n[       OK ] Axis.RetriggerKeepsTarget (1 ms)\n",
+       "ran": true
+      }
+     ],
+     "failed": [
+      {
+       "suite": "unit-io",
+       "test": "Io.ReadsBackSmall"
+      }
+     ]
+    },
+    {
+     "started": "2026-11-13 02:30",
+     "commit": "8888000",
+     "green": true,
+     "suites": [
+      {
+       "name": "unit-other",
+       "part": "unit",
+       "log": "",
+       "ran": true
+      }
+     ]
+    }
+   ],
+   "commits": [
+    {
+     "sha": "f1f1f10",
+     "subject": "feat(axis): retrigger the move",
+     "files": [
+      "src/Axis.cpp"
+     ]
+    }
+   ],
+   "expect": [
+    {
+     "test": "Axis.RetriggerKeepsTarget",
+     "file": "tests/AxisTests.cpp",
+     "line": 12,
+     "failures": 1,
+     "flaky": false,
+     "top_suspect": "retrigger the move"
+    },
+    {
+     "test": "Io.ReadsBackSmall",
+     "file": "tests/IoTests.cpp",
+     "line": 30,
+     "failures": 1,
+     "flaky": false,
+     "top_suspect": "none"
+    }
+   ]
+  },
+  {
+   "id": "T05",
+   "title": "A failure whose suite has no log still forms a group, without a location and without suspects",
+   "report": {
+    "started": "2026-11-16 02:30",
+    "commit": "bbbb000",
+    "suites": [
+     {
+      "name": "unit-core",
+      "part": "unit",
+      "log": "",
+      "ran": true
+     }
+    ],
+    "failed": [
+     {
+      "suite": "unit-core",
+      "test": "Net.Connects"
+     }
+    ]
+   },
+   "history": [
+    {
+     "started": "2026-11-15 02:30",
+     "commit": "aaaa000",
+     "green": true,
+     "suites": [
+      {
+       "name": "unit-core",
+       "part": "unit",
+       "log": "",
+       "ran": true
+      }
+     ]
+    }
+   ],
+   "commits": [
+    {
+     "sha": "a1a1a10",
+     "subject": "feat(net): retry",
+     "files": [
+      "src/Net.cpp"
+     ]
+    }
+   ],
+   "expect": [
+    {
+     "test": "Net.Connects",
+     "file": "",
+     "line": 0,
+     "failures": 1,
+     "flaky": false,
+     "top_suspect": "none"
+    }
+   ]
+  },
+  {
+   "id": "T06",
+   "title": "Commits rank by the files they touch: assert file, top stack frame, other frames, the test file; a commit touching none is dropped",
+   "report": {
+    "started": "2026-11-16 02:30",
+    "commit": "bbbb000",
+    "suites": [
+     {
+      "name": "unit-core",
+      "part": "unit",
+      "log": "[ RUN      ] Watcher.CountsStarts\ntests/WatcherTests.cpp:9: Failure\nExpected: 1 started\n  Actual: 2 started\n    at src/Watcher.cpp:9 in Watcher::Start\n    at src/RetriggerState.h:2 in retrigger_state\n[  FAILED  ] Watcher.CountsStarts (5 ms)\n",
+      "ran": true
+     }
+    ],
+    "failed": [
+     {
+      "suite": "unit-core",
+      "test": "Watcher.CountsStarts"
+     }
+    ]
+   },
+   "history": [
+    {
+     "started": "2026-11-15 02:30",
+     "commit": "aaaa000",
+     "green": true,
+     "suites": [
+      {
+       "name": "unit-core",
+       "part": "unit",
+       "log": "",
+       "ran": true
+      }
+     ]
+    }
+   ],
+   "commits": [
+    {
+     "sha": "5555550",
+     "subject": "chore: bump the version",
+     "files": [
+      "VERSION"
+     ]
+    },
+    {
+     "sha": "4444440",
+     "subject": "feat(axis): retrigger state",
+     "files": [
+      "src/RetriggerState.h"
+     ]
+    },
+    {
+     "sha": "3333330",
+     "subject": "feat(axis): watch the retrigger",
+     "files": [
+      "src/Watcher.cpp"
+     ]
+    },
+    {
+     "sha": "2222220",
+     "subject": "test(watcher): count the starts",
+     "files": [
+      "tests/WatcherTests.cpp"
+     ]
+    }
+   ],
+   "expect": [
+    {
+     "test": "Watcher.CountsStarts",
+     "file": "tests/WatcherTests.cpp",
+     "line": 9,
+     "failures": 1,
+     "flaky": false,
+     "top_suspect": "count the starts"
+    }
+   ]
+  },
+  {
+   "id": "T07",
+   "title": "Numbers, times, paths and addresses in the message do not split a group; a test that passed is not reported",
+   "report": {
+    "started": "2026-11-16 02:30",
+    "commit": "bbbb000",
+    "suites": [
+     {
+      "name": "unit-core",
+      "part": "unit",
+      "log": "[ RUN      ] Timing.Logs\ntests/TimingTests.cpp:44: Failure\nValue of: Elapsed()\n  Actual: 1523 ms at 2026-11-15 21:14:09\nExpected: under 500 ms in C:\\build\\a1\\out\\timing.log (0x7ffd12aa4c10)\n    at src/Timing.cpp:12 in LogTiming\n[  FAILED  ] Timing.Logs (5 ms)\n[ RUN      ] Timing.Other\n[       OK ] Timing.Other (1 ms)\n",
+      "ran": true
+     },
+     {
+      "name": "unit-merge",
+      "part": "unit",
+      "log": "[ RUN      ] Timing.Logs\ntests/TimingTests.cpp:44: Failure\nValue of: Elapsed()\n  Actual: 987 ms at 2026-11-16 02:31:55\nExpected: under 500 ms in D:\\work\\b7\\out\\timing.log (0x00007ff6bb190e20)\n    at src/Timing.cpp:12 in LogTiming\n[  FAILED  ] Timing.Logs (5 ms)\n",
+      "ran": true
+     }
+    ],
+    "failed": [
+     {
+      "suite": "unit-core",
+      "test": "Timing.Logs"
+     },
+     {
+      "suite": "unit-merge",
+      "test": "Timing.Logs"
+     }
+    ]
+   },
+   "history": [
+    {
+     "started": "2026-11-15 02:30",
+     "commit": "aaaa000",
+     "green": true,
+     "suites": [
+      {
+       "name": "unit-core",
+       "part": "unit",
+       "log": "",
+       "ran": true
+      },
+      {
+       "name": "unit-merge",
+       "part": "unit",
+       "log": "",
+       "ran": true
+      }
+     ]
+    }
+   ],
+   "commits": [
+    {
+     "sha": "7777770",
+     "subject": "feat(log): log the timing",
+     "files": [
+      "src/Timing.cpp",
+      "src/Log.h"
+     ]
+    }
+   ],
+   "expect": [
+    {
+     "test": "Timing.Logs",
+     "file": "tests/TimingTests.cpp",
+     "line": 44,
+     "failures": 2,
+     "flaky": false,
+     "top_suspect": "log the timing"
+    }
+   ],
+   "must_not": [
+    "Timing.Other"
+   ]
+  }
+ ]
+}

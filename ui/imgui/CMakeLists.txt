@@ -295,6 +295,9 @@ add_custom_command(TARGET RedSquirrelApp POST_BUILD
 # The PR review cases next to the app the same way (<program folder>/data/eval/reviews.json).
 add_custom_command(TARGET RedSquirrelApp POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/eval/reviews.json" "$<TARGET_FILE_DIR:RedSquirrelApp>/data/eval/reviews.json")
+# The failure triage cases the same way (<program folder>/data/eval/triage.json).
+add_custom_command(TARGET RedSquirrelApp POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/eval/triage.json" "$<TARGET_FILE_DIR:RedSquirrelApp>/data/eval/triage.json")
 add_executable(RedSquirrelHostStub WIN32 standalone_host.cpp ${REDSQUIRREL_ICON} ${REDSQUIRREL_IMGUI_SOURCES})
 foreach(target RedSquirrelApp RedSquirrelHostStub)
     target_include_directories(${target} PRIVATE "${IMGUI_BACKENDS_DIR}")
@@ -326,7 +329,7 @@ endif()
 
 install(TARGETS RedSquirrelApp RUNTIME DESTINATION .)
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../../data/guideme" DESTINATION data)
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/eval/answers.json" "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/eval/reviews.json" DESTINATION data/eval)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/eval/answers.json" "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/eval/reviews.json" "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/eval/triage.json" DESTINATION data/eval)
 
 # --- unit tests (GoogleTest) ------------------------------------------------
 # Offline by design: point GTEST_ROOT at a local googletest source folder, e.g.

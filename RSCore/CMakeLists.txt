@@ -223,6 +223,9 @@ add_library(RSCore STATIC
     Nightly/RedSquirrelNightlyDemo.cpp
     Nightly/RedSquirrelNightlyReal.cpp
     Nightly/RedSquirrelNightlyStatic.cpp
+    Triage/RedSquirrelTriage.cpp
+    Triage/RedSquirrelTriageDemo.cpp
+    Triage/RedSquirrelTriageSources.cpp
     Git/RedSquirrelBranchReplay.cpp
     Git/RedSquirrelGitPlace.cpp
     Git/RedSquirrelGitWorkspace.cpp
@@ -251,6 +254,7 @@ add_library(RSCore STATIC
     Llm/RedSquirrelFakeLlama.cpp
     Eval/RedSquirrelAnswerEval.cpp
     Eval/RedSquirrelReviewEval.cpp
+    Eval/RedSquirrelTriageEval.cpp
     Llm/RedSquirrelM365Copilot.cpp
     Llm/RedSquirrelQuickModel.cpp
     Mcp/RedSquirrelMcpClient.cpp
@@ -274,6 +278,7 @@ target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Flow"
     "${CMAKE_CURRENT_SOURCE_DIR}/Gear"
     "${CMAKE_CURRENT_SOURCE_DIR}/Nightly"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Triage"
     "${CMAKE_CURRENT_SOURCE_DIR}/Git"
     "${CMAKE_CURRENT_SOURCE_DIR}/GuideMe"
     "${CMAKE_CURRENT_SOURCE_DIR}/Index"
@@ -352,6 +357,8 @@ set_source_files_properties(Eval/RedSquirrelAnswerEval.cpp PROPERTIES
     COMPILE_DEFINITIONS "REDSQUIRREL_SOURCE_ANSWERS=\"${CMAKE_CURRENT_SOURCE_DIR}/../tests/eval/answers.json\"")
 set_source_files_properties(Eval/RedSquirrelReviewEval.cpp PROPERTIES
     COMPILE_DEFINITIONS "REDSQUIRREL_SOURCE_REVIEWS=\"${CMAKE_CURRENT_SOURCE_DIR}/../tests/eval/reviews.json\"")
+set_source_files_properties(Eval/RedSquirrelTriageEval.cpp PROPERTIES
+    COMPILE_DEFINITIONS "REDSQUIRREL_SOURCE_TRIAGE=\"${CMAKE_CURRENT_SOURCE_DIR}/../tests/eval/triage.json\"")
 
 # rs: the command line and MCP server on the same commands as the app.
 add_executable(RedSquirrelCli Cli/RedSquirrelCliMain.cpp)
@@ -402,6 +409,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelNightlyRealTests.cpp
         Tests/RedSquirrelNightlyStaticTests.cpp
         Tests/RedSquirrelNightlyNodeTests.cpp
+        Tests/RedSquirrelTriageTests.cpp
         Tests/RedSquirrelBranchReplayTests.cpp
         Tests/RedSquirrelGitTests.cpp
         Tests/RedSquirrelGraphLayoutTests.cpp
@@ -509,6 +517,7 @@ if(TARGET GTest::gtest_main)
         REDSQUIRREL_WORLD_FACTS="${CMAKE_CURRENT_SOURCE_DIR}/../tests/golden/world_facts.json"
         REDSQUIRREL_ANSWERS="${CMAKE_CURRENT_SOURCE_DIR}/../tests/eval/answers.json"
         REDSQUIRREL_REVIEWS="${CMAKE_CURRENT_SOURCE_DIR}/../tests/eval/reviews.json"
+        REDSQUIRREL_TRIAGE="${CMAKE_CURRENT_SOURCE_DIR}/../tests/eval/triage.json"
         REDSQUIRREL_FOCUS_REPO_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/../tests/ui/fixtures/focus_repo.sh"
         REDSQUIRREL_GUIDEME_DATA="${CMAKE_CURRENT_SOURCE_DIR}/../data/guideme"
         REDSQUIRREL_GUIDEME_BROKEN="${CMAKE_CURRENT_SOURCE_DIR}/../tests/ui/fixtures/guideme/broken")

@@ -615,6 +615,8 @@ namespace redsquirrel
 	{
 		Json json = { { "version", 1 }, { "seq", report.seq }, { "started", report.started }, { "seconds", report.seconds }, { "overall", report.overall },
 			{ "manual", report.manual }, { "caught_up", report.caughtUp }, { "failed", report.FailedCount() }, { "flaky_count", report.FlakyCount() } };
+		if (!report.commit.empty())
+			json["commit"] = report.commit;
 		json["steps"] = Json::array();
 		for (const NightlyStepReport& step : report.steps)
 			json["steps"].push_back(StepToJson(step));
@@ -645,6 +647,7 @@ namespace redsquirrel
 		report.overall = json.value("overall", "");
 		report.manual = json.value("manual", false);
 		report.caughtUp = json.value("caught_up", false);
+		report.commit = json.value("commit", "");
 		if (json.contains("steps") && json["steps"].is_array())
 			for (const Json& item : json["steps"])
 				report.steps.push_back(StepFromJson(item));
