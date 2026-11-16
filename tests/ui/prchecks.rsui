@@ -52,6 +52,9 @@ click "L1 Team"
 
 # The review's Checks tab (Reviews), and a finding opened in Code at its line.
 click "Reviews"
+# Reviews starts on its list of branch cards (the My PRs page keeps its own page): open the checked-out branch's review first.
+click "feature/backend-timing-log"
+expect item "Packet"
 click "Checks" in "PR"
 expect item "Re-run checks"
 screenshot "05-review-checks"
