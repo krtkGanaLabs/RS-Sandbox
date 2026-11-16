@@ -23,6 +23,27 @@ namespace redsquirrel
 {
 	namespace
 	{
+		// For a failed `expect clipboard`: what the clipboard held instead, so an intermittent miss shows whether it was empty,
+		// unreadable (another program holding it) or overwritten by other text.
+		std::string ClipboardNote(const RedSquirrelUiScript::Step& step)
+		{
+			if (step.verb != "expect clipboard")
+				return std::string();
+			const char* clipboard = ImGui::GetClipboardText();
+			if (clipboard == nullptr)
+				return " (the clipboard could not be read)";
+			std::string head(clipboard);
+			const std::size_t bytes = head.size();
+			head = head.substr(0, 60);
+			for (char& c : head)
+				if (c == '\n' || c == '\r' || c == '|')
+					c = ' ';
+			return " (the clipboard holds " + std::to_string(bytes) + " bytes: \"" + head + "\")";
+		}
+	}
+
+	namespace
+	{
 		// One item drawn in the last frame: its label as written, as shown, its window and where it was visible.
 		struct SeenItem
 		{
@@ -1349,7 +1370,7 @@ namespace redsquirrel
 				phase = 0;
 			if (late)
 				return (fail(!step.negated && coveredItem != nullptr ? "\"" + step.argument + "\" is covered by \"" + coveredItem->coveredBy + "\"" : step.negated ? "still there after " + std::to_string(static_cast<int>(stepTimeout)) + " s"
-					: "not there after " + std::to_string(static_cast<int>(stepTimeout)) + " s"));
+					: "not there after " + std::to_string(static_cast<int>(stepTimeout)) + " s" + ClipboardNote(step)));
 			return std::nullopt;
 		}
 		if (step.verb == "screenshot")
