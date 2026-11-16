@@ -45,6 +45,8 @@ namespace redsquirrel
 	std::string AgentCopyStart(const Json& arguments);
 	// The last clipboard copy by the action or the button, for scripts and tests.
 	std::string AgentCopyLastKind();
+	// agent_copy_last: "waiting", "ok" or "failed:<reason>" for the last agent.copy (absent before the first).
+	Json AgentCopyStateJson();
 	// The Ask panel's "In context" items (title, text) as one agent prompt, copied to the clipboard.
 	std::string AgentCopyContext(const std::vector<std::pair<std::string, std::string>>& items, const std::string& sessionName);
 }

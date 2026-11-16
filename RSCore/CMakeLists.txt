@@ -390,6 +390,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelModelNodesTests.cpp
         Tests/RedSquirrelAgentLoopTests.cpp
         Tests/RedSquirrelAgentPacketTests.cpp
+        Tests/RedSquirrelAgentCopyLedgerTests.cpp
         Tests/RedSquirrelAgentBranchTests.cpp
         Tests/RedSquirrelAgentJobsTests.cpp
         Tests/RedSquirrelAgentToolsTests.cpp

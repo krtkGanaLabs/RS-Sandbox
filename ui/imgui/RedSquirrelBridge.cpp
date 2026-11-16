@@ -689,7 +689,7 @@ void RedSquirrelBridge::RunPersonCommand(const std::string& name, const Json& ar
     });
 }
 
-void RedSquirrelBridge::RunCommand(const std::string& name, const Json& arguments, const std::string& tag) {
+void RedSquirrelBridge::RunCommand(const std::string& name, const Json& arguments, const std::string& tag, bool quick) {
     if (!session_.IsOpen()) {
         PushEvent(Failure(EventType::CommandRun, "Open a repository first", {}, tag));
         return;
@@ -700,13 +700,18 @@ void RedSquirrelBridge::RunCommand(const std::string& name, const Json& argument
         CommandCaller caller;
         caller.client = "ui";
         caller.maxTier = CommandTier::Navigate;   // the console reads; changes go through their own buttons
-        const CommandResult result = registry->Run(name, arguments, caller);
-        if (!result.error.empty())
-            return Failure(EventType::CommandRun, result.error, repoId, tag);
-        Event answer = Answer(EventType::CommandRun, result.data, repoId, tag);
-        answer.text = result.text;
-        return answer;
-    });
+        try {
+            const CommandResult result = registry->Run(name, arguments, caller);
+            if (!result.error.empty())
+                return Failure(EventType::CommandRun, result.error, repoId, tag);
+            Event answer = Answer(EventType::CommandRun, result.data, repoId, tag);
+            answer.text = result.text;
+            return answer;
+        } catch (const std::exception& problem) {
+            // Keep the tag: an untagged failure is a Health event no caller waits for, and the caller would wait for ever.
+            return Failure(EventType::CommandRun, std::string(name) + " threw: " + problem.what(), repoId, tag);
+        }
+    }, quick ? Lane::Quick : Lane::Main);
 }
 
 void RedSquirrelBridge::ReadModulePages(const std::string& repoId, const std::vector<std::string>& modules) {

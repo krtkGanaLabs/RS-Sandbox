@@ -155,7 +155,8 @@ public:
                          const std::string& cachedHeadTip = {});
     // A command from the console or the notebook line, run through the registry as the person.
     // EventType::CommandRun with the text; ctxStr is the tag the caller gave.
-    void RunCommand(const std::string& name, const Json& arguments, const std::string& tag);
+    // quick: on the Quick lane, which never waits behind a slow request of the Main lane (the Copy to agent context).
+    void RunCommand(const std::string& name, const Json& arguments, const std::string& tag, bool quick = false);
     // The same for a button a person clicked: up to the Approve tier (approving a test suite, running it).
     // Never called for agents or hosts; they go through their own callers.
     void RunPersonCommand(const std::string& name, const Json& arguments, const std::string& tag);

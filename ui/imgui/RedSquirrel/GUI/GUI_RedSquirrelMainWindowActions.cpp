@@ -243,6 +243,7 @@ namespace redsquirrel
 		state["index_ready"] = navigator.IndexReady() ? "yes" : "no";
 		state["home_loading"] = HomeCardsLoading() ? "yes" : "no";   // a Home card still shows grey bars; `expect screenshot` waits for it
 		state.update(nightly.StateJson());   // nightly_status, nightly_failed, nightly_flaky, nightly_step, nightly_lane, nightly_next ...
+		state.update(AgentCopyStateJson());   // agent_copy_last
 		state.update(AgentSendStateJson());   // agent_copy_content_id, agent_packet_*, agent_exec_*, agent_job_*, agent_network ...
 		state.update(JobsStateJson());   // jobs_*, job_* of the Jobs place
 		state.update(AgentBranchStateJson());   // the agent branch's job: agent_branch, agent_worktree_*, agent_review_*, agent_commits_waiting ...; its status and counts win

@@ -20,6 +20,8 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelAgentContext.h"
+#include "RedSquirrelAgentCopyLedger.h"
+#include "RedSquirrelLog.h"
 #include "RedSquirrelAgentPacket.h"
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelPaths.h"
@@ -76,7 +78,21 @@ namespace redsquirrel
 			std::map<ImGuiID, int> depths;                     // 0 Small, 1 Large, per button
 			std::map<ImGuiID, double> copiedAt;                // per button, for its short confirmation
 			std::string lastKind;
+			AgentCopyLedger ledger;                            // how each agent.copy ended: ok, or why not
+			std::string clipboardKey;                          // the agent.copy key whose clipboard write is being retried
 		};
+
+		constexpr double kAnswerSeconds = 25.0;                // the script waits 30 s for the clipboard; say why before that
+
+		double WallSeconds()
+		{
+			return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		}
+
+		std::string ShortKey(const std::string& key)
+		{
+			return key.size() > 160 ? key.substr(0, 160) + "..." : key;
+		}
 
 		State& Shared()
 		{
@@ -96,7 +112,7 @@ namespace redsquirrel
 				state.tags[tag] = key;
 				slot.waiting = true;
 				slot.asked = now;
-				state.bridge->RunCommand("agent_context", arguments, tag);
+				state.bridge->RunCommand("agent_context", arguments, tag, true);
 			}
 			return slot;
 		}
@@ -133,7 +149,8 @@ namespace redsquirrel
 			return frames;
 		}
 
-		void SetClipboard(const std::string& raw)
+		// True when the text is on the clipboard now; false when it is kept to be retried by AgentCopyPump.
+		bool SetClipboard(const std::string& raw)
 		{
 			// Valid UTF-8 only: Windows turns a stray byte into U+FFFD, the read-back then never equals the text, and the copy would be
 			// "retried" (the whole clipboard rewritten every frame) for ten seconds or more.
@@ -142,11 +159,12 @@ namespace redsquirrel
 			for (int attempt = 0; attempt < 8; ++attempt)
 			{
 				if (TryClipboard(text))
-					return;
+					return true;
 				std::this_thread::sleep_for(std::chrono::milliseconds(25));
 			}
 			PendingClipboard() = text;
 			PendingFrames() = 600;   // about ten seconds of frames
+			return false;
 		}
 
 		// The text that goes to the clipboard: the prompt contexts' headers and footers around the packet, the page request (when
@@ -159,7 +177,7 @@ namespace redsquirrel
 
 		// Starts the copy of a slot. The clipboard is written here, at once (it is cheap, and an action or a script must find the text there);
 		// only the packet for Send to is built by a job, and adopted by AgentCopyPump when it is done.
-		void Put(const Slot& slot, const std::string& kind, ImGuiID button, const std::string& pageRequest = std::string())
+		void Put(const Slot& slot, const std::string& kind, ImGuiID button, const std::string& pageRequest = std::string(), const std::string& actionKey = std::string())
 		{
 			AgentSendCopy copy;
 			copy.markdown = slot.markdown;
@@ -172,7 +190,15 @@ namespace redsquirrel
 			copy.notes = slot.notes;
 			State& state = Shared();
 			const std::string text = ClipboardText(slot.markdown, pageRequest);
-			SetClipboard(text);
+			const bool taken = SetClipboard(text);
+			if (!actionKey.empty())
+			{
+				Log(LogLevel::Info, "agent.copy: clipboard " + std::string(taken ? "written" : "busy, retrying") + " (" + std::to_string(text.size()) + " bytes) for " + ShortKey(actionKey));
+				if (taken)
+					state.ledger.Written(actionKey, true);
+				else
+					state.clipboardKey = actionKey;
+			}
 			{
 				const SlowScope slow("remember prompt", SlowKind::Wait);
 				WorkState::Instance().RememberPrompt("agent", text);   // Memory lists it under Recent prompts (memory only; the file is saved later)
@@ -215,13 +241,28 @@ namespace redsquirrel
 	{
 		if (Shared().putting.job != nullptr && Shared().putting.job->done.load())
 			FinishPut();
+		State& state = Shared();
+		for (const std::string& key : state.ledger.Expire(WallSeconds(), kAnswerSeconds))
+		{
+			state.copyWhenReady.erase(key);
+			Log(LogLevel::Warning, "agent.copy: no answer from agent_context after " + std::to_string(static_cast<int>(kAnswerSeconds)) + " s for " + ShortKey(key));
+		}
 		std::string& pending = PendingClipboard();
 		if (pending.empty())
 			return;
 		// Read first: when the text is already there, nothing is written again.
 		const char* now = ImGui::GetClipboardText();
-		if ((now != nullptr && std::strcmp(now, pending.c_str()) == 0) || TryClipboard(pending) || --PendingFrames() <= 0)
+		const bool taken = (now != nullptr && std::strcmp(now, pending.c_str()) == 0) || TryClipboard(pending);
+		if (taken || --PendingFrames() <= 0)
+		{
 			pending.clear();
+			if (!state.clipboardKey.empty())
+			{
+				Log(taken ? LogLevel::Info : LogLevel::Warning, std::string("agent.copy: clipboard ") + (taken ? "written on a retry" : "stayed busy, given up") + " for " + ShortKey(state.clipboardKey));
+				state.ledger.Written(state.clipboardKey, taken, "the clipboard stayed busy for 10 s (another program holds it)");
+				state.clipboardKey.clear();
+			}
+		}
 	}
 
 	void AttachAgentCopy(RedSquirrelBridge& bridge)
@@ -236,9 +277,17 @@ namespace redsquirrel
 		State& state = Shared();
 		const auto tag = state.tags.find(event.ctxStr);
 		if (tag == state.tags.end())
+		{
+			Log(LogLevel::Warning, "agent.copy: answer " + event.ctxStr + " has no tag (ok=" + std::string(event.ok ? "yes" : "no") + ")");
 			return;
+		}
 		const std::string key = tag->second;
 		state.tags.erase(tag);
+		if (state.copyWhenReady.count(key) != 0)
+		{
+			Log(event.ok ? LogLevel::Info : LogLevel::Warning, "agent.copy: answer " + event.ctxStr + " ok=" + (event.ok ? "yes" : "no") + (event.ok ? "" : " error=" + event.error) + " for " + ShortKey(key));
+			state.ledger.Arrived(key, event.ok, event.error, WallSeconds());
+		}
 		Slot& slot = state.slots[key];
 		slot.waiting = false;
 		slot.ok = event.ok;
@@ -267,7 +316,7 @@ namespace redsquirrel
 					slot.notIncluded.push_back(line.get<std::string>());
 		}
 		if (state.copyWhenReady.erase(key) != 0 && event.ok)
-			Put(slot, event.payload.value("kind", std::string()), 0);
+			Put(slot, event.payload.value("kind", std::string()), 0, std::string(), key);
 	}
 
 	std::string AgentCopyStart(const Json& arguments)
@@ -283,6 +332,8 @@ namespace redsquirrel
 		slot.asked = -1000.0;   // always fresh for an action
 		slot.waiting = false;   // an answer still on its way is replaced by this ask
 		state.copyWhenReady.insert(key);
+		state.ledger.Begin(key, WallSeconds());
+		Log(LogLevel::Info, "agent.copy: ask " + ShortKey(key));
 		Ask(key, asked);
 		return std::string();
 	}
@@ -310,6 +361,15 @@ namespace redsquirrel
 		WorkState::Instance().RememberPrompt("agent", markdown);
 		Shared().lastKind = "context";
 		return markdown;
+	}
+
+	Json AgentCopyStateJson()
+	{
+		const std::string& last = Shared().ledger.Last();
+		Json state = Json::object();
+		if (!last.empty())
+			state["agent_copy_last"] = last;   // waiting, ok, or failed:<reason>
+		return state;
 	}
 
 	std::string AgentCopyLastKind()
@@ -350,7 +410,7 @@ namespace redsquirrel
 					state.tags[tag] = key;
 					slot.waiting = true;
 					slot.asked = now;
-					state.bridge->RunCommand("agent_context", asked, tag);
+					state.bridge->RunCommand("agent_context", asked, tag, true);
 				}
 			}
 			return slot;
