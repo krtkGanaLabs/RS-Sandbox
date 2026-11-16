@@ -226,6 +226,7 @@ add_library(RSCore STATIC
     Nightly/RedSquirrelNightlyDemo.cpp
     Nightly/RedSquirrelNightlyReal.cpp
     Nightly/RedSquirrelNightlyStatic.cpp
+    Nightly/RedSquirrelNightlySummary.cpp
     Triage/RedSquirrelTriage.cpp
     Triage/RedSquirrelTriageDemo.cpp
     Triage/RedSquirrelTriageSources.cpp
@@ -417,6 +418,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelNightlyNodeTests.cpp
         Tests/RedSquirrelTriageTests.cpp
         Tests/RedSquirrelTriageJobTests.cpp
+        Tests/RedSquirrelNightlySummaryTests.cpp
         Tests/RedSquirrelBisectTests.cpp
         Tests/RedSquirrelBisectJobTests.cpp
         Tests/RedSquirrelBranchReplayTests.cpp
