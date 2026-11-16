@@ -284,6 +284,14 @@
    ]
   },
   {
+   "name": "mergeflow",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": true,
+   "purpose": "Nested Merge agent branch flow: a Task job calls it through Run flow (nested journal rows); clean merge then Confirm fast-forwards the person's branch; a conflict rules cannot resolve stops with Needs you and touches nothing; a dirty working copy refuses Confirm."
+  },
+  {
    "name": "nightly",
    "maker": "focus",
    "tier": "merge",

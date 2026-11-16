@@ -1,0 +1,198 @@
+# FROZEN acceptance script (nested flow "Merge agent branch", Phase 3 step 5b): written before the code. Plan: docs/plans/mergeflow.md.
+# A Task job on the checked-out branch story/1114-mine finishes its steps and its flow calls "Merge agent branch" through a Run flow node;
+# the nested steps show as indented journal rows under the parent job.
+#   A: clean merge. In the agent worktree the merge branch agent/<job>-merge gets the merge commit; build and targeted tests pass; the job waits
+#      with the Confirm card "Move story/1114-mine to ..."; the person's branch, checkout and index are not touched until Confirm; Confirm
+#      fast-forwards the person's branch to the merge tip and nothing else changes. Nothing is pushed.
+#   B: a real conflict that the rules (whitespace, import order, identical change) cannot resolve: the job stops "Needs you: conflict in
+#      src/StubConflict.cpp"; the person's branch is untouched; the merge branch is kept (worktree left mid-merge) for inspection.
+#   C: the person's working copy has a change when Confirm is clicked: refused with "Your working copy has changes", nothing moved; after the
+#      change is removed, Confirm works.
+# Offline; no push, no fetch, no Azure DevOps.
+#   RedSquirrelApp.exe --script tests\ui\mergeflow.rsui --shots out\ui-shots-mergeflow
+#
+# Assumed by Merge flow (no such action or key exists yet; names may change, the walk must not lose a check):
+#   do "agent.stub_task" name=<n> commits=<c> merge=yes   existing (steps 1 and 2) with a new option: the Task flow ends with a Run flow node that
+#                                            calls "Merge agent branch" (without merge=yes that node is skipped, so older walks are unchanged).
+#                                            Sends the packet of the current branch page as a Task job (step mode, scripted, no model); step n
+#                                            changes src/Stub<n>.cpp. The Confirm card between steps shows after steps 1..c-1 as before.
+#   do "agent.stub_conflict" name=<n>        like stub_task commits=1 merge=yes, but src/StubConflict.cpp is changed by the agent's commit AND, just
+#                                            after the agent's first commit exists, by one more commit made on the person's checked-out branch in
+#                                            the focus fixture repo (a stand-in for "the person kept working"): the same lines, different text, no
+#                                            whitespace/import/identical relation, so no rule applies. Refuses (action error) outside the focus
+#                                            fixture repo (folder name focus-demo).
+#   do "agent.stub_dirty" mode=make|clean    make: writes the untracked file notes-dirty.txt into the person's checked-out repo (focus fixture
+#                                            only, same refusal); clean: deletes it again. Nothing else is touched.
+#   existing: pr.review_branch, place.open place=jobs|home
+#   Jobs place: row button "Open job <name>". Job view (existing): "Journal" table, "Step 1 of 2 done" card with "Continue" / "Stop here",
+#     "Stop job", status and end reason texts. New in the job view:
+#     journal rows of the nested flow indented under the parent row: texts "Run flow: Merge agent branch" (parent row), then the nested rows
+#       "Check the branches", "Make merge branch", "Merge", "Resolve with rules", "Commit the merge", "Build", "Targeted tests", "Move your branch";
+#       text "Nested 8 of 12" (nested steps against the flow's own cap); resolution rows read "Resolved <file>: <rule>"
+#     commit card of the merge: text "Merge commit", with "Why" and "Tests run" as for agent commits; text "StubTests: 1 passed"
+#     Confirm card: text "Move story/1114-mine to" (then the short sha and "(fast-forward)"), buttons "Confirm move" and "Not now"
+#     after the move: text "Moved story/1114-mine to"
+#     refusal text (card stays): "Your working copy has changes"
+#     Needs you card: text "Needs you: conflict in src/StubConflict.cpp", buttons "Abort merge", "Open in Git place" (no Continue)
+#   expect state (all new unless marked existing):
+#     branch=story/1114-mine (existing)   job_name=<n>, job_status=Running|Waiting for you|Done|Failed|Stopped, job_end_reason=<text> (existing)
+#     job_commits=<n> (existing)          merge_parent_steps_for_call=1 (the Run flow call counts as ONE step of the parent job's step budget)
+#     merge_called_by=<job name>          the nested flow was started by this parent job
+#     merge_flow=Merge agent branch       merge_depth=1 (deepest nesting seen)    merge_nested_rows=<n> (rows with parent set)
+#     merge_branch_name_ok=yes|no         the merge branch is agent/<job>-<id>-merge for the job's own agent branch
+#     merge_branch_exists=yes|no          merge_commit_is_merge=yes|no (two parents; second parent == agent branch tip; first == target tip taken at the start)
+#     merge_conflicts=<n>   merge_resolved_by_rules=<n>   merge_unresolved=<n>
+#     merge_build=ok|failed|not run       merge_tests=passed|failed|not run
+#     merge_worktree_state=clean|merging  (the agent worktree)
+#     merge_confirm=none|pending|refused|moved|declined      merge_refused_reason=<first sentence of the last refusal, empty when none>
+#     merge_user_tip_unchanged=yes|no     the person's branch tip equals the tip when the merge flow started
+#     merge_user_clean_until_confirm=yes|no   the person's branch name, HEAD, index and files equal the state when the merge flow started
+#                                         (an untracked file made by agent.stub_dirty is not counted)
+#     merge_user_tip_is_merge_tip=yes|no  the person's branch tip == the merge branch tip
+#     merge_user_status_clean=yes|no      git status --porcelain of the person's repo is empty after the move (agent.stub_dirty file removed)
+#     merge_pushed=no   merge_network=no   merge_ado=no
+# maker: focus
+timeout 60
+wait 2
+wait ready
+do "agent.stub_dirty" mode=clean
+do "pr.review_branch" branch=story/1114-mine
+wait 4
+expect state branch=story/1114-mine
+expect state merge_confirm=none
+
+# ---- Case A: clean merge, Confirm, fast-forward -----------------------------------------------------------------------------------------
+do "agent.stub_task" name=mergeA commits=2 merge=yes
+wait 3
+expect text "Step 1 of 2 done"
+expect item "Continue"
+click "Continue"
+wait 5
+# The job flow reached its Run flow node, the nested flow prepared everything and now waits at the Confirm card.
+expect state job_status="Waiting for you"
+expect state job_commits=2
+expect state merge_called_by=mergeA
+expect state merge_flow="Merge agent branch"
+expect state merge_depth=1
+expect state merge_branch_name_ok=yes
+expect state merge_branch_exists=yes
+expect state merge_commit_is_merge=yes
+expect state merge_conflicts=0
+expect state merge_build=ok
+expect state merge_tests=passed
+expect state merge_worktree_state=clean
+expect state merge_confirm=pending
+expect text "Move story/1114-mine to"
+expect text "(fast-forward)"
+expect text "Merge commit"
+expect text "StubTests: 1 passed"
+expect item "Confirm move"
+expect item "Not now"
+# Nothing of the person's was touched yet.
+expect state merge_user_tip_unchanged=yes
+expect state merge_user_clean_until_confirm=yes
+expect state merge_user_tip_is_merge_tip=no
+expect state branch=story/1114-mine
+expect state merge_pushed=no
+screenshot "01-confirm-card"
+
+# The nested steps are journal rows under the parent job; the Run flow call is one step of the parent's budget.
+do "place.open" place=jobs
+click "Open job mergeA"
+wait 1
+expect text "Journal"
+expect text "Run flow: Merge agent branch"
+expect text "Make merge branch"
+expect text "Resolve with rules"
+expect text "Commit the merge"
+expect text "Targeted tests"
+expect text "Move your branch"
+expect text "Nested"
+expect state merge_nested_rows=8
+expect state merge_parent_steps_for_call=1
+screenshot "02-nested-journal-rows"
+
+# Confirm: the person's branch is fast-forwarded to the merge tip, nothing else changes.
+click "Confirm move"
+wait 3
+expect state merge_confirm=moved
+expect text "Moved story/1114-mine to"
+expect state job_status=Done
+expect state merge_user_tip_is_merge_tip=yes
+expect state merge_user_status_clean=yes
+expect state branch=story/1114-mine
+expect state merge_branch_exists=yes
+expect state merge_pushed=no
+expect state merge_network=no
+expect state merge_ado=no
+screenshot "03-moved"
+
+# ---- Case B: a conflict the rules cannot resolve -> Needs you, nothing touched ---------------------------------------------------------
+do "pr.review_branch" branch=story/1114-mine
+wait 3
+do "agent.stub_conflict" name=mergeB
+wait 5
+expect state job_name=mergeB
+expect state job_status=Stopped
+expect state job_end_reason="Needs you: conflict in src/StubConflict.cpp"
+expect text "Needs you: conflict in src/StubConflict.cpp"
+expect state merge_conflicts=1
+expect state merge_resolved_by_rules=0
+expect state merge_unresolved=1
+expect state merge_confirm=none
+expect no item "Confirm move"
+expect no item "Continue"
+expect item "Abort merge"
+expect item "Open in Git place"
+# The person's own commit made by the stub stays; the merge flow itself changed nothing of theirs.
+expect state merge_user_tip_unchanged=yes
+expect state merge_user_clean_until_confirm=yes
+expect state merge_user_tip_is_merge_tip=no
+# The merge branch is kept for inspection; the worktree is left in the merging state.
+expect state merge_branch_exists=yes
+expect state merge_worktree_state=merging
+expect state merge_pushed=no
+screenshot "04-needs-you-conflict"
+click "Abort merge"
+wait 2
+expect state merge_worktree_state=clean
+expect state merge_branch_exists=no
+expect state merge_user_tip_unchanged=yes
+screenshot "05-merge-aborted"
+
+# ---- Case C: dirty working copy -> Confirm refused, nothing moved; clean again -> Confirm works ----------------------------------------
+do "pr.review_branch" branch=story/1114-mine
+wait 3
+do "agent.stub_task" name=mergeC commits=2 merge=yes
+wait 3
+click "Continue"
+wait 5
+expect state job_status="Waiting for you"
+expect state merge_confirm=pending
+expect text "Move story/1114-mine to"
+do "agent.stub_dirty" mode=make
+click "Confirm move"
+wait 2
+expect text "Your working copy has changes"
+expect state merge_confirm=refused
+expect state merge_refused_reason="Your working copy has changes"
+expect state job_status="Waiting for you"
+expect state merge_user_tip_unchanged=yes
+expect state merge_user_tip_is_merge_tip=no
+expect item "Confirm move"
+screenshot "06-confirm-refused-dirty"
+do "agent.stub_dirty" mode=clean
+click "Confirm move"
+wait 3
+expect state merge_confirm=moved
+expect state job_status=Done
+expect state merge_user_tip_is_merge_tip=yes
+expect state merge_user_status_clean=yes
+expect text "Moved story/1114-mine to"
+screenshot "07-moved-after-clean"
+
+# Nothing left the machine in any case.
+expect state merge_pushed=no
+expect state merge_network=no
+expect state merge_ado=no
+expect state branch=story/1114-mine
