@@ -18,6 +18,10 @@ screenshot "01-before-run"
 click "Run checks"
 expect text "Detached thread"
 expect text "Findings on the lines"
+# Accepted and hidden marks are kept per user and branch (UserData/pr-checks.json), so an earlier run's marks are here: start clean.
+do "pr.check.reset_marks"
+expect text "Detached thread"
+expect no item "Accepted"
 screenshot "02-checks"
 
 # Hide a finding, take it back with Undo, then Redo and Reset hidden.

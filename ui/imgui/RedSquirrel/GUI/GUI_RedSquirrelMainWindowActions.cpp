@@ -695,6 +695,9 @@ namespace redsquirrel
 			[this, done](const Json& arguments) { reviewPanel.Checks().Ask("accept", Text(arguments, "id")); return done("Accepted " + Text(arguments, "id")); } });
 		hub.Register({ "pr.check.hide", "Hide a finding", "Hide a finding by its number #n or key, for you only.", { argument("id", "text", true) }, UiActionClass::Change, checksShown,
 			[this, done](const Json& arguments) { reviewPanel.Checks().Ask("hide", Text(arguments, "id")); return done("Hid " + Text(arguments, "id")); } });
+		hub.Register({ "pr.check.reset_marks", "Clear accepted and hidden", "Forget every accept and hide of this branch's findings, with Undo and Redo: the clean slate a script starts from.", {},
+			UiActionClass::Change, checksShown,
+			[this, done](const Json&) { reviewPanel.Checks().Ask("reset_marks"); return done("Accepted and hidden cleared"); } });
 		hub.Register({ "pr.guideline.set", "Set a guideline", "On the checklist beside the Checks: mark a guideline card open, ok or not-ok, with a note.",
 			{ argument("id", "text", true), argument("state", "choice", true, { "open", "ok", "not-ok" }), argument("note", "text", false) }, UiActionClass::Change,
 			checksShown,

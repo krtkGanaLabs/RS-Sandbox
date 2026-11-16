@@ -414,6 +414,15 @@ namespace redsquirrel
 			SaveMarks(state, branch);
 			return {};
 		}
+		if (operation == "reset_marks")
+		{
+			// A clean slate for this branch (a script's start): the marks live in the person's UserData, so an earlier run or earlier work shows here.
+			state.marks = Marks();
+			state.undo.clear();
+			state.redo.clear();
+			SaveMarks(state, branch);
+			return {};
+		}
 		// accept and hide name a finding by its key or by its number (#3) in the order of the run
 		std::string key = argument;
 		if (!argument.empty() && argument.front() == '#')
