@@ -434,6 +434,14 @@
    "purpose": "The whole app, place by place, one screenshot each (gallery source)."
   },
   {
+   "name": "triage",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 90,
+   "frozen": true,
+   "purpose": "Failure triage job: a failed Nightly report becomes one card per distinct failure (grouped by signature, known-flaky label, ranked suspect commits, bug report on the clipboard); read-only, rules only, Create ADO bug disabled."
+  },
+  {
    "name": "updatecards",
    "maker": "replay",
    "tier": "merge",

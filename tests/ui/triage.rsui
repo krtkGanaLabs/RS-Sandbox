@@ -1,0 +1,143 @@
+# FROZEN acceptance script (Failure triage job, Phase 3 step 6a): written before the code. Plan: docs/plans/triage.md.
+# A Nightly report failed. On its report page the person presses "Triage failures". A Review-kind job (rules only, read tools only) reads the report,
+# collects the evidence of each failure from the run's log, groups failures with one signature, checks the older reports for a known flaky test,
+# ranks the suspect commits between the last green report and this one, and drafts one bug report per group. The Jobs place shows one card per group:
+# 4 failures become 3 cards (2 failures of one test in two suites = one group; one other failure; one known flaky test). "Copy bug report" puts the
+# markdown on the clipboard; "Create ADO bug" is disabled ("ADO writes come later (Confirm)"). Offline; nothing pushed, nothing written to Azure DevOps.
+# maker focus: the seeded reports name the focus fixture's commits (last green = origin/master, failed = tip of story/2201-retrigger-review).
+#   RedSquirrelApp.exe --script tests\ui\triage.rsui --shots out\ui-shots-triage
+#
+# Assumed by the triage job (no such action or key exists yet; names may change, the walk must not lose a check):
+#   do "agent.stub_speed" mode=fast               existing
+#   do "agent.stub_nightly_fail"                  loads the demo Nightly store with five seeded reports, oldest first (the commit is a focus branch):
+#                                                 2026-11-12 02:30 Passed (origin/master)   2026-11-13 02:30 Failed (Io.ReadsBackSmall, origin/master)
+#                                                 2026-11-14 02:30 Passed   2026-11-15 02:30 Passed (last green, origin/master)
+#                                                 2026-11-16 02:30 Failed (tip of story/2201-retrigger-review), 4 failed tests:
+#                                                   unit-core:  Axis.RetriggerKeepsTarget  tests/AxisTests.cpp:12  stack src/Axis.cpp:7   "Which is: 12"
+#                                                   unit-merge: Axis.RetriggerKeepsTarget  tests/AxisTests.cpp:12  stack src/Axis.cpp:7   "Which is: 7"  (same signature)
+#                                                   unit-core:  Watcher.CountsStarts       tests/WatcherTests.cpp:9 stack src/Watcher.cpp:9, src/RetriggerState.h:2
+#                                                   unit-merge: Io.ReadsBackSmall          tests/IoTests.cpp:30     stack src/Io.cpp:41  (failed on 11-13 too, passed on 11-12, 11-14, 11-15)
+#   do "nightly.open_report"                      existing: the Morning report page of the newest report
+#   Report page: button "Triage failures" (only on a failed report); pressing it starts the job, closes the page and opens the job in Jobs
+#   Jobs place: button "Triage failures" next to the filter (enabled when the newest Nightly report failed)
+#   Job view: title "Triage Nightly 2026-11-16 02:30", kind pill "Review", Journal with the read tools nightly.report, nightly.log, triage.group,
+#     nightly.history, git.log, triage.draft; section "Failure triage" with a card per group, numbered 1..3 in this order: not flaky first, more failures
+#     first. Card: test name, "<file>:<line>", chips "2 failures" / "flaky, seen 2 of 5", the message under "Expected vs actual", "Suspect commits" with
+#     "1. <sha7> <subject>", buttons "Copy bug report n", "Open test n", "Open commit n" (only with a suspect), "Create ADO bug n" (disabled, with the
+#     text "ADO writes come later (Confirm)"). There is no "Rerun this test": the Nightly check has no single-test rerun path.
+#   expect state:
+#     triage_job_name="Triage Nightly 2026-11-16 02:30"   job_kind=Review   job_status=Done   job_lane=Background   triage_tokens=0   triage_model=rules
+#     triage_failures=4   triage_groups=3   triage_flaky=1   triage_read_only=yes (every journal row has class read)   triage_change_calls=0
+#     triage_g1_test / triage_g2_test / triage_g3_test   the group's test name, card order
+#     triage_g1_failures=2  triage_g1_location=tests/AxisTests.cpp:12  triage_g1_suspects=1  triage_g1_top_suspect=<subject of the top suspect>
+#     triage_g2_suspects=2  triage_g2_top_suspect=...   triage_g3_suspects=0  triage_g3_flaky=yes  triage_g3_label="flaky, seen 2 of 5"  triage_g1_flaky=no
+#     triage_g1_ado_button=disabled   triage_g1_ado_reason="ADO writes come later (Confirm)"   triage_rerun_button=no
+#     triage_commits_scanned=3 (git log range between the last green commit and the failed one)
+#     triage_pushed=no   triage_network=no   triage_ado=no   agent_user_head_unchanged=yes   agent_branch_exists=no   job_commits=0
+# maker: focus
+timeout 10
+wait 2
+wait ready
+do "agent.stub_speed" mode=fast
+expect state branch=story/1114-mine
+expect state agent_user_head_unchanged=yes
+
+# A failed night, seeded: its report page offers the triage.
+do "agent.stub_nightly_fail"
+wait 1
+expect state nightly_runs=5
+expect state nightly_failed=4
+do "nightly.open_report"
+wait 1
+expect text "Morning report"
+expect text "Failed"
+expect item "Triage failures"
+screenshot "01-failed-report"
+click "Triage failures"
+wait 3
+
+# The job ran on the Background lane, on rules, and read only.
+expect state place=jobs
+expect state triage_job_name="Triage Nightly 2026-11-16 02:30"
+expect state job_kind=Review
+expect state job_status=Done
+expect state job_lane=Background
+expect state triage_model=rules
+expect state triage_tokens=0
+expect state triage_network=no
+expect state triage_read_only=yes
+expect state triage_change_calls=0
+expect state job_commits=0
+expect state agent_branch_exists=no
+expect state agent_user_head_unchanged=yes
+expect text "Journal"
+expect text "nightly.report"
+expect text "nightly.log"
+expect text "triage.group"
+expect text "nightly.history"
+expect text "git.log"
+expect text "triage.draft"
+screenshot "02-triage-job-done"
+
+# Four failures, three cards: two failures with one signature are one group, one other, one known flaky.
+expect text "Failure triage"
+expect state triage_failures=4
+expect state triage_groups=3
+expect state triage_flaky=1
+expect state triage_g1_test=Axis.RetriggerKeepsTarget
+expect state triage_g1_failures=2
+expect state triage_g1_location=tests/AxisTests.cpp:12
+expect state triage_g1_flaky=no
+expect text "2 failures"
+expect state triage_g2_test=Watcher.CountsStarts
+expect state triage_g2_failures=1
+expect state triage_g3_test=Io.ReadsBackSmall
+expect state triage_g3_flaky=yes
+expect state triage_g3_label="flaky, seen 2 of 5"
+expect text "flaky, seen 2 of 5"
+expect text "Expected vs actual"
+expect text "tests/WatcherTests.cpp:9"
+expect text "Suspect commits"
+screenshot "03-three-cards"
+
+# Suspects: the commits between the last green night (origin/master) and the failed one, ranked by the files they touch.
+expect state triage_commits_scanned=3
+expect state triage_g1_suspects=1
+expect state triage_g1_top_suspect="feat(axis): retrigger the move"
+expect state triage_g2_suspects=2
+expect state triage_g2_top_suspect="feat(axis): watch the retrigger"
+expect state triage_g3_suspects=0
+expect text "No commit in range touches these files"
+expect item "Open test 1"
+expect item "Open commit 1"
+expect item "Open commit 2"
+
+# Copy bug report: the markdown draft of the group is on the clipboard.
+click "Copy bug report 2"
+wait 1
+expect clipboard "Watcher.CountsStarts fails in tests/WatcherTests.cpp:9"
+expect clipboard "## Expected vs actual"
+expect clipboard "## Suspect commits"
+expect clipboard "feat(axis): watch the retrigger"
+expect clipboard "src/Watcher.cpp:9"
+expect clipboard "## How to rerun"
+expect clipboard "--gtest_filter=Watcher.CountsStarts"
+click "Copy bug report 1"
+wait 1
+expect clipboard "Axis.RetriggerKeepsTarget fails in tests/AxisTests.cpp:12"
+expect clipboard "unit-core, unit-merge"
+expect clipboard "feat(axis): retrigger the move"
+expect clipboard "2 failures"
+
+# Create ADO bug is shown, disabled, with the reason. No rerun button: there is no single-test rerun path.
+expect item "Create ADO bug 1"
+expect text "ADO writes come later (Confirm)"
+expect state triage_g1_ado_button=disabled
+expect state triage_g1_ado_reason="ADO writes come later (Confirm)"
+expect state triage_rerun_button=no
+expect state triage_pushed=no
+expect state triage_network=no
+expect state triage_ado=no
+expect state branch=story/1114-mine
+expect state agent_user_head_unchanged=yes
+screenshot "04-bug-report-copied"
