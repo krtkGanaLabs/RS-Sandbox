@@ -165,6 +165,26 @@ TEST(LocalModelManager, ACrashOutsideTheWindowIsRestartedAgain)
 	EXPECT_EQ(rig.manager.Restarts(), 2);
 }
 
+TEST(LocalModelManager, ACrashRightAfterEveryRestartIsHandledEachTime)
+{
+	LocalModelOptions options = Rig::Quick();
+	options.restartWindowSeconds = 0.0;
+	options.watchSeconds = 0.001;
+	Rig rig({ 0, 5 }, options);
+	rig.manager.Start(rig.settings);
+	ASSERT_TRUE(rig.manager.WaitFor(LocalModelManager::Status::Ready, 5.0));
+	for (int crash = 1; crash <= 50; ++crash)
+	{
+		rig.manager.Crash();   // the moment Ready shows: the count and the status must agree by then
+		const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		while (rig.manager.Restarts() < crash && std::chrono::steady_clock::now() < until)
+			std::this_thread::yield();
+		ASSERT_EQ(rig.manager.Restarts(), crash);
+		ASSERT_TRUE(rig.manager.WaitFor(LocalModelManager::Status::Ready, 5.0));
+	}
+	EXPECT_EQ(rig.manager.Restarts(), 50);
+}
+
 TEST(LocalModelManager, OneModelAtATime)
 {
 	Rig rig;

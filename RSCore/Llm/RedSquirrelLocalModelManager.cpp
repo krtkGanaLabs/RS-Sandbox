@@ -368,7 +368,7 @@ namespace redsquirrel
 			if (!GenerationIs(generation) || status.load() != Status::Ready)
 				return;
 			const double now = Now();
-			while (!restartTimes.empty() && now - restartTimes.front() > options.restartWindowSeconds)
+			while (!restartTimes.empty() && now - restartTimes.front() >= options.restartWindowSeconds)
 				restartTimes.pop_front();
 			if (!restartTimes.empty())
 			{
@@ -378,13 +378,14 @@ namespace redsquirrel
 				return;
 			}
 			restartTimes.push_back(now);
-			++restarts;
 			notice = "The model stopped and was restarted.";
 			cancel->store(true);
 			cancel = std::make_shared<std::atomic<bool>>(false);
 			restartGeneration = ++generationNow;
 			settings = current;
 			status = Status::Starting;
+			// After the status: whoever sees the new count must not still see Ready (a crash right then would be lost).
+			++restarts;
 		}
 		Submit("Restart the local model", [this, restartGeneration, settings](TaskContext& task) { StartJob(restartGeneration, settings, true, task); });
 	}
