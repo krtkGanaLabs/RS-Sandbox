@@ -75,6 +75,19 @@ TEST(Bisect, CommitLineSplitsTheFourFields)
 	EXPECT_FALSE(BisectParseCommitLine("", commit));
 }
 
+TEST(Bisect, GitLogGivesCommitsWithFilesInTheOrderGitPrintedThem)
+{
+	const std::string output = std::string("\x1e") + "aaa\x1f" + "Ada\x1f" + "2026-11-12T09:00:00+01:00\x1f" + "feat(a): one\n\nsrc/A.cpp\nsrc/A.h\n"
+		+ "\x1e" + "bbb\x1f" + "Bo\x1f" + "2026-11-13T09:00:00+01:00\x1f" + "fix(b): two\n\n";
+	const std::vector<BisectCommit> commits = BisectParseGitLog(output);
+	ASSERT_EQ(commits.size(), 2u);
+	EXPECT_EQ(commits[0].sha, "aaa");
+	EXPECT_EQ(commits[0].files, (std::vector<std::string>{ "src/A.cpp", "src/A.h" }));
+	EXPECT_EQ(commits[1].subject, "fix(b): two");
+	EXPECT_TRUE(commits[1].files.empty());
+	EXPECT_TRUE(BisectParseGitLog("").empty());
+}
+
 TEST(Bisect, FilterRejectsShellCharacters)
 {
 	EXPECT_EQ(BisectFilterProblem("Axis.RetriggerKeepsTarget"), "");

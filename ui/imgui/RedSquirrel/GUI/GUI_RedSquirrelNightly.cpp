@@ -427,14 +427,14 @@ namespace redsquirrel
 		return std::string();
 	}
 
-	std::string GUI_RedSquirrelNightly::StubFailedNight(const std::string& repoRoot)
+	std::string GUI_RedSquirrelNightly::StubFailedNight(const std::string& repoRoot, const std::string& failedRef)
 	{
 		if (running)
 			return "A nightly run is on";
 		DemoWorld();   // the demo store, emptied
 		TriageDemoCommits commits;
 		commits.green = TriageGitRevision(FromUtf8(repoRoot), "origin/master");
-		commits.failed = TriageGitRevision(FromUtf8(repoRoot), "story/2201-retrigger-review");
+		commits.failed = TriageGitRevision(FromUtf8(repoRoot), failedRef);
 		if (commits.green.empty())
 			commits.green = "aaaaaaa000000000000000000000000000000000";
 		if (commits.failed.empty())

@@ -56,7 +56,8 @@ namespace redsquirrel
 		std::string TriageReason() const;
 		// do "agent.stub_nightly_fail": the demo store holds five seeded reports, the newest failed (RedSquirrelTriageDemo.h); their commits are
 		// origin/master and story/2201-retrigger-review of the open repository when it has them. Returns "" or why not.
-		std::string StubFailedNight(const std::string& repoRoot);
+		// failedRef: the commit of the newest (failed) report; do "agent.stub_bisect nightly=yes" gives the tip of its seeded branch.
+		std::string StubFailedNight(const std::string& repoRoot, const std::string& failedRef = "story/2201-retrigger-review");
 
 		// The folder of the open repository: what the real check tests unless the setting nightly_repo names another.
 		void SetRepositoryRoot(std::function<std::string()> provider) { repositoryRoot = std::move(provider); }

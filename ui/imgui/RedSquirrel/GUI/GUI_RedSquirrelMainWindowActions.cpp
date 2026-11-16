@@ -1020,6 +1020,51 @@ namespace redsquirrel
 				JobsOpen(started.id);
 				return done("A failure triage job started; it is in the Jobs place");
 			} });
+		// Phase 3 step 6b: the regression bisect (tests/ui/bisect.rsui). Plan: docs/plans/bisect.md. A Review-kind job in its own detached worktree; it reads and runs, nothing is written.
+		hub.Register({ "agent.stub_bisect", "Seed a scripted bisect range", "Test hook for the regression bisect walk: makes the branch stub/bisect-range with count commits on top of origin/master "
+			"(made in a temporary worktree; your checkout is not touched) and arms the scripted oracle: the test fails from commit bad_from on and commit no_build does not build. nightly=yes also "
+			"points the failing Nightly report of agent.stub_nightly_fail at the new tip. Only in the focus fixture repository (folder focus-demo).",
+			{ argument("count", "text", false), argument("bad_from", "text", false), argument("no_build", "text", false), argument("nightly", "text", false) }, UiActionClass::Change, {},
+			[this, done, no](const Json& arguments)
+			{
+				const auto number = [&arguments](const char* name, int fallback, int& value)
+				{
+					const std::string text = Text(arguments, name);
+					value = fallback;
+					return (text.empty() || std::from_chars(text.data(), text.data() + text.size(), value).ec == std::errc());
+				};
+				int count = 10;
+				int badFrom = 7;
+				int noBuild = 5;
+				if (!number("count", 10, count) || !number("bad_from", 7, badFrom) || !number("no_build", 5, noBuild))
+					return no("count, bad_from and no_build are numbers");
+				std::vector<std::string> shas;
+				if (const std::string problem = JobsStubBisect(count, badFrom, noBuild, &shas); !problem.empty())
+					return no(problem);
+				const std::string nightlyText = Text(arguments, "nightly");
+				if (nightlyText == "yes" || nightlyText == "true")
+				{
+					const RepositoryRow* repository = navigator.CurrentRepository();
+					if (const std::string problem = nightly.StubFailedNight(repository != nullptr ? repository->rootPath : std::string(), shas.back()); !problem.empty())
+						return no(problem);
+				}
+				return done("stub/bisect-range has " + std::to_string(count) + " commits; the test fails from commit " + std::to_string(badFrom) + " on, commit " + std::to_string(noBuild) + " does not build");
+			} });
+		hub.Register({ "bisect.start", "Find the commit", "Start the regression bisect job: the first commit after `good` up to `bad` (shas or refs) at which the gtest filter `test` fails, found in the job's own "
+			"detached worktree by halving the range. Read only: your branch, index and folder are not touched, nothing is committed or pushed. Opens the job in the Jobs place.",
+			{ argument("good", "text", true), argument("bad", "text", true), argument("test", "text", true) }, UiActionClass::Change, {},
+			[this, done, no](const Json& arguments)
+			{
+				const RepositoryRow* repository = navigator.CurrentRepository();
+				const JobsStartResult started = JobsStartBisect(repository != nullptr ? repository->name : std::string(), Text(arguments, "good"), Text(arguments, "bad"), Text(arguments, "test"));
+				if (!started.problem.empty())
+					return no(started.problem);
+				if (!started.refusal.empty())
+					return no(started.refusal);
+				ShowPlace(8);
+				JobsOpen(started.id);
+				return done("A bisect job started; it is in the Jobs place");
+			} });
 		hub.Register({ "agent.stub_speed", "Scripted agent speed", "How long each scripted step of the next agent jobs takes: slow (about 1.5 s, so Running can be seen) or fast (about 0.1 s).",
 			{ argument("mode", "choice", true, { "slow", "fast" }) }, UiActionClass::Change, {},
 			[done](const Json& arguments)

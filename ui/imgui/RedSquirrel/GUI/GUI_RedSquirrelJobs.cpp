@@ -30,6 +30,7 @@
 #include "RedSquirrelReviewEval.h"
 #include "RedSquirrelReviewFindings.h"
 #include "RedSquirrelReviewJob.h"
+#include "RedSquirrelBisectJob.h"
 #include "RedSquirrelTriageJob.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelPresetLibrary.h"
@@ -88,6 +89,9 @@ namespace redsquirrel
 			// Phase 3 step 6a: a failure triage job (live), or the result read from its triage.json (a job of an earlier run of the app).
 			std::shared_ptr<TriageJobHandle> triage;
 			std::shared_ptr<const TriageResult> triageStored;
+			// Phase 3 step 6b: a regression bisect job (live), or the result read from its bisect.json.
+			std::shared_ptr<BisectJobHandle> bisect;
+			std::shared_ptr<const BisectResult> bisectStored;
 		};
 
 		struct View
@@ -202,6 +206,8 @@ namespace redsquirrel
 				entry->storedFindings = AgentJobLoadFindings(data, meta.id);
 				if (meta.preset == kTriagePreset)
 					entry->triageStored = TriageJobLoadResult(data, meta.id);
+				if (meta.preset == kBisectPreset)
+					entry->bisectStored = BisectJobLoadResult(data, meta.id);
 				std::error_code error;
 				entry->journalFile = std::filesystem::exists(AgentJobFolder(data, meta.id) / "journal.json", error);
 				entry->stored = std::move(meta);
@@ -951,6 +957,22 @@ namespace redsquirrel
 			}
 		}
 
+		// "" when the group has a commit range to bisect, else why not (the card shows it next to the disabled button).
+		std::string TriageBisectReason(const TriageResult& result, const TriageGroup& group)
+		{
+			if (group.test.empty())
+				return "No test name to run.";
+			if (result.commit.empty())
+				return "No commit range: this Nightly report did not record its commit.";
+			if (result.greenCommit.empty())
+				return "No commit range: no green Nightly report with a commit before this one.";
+			if (AgentBranchRepository().empty())
+				return "Open the repository first.";
+			if (const std::string problem = BisectFilterProblem(group.test); !problem.empty())
+				return problem;
+			return std::string();
+		}
+
 		std::shared_ptr<const TriageResult> TriageOf(const Entry& entry)
 		{
 			return (entry.triage ? entry.triage->Result() : entry.triageStored);
@@ -1036,6 +1058,30 @@ namespace redsquirrel
 					ImGui::EndDisabled();
 				}
 				ImGui::SameLine();
+				{
+					// Phase 3 step 6b: the regression bisect between the last green night and this one, for this test.
+					const std::string bisectReason = TriageBisectReason(*result, group);
+					ImGui::BeginDisabled(!bisectReason.empty());
+					if (ImGui::Button(("Find the commit " + std::to_string(number) + "##findcommit").c_str()))
+					{
+						const JobsStartResult started = JobsStartBisect(std::string(), result->greenCommit, result->commit, group.test);
+						Store& inner = Shared();
+						if (!started.problem.empty() || !started.refusal.empty())
+						{
+							std::lock_guard<std::mutex> guard(inner.lock);
+							inner.refused = (started.problem.empty() ? started.refusal : started.problem);
+						}
+						else
+							JobsOpen(started.id);
+					}
+					ImGui::EndDisabled();
+					if (!bisectReason.empty())
+					{
+						ImGui::SameLine();
+						ImGui::TextDisabled("%s", bisectReason.c_str());
+					}
+				}
+				ImGui::SameLine();
 				ImGui::BeginDisabled();
 				ImGui::Button(("Create ADO bug " + std::to_string(number) + "##adobug").c_str());
 				ImGui::EndDisabled();
@@ -1098,9 +1144,172 @@ namespace redsquirrel
 				json[key + "label"] = group.FlakyLabel();
 				json[key + "suspects"] = static_cast<int>(group.suspects.size());
 				json[key + "top_suspect"] = group.suspects.empty() ? std::string() : group.suspects.front().subject;
+				const std::string bisectReason = TriageBisectReason(*result, group);
+				json[key + "bisect_button"] = (bisectReason.empty() ? "enabled" : "disabled");
+				json[key + "bisect_reason"] = bisectReason;
 				json[key + "ado_button"] = "disabled";
 				json[key + "ado_reason"] = "ADO writes come later (Confirm)";
 			}
+		}
+
+		// ---- Phase 3 step 6b: the regression bisect job (docs/plans/bisect.md) --------------------------------------------------------------
+
+		// The scripted oracle of do "agent.stub_bisect" (UI thread and the start of a job only). Armed: bisect.start and Find the commit use the scripted executor.
+		struct BisectStubArm
+		{
+			bool armed = false;
+			BisectScript script;
+			int count = 0;
+			std::string branch;
+			std::vector<std::string> shas;   // oldest first
+		};
+
+		BisectStubArm& BisectArm()
+		{
+			static BisectStubArm arm;
+			return arm;
+		}
+
+		std::shared_ptr<const BisectResult> BisectOf(const Entry& entry)
+		{
+			return (entry.bisect ? entry.bisect->Result() : entry.bisectStored);
+		}
+
+		bool IsBisect(const Entry& entry)
+		{
+			return (entry.bisect != nullptr || MetaOf(entry).preset == kBisectPreset);
+		}
+
+		// The first bad commit's card, the Needs you card, and the Bisect table.
+		void DrawBisect(const RedSquirrelTheme& theme, const Entry& entry, const AgentJobMeta& meta)
+		{
+			SectionLabel(theme, "Regression bisect");
+			const std::shared_ptr<const BisectResult> result = BisectOf(entry);
+			if (!result)
+			{
+				TextDisabledWrapped(meta.Active() ? "Bisect is running..." : "This job left no bisect result.");
+				return;
+			}
+			const JobsTriageHooks& hooks = TriageHooks();
+			const BisectCommit* commit = result->FirstBadCommit();
+			if (BisectNeedsYou(result->end))
+			{
+				if (ImGui::BeginChild("##bisectNeedsYou", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
+				{
+					TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Needs you: %s", result->problem.c_str());
+					TextDisabledWrapped("Nothing was changed: your branch, index and folder are as they were, and nothing was committed or pushed.");
+				}
+				ImGui::EndChild();
+			}
+			else if (result->end == BisectEnd::FirstBad && commit != nullptr)
+			{
+				ImGui::TextColored(ToVec4(theme.Get(Token::Accent)), "First bad commit: %s %s", commit->sha.substr(0, 7).c_str(), commit->subject.c_str());
+				TextDisabledWrapped("Author date: %s (%s)", commit->date.c_str(), commit->author.c_str());
+				TextDisabledWrapped("Files changed (%zu)", commit->files.size());
+				for (const std::string& file : commit->files)
+					ImGui::BulletText("%s", file.c_str());
+				TextDisabledWrapped("Why");
+				ImGui::TextWrapped("%s", BisectWhy(*result).c_str());
+			}
+			else
+				ImGui::TextWrapped("%s", BisectHeadline(*result).c_str());
+			std::string range = "Test " + result->test + ", " + result->good.substr(0, 7) + ".." + result->bad.substr(0, 7) + ", " + std::to_string(result->range.size())
+				+ (result->range.size() == 1 ? " commit" : " commits") + " (first parent). Steps " + std::to_string(result->steps) + " of a budget of "
+				+ std::to_string(result->budget) + ", " + std::to_string(result->Skipped()) + " skipped.";
+			TextDisabledWrapped("%s", range.c_str());
+			if (commit != nullptr)
+			{
+				ImGui::BeginDisabled(!hooks.openCommit);
+				if (ImGui::Button("Open commit##bisectopen") && hooks.openCommit)
+					hooks.openCommit(commit->sha);
+				ImGui::EndDisabled();
+				ImGui::SameLine();
+			}
+			if (ImGui::Button("Copy summary##bisectcopy"))
+				ImGui::SetClipboardText(BisectSummaryMarkdown(*result).c_str());
+			SectionLabel(theme, "Bisect table");
+			if (ImGui::BeginTable("##bisectTable", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerH))
+			{
+				ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 80.0f);
+				ImGui::TableSetupColumn("Commit", ImGuiTableColumnFlags_WidthFixed, 70.0f);
+				ImGui::TableSetupColumn("Subject");
+				ImGui::TableSetupColumn("Build", ImGuiTableColumnFlags_WidthFixed, 80.0f);
+				ImGui::TableSetupColumn("Test", ImGuiTableColumnFlags_WidthFixed, 70.0f);
+				ImGui::TableSetupColumn("Result", ImGuiTableColumnFlags_WidthFixed, 60.0f);
+				ImGui::TableHeadersRow();
+				for (const BisectTry& each : result->tries)
+				{
+					ImGui::TableNextRow();
+					ImGui::TableNextColumn();
+					ImGui::TextUnformatted(each.role == "probe" ? std::to_string(each.index + 1).c_str() : each.role.c_str());
+					ImGui::TableNextColumn();
+					ImGui::TextUnformatted(each.sha.substr(0, 7).c_str());
+					ImGui::TableNextColumn();
+					ImGui::TextUnformatted(each.subject.c_str());
+					ImGui::TableNextColumn();
+					ImGui::TextUnformatted(each.build.c_str());
+					ImGui::TableNextColumn();
+					ImGui::TextUnformatted(each.test.c_str());
+					ImGui::TableNextColumn();
+					ImGui::TextUnformatted(BisectVerdictName(each.verdict));
+				}
+				ImGui::EndTable();
+			}
+			TextDisabledWrapped("Read only: the commits were checked out in a separate worktree. Nothing is committed, pushed or sent to Azure DevOps.");
+		}
+
+		// bisect_*: the newest regression bisect job, and the armed stub.
+		void AddBisectState(Json& json, const std::vector<std::shared_ptr<Entry>>& entries)
+		{
+			json["bisect_pushed"] = "no";
+			json["bisect_network"] = "no";
+			json["bisect_ado"] = "no";
+			json["bisect_user_head_unchanged"] = "yes";
+			const BisectStubArm& arm = BisectArm();
+			if (arm.armed)
+			{
+				json["bisect_stub_commits"] = arm.count;
+				json["bisect_stub_bad_from"] = arm.script.badFrom;
+				json["bisect_stub_no_build"] = arm.script.noBuild;
+			}
+			std::shared_ptr<Entry> last;
+			for (const std::shared_ptr<Entry>& entry : entries)
+				if (IsBisect(*entry))
+					last = entry;
+			if (!last)
+				return;
+			const View view = Read(*last);
+			json["bisect_job_name"] = view.meta.title;
+			json["bisect_tokens"] = view.meta.budget.tokensUsed;
+			int changeCalls = 0;
+			for (const AgentJobEntry& row : view.journal)
+				changeCalls += (row.IsToolCall() && row.cls != "read" ? 1 : 0);
+			json["bisect_read_only"] = (changeCalls == 0 ? "yes" : "no");
+			json["bisect_change_calls"] = changeCalls;
+			if (last->bisect)
+			{
+				json["bisect_user_head_unchanged"] = (last->bisect->UserStateUnchanged() ? "yes" : "no");
+				json["bisect_worktree_removed"] = (last->bisect->WorktreeRemoved() ? "yes" : "no");
+			}
+			const std::shared_ptr<const BisectResult> result = BisectOf(*last);
+			if (!result)
+				return;
+			const BisectCommit* commit = result->FirstBadCommit();
+			json["bisect_end"] = BisectEndName(result->end);
+			json["bisect_first_bad"] = (commit != nullptr ? commit->sha.substr(0, 7) : std::string("none"));
+			json["bisect_first_bad_sha"] = (commit != nullptr ? commit->sha : std::string());
+			json["bisect_first_bad_subject"] = (commit != nullptr ? commit->subject : std::string());
+			bool expected = false;
+			if (commit != nullptr && arm.armed && arm.script.badFrom >= 1 && arm.script.badFrom <= static_cast<int>(arm.shas.size()))
+				expected = (commit->sha == arm.shas[static_cast<std::size_t>(arm.script.badFrom - 1)]);
+			json["bisect_first_bad_expected"] = expected ? "yes" : "no";
+			json["bisect_range"] = static_cast<int>(result->range.size());
+			json["bisect_steps"] = result->steps;
+			json["bisect_budget"] = result->budget;
+			json["bisect_budget_ok"] = result->BudgetOk() ? "yes" : "no";
+			json["bisect_skipped"] = result->Skipped();
+			json["bisect_walk"] = result->Walk();
+			json["bisect_needs_you"] = (BisectNeedsYou(result->end) ? result->problem : std::string());
 		}
 
 		// Abort merge (the Needs you card): merge --abort in the agent worktree and the merge branch goes, on the Background lane. The person's branch is not involved.
@@ -1400,6 +1609,8 @@ namespace redsquirrel
 				ImGui::Spacing();
 				if (IsTriage(*entry))
 					DrawTriage(theme, *entry, meta);
+				else if (IsBisect(*entry))
+					DrawBisect(theme, *entry, meta);
 				else if (entry->review)
 					DrawReviewFindings(theme, entry, view);
 				else
@@ -2029,6 +2240,69 @@ namespace redsquirrel
 		return result;
 	}
 
+	JobsStartResult JobsStartBisect(const std::string& repositoryName, const std::string& good, const std::string& bad, const std::string& test)
+	{
+		EnsureLoaded();
+		JobsStartResult result;
+		const std::filesystem::path repoRoot = AgentBranchRepository();
+		if (const std::string problem = BisectInputProblem(repoRoot, good, bad, test); !problem.empty())
+		{
+			result.problem = problem;
+			return result;
+		}
+		BisectJobConfig config;
+		config.dataFolder = DataFolder();
+		config.repoRoot = repoRoot;
+		config.repositoryName = repositoryName;
+		config.good = good;
+		config.bad = bad;
+		config.test = test;
+		// The scripted oracle when do "agent.stub_bisect" armed it; else the read tools build and tests.run (not connected in this build: the job then stops with Needs you).
+		const BisectStubArm& arm = BisectArm();
+		config.executor = (arm.armed ? BisectScriptedExecutor(arm.script) : BisectToolsExecutor(AgentToolBackend(), repoRoot));
+		config.stepMillisNow = [] { return stepMillis.load(); };
+		BisectJobHandle made = MakeBisectJob(config);
+		if (!made.error.empty())
+		{
+			result.refusal = made.error;
+			return result;
+		}
+		auto entry = std::make_shared<Entry>();
+		entry->id = made.id;
+		entry->run = made.run;
+		entry->bisect = std::make_shared<BisectJobHandle>(std::move(made));
+		Register(entry);
+		const std::shared_ptr<AgentJobRun> run = entry->run;
+		TaskHub::Instance().Submit("Agent job " + run->Meta().title, TaskKind::Model, [run](TaskContext& context) { run->Advance(context.CancelFlag()); }, BackgroundLane());
+		result.started = true;
+		result.id = entry->id;
+		return result;
+	}
+
+	std::string JobsStubBisect(int count, int badFrom, int noBuild, std::vector<std::string>* shas)
+	{
+		const std::filesystem::path repoRoot = AgentBranchRepository();
+		if (repoRoot.empty())
+			return "Open a repository first";
+		if (!IsFocusFixture(repoRoot))
+			return "agent.stub_bisect works only in the focus fixture repository (folder focus-demo)";
+		if (badFrom < 1 || badFrom > count || noBuild < 0 || noBuild > count)
+			return "bad_from must be between 1 and count, no_build between 0 and count";
+		const BisectSeed seed = BisectSeedStubRange(DataFolder(), repoRoot, "origin/master", "stub/bisect-range", count);
+		if (!seed.error.empty())
+			return seed.error;
+		BisectStubArm& arm = BisectArm();
+		arm.armed = true;
+		arm.script.badFrom = badFrom;
+		arm.script.noBuild = noBuild;
+		arm.count = count;
+		arm.branch = seed.branch;
+		arm.shas = seed.shas;
+		if (shas != nullptr)
+			*shas = seed.shas;
+		return std::string();
+	}
+
 	void JobsSetSlow(bool slow)
 	{
 		stepMillis = (slow ? 1500 : 100);
@@ -2161,6 +2435,7 @@ namespace redsquirrel
 		json["tools_ado_sent"] = adoSent > 0 ? "yes" : "no";
 		AddReviewState(json, entries);
 		AddTriageState(json, entries);
+		AddBisectState(json, entries);
 		AddMergeState(json, entries);
 		if (openId.empty())
 			return json;

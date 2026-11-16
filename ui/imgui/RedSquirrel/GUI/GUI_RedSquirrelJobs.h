@@ -4,6 +4,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelNightly.h"
@@ -63,6 +64,12 @@ namespace redsquirrel
 	};
 	void JobsSetTriageHooks(JobsTriageHooks hooks);
 	JobsStartResult JobsStartTriage(const std::string& repositoryName, int reportSeq);   // 0: the newest report
+	// Phase 3 step 6b, the regression bisect job (RedSquirrelBisectJob.h, docs/plans/bisect.md): a Review-kind job on the Background lane that finds the first commit after
+	// `good` up to `bad` (shas or refs) at which the gtest filter `test` fails, in its own detached worktree. Read only. The caller opens the job (JobsOpen).
+	JobsStartResult JobsStartBisect(const std::string& repositoryName, const std::string& good, const std::string& bad, const std::string& test);
+	// do "agent.stub_bisect": seeds the branch stub/bisect-range (count commits on origin/master, your checkout untouched) and arms the scripted oracle (the test fails from commit
+	// badFrom on, commit noBuild does not build). Focus fixture only. "" or why not; shas gets the new commits, oldest first.
+	std::string JobsStubBisect(int count, int badFrom, int noBuild, std::vector<std::string>* shas);
 	void JobsSetSlow(bool slow);   // do "agent.stub_speed": each scripted step takes about 1.5 s (slow) or 0.1 s
 	// The job to show in front of the list: the job view of a job just started.
 	void JobsOpen(const std::string& id);

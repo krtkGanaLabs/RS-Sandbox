@@ -1,6 +1,6 @@
 # Regression bisect job (Phase 3, step 6b)
 
-Status: planned. The acceptance walk `tests/ui/bisect.rsui` (frozen, merge tier) is written before the code.
+Status: built (core, job, Jobs card, triage button, do-actions, ui state). The acceptance walk `tests/ui/bisect.rsui` (frozen, merge tier) was written before the code; it has not been run on a Windows build yet.
 Builds on `triage.md` (the card that starts it), `agentbranch.md` (worktrees under the app data folder, the person's repository is never touched),
 `agentjobs.md` (runner, journal, budgets) and `agenttools.md` (the read tools `build` and `tests.run`).
 
@@ -62,7 +62,7 @@ worktree, so the checkout is real. `nightly=yes` points the failing Nightly repo
 so the triage card has a range of 10 commits. With the defaults the walk is: probe 5 (skip), 6 good, 8 bad, 7 bad -> first bad commit 7, 4 probes of a budget of 6.
 
 ## ui state
-`bisect_job_name`, `bisect_end` (first-bad, ambiguous, budget, needs-you), `bisect_first_bad_sha`, `bisect_first_bad`, `bisect_first_bad_subject`, `bisect_first_bad_expected`,
+`bisect_job_name`, `bisect_end` (first-bad, ambiguous, budget, needs-you), `bisect_first_bad_sha`, `bisect_first_bad` (sha7, "none" when there is no answer), `bisect_first_bad_subject`, `bisect_first_bad_expected`,
 `bisect_range`, `bisect_steps`, `bisect_budget`, `bisect_budget_ok`, `bisect_skipped`, `bisect_walk` ("5:skip 6:good 8:bad 7:bad"), `bisect_needs_you`,
 `bisect_read_only`, `bisect_change_calls`, `bisect_tokens`, `bisect_user_head_unchanged`, `bisect_worktree_removed`, `bisect_pushed`, `bisect_network`, `bisect_ado`; on the triage cards
 `triage_gN_bisect_button` (enabled/disabled) and `triage_gN_bisect_reason`.

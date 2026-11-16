@@ -30,6 +30,9 @@ namespace redsquirrel
 	std::vector<std::string> BisectParseRevList(const std::string& output);
 	// One commit from `git show -s --format=%H%x1f%an%x1f%aI%x1f%s <sha>` (fields split by \x1f); false when it has no sha.
 	bool BisectParseCommitLine(const std::string& line, BisectCommit& commit);
+	// `git log --first-parent --reverse --name-only --format=%x1e%H%x1f%an%x1f%aI%x1f%s good..bad`: the commits of the range with their files, in the order git printed
+	// them (oldest first because of --reverse). Records start with \x1e; the file names follow the header line, one per line.
+	std::vector<BisectCommit> BisectParseGitLog(const std::string& output);
 	// A gtest filter we accept: letters, digits, _ . * : / - and a leading or inner "-" for exclusions; no spaces, quotes or shell characters. "" or why not.
 	std::string BisectFilterProblem(const std::string& filter);
 

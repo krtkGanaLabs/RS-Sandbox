@@ -133,7 +133,7 @@ expect state place=jobs
 expect state job_status=Done
 expect state bisect_end=needs-you
 expect state bisect_steps=0
-expect state bisect_first_bad=""
+expect state bisect_first_bad=none
 expect text "Needs you"
 expect text "you named good"
 expect state bisect_needs_you="The test fails at the commit you named good (feat(stub): bisect change 7), so there is no passing commit to start from."

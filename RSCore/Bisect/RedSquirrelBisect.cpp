@@ -98,6 +98,40 @@ namespace redsquirrel
 		return true;
 	}
 
+	std::vector<BisectCommit> BisectParseGitLog(const std::string& output)
+	{
+		std::vector<BisectCommit> commits;
+		std::size_t at = 0;
+		while (at < output.size())
+		{
+			const std::size_t start = output.find('\x1e', at);
+			if (start == std::string::npos)
+				break;
+			std::size_t next = output.find('\x1e', start + 1);
+			if (next == std::string::npos)
+				next = output.size();
+			const std::string record = output.substr(start + 1, next - start - 1);
+			at = next;
+			const std::size_t headerEnd = record.find('\n');
+			BisectCommit commit;
+			if (!BisectParseCommitLine(record.substr(0, headerEnd), commit))
+				continue;
+			std::size_t lineStart = (headerEnd == std::string::npos ? record.size() : headerEnd + 1);
+			while (lineStart < record.size())
+			{
+				std::size_t lineEnd = record.find('\n', lineStart);
+				if (lineEnd == std::string::npos)
+					lineEnd = record.size();
+				const std::string file = Trim(record.substr(lineStart, lineEnd - lineStart));
+				if (!file.empty())
+					commit.files.push_back(file);
+				lineStart = lineEnd + 1;
+			}
+			commits.push_back(std::move(commit));
+		}
+		return commits;
+	}
+
 	std::string BisectFilterProblem(const std::string& filter)
 	{
 		if (filter.empty())
