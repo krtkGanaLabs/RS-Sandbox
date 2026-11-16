@@ -18,6 +18,9 @@
 
 namespace redsquirrel
 {
+	// Home drew a card in the last frame that still waits for its data (grey bars): a script waits before it takes a golden picture.
+	bool HomeCardsLoading();
+
 	// What Offline means, said the same way on Home and by the header's Offline chip.
 	inline constexpr const char* kOfflineMeaning = "Offline means no language model is connected.";
 	inline constexpr const char* kOfflineExplained = "Offline means no language model is connected. Everything here comes from your local index and git. "

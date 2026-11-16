@@ -1259,6 +1259,16 @@ namespace redsquirrel
 		// Before the generic expect branch below, which would wait for text that never comes.
 		if (step.verb == "expect screenshot")
 		{
+			// A golden picture is of a settled page: while a card still shows its grey bars (the app says home_loading=yes) a person would
+			// wait for it, up to most of the step's time.
+			if (actions.uiState && now - stepStarted < (std::min)(stepTimeout * 0.75, 15.0))
+			{
+				std::string state = actions.uiState();
+				state.erase(std::remove(state.begin(), state.end(), '"'), state.end());
+				std::replace(state.begin(), state.end(), ':', '=');
+				if (state.find("home_loading=yes") != std::string::npos)
+					return std::nullopt;
+			}
 			// Taken like `screenshot`; the comparison waits for the end of the run (CompareScreenshots), when the PNG is written.
 			std::string name = step.argument;
 			if (name.size() >= 4 && name.substr(name.size() - 4) == ".png")

@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelMainWindow.h"
 #include "GUI_RedSquirrelAgentBranch.h"
 #include "GUI_RedSquirrelJobs.h"
+#include "GUI_RedSquirrelHomeScreen.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelAgentSend.h"
 #include "GUI_RedSquirrelGuideMe.h"
@@ -240,6 +241,7 @@ namespace redsquirrel
 		state["app_ready"] = (windowsDrawn && navigator.RepositoriesLoaded()) ? "yes" : "no";
 		state["repo_open"] = navigator.RepositoryOpen() ? "yes" : "no";
 		state["index_ready"] = navigator.IndexReady() ? "yes" : "no";
+		state["home_loading"] = HomeCardsLoading() ? "yes" : "no";   // a Home card still shows grey bars; `expect screenshot` waits for it
 		state.update(nightly.StateJson());   // nightly_status, nightly_failed, nightly_flaky, nightly_step, nightly_lane, nightly_next ...
 		state.update(AgentSendStateJson());   // agent_copy_content_id, agent_packet_*, agent_exec_*, agent_job_*, agent_network ...
 		state.update(JobsStateJson());   // jobs_*, job_* of the Jobs place

@@ -28,6 +28,8 @@ namespace redsquirrel
 {
 	namespace
 	{
+		int homeLoadingFrame = -10;   // the last frame in which Home drew a card that still waits for the Atlas overview
+
 		std::string Fit(const std::string& text, float room)
 		{
 			return Utf8Fit(text, room, [](const std::string& part) { return (ImGui::CalcTextSize(part.c_str()).x); });
@@ -65,6 +67,7 @@ namespace redsquirrel
 		// Grey bars where a card's data is still being read: the card never shows half-filled text.
 		void Skeleton(const RedSquirrelTheme& theme, int bars)
 		{
+			homeLoadingFrame = ImGui::GetFrameCount();
 			static const float fractions[] = { 0.9f, 0.65f, 0.8f, 0.5f, 0.7f };
 			const float width = ImGui::GetContentRegionAvail().x;
 			const float barHeight = ImGui::GetTextLineHeight() * 0.6f;
@@ -606,6 +609,8 @@ namespace redsquirrel
 	{
 		struct Tile { const char* label; std::string value; std::string note; bool ready; };
 		const bool overviewReady = data.overview != nullptr;
+		if (!overviewReady)
+			homeLoadingFrame = ImGui::GetFrameCount();
 		const std::vector<Tile> tiles = {
 			{ "Files", overviewReady ? std::to_string(SumFiles(*data.overview, false)) : std::string(), "with code", overviewReady },
 			// Every symbol the index holds; the classes are the small second line.
@@ -1133,5 +1138,10 @@ namespace redsquirrel
 		if (left > 0.0f)
 			ImGui::Unindent(left);
 		ImGui::End();
+	}
+
+	bool HomeCardsLoading()
+	{
+		return (homeLoadingFrame >= ImGui::GetFrameCount() - 1);
 	}
 }
