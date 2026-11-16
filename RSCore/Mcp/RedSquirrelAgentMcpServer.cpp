@@ -1,5 +1,7 @@
 #include "RedSquirrelAgentMcpServer.h"
 
+#include "RedSquirrelAgentMcpApproval.h"
+
 #include <algorithm>
 #include <array>
 #include <deque>
@@ -602,13 +604,36 @@ namespace redsquirrel
 		if (!job)
 			return TextResult(problem, true);
 		std::lock_guard<std::mutex> guard(job->lock);
+		ApplyApprovalAnswers(*job);
+		const std::filesystem::path folder = AgentJobFolder(job->dataFolder, job->meta.id);
+		Json unanswered = Json::array();
+		for (const Json& card : job->cards)
+			if (AgentMcpAnswerFor(folder, card.value("id", 0)).empty())
+				unanswered.push_back(card);
+		Json answers = Json::array();
+		for (const AgentMcpApprovalAnswer& answer : AgentMcpReadAnswers(folder))
+			answers.push_back({ { "id", answer.id }, { "tool", answer.tool }, { "answer", answer.answer },
+				{ "text", answer.answer == kMcpAnswerDeclined ? kMcpDeclinedText : kMcpApprovedText }, { "time", answer.time } });
 		Json commits = Json::array();
 		for (const AgentCommitRecord& commit : job->record.commits)
 			commits.push_back({ { "sha", commit.sha }, { "subject", commit.subject } });
 		return TextResult(Json{ { "job", job->meta.id }, { "kind", job->meta.kind }, { "title", job->meta.title }, { "status", job->meta.status },
 			{ "end_reason", job->meta.endReason }, { "executor", job->meta.executor }, { "packet_content_id", job->meta.packetId }, { "branch", job->meta.branch },
 			{ "worktree", job->task ? job->record.worktree : std::string() }, { "findings", job->findings.size() }, { "commits", commits },
-			{ "tool_calls", job->toolCalls }, { "pending_approvals", job->cards } }.dump(), false);
+			{ "tool_calls", job->toolCalls }, { "pending_approvals", unanswered }, { "approval_answers", answers } }.dump(), false);
+	}
+
+	void AgentMcpServer::ApplyApprovalAnswers(JobState& job)
+	{
+		if (job.meta.status != "Waiting for you")
+			return;
+		const std::filesystem::path folder = AgentJobFolder(job.dataFolder, job.meta.id);
+		for (const Json& card : job.cards)
+			if (AgentMcpAnswerFor(folder, card.value("id", 0)).empty())
+				return;   // a card still waits
+		job.meta.status = "Running";
+		std::string error;
+		job.Save(error);
 	}
 
 	bool AgentMcpServer::CommitWorktreeChange(JobState& job, const std::string& message, std::string& sha, std::string& problem)
@@ -739,10 +764,27 @@ namespace redsquirrel
 		forSession.erase("job");
 		if (spec.cls == AgentToolClass::Approve)
 		{
-			// Never acts: a Confirm card for the person in the app, and the client is told so.
-			Json card = { { "tool", spec.name }, { "question", spec.approveQuestion }, { "accept", spec.approveButton }, { "arguments", forSession }, { "time", NowUtc() } };
+			// Never acts: a Confirm card for the person in the app, and the client is told so. A call the person answered already (the same tool
+			// and arguments) gets the answer: declined tells the outside agent so, approved is recorded and nothing is sent (ADO writes come later).
 			{
 				std::lock_guard<std::mutex> guard(job->lock);
+				const std::filesystem::path folder = AgentJobFolder(job->dataFolder, job->meta.id);
+				for (const Json& earlier : job->cards)
+				{
+					const std::string answered = AgentMcpAnswerFor(folder, earlier.value("id", 0));
+					if (answered.empty() || earlier.value("tool", std::string()) != spec.name || earlier.value("arguments", Json::object()) != forSession)
+						continue;
+					ApplyApprovalAnswers(*job);
+					if (answered == kMcpAnswerDeclined)
+						return TextResult(std::string(spec.name) + ": " + kMcpDeclinedText + ". Nothing was sent.", true);
+					return TextResult(std::string(kMcpApprovedText) + ". Nothing was sent.", false);
+				}
+			}
+			Json card = { { "tool", spec.name }, { "question", spec.approveQuestion }, { "accept", spec.approveButton }, { "arguments", forSession }, { "time", NowUtc() },
+				{ "executor", kAgentMcpExecutorName } };
+			{
+				std::lock_guard<std::mutex> guard(job->lock);
+				card["id"] = static_cast<int>(job->cards.size()) + 1;
 				job->cards.push_back(card);
 				job->meta.status = "Waiting for you";
 				++job->toolCalls;

@@ -15,6 +15,7 @@
 #include "RedSquirrelAgentBranch.h"
 #include "RedSquirrelAgentExecutor.h"
 #include "RedSquirrelAgentJobs.h"
+#include "RedSquirrelAgentMcpApproval.h"
 #include "RedSquirrelAgentMcpServer.h"
 #include "RedSquirrelAgentPacket.h"
 #include "RedSquirrelPaths.h"
@@ -414,6 +415,37 @@ TEST_F(AgentMcpTest, AnApproveToolSendsNothingAndLeavesAConfirmCardInTheApp)
 	for (const Json& row : journal.contains("entries") ? journal["entries"] : journal)
 		declinedRow = declinedRow || (row.value("tool", "") == "ado.comment" && row.value("class", "") == "approve" && row.value("model", "") == "mcp");
 	EXPECT_TRUE(declinedRow);
+}
+
+TEST_F(AgentMcpTest, ADeclinedCardTellsTheOutsideAgentAndTheJobRunsAgain)
+{
+	const std::string job = StartJob("task");
+	const Json arguments = { { "job", job }, { "text", "Looks fine" } };
+	Call("ado_comment", arguments);
+	std::string error;
+	ASSERT_TRUE(AgentMcpWriteAnswer(AgentJobFolder(data, job), 1, kMcpAnswerDeclined, "t", error)) << error;
+	const Json status = Json::parse(Text(Call("job_status", { { "job", job } })));
+	EXPECT_EQ(status["pending_approvals"].size(), 0u);
+	ASSERT_EQ(status["approval_answers"].size(), 1u);
+	EXPECT_EQ(status["approval_answers"][0]["text"], kMcpDeclinedText);
+	EXPECT_EQ(status["status"], "Running");
+	const Json again = Call("ado_comment", arguments);
+	EXPECT_TRUE(again["isError"]);
+	EXPECT_NE(Text(again).find(kMcpDeclinedText), std::string::npos);
+	EXPECT_EQ(adoSent.load(), 0);
+}
+
+TEST_F(AgentMcpTest, AnApprovedCardIsRecordedAndNothingIsSent)
+{
+	const std::string job = StartJob("task");
+	const Json arguments = { { "job", job }, { "text", "Looks fine" } };
+	Call("ado_comment", arguments);
+	std::string error;
+	ASSERT_TRUE(AgentMcpWriteAnswer(AgentJobFolder(data, job), 1, kMcpAnswerApproved, "t", error)) << error;
+	const Json again = Call("ado_comment", arguments);
+	EXPECT_FALSE(again["isError"].get<bool>());
+	EXPECT_NE(Text(again).find(kMcpApprovedText), std::string::npos);
+	EXPECT_EQ(adoSent.load(), 0);
 }
 
 TEST_F(AgentMcpTest, ResultSubmitKeepsFindingsAndEndsTheJob)

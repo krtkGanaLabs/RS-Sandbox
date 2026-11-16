@@ -78,6 +78,8 @@ namespace redsquirrel
 		void AppendJournal(JobState& job, const AgentJobEntry& entry);
 		void Finish(JobState& job, const std::string& status, const std::string& reason);
 		std::string PacketText(const AgentPacket& packet) const;
+		// Reads approval_answer.json (written by the app's Confirm card): a Waiting for you job with no unanswered card goes back to Running. The job's lock is held.
+		void ApplyApprovalAnswers(JobState& job);
 		// Commits what the job's tools wrote in the worktree (the git.commit tool and result_submit): the full sha, or why not.
 		bool CommitWorktreeChange(JobState& job, const std::string& message, std::string& sha, std::string& problem);
 

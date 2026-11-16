@@ -263,6 +263,7 @@ add_library(RSCore STATIC
     Eval/RedSquirrelTriageEval.cpp
     Llm/RedSquirrelM365Copilot.cpp
     Llm/RedSquirrelQuickModel.cpp
+    Mcp/RedSquirrelAgentMcpApproval.cpp
     Mcp/RedSquirrelAgentMcpServer.cpp
     Mcp/RedSquirrelMcpClient.cpp
     Mcp/RedSquirrelRemoteTools.cpp
@@ -412,6 +413,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelAgentJobsTests.cpp
         Tests/RedSquirrelAgentToolsTests.cpp
         Tests/RedSquirrelAgentMcpTests.cpp
+        Tests/RedSquirrelAgentMcpApprovalTests.cpp
         Tests/RedSquirrelAgentBuildToolsTests.cpp
         Tests/RedSquirrelAgentMergeTests.cpp
         Tests/RedSquirrelAgentAutoModeTests.cpp
