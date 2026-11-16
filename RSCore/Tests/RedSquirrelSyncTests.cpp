@@ -214,6 +214,7 @@ TEST_F(SyncTest, ReadsAndSmallWritesStayQuickWhileTheLinksAreSaved)
 	double slowestRead = 0.0;
 	double slowestWrite = 0.0;
 	double slowestUiCall = 0.0;
+	double slowestSet = 0.0, slowestGet = 0.0, slowestCancel = 0.0, slowestIndexSnapshot = 0.0, slowestHubSnapshot = 0.0;
 	int samples = 0;
 	Connection& reader = core.GetDatabase().ForThisThread();
 	while (!saved.load())
@@ -232,13 +233,23 @@ TEST_F(SyncTest, ReadsAndSmallWritesStayQuickWhileTheLinksAreSaved)
 		EXPECT_FALSE(state.running);
 		slowestRead = (std::max)(slowestRead, SecondsSince(start));
 
-		start = std::chrono::steady_clock::now();
+		const auto uiBlockStart = std::chrono::steady_clock::now();
+		start = uiBlockStart;
 		core.AppConfig().Set("index_at_start", samples % 2 == 0 ? "off" : "on");   // the "Update all at start" switch
+		slowestSet = (std::max)(slowestSet, SecondsSince(start));
+		start = std::chrono::steady_clock::now();
 		EXPECT_TRUE(core.AppConfig().Get("index_at_start").has_value());
+		slowestGet = (std::max)(slowestGet, SecondsSince(start));
+		start = std::chrono::steady_clock::now();
 		core.Indexing().Cancel(watched.id);                     // Stop: fire and forget
+		slowestCancel = (std::max)(slowestCancel, SecondsSince(start));
+		start = std::chrono::steady_clock::now();
 		core.Indexing().Snapshot(watched.id);
+		slowestIndexSnapshot = (std::max)(slowestIndexSnapshot, SecondsSince(start));
+		start = std::chrono::steady_clock::now();
 		TaskHub::Instance().Snapshot();                         // the Activity drawer
-		slowestUiCall = (std::max)(slowestUiCall, SecondsSince(start));
+		slowestHubSnapshot = (std::max)(slowestHubSnapshot, SecondsSince(start));
+		slowestUiCall = (std::max)(slowestUiCall, SecondsSince(uiBlockStart));   // the whole block, as before
 
 		start = std::chrono::steady_clock::now();
 		const ConversationRecord asked = core.Conversations().Create(other.id, "Asked while indexing");   // Ask writes its question
@@ -250,6 +261,11 @@ TEST_F(SyncTest, ReadsAndSmallWritesStayQuickWhileTheLinksAreSaved)
 	saver.join();
 	RecordProperty("slowest_read_ms", static_cast<int>(slowestRead * 1000.0));
 	RecordProperty("slowest_write_ms", static_cast<int>(slowestWrite * 1000.0));
+	RecordProperty("ui_set_ms", static_cast<int>(slowestSet * 1000.0));
+	RecordProperty("ui_get_ms", static_cast<int>(slowestGet * 1000.0));
+	RecordProperty("ui_cancel_ms", static_cast<int>(slowestCancel * 1000.0));
+	RecordProperty("ui_index_snapshot_ms", static_cast<int>(slowestIndexSnapshot * 1000.0));
+	RecordProperty("ui_hub_snapshot_ms", static_cast<int>(slowestHubSnapshot * 1000.0));
 	RecordProperty("slowest_ui_call_ms", static_cast<int>(slowestUiCall * 1000.0));
 	RecordProperty("watch_call_ms", static_cast<int>(watchCall * 1000.0));
 	RecordProperty("samples", samples);
@@ -258,7 +274,9 @@ TEST_F(SyncTest, ReadsAndSmallWritesStayQuickWhileTheLinksAreSaved)
 	EXPECT_GT(samples, 2);           // the save ran long enough to be read beside
 	EXPECT_LT(slowestRead, 0.25);    // reads never wait for the writer
 	EXPECT_LT(slowestWrite, 0.5);    // a small write waits at most for one short part
-	EXPECT_LT(slowestUiCall, 0.05);  // settings, stop, state: from memory, never behind the run
+	EXPECT_LT(slowestUiCall, 0.05)   // settings, stop, state: from memory, never behind the run
+		<< "set " << slowestSet * 1000.0 << " ms, get " << slowestGet * 1000.0 << " ms, cancel " << slowestCancel * 1000.0
+		<< " ms, index snapshot " << slowestIndexSnapshot * 1000.0 << " ms, hub snapshot " << slowestHubSnapshot * 1000.0 << " ms";
 	EXPECT_LT(watchCall, 0.05);      // the tree is looked at on the hub
 	EXPECT_TRUE(core.AppConfig().Flush());
 	Statement setting = reader.Prepare("SELECT value FROM app_config WHERE key = 'index_at_start'");
