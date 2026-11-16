@@ -38,6 +38,7 @@ namespace redsquirrel
 	{
 		std::function<void()> proceed;   // Continue
 		std::function<void()> stop;      // Stop here
+		std::function<void()> proceedAuto;   // Continue in auto mode (docs/plans/automode.md); empty: the card has no such button
 		// The one source of truth for the card: the job's own state (AgentConfirmCardPhase). Running: "Running step k+1 of N"; Paused:
 		// "Step k of N done" with Continue and Stop here; None: no confirm card. Without a driver the record's status decides.
 		std::function<AgentConfirmPhase()> phase;

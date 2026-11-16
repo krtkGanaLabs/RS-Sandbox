@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cstdlib>
 #include <chrono>
 #include <filesystem>
 #include <memory>
@@ -9,7 +11,10 @@
 #include "RedSquirrelAgentBranch.h"
 #include "RedSquirrelAgentJobRun.h"
 #include "RedSquirrelAgentJobs.h"
+#include "RedSquirrelAgentNodes.h"
 #include "RedSquirrelAppSettings.h"
+#include "RedSquirrelFlowLint.h"
+#include "RedSquirrelPresetLibrary.h"
 
 // Auto mode for Task jobs (docs/plans/automode.md): no confirm between steps; the same commits, budgets and journal; it still stops and asks on a
 // failing check, a budget, an approve-class tool and the final move of the person's branch; the mode can be switched on a running job.
@@ -430,4 +435,46 @@ TEST_F(AgentAutoModeTest, AnAutoJobThatWasRunningWhenTheAppClosedStaysAutoAfterT
 	EXPECT_EQ(all.front().status, "Stopped");
 	EXPECT_EQ(all.front().endReason, "Stopped (app closed)");
 	EXPECT_EQ(all.front().mode, "auto");
+}
+
+TEST(AgentAutoModePreset, TaskAutoSitsNextToTaskStepByStepAndBothLintClean)
+{
+	ASSERT_FALSE(SourcePresetFolder().empty());
+	static const FlowRegistry registry = []
+	{
+		FlowRegistry made;
+		RegisterAgentNodes(made);
+		return made;
+	}();
+	const FlowPresetLibrary library(registry, { SourcePresetFolder() }, std::filesystem::temp_directory_path() / "rs_automode_feedback.json");
+	std::vector<std::string> agentNames;
+	for (const PresetEntry& entry : library.List())
+		if (entry.section == "Agent")
+			agentNames.push_back(entry.name);
+	const auto step = std::find(agentNames.begin(), agentNames.end(), "Task (step by step)");
+	const auto autoMode = std::find(agentNames.begin(), agentNames.end(), "Task (auto)");
+	ASSERT_NE(step, agentNames.end());
+	ASSERT_NE(autoMode, agentNames.end());
+	EXPECT_EQ(std::abs(autoMode - step), 1) << "next to each other in the Agent section";
+
+	LintOptions options;
+	options.loadFlow = [&library](const std::string& name) -> std::unique_ptr<FlowGraph>
+	{
+		for (const PresetEntry& entry : library.List())
+			if (entry.name == name)
+				return library.Load(entry.id);
+		return nullptr;
+	};
+	for (const char* id : { "agent-task-step", "agent-task-auto" })
+	{
+		const std::unique_ptr<FlowGraph> flow = library.Load(id);
+		ASSERT_TRUE(flow) << id;
+		const LintReport report = LintFlow(*flow, {}, options);
+		EXPECT_TRUE(report.Clean()) << id << ": " << report.Text();
+		std::string mode = "(no loop node)";
+		for (const std::unique_ptr<FlowNode>& node : flow->Nodes())
+			if (node->Type() == "NodeAgentLoop")
+				mode = node->Property("mode")->value;
+		EXPECT_EQ(mode, std::string(id) == "agent-task-auto" ? "auto" : "step") << id;
+	}
 }

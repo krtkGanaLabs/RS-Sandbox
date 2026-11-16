@@ -1,6 +1,6 @@
 # Auto mode for Task jobs (Phase 3, step 7)
 
-Status: design only. Nothing here is built. The acceptance walk `tests/ui/automode.rsui` (frozen, merge tier) is written before the code.
+Status: built (core: RSCore/Agent/RedSquirrelAgentJobRun.* and RedSquirrelAgentJobs.*; UI: GUI_RedSquirrelJobs.*, GUI_RedSquirrelAgentBranch.*; tests: RedSquirrelAgentAutoModeTests.cpp). The acceptance walk `tests/ui/automode.rsui` (frozen, merge tier) is written before the code.
 Builds on `agentjobs.md` (runner, budgets, journal, escalation), `agentbranch.md` (agent branch, commit cards, confirm card) and `mergeflow.md`
 (the nested Merge agent branch flow and its final Confirm).
 
@@ -13,7 +13,7 @@ same journal. At the end the person reviews all commits at once. Step by step st
 ## Choosing the mode
 The mode belongs to a job and is chosen when it starts (`job.json` field `mode`: `step` or `auto`; a file without the field reads `step`).
 * Preset **Task (auto)** (`agent-task-auto`) next to **Task (step by step)** in the Agent section. Same flow, the Agent loop node has `mode=auto`.
-* A mode switch above the Jobs place ("New Task jobs: Step by step / Auto") decides the mode of the next Task job started from a button there (Fix this).
+* A mode switch at the top of the Jobs place ("New Task jobs: Step by step / Auto") decides the mode of the next Task job (Fix this, and `agent.stub_task` without `mode`).
   It changes the next job only, not the setting.
 * `do "agent.stub_task" mode=auto` (and `mode=step`). Without `mode` the switch decides, and the switch starts at the setting.
 * Setting `agent_task_mode_default` (`step` or `auto`, default `step`). It is what the switch shows after a restart.
@@ -38,12 +38,13 @@ finds it the same way after a restart as today: the job reads `Stopped (app clos
 When an auto job is over and has commits that nobody decided, the job view and the branch page show one card:
 
     3 commits waiting
+    #1  feat(stub): change 1  (waiting)
+    #2  feat(stub): change 2  (waiting)
+    #3  feat(stub): change 3  (waiting)
     [Accept all]
-    Commit 1  feat(stub): change 1   [Skip 1] [Edit message 1]
-    ...
 
 * **Accept all** marks every undecided commit accepted (no git change, as Accept). A commit whose tests failed is not accepted by Accept all; it keeps its own "Accept anyway".
-* **Skip n** and **Edit message n** are the existing per-commit actions (rebuild of the agent branch inside the worktree). The full commit cards stay below the card.
+* **Skip n** and **Edit message n** are the existing per-commit actions (rebuild of the agent branch inside the worktree). They sit on the commit cards right under the review card, so there is one set of buttons and no duplicate label.
 * Reviewing can wait: Home keeps saying "N commits waiting" (sum over jobs) until every commit is decided. After the last decision the usual summary line reads "2 commits accepted, 1 skipped".
 * The card exists for step-by-step jobs too once they are over and have undecided commits, so one implementation serves both.
 
@@ -64,6 +65,13 @@ When an auto job is over and has commits that nobody decided, the job view and t
 ## Safety
 Everything an auto job writes stays on the agent branch in the agent worktree, as before. Nothing is pushed, no network is used, no Azure DevOps key is read.
 The person's branch, HEAD, index and files change only through the merge Confirm, as in `mergeflow.md`.
+
+## Where it lives
+* `AgentTaskMode`, `mode` and `confirms_asked` in `job.json`, `AgentWaitingReason`: `RedSquirrelAgentJobs.*`. A file without the fields reads step / 0.
+* `AgentJobRun::SetMode / Mode / PauseRequested / ConfirmsAsked / WaitingReason`: `RedSquirrelAgentJobRun.*`. The mode is read when a step has passed its check, so a switch reaches a running job. Auto to step never refuses (until the job is over); step to auto refuses while a step works ("between steps, on the confirm card"). Review jobs refuse both.
+* `AgentAcceptAll` / `AgentAcceptAllCount`: `RedSquirrelAgentBranch.*`.
+* Preset `agent-task-auto` (loop node property `mode=auto`), setting `agent_task_mode_default`.
+* Pause after this step and Continue in auto mode run on the Background lane (the switch saves the job file).
 
 ## Order of work
 1. This plan and the frozen script `tests/ui/automode.rsui`.

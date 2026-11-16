@@ -788,15 +788,18 @@ namespace redsquirrel
 			"of the Local slot, run on the Background lane: it works step by step (a confirm card between steps), each step changes src/Stub<n>.cpp and makes one real commit "
 			"\"feat(stub): change <n>\" in the job's own branch agent/<job>-<id> and worktree under the app data folder. It is a job of the Jobs place. name: the job's title "
 			"(a named job also waits for you after its last step); max_steps: the step budget; merge=yes: the job's flow ends with the Run flow node \"Merge agent branch\" (rule-only conflict resolution, scripted build and tests, then a Confirm card that fast-forwards your branch); fail_step, fail_times: the check of that step fails that many times in a row; "
-			"max_retries: more tries before it asks you. A second Task job on the same repo is refused with a reason. Your branch and folder are never touched; nothing is merged or pushed.",
+			"max_retries: more tries before it asks you; mode=auto|step: auto does all steps without a confirm between them and ends with one review card of all commits (preset Task (auto); it still asks on a failing check, a budget, an approve tool and before your branch moves), step is the default; without mode the Jobs place switch decides (setting agent_task_mode_default). A second Task job on the same repo is refused with a reason. Your branch and folder are never touched; nothing is merged or pushed.",
 			{ argument("name", "text", false), argument("commits", "int", false), argument("max_steps", "int", false), argument("fail_step", "int", false),
-				argument("fail_times", "int", false), argument("max_retries", "int", false), argument("merge", "text", false) }, UiActionClass::Change, {},
+				argument("fail_times", "int", false), argument("max_retries", "int", false), argument("merge", "text", false), argument("mode", "choice", false, { "step", "auto" }) }, UiActionClass::Change, {},
 			[this, done, no, number](const Json& arguments)
 			{
 				const RepositoryRow* repository = navigator.CurrentRepository();
 				if (repository == nullptr)
 					return no("Open a repository first");
 				JobsStubTask options;
+				options.mode = Text(arguments, "mode");
+				if (!options.mode.empty() && options.mode != "step" && options.mode != "auto")
+					return no("mode must be step or auto");
 				options.merge = (Text(arguments, "merge") == "yes");
 				options.name = Text(arguments, "name");
 				options.commits = number(arguments, "commits", 3);

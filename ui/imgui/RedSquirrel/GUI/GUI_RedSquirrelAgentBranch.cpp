@@ -763,6 +763,12 @@ namespace redsquirrel
 				ImGui::BeginDisabled(busy);
 				if (ImGui::Button("Continue") && driver.proceed)
 					driver.proceed();
+				if (driver.proceedAuto)
+				{
+					ImGui::SameLine();
+					if (ImGui::Button("Continue in auto mode"))
+						driver.proceedAuto();
+				}
 				ImGui::SameLine();
 				if (ImGui::Button("Stop here") && driver.stop)
 					driver.stop();
@@ -784,6 +790,38 @@ namespace redsquirrel
 		{
 			ImGui::Spacing();
 			TextDisabledWrapped("%d of %d commits not reviewed yet", record.Count(AgentReview::Unreviewed), static_cast<int>(record.commits.size()));
+		}
+
+		// ---- the review card of a finished job: one card for all its undecided commits (docs/plans/automode.md) ----
+		const int undecided = record.Count(AgentReview::Unreviewed);
+		if (record.Finished() && undecided > 0)
+		{
+			ImGui::Spacing();
+			if (ImGui::BeginChild("##agentReviewAll", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
+			{
+				ImGui::Text("%s waiting", Plural(undecided, "commit", "commits").c_str());
+				for (std::size_t card = 0; card < record.commits.size(); ++card)
+				{
+					const AgentCommitRecord& commit = record.commits[card];
+					const char* state = (commit.review == AgentReview::Unreviewed ? "waiting" : commit.review == AgentReview::Skipped ? "skipped" : commit.review == AgentReview::Edited ? "edited" : "accepted");
+					TextDisabledWrapped("#%d  %s  (%s)", static_cast<int>(card + 1), commit.subject.c_str(), state);
+				}
+				const int acceptable = AgentAcceptAllCount(record);
+				ImGui::BeginDisabled(busy || acceptable == 0);
+				if (ImGui::Button("Accept all"))
+				{
+					{
+						std::lock_guard<std::mutex> guard(store.lock);
+						AgentAcceptAll(slot->record);
+					}
+					SaveAsync(slot);
+				}
+				ImGui::EndDisabled();
+				if (acceptable < undecided)
+					TextDisabledWrapped("%d with failed tests need their own Accept anyway.", undecided - acceptable);
+				TextDisabledWrapped("Skip and Edit message are on the commit cards below. Reviewing can wait: Home keeps saying how many commits are waiting.");
+			}
+			ImGui::EndChild();
 		}
 
 		// ---- merge it yourself ----

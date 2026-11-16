@@ -103,6 +103,9 @@ namespace redsquirrel
 		AddProperty({ "plan", "Plan step", PropertyKind::Toggle, "true", {}, "Plan the task in steps first; off: the task is the only step" });
 		AddProperty({ "maxSteps", "Max steps", PropertyKind::Number, "6", {}, "The plan is cut to this many steps" });
 		AddProperty({ "maxRetries", "Max retries per step", PropertyKind::Number, "2", {}, "More tries of one step after a failed check" });
+		AddProperty({ "mode", "Mode", PropertyKind::Choice, "step", { "step", "auto" },
+			"How an agent job (Task) that runs this flow goes on between steps: step waits for you after every step, auto does all steps and lets you review the commits at the end. "
+			"Either way it stops and asks on a failing check, a budget, an approve tool and before your branch moves" });
 		AddProperty({ "budget", "Budget", PropertyKind::Number, "20000", {}, "Tokens for the whole run, the plan and every try" });
 		AddProperty({ "model", "Model slot", PropertyKind::Choice, "stub", { "stub", "local", "small", "standard", "strong" },
 			"stub: no model, deterministic, offline. local: the model on this PC (Settings > Local model); when it is off the rule-based stub answers and the status says so. "

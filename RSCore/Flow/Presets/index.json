@@ -1395,6 +1395,25 @@
   },
   {
    "dsl": "pr.context:small>agent.loop:6>human.approve>human.show:\"Task result\">human.ask:\"Merge the agent branch into your branch when the job is done? (yes or no; the default is no)\">Branch>Value>flow",
+   "file": "agent/agent-task-auto.xml",
+   "id": "agent-task-auto",
+   "name": "Task (auto)",
+   "needsModel": false,
+   "purpose": "An agent job works on its own branch in a worktree: every step is checked and committed without a confirm between steps, then you review all the commits at once; it still stops and asks on a failing check, a budget or an approve tool, and before your branch moves (merge default no)",
+   "section": "Agent",
+   "stage": "beta",
+   "tags": [
+    "beta",
+    "agent",
+    "task",
+    "auto",
+    "merge",
+    "loop",
+    "offline"
+   ]
+  },
+  {
+   "dsl": "pr.context:small>agent.loop:6>human.approve>human.show:\"Task result\">human.ask:\"Merge the agent branch into your branch when the job is done? (yes or no; the default is no)\">Branch>Value>flow",
    "file": "agent/agent-task-step.xml",
    "id": "agent-task-step",
    "name": "Task (step by step)",

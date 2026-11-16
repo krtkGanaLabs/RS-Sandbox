@@ -8,7 +8,7 @@ Status: steps 1 to 5 built (core: RSCore/Agent/RedSquirrelAgentBranch.*; UI: GUI
 * One logical change is one commit. Commits land only on the agent branch.
 * The person reviews commit by commit: **Accept** keeps it, **Skip** drops it from the agent branch, **Edit** changes its message. Now or later; Home says "N commits waiting".
 * The person merges the agent branch themselves. RedSquirrel never merges and never pushes.
-* Task jobs run step by step: the person confirms between steps. Auto mode comes later. Review jobs never commit and never get a worktree.
+* Task jobs run step by step by default: the person confirms between steps. Auto mode (`automode.md`) skips the confirm between steps and ends with one review of all commits. Review jobs never commit and never get a worktree.
 
 ## Where things live
 * Worktree: `<app data>/agent/<repo-key>/<job>-<id>/` (app data = `DefaultDataFolder()`, so `%LOCALAPPDATA%\RedSquirrel` on Windows). `<repo-key>` is the repository folder name plus 8 hex of the hash of its full path, so two clones with one name do not meet.

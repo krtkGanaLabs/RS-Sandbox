@@ -25,6 +25,7 @@ namespace redsquirrel
 		int failStep = 0;       // the check of this step fails failTimes times in a row
 		int failTimes = 0;
 		int maxRetries = 2;
+		std::string mode;       // "auto" or "step" (docs/plans/automode.md); empty: the mode switch of the Jobs place decides (it starts at the setting agent_task_mode_default)
 		// Phase 3 step 5b: the flow ends with the Run flow node "Merge agent branch" (scripted build and tests, the Confirm card moves your branch).
 		bool merge = false;
 		bool conflict = false;   // do "agent.stub_conflict": one step on src/StubConflict.cpp and a person-side commit on the same lines (focus fixture only)

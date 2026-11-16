@@ -1810,6 +1810,15 @@
 					"x-kind": "number",
 					"default": "2"
 				},
+				"mode": {
+					"description": "Mode: How an agent job (Task) that runs this flow goes on between steps: step waits for you after every step, auto does all steps and lets you review the commits at the end. Either way it stops and asks on a failing check, a budget, an approve tool and before your branch moves",
+					"x-kind": "choice",
+					"default": "step",
+					"enum": [
+						"step",
+						"auto"
+					]
+				},
 				"budget": {
 					"description": "Budget: Tokens for the whole run, the plan and every try",
 					"x-kind": "number",

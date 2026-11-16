@@ -131,6 +131,7 @@ namespace redsquirrel
 			std::string filter = "All";
 			std::string refused;
 			Replay replay;
+			int nextMode = -1;   // the Jobs place switch: -1 follows the setting, else an AgentTaskMode
 		};
 
 		Store& Shared()
@@ -140,6 +141,19 @@ namespace redsquirrel
 		}
 
 		std::atomic<int> stepMillis{ 100 };
+
+		// Auto mode (docs/plans/automode.md): the mode the next Task job gets. The switch of the Jobs place changes it for the next job only; it starts at the setting.
+		AgentTaskMode DefaultTaskMode()
+		{
+			return AgentTaskModeFromText(RedSquirrelCapabilities::Setting("agent_task_mode_default"));
+		}
+
+		AgentTaskMode NextTaskMode()
+		{
+			Store& store = Shared();
+			std::lock_guard<std::mutex> guard(store.lock);
+			return (store.nextMode < 0 ? DefaultTaskMode() : static_cast<AgentTaskMode>(store.nextMode));
+		}
 
 		// What the window gives the failure triage cards (set once at start-up, read on the UI thread).
 		JobsTriageHooks& TriageHooks()
@@ -260,6 +274,29 @@ namespace redsquirrel
 			const std::shared_ptr<Entry> entry = Find(id);
 			if (entry && entry->run && entry->run->Continue())
 				Advance(entry->run, entry->id);
+		}
+
+		// Pause after this step, and Continue in auto mode: the mode switch saves the job's file, so it runs on the Background lane.
+		void PauseAfterThisStep(const std::string& id)
+		{
+			const std::shared_ptr<Entry> entry = Find(id);
+			if (!entry || !entry->run)
+				return;
+			const std::shared_ptr<AgentJobRun> run = entry->run;
+			TaskHub::Instance().Submit("Pause agent job " + id, TaskKind::Model, [run](TaskContext&) { run->SetMode(AgentTaskMode::Step); }, BackgroundLane());
+		}
+
+		void ContinueInAutoMode(const std::string& id)
+		{
+			const std::shared_ptr<Entry> entry = Find(id);
+			if (!entry || !entry->run)
+				return;
+			const std::shared_ptr<AgentJobRun> run = entry->run;
+			TaskHub::Instance().Submit("Agent job " + entry->id, TaskKind::Model, [run](TaskContext& context)
+				{
+					if (run->SetMode(AgentTaskMode::Auto).empty() && run->Continue())
+						run->Advance(context.CancelFlag());
+				}, BackgroundLane());
 		}
 
 		void StopJob(const std::string& id)
@@ -1691,8 +1728,35 @@ namespace redsquirrel
 				if (ImGui::Button("Stop job"))
 					StopJob(entry->id);
 			}
+			if (meta.IsTask())
+			{
+				ImGui::SameLine();
+				StateChip(theme, meta.IsAuto() ? "Auto" : "Step by step", meta.IsAuto() ? ChipState::Ok : ChipState::Neutral);
+			}
 			if (!meta.endReason.empty())
 				TextColoredWrapped(ToVec4(theme.Get(meta.status == "Failed" ? Token::Error : Token::Warning)), "%s", meta.endReason.c_str());
+			// Auto mode: while a step works, Pause after this step turns the job into a step job; the card shows after the step that works now.
+			if (meta.IsTask() && entry->run && meta.Active())
+			{
+				if (entry->run->PauseRequested())
+					TextDisabledWrapped(ICON_FA_SPINNER "  Pausing after this step...");
+				else if (meta.IsAuto() && meta.status == "Running")
+				{
+					if (ImGui::Button("Pause after this step"))
+						PauseAfterThisStep(entry->id);
+				}
+			}
+			if (meta.IsAuto() && meta.Over() && meta.StopReason() != "none")
+			{
+				ImGui::Spacing();
+				if (ImGui::BeginChild("##jobBudgetNeedsYou", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
+				{
+					ImGui::Text("Needs you");
+					ImGui::TextUnformatted(("The auto job stopped: " + meta.endReason).c_str());
+					TextDisabledWrapped("Its commits so far wait for your review below. Nothing goes on by itself; start a new job to do the rest.");
+				}
+				ImGui::EndChild();
+			}
 			TextDisabledWrapped("Started %s on the Background lane, preset %s. Nothing is pushed, merged or written to Azure DevOps.", ShortTime(meta.started).c_str(), meta.preset.c_str());
 
 			// ---- the budget: three bars, side by side ----
@@ -1927,6 +1991,7 @@ namespace redsquirrel
 			return result;
 		}
 		const int commitCount = options.conflict ? 1 : options.commits;
+		const AgentTaskMode mode = AgentTaskModeFromText(options.mode, NextTaskMode());
 		const AgentBranchTask made = AgentBranchCreateTask(repositoryName, branch, title, commitCount);
 		if (!made.error.empty())
 		{
@@ -1946,7 +2011,8 @@ namespace redsquirrel
 		setup.meta.id = made.name;
 		setup.meta.title = title;
 		setup.meta.kind = "task";
-		setup.meta.preset = "agent-task-step";
+		setup.meta.preset = (mode == AgentTaskMode::Auto ? "agent-task-auto" : "agent-task-step");
+		setup.meta.mode = AgentTaskModeName(mode);
 		setup.meta.packetId = made.packetId;
 		setup.meta.executor = "local";
 		setup.meta.repo = made.repoKey;
@@ -1957,7 +2023,7 @@ namespace redsquirrel
 			setup.meta.budget.stepsLimit = options.maxSteps;
 		setup.dataFolder = DataFolder();
 		// A job started with a name is a Jobs-place job: its confirm card also follows the last step, and Continue there ends it.
-		setup.script = AgentJobStubTask(commitCount, options.failStep, options.failTimes, stepMillis.load(), !options.name.empty() && !merges);   // a merge job ends in its Run flow node
+		setup.script = AgentJobStubTask(commitCount, options.failStep, options.failTimes, stepMillis.load(), !options.name.empty() && !merges, mode);   // a merge job ends in its Run flow node
 		setup.maxRetries = (std::max)(options.maxRetries, 0);
 		setup.stepMillisNow = [] { return stepMillis.load(); };   // do "agent.stub_speed" also reaches a job that already runs
 		const std::string name = made.name;
@@ -1982,6 +2048,7 @@ namespace redsquirrel
 		entry->run = std::make_shared<AgentJobRun>(std::move(setup));
 		AgentBranchDriver driver;
 		driver.proceed = [name] { ContinueJob(name); };
+		driver.proceedAuto = [name] { ContinueInAutoMode(name); };
 		driver.stop = [name] { StopJob(name); };
 		driver.phase = [name]
 		{
@@ -2055,6 +2122,7 @@ namespace redsquirrel
 			const AgentPacket* packet = nullptr;   // the Task's own packet (Fix this); null: the scripted one
 			std::string testsRun;                   // the tests line of the commit card ("StubTests: 1 passed"); empty: not run
 			bool stepByStep = false;                // a Task that waits for the person after each step but the last (Fix this)
+			AgentTaskMode mode = AgentTaskMode::Step;   // auto: no confirm between steps (only for a stepByStep Task; the others never paused)
 			std::string fixFindingId;
 			std::string fixOfJob;
 			std::string fixSnapshot;
@@ -2080,7 +2148,8 @@ namespace redsquirrel
 		AgentJobRunSetup setup;
 		setup.meta.title = title;
 		setup.meta.kind = (review ? "review" : "task");
-		setup.meta.preset = (review ? "agent-review-pr" : "agent-task-step");
+		setup.meta.preset = (review ? "agent-review-pr" : (spec.mode == AgentTaskMode::Auto ? "agent-task-auto" : "agent-task-step"));
+		setup.meta.mode = (review ? "step" : AgentTaskModeName(spec.mode));
 		setup.meta.executor = "local";
 		setup.meta.started = NowUtc();
 		setup.meta.budget = AgentJobBudget::ForKind(review ? "review" : "task");
@@ -2241,6 +2310,7 @@ namespace redsquirrel
 		{
 			AgentBranchDriver driver;
 			driver.proceed = [jobName] { ContinueJob(jobName); };
+			driver.proceedAuto = [jobName] { ContinueInAutoMode(jobName); };
 			driver.stop = [jobName] { StopJob(jobName); };
 			driver.phase = [jobName]
 			{
@@ -2360,6 +2430,7 @@ namespace redsquirrel
 			spec.startFrom = config.branch;
 			spec.testsRun = "StubTests: 1 passed";
 			spec.stepByStep = true;
+			spec.mode = NextTaskMode();   // the switch of the Jobs place decides; a Fix this is step by step unless the person chose auto
 			spec.fixFindingId = (packet.findings.empty() ? std::string() : packet.findings.front().id);
 			spec.fixOfJob = from->id;
 			for (const AgentJobFinding& each : all)
@@ -2593,6 +2664,30 @@ namespace redsquirrel
 			const StyleScope style(theme);
 			Store& store = Shared();
 			PageHeader(theme, ICON_FA_LIST_CHECK, "Jobs", "Agent jobs: running and past, with their budgets and journals. Nothing is pushed or merged.");
+			// The mode switch for the next Task job (docs/plans/automode.md): step by step waits for you after every step, auto does all steps and lets you review the commits at the end.
+			{
+				const AgentTaskMode next = NextTaskMode();
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextDisabled("New Task jobs run");
+				ImGui::SameLine();
+				for (const AgentTaskMode choice : { AgentTaskMode::Step, AgentTaskMode::Auto })
+				{
+					const bool chosen = (next == choice);
+					if (chosen)
+						ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::Accent)));
+					if (ChipButton(theme, choice == AgentTaskMode::Auto ? "New Task jobs: Auto" : "New Task jobs: Step by step"))
+					{
+						Store& changing = Shared();
+						std::lock_guard<std::mutex> guard(changing.lock);
+						changing.nextMode = static_cast<int>(choice);
+					}
+					if (chosen)
+						ImGui::PopStyleColor();
+					ImGui::SameLine();
+				}
+				ImGui::NewLine();
+				TextDisabledWrapped("Auto never skips the questions: a failing check, a budget, an approve tool and the move of your branch still ask.");
+			}
 			std::string openId;
 			{
 				std::lock_guard<std::mutex> guard(store.lock);
@@ -2661,6 +2756,8 @@ namespace redsquirrel
 		AddNightlySummaryState(json, entries);
 		AddBisectState(json, entries);
 		AddMergeState(json, entries);
+		json["commits_waiting"] = AgentBranchWaiting();
+		json["job_mode_next"] = AgentTaskModeName(NextTaskMode());
 		if (openId.empty())
 			return json;
 		const std::shared_ptr<Entry> open = Find(openId);
@@ -2688,6 +2785,9 @@ namespace redsquirrel
 		const bool reran = (replay.on && meta.Over() && (view.journal.size() != replay.journalAtStart || (meta.IsTask() && commits != replay.commitsAtStart)));
 		json["job_replay_reran"] = reran ? "yes" : "no";
 		json["job_commits"] = commits;
+		json["job_mode"] = meta.mode;
+		json["job_confirms_asked"] = meta.confirmsAsked;
+		json["job_waiting_reason"] = (open->run ? open->run->WaitingReason() : AgentWaitingReason(meta, false, false, false));
 		int calls = 0;
 		int refusedCalls = 0;
 		int allowedCalls = 0;

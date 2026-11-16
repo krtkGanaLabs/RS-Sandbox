@@ -34,7 +34,7 @@ Two presets are added to the preset library (section "Agent"); both are ordinary
 | Preset | Kind | Steps (flow nodes) |
 |---|---|---|
 | **Review a PR** (`agent-review-pr`) | Review | Build packet, Plan, then per planned step: Work, Check (read-only tools only), then Collect findings. No worktree, no commit. |
-| **Task (step by step)** (`agent-task-step`) | Task | Build packet, Plan, then per planned step: Work in the worktree, Check (tests), Commit, then a Confirm pause. Auto mode later removes the pause only. |
+| **Task (step by step)** (`agent-task-step`) | Task | Build packet, Plan, then per planned step: Work in the worktree, Check (tests), Commit, then a Confirm pause. Task (auto) (`automode.md`) removes the pause only. |
 
 How a preset maps to steps: the Agent loop node plans N steps (N is at most the step budget). Each journal step is one attempt of one planned step
 or one fixed node (Build packet, Collect findings). The step names in the journal are the planned step texts.
@@ -99,5 +99,5 @@ A new place **Jobs** in the rail (after Tests). It is a normal place: one entry 
 4. Escalation card; reuse of the step 1 cards inside the job view; `agent.stub_review` and the stub options.
 
 ## Status of open areas
-Auto mode for Task: not built. Raising a budget on a running job: not built. Real model and API executors run the same presets; only the stub is
+Auto mode for Task: built (docs/plans/automode.md). Raising a budget on a running job: not built. Real model and API executors run the same presets; only the stub is
 used by tests. Resuming a job after restart: not built.
