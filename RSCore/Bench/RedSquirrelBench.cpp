@@ -1029,4 +1029,139 @@ namespace redsquirrel
 		markdown << section;
 		return folder;
 	}
+
+	// ---- Settings and the stub ---------------------------------------------------------------------------------------------
+	std::string BenchRepoKey(const fs::path& repoRoot)
+	{
+		std::string name = ToUtf8(repoRoot.filename());
+		if (name.empty())
+			name = ToUtf8(repoRoot.parent_path().filename());
+		for (char& letter : name)
+			if (std::isalnum(static_cast<unsigned char>(letter)) == 0 && letter != '-' && letter != '_' && letter != '.')
+				letter = '_';
+		char hash[16];
+		std::snprintf(hash, sizeof(hash), "%08x", static_cast<unsigned>(std::hash<std::string>{}(Slashes(repoRoot)) & 0xffffffffu));
+		return ((name.empty() ? std::string("repo") : name) + "-" + hash);
+	}
+
+	BenchSettings ReadBenchSettings(const std::function<std::string(const char*)>& setting, const fs::path& repoRoot, const fs::path& dataFolder)
+	{
+		BenchSettings settings;
+		const auto number = [&setting](const char* key, int fallback)
+		{
+			const std::string text = Trim(setting(key));
+			char* end = nullptr;
+			const long value = std::strtol(text.c_str(), &end, 10);
+			return (!text.empty() && end != text.c_str() && value > 0 && value < 100000 ? static_cast<int>(value) : fallback);
+		};
+		settings.repoRoot = repoRoot;
+		const fs::path root = dataFolder / "bench" / BenchRepoKey(repoRoot);
+		const std::string folder = Trim(setting("bench_build_folder"));
+		settings.buildFolder = folder.empty() ? root / "build" : FromUtf8(folder);
+		settings.historyFile = root / "history.json";
+		settings.buildCommand = Trim(setting("bench_build_command"));
+		if (settings.buildCommand.empty())
+			settings.buildCommand = Trim(setting("nightly_build_command"));
+		const std::vector<std::string> programs = SplitNightlyList(setting("bench_test_programs"));
+		if (!programs.empty())
+			settings.testPrograms = programs;
+		settings.shards = number("bench_shards", 0);
+		const std::string serial = setting("bench_serial_filter");
+		if (!Trim(serial).empty() || serial == "-")
+			settings.serialFilter = (Trim(serial) == "-" ? std::string() : Trim(serial));
+		// A tier name (fast, merge, full, nightly) picks the scripts of that tier; anything else is a list of script names.
+		const std::vector<std::string> scripts = SplitNightlyList(setting("bench_scripts"));
+		if (scripts.size() == 1 && NightlyTierRank(scripts[0]) >= 0)
+			settings.tier = scripts[0];
+		else
+			settings.scripts = scripts;
+		settings.scriptParallel = number("bench_script_parallel", 2);
+		settings.buildTimeoutSeconds = number("bench_build_timeout_minutes", 120) * 60;
+		settings.testTimeoutSeconds = number("bench_test_timeout_minutes", 30) * 60;
+		settings.scriptTimeoutSeconds = number("bench_script_timeout_minutes", 30) * 60;
+		settings.appExe = NightlyRunningExecutable();
+		return settings;
+	}
+
+	NightlyProcessRunner BenchStubRunner(double phaseSeconds)
+	{
+		return [phaseSeconds](const std::string& program, const std::vector<std::string>& arguments, const fs::path& folder, std::chrono::seconds timeout,
+			const ProcessEnvironment& environment, const std::atomic<bool>& cancel)
+		{
+			if (program == "git")
+				return RunNightlyProcess(program, arguments, folder, timeout, environment, cancel);
+			const auto began = std::chrono::steady_clock::now();
+			while (SecondsSince(began) < (program == "stub-build" ? phaseSeconds * 0.7 : phaseSeconds) && !cancel.load())
+				std::this_thread::sleep_for(std::chrono::milliseconds(20));
+			ProcessResult result;
+			if (cancel.load())
+			{
+				result.exitCode = -1;
+				return result;
+			}
+			result.exitCode = 0;
+			if (program == "stub-build")
+			{
+				result.output = "stub build: nothing compiled\n";
+				return result;
+			}
+			std::string xmlFile;
+			for (const std::string& argument : arguments)
+				if (argument.rfind("--gtest_output=xml:", 0) == 0)
+					xmlFile = argument.substr(19);
+			std::string index = "0";
+			for (const auto& item : environment)
+				if (item.first == "GTEST_SHARD_INDEX")
+					index = item.second;
+			struct Row
+			{
+				const char* suite;
+				const char* name;
+				const char* seconds;
+				bool fails;
+			};
+			static const std::vector<Row> kShard0 = { { "Axis", "HomesToZero", "0.120", false }, { "Axis", "MovesAbsolute", "0.310", false },
+				{ "Io", "ReadsBack", "0.200", false }, { "Io", "WritesAtomic", "0.180", false } };
+			static const std::vector<Row> kShard1 = { { "Axis", "RetriggerKeepsTarget", "0.300", true }, { "Axis", "Jogs", "0.400", false },
+				{ "Watcher", "CountsStarts", "0.250", false }, { "Io", "RoundTrip", "0.150", false } };
+			static const std::vector<Row> kShard2 = { { "Watcher", "FullRescan", "4.800", false }, { "Recipe", "Parses", "0.220", false },
+				{ "Recipe", "Saves", "0.330", false }, { "Recipe", "Validates", "0.270", false } };
+			const std::vector<Row>& rows = (index == "1" ? kShard1 : index == "2" ? kShard2 : kShard0);
+			std::string xml = "<?xml version=\"1.0\"?>\n<testsuites tests=\"4\" name=\"AllTests\">\n";
+			for (const Row& row : rows)
+			{
+				xml += std::string("<testcase name=\"") + row.name + "\" status=\"run\" result=\"completed\" time=\"" + row.seconds + "\" classname=\"" + row.suite + "\"";
+				xml += row.fails ? "><failure message=\"Expected equality of these values: 12 Which is: 7\" type=\"\"><![CDATA[tests/AxisTests.cpp:12\nFailure\nExpected equality of these values:\n  target\n    Which is: 12\n  7\n]]></failure></testcase>\n" : " />\n";
+			}
+			xml += "</testsuites>\n";
+			WriteFile(FromUtf8(xmlFile), xml);
+			result.output = "[==========] stub gtest, shard " + index + "\n";
+			for (const Row& row : rows)
+				if (row.fails)
+				{
+					result.output += std::string("[ RUN      ] ") + row.suite + "." + row.name + "\ntests/AxisTests.cpp:12: Failure\nExpected equality of these values:\n  target\n    Which is: 12\n  7\n";
+					result.output += std::string("[  FAILED  ] ") + row.suite + "." + row.name + " (300 ms)\n";
+					result.exitCode = 1;
+				}
+			return result;
+		};
+	}
+
+	BenchSettings BenchStubSettings(const BenchSettings& base, const fs::path& scratchFolder, double phaseSeconds)
+	{
+		BenchSettings settings = base;
+		settings.runner = BenchStubRunner(phaseSeconds);
+		settings.buildCommand = "stub-build";
+		settings.buildFolder = scratchFolder / "build";
+		settings.tempRoot = scratchFolder / "tmp";
+		settings.historyFile = scratchFolder / "history.json";
+		std::error_code ignored;
+		fs::remove(settings.historyFile, ignored);
+		settings.programs = { { "RSCoreTests", scratchFolder / "build" / "RSCoreTests" } };
+		settings.shards = 3;
+		settings.serialFilter.clear();
+		settings.tier.clear();
+		settings.scripts.clear();
+		return settings;
+	}
 }

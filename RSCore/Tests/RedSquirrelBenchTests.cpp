@@ -520,3 +520,50 @@ int main(int argc, char** argv)
 	EXPECT_TRUE(fs::exists(settings.buildFolder / "CMakeCache.txt"));
 	EXPECT_FALSE(fs::exists(source / "CMakeCache.txt"));   // the sources folder stays clean
 }
+
+TEST(BenchSetup, SettingsFallBackToTheNightlyBuildCommandAndOwnFolders)
+{
+	std::map<std::string, std::string> values = { { "nightly_build_command", "cmake --build out --config Release" }, { "bench_shards", "6" }, { "bench_scripts", "merge" },
+		{ "bench_test_programs", "RSCoreTests, DreyTests" } };
+	const auto setting = [&values](const char* key) { return values[key]; };
+	const fs::path repo = fs::path("/work") / "focus-demo";
+	const BenchSettings settings = ReadBenchSettings(setting, repo, fs::path("/appdata"));
+	EXPECT_EQ(settings.buildCommand, "cmake --build out --config Release");
+	EXPECT_EQ(settings.shards, 6);
+	EXPECT_EQ(settings.tier, "merge");
+	EXPECT_TRUE(settings.scripts.empty());
+	EXPECT_EQ(settings.testPrograms, (std::vector<std::string>{ "RSCoreTests", "DreyTests" }));
+	EXPECT_EQ(settings.serialFilter, "SyncTest.*:LocalModelManager.*:TaskHub*");
+	EXPECT_EQ(settings.scriptParallel, 2);
+	EXPECT_EQ(settings.buildFolder.parent_path().parent_path().filename(), "bench");   // <appdata>/bench/<repo-key>/build
+	EXPECT_EQ(ToUtf8(settings.buildFolder.parent_path().filename()).rfind("focus-demo-", 0), 0u);
+	EXPECT_NE(settings.buildFolder, repo / "out");
+	values["bench_scripts"] = "bench, nightly";
+	values["bench_serial_filter"] = "-";
+	const BenchSettings other = ReadBenchSettings(setting, repo, fs::path("/appdata"));
+	EXPECT_EQ(other.scripts.size(), 2u);
+	EXPECT_TRUE(other.serialFilter.empty());
+}
+
+TEST(BenchRunTest, TheStubFakesABuildAndThreeShardsWithOneFailureAndOneSlowTest)
+{
+	TempFolder folder;
+	BenchSettings base;
+	base.repoRoot = folder.path / "repo";
+	base.reportFolder = folder.path / "report";
+	base.checkSource = false;
+	base.runId = "stub";
+	fs::create_directories(base.repoRoot);
+	const BenchSettings settings = BenchStubSettings(base, folder.path / "stub", 0.05);
+	const std::atomic<bool> cancel{ false };
+	const BenchOutcome outcome = RunBench(settings, nullptr, cancel, {});
+	EXPECT_EQ(outcome.run.lanes.size(), 4u);
+	EXPECT_EQ(outcome.run.TestCount(), 12);
+	EXPECT_EQ(outcome.run.passed, 11);
+	EXPECT_EQ(outcome.run.failed, 1);
+	EXPECT_EQ(outcome.run.lanes[2].state, BenchLaneState::Failed);   // Shard 2
+	EXPECT_EQ(outcome.run.lanes[1].state, BenchLaneState::Passed);
+	EXPECT_EQ(outcome.run.slowest[0].name, "Watcher.FullRescan");
+	EXPECT_EQ(outcome.run.state, "Failed");
+	EXPECT_NE(Read(base.reportFolder / "logs/unit-RSCoreTests.log").find("[  FAILED  ] Axis.RetriggerKeepsTarget"), std::string::npos);
+}

@@ -163,4 +163,18 @@ namespace redsquirrel
 	// Saves it in the store, writes bench.json next to it and adds a Bench section to report.md. The folder written, or empty.
 	std::filesystem::path BenchSaveReport(const NightlyStore& store, NightlyReport& report, const BenchRun& run);
 	nlohmann::json BenchRunToJson(const BenchRun& run);
+
+	// ---- Settings and the stub ---------------------------------------------------------------------------------------------
+	// The Bench settings (Settings > Bench): bench_build_command (empty: nightly_build_command), bench_build_folder, bench_test_programs, bench_shards,
+	// bench_serial_filter, bench_scripts (a tier, or script names), bench_script_parallel, bench_build_timeout_minutes, bench_test_timeout_minutes,
+	// bench_script_timeout_minutes. `setting` answers a key (empty when unset). dataFolder: where <repo-key>/build and history.json live.
+	// repoKey: a short folder name for the repository, e.g. "focus-demo-1a2b3c4d".
+	std::string BenchRepoKey(const std::filesystem::path& repoRoot);
+	BenchSettings ReadBenchSettings(const std::function<std::string(const char*)>& setting, const std::filesystem::path& repoRoot, const std::filesystem::path& dataFolder);
+
+	// The scripted executor of do "bench.stub": a fake build, then 3 shards with fixed test times (12 tests, Axis.RetriggerKeepsTarget fails in shard 2,
+	// Watcher.FullRescan takes 4.8 s in shard 3), no serial lane, no scripts. Git calls go to the real runner (the read-only check stays real). Each
+	// phase waits `phaseSeconds` (looking at the cancel flag), so a click script can see a lane running.
+	NightlyProcessRunner BenchStubRunner(double phaseSeconds);
+	BenchSettings BenchStubSettings(const BenchSettings& base, const std::filesystem::path& scratchFolder, double phaseSeconds);
 }
