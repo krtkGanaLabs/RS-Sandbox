@@ -1238,17 +1238,22 @@ namespace redsquirrel
 		const StyleScope style(theme);   // popped before End: the window's style stack must match at End
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
 		// PR & commit lives under PR › Git now; its engine stays here.
-		static const char* const tabs[] = { ICON_FA_MAGNIFYING_GLASS "  Static", ICON_FA_DIAGRAM_PROJECT "  Integration", ICON_FA_FILE_LINES "  Reports", ICON_FA_MOON "  Nightly", ICON_FA_LIST_CHECK "  Review eval" };
-		if (tab > 4)
+		static const char* const tabs[] = { ICON_FA_MAGNIFYING_GLASS "  Static", ICON_FA_DIAGRAM_PROJECT "  Integration", ICON_FA_FILE_LINES "  Reports", ICON_FA_MOON "  Nightly", ICON_FA_LIST_CHECK "  Review eval", ICON_FA_GAUGE_HIGH "  Bench" };
+		if (tab > 5)
 			tab = 0;
 		int pickedTab = tab;
-		if (SegmentedControl(theme, "##testsTab", tabs, 5, &pickedTab, theme.metrics.Scaled(800.0f)) && pickedTab != tab)
+		if (SegmentedControl(theme, "##testsTab", tabs, 6, &pickedTab, theme.metrics.Scaled(800.0f)) && pickedTab != tab)
 		{
-			static const char* const names[] = { "static", "integration", "reports", "nightly", "review_eval" };
+			static const char* const names[] = { "static", "integration", "reports", "nightly", "review_eval", "bench" };
 			ChooseVia(uiCall, "tests.tab", { { "tab", names[pickedTab] } }, [&] { tab = pickedTab; });
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(10.0f)));
-		if (tab == 4)
+		if (tab == 5)
+		{
+			if (drawBench)
+				drawBench(theme);   // Bench needs no static run; it says if no repository is open
+		}
+		else if (tab == 4)
 			ReviewEvalDraw(theme, root, uiCall);   // needs no static run; the button says why it cannot start
 		else if (tab == 3)
 		{

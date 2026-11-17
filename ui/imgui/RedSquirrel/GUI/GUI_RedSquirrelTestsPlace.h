@@ -63,6 +63,8 @@ namespace redsquirrel
 		void SetUiCall(UiCall call) { uiCall = std::move(call); }
 		// The Nightly tab's page (GUI_RedSquirrelNightly), drawn by the main window's object.
 		void SetDrawNightly(std::function<void(const RedSquirrelTheme&)> draw) { drawNightly = std::move(draw); }
+		// The Bench tab's page (GUI_RedSquirrelBench), drawn by the main window's object.
+		void SetDrawBench(std::function<void(const RedSquirrelTheme&)> draw) { drawBench = std::move(draw); }
 		GUI_RedSquirrelTestEditor& Editor() { return testEditor; }
 		std::string RunStatic(int scopeIndex, int levelIndex);   // the Run the checks button; empty when started, else why not
 		std::string ExportShown(const std::string& format);       // the export chips; the file written, or why not
@@ -126,6 +128,7 @@ namespace redsquirrel
 		std::atomic<int> runPhase{ 0 };                 // 0 idle, 1 running, 2 done
 		UiCall uiCall;   // buttons run the registered actions through it
 		std::function<void(const RedSquirrelTheme&)> drawNightly;
+		std::function<void(const RedSquirrelTheme&)> drawBench;
 		void DrawStatic(const RedSquirrelTheme& theme);
 		// Branch scope without a PR review: the branch's C/C++ files from git, read on a thread of their own.
 		struct BranchFiles

@@ -131,6 +131,19 @@ namespace redsquirrel
 		nightly.SetRepositoryRoot([this] { const RepositoryRow* repository = navigator.CurrentRepository(); return repository != nullptr ? repository->rootPath : std::string(); });
 		nightly.Start();
 		testsPlace.SetDrawNightly([this](const RedSquirrelTheme& theme) { nightly.DrawSection(theme); });
+		{
+			GUI_RedSquirrelBench::Hooks benchHooks;
+			benchHooks.repositoryRoot = [this] { const RepositoryRow* repository = navigator.CurrentRepository(); return repository != nullptr ? repository->rootPath : std::string(); };
+			benchHooks.store = [this] { return nightly.ReportStore(); };
+			benchHooks.newestReport = [this] { return nightly.ReportBySeq(0); };
+			benchHooks.reportsChanged = [this] { nightly.ReloadReports(); };
+			benchHooks.openReport = [this](int seq) { return nightly.OpenReportSeq(seq); };
+			benchHooks.triage = [this](int seq) { return nightly.TriageReport(seq); };
+			benchHooks.summarize = [this](int seq) { return nightly.SummarizeReport(seq); };
+			benchHooks.now = [] { return FormatNightlyTime(NightlyNow()); };
+			bench.SetHooks(std::move(benchHooks));
+			testsPlace.SetDrawBench([this](const RedSquirrelTheme& theme) { bench.DrawSection(theme); });
+		}
 		if (StartSetupAllowed())
 			startSetup.OpenIfAsked();
 		navigator.SetReviewBranch([this](const std::string& branchName) { ShowPlace(1); reviewPanel.Review(branchName); });
@@ -1405,6 +1418,7 @@ namespace redsquirrel
 			DrawActivityDrawer();
 		}
 		nightly.Frame();   // a finished run, the timer
+		bench.Frame();     // a finished Bench run
 		nightly.DrawReport(theme->Current());
 		guideMe.Draw(theme->Current());
 		gearRecord.DrawSavedCard(theme->Current(), [this](const std::string& path, ImVec2 largest) { return screenshots.DrawThumbnail(path, largest); });

@@ -53,6 +53,11 @@ namespace redsquirrel
 		// returns "" or why it did not start. The reports the job reads are the ones under StoreRoot().
 		void SetTriageHandler(std::function<std::string(int)> handler) { triageHandler = std::move(handler); }
 		std::filesystem::path StoreRoot() const { return Store().Root(); }
+		// Bench (docs/plans/bench.md) keeps its reports in this store and uses the same report page, triage and summary.
+		NightlyStore ReportStore() const { return Store(); }
+		void ReloadReports() { Refresh(); }
+		std::string TriageReport(int seq) { return (triageHandler ? triageHandler(seq) : std::string("Failure triage is not available here.")); }
+		std::string SummarizeReport(int seq) { return (summaryHandler ? summaryHandler(seq) : std::string("The Nightly summary is not available here.")); }
 		// The kept report with this seq (0: the newest), from memory; nothing when there is none. "" or why Triage failures cannot start now.
 		std::optional<NightlyReport> ReportBySeq(int seq) const;
 		std::string TriageReason() const;

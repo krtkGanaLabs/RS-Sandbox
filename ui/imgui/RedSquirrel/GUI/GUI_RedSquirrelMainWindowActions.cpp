@@ -197,8 +197,8 @@ namespace redsquirrel
 		}
 		if (place == "tests")
 		{
-			static const char* const tabs[] = { "static", "integration", "reports", "nightly", "review_eval" };
-			Json tests = { { "tab", tabs[(std::clamp)(testsPlace.Tab(), 0, 4)] }, { "static_run_shown", testsPlace.HasRun() }, { "running", testsPlace.Running() },
+			static const char* const tabs[] = { "static", "integration", "reports", "nightly", "review_eval", "bench" };
+			Json tests = { { "tab", tabs[(std::clamp)(testsPlace.Tab(), 0, 5)] }, { "static_run_shown", testsPlace.HasRun() }, { "running", testsPlace.Running() },
 				{ "reports", testsPlace.ReportCount() }, { "tools_found", testsPlace.ToolsFound() }, { "analysis", testsPlace.AnalysisState() } };
 			static const char* const baselineFilters[] = { "all", "new", "fixed", "unchanged" };
 			tests["baseline"] = { { "exists", testsPlace.HasBaseline() }, { "filter", baselineFilters[(std::clamp)(testsPlace.BaselineFilter(), 0, 3)] } };
@@ -252,6 +252,7 @@ namespace redsquirrel
 		state["repo_open"] = navigator.RepositoryOpen() ? "yes" : "no";
 		state["index_ready"] = navigator.IndexReady() ? "yes" : "no";
 		state["home_loading"] = HomeCardsLoading() ? "yes" : "no";   // a Home card still shows grey bars; `expect screenshot` waits for it
+		state.update(bench.StateJson());   // bench_state, bench_lanes, bench_failed, bench_pushed ...
 		state.update(nightly.StateJson());   // nightly_status, nightly_failed, nightly_flaky, nightly_step, nightly_lane, nightly_next ...
 		state.update(AgentCopyStateJson());   // agent_copy_last
 		state.update(AgentSendStateJson());   // agent_copy_content_id, agent_packet_*, agent_exec_*, agent_job_*, agent_network ...
@@ -364,6 +365,17 @@ namespace redsquirrel
 		hub.Register({ "nightly.cancel", "Cancel the Nightly check", "Stop the Nightly check that is running: the rest is skipped, the Morning report still runs and says Stopped by you.",
 			{}, UiActionClass::Change, [this] { return nightly.Running(); },
 			[this, result](const Json&) { return result(nightly.Cancel(), "Stopping the Nightly check"); } });
+		// Bench (docs/plans/bench.md): the button of Tests > Bench, and the scripted executor tests/ui/bench.rsui runs instead of a compiler.
+		hub.Register({ "bench.run", "Run Bench", "Build in a build folder of its own, run the unit tests as parallel shards, the serial-only tests alone and the optional click scripts, "
+			"the same as Run all in Tests > Bench. Read-only on the code. Refused while a run is on.",
+			{}, UiActionClass::Change, {},
+			[this, result](const Json&) { return result(bench.RunAll(), "Bench started on the Background lane"); } });
+		hub.Register({ "bench.cancel", "Cancel Bench", "Stop the Bench run: every child program and what it started is killed.",
+			{}, UiActionClass::Change, [this] { return bench.Running(); },
+			[this, result](const Json&) { return result(bench.Cancel(), "Stopping Bench"); } });
+		hub.Register({ "bench.stub", "Bench stub executor", "Test hook: the next Run all uses a scripted executor (a fake build and 3 shards with fixed timings, one failed test, one slow test) instead of a compiler.",
+			{}, UiActionClass::Change, {},
+			[this, result](const Json&) { return result(bench.ArmStub(), "Bench uses the stub executor"); } });
 		hub.Register({ "nightly.open_report", "Open the Morning report", "Open the newest Morning report page.", {}, UiActionClass::Navigate, {},
 			[this, done](const Json&) { nightly.OpenReport(); return done("The Morning report is open"); } });
 		hub.Register({ "nightly.dismiss", "Dismiss the Morning report", "Take the Morning report card off Home until the next report.", {}, UiActionClass::Change, {},
@@ -1144,8 +1156,8 @@ namespace redsquirrel
 				JobsRestartSoft();
 				return done("The app's state is read again");
 			} });
-		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration, Reports, Nightly or Review eval in the Tests place (pr: Git › PR & commit, where it moved).",
-			{ argument("tab", "choice", true, { "static", "integration", "reports", "nightly", "review_eval", "pr" }) }, UiActionClass::Navigate, {},
+		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration, Reports, Nightly, Review eval or Bench in the Tests place (pr: Git › PR & commit, where it moved).",
+			{ argument("tab", "choice", true, { "static", "integration", "reports", "nightly", "review_eval", "bench", "pr" }) }, UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)
 			{
 				const std::string tab = Text(arguments, "tab");
@@ -1156,7 +1168,7 @@ namespace redsquirrel
 					return done("PR & commit is in the Git place");
 				}
 				ShowPlace(6);
-				testsPlace.SetTab(tab == "integration" ? 1 : tab == "reports" ? 2 : tab == "nightly" ? 3 : tab == "review_eval" ? 4 : 0);
+				testsPlace.SetTab(tab == "integration" ? 1 : tab == "reports" ? 2 : tab == "nightly" ? 3 : tab == "review_eval" ? 4 : tab == "bench" ? 5 : 0);
 				return done("Tests shows " + tab);
 			} });
 		// Git › PR & commit. The tests.pr.* ids are the same actions under their old names, so scripts and callers keep working.
