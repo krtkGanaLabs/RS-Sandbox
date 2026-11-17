@@ -31,6 +31,18 @@ namespace redsquirrel
 {
 	namespace
 	{
+		// Copy to agent inside a list row: no vertical frame padding, so the row keeps the height of its text line.
+		void RowCopyToAgent(const RedSquirrelTheme& theme, const char* id, const AgentCopyRequest& request)
+		{
+			const ImVec2 padding = ImGui::GetStyle().FramePadding;
+			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(padding.x * 0.5f, 0.0f));
+			CopyToAgentButton(theme, id, request.cacheId, [request] { return request.arguments; }, true);
+			ImGui::PopStyleVar();
+		}
+	}
+
+	namespace
+	{
 		bool TaskActive(TaskId id)
 		{
 			TaskInfo info;
@@ -867,7 +879,7 @@ namespace redsquirrel
 					const bool picked = !entry.hash.empty() && (wantedCommit.empty() ? data.commitHash : wantedCommit).rfind(entry.hash, 0) == 0;
 					const std::string meta = entry.date.empty() && entry.author.empty() ? std::string() : entry.date + " \xC2\xB7 " + entry.author + (entry.merge ? " \xC2\xB7 merge" : "");
 					const float spacing = ImGui::GetStyle().ItemSpacing.x;
-					const float room = ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - spacing;   // the compact Copy to agent sits at the right end
+					const float room = ImGui::GetContentRegionAvail().x - ImGui::GetTextLineHeight() * 1.6f - spacing;   // the row-height Copy to agent sits at the right end
 					const float shaWidth = ImGui::CalcTextSize(entry.shortHash.c_str()).x;
 					const float metaWidth = (std::min)(ImGui::CalcTextSize(meta.c_str()).x, room * 0.35f);
 					ImGui::TextDisabled("%s", entry.shortHash.c_str());
@@ -884,7 +896,7 @@ namespace redsquirrel
 					{
 						ImGui::SameLine();
 						const AgentCopyRequest request = AgentCopyForCommit(entry.hash);
-						CopyToAgentButton(theme, "##rowAgent", request.cacheId, [request] { return request.arguments; }, true);
+						RowCopyToAgent(theme, "##rowAgent", request);
 					}
 					ImGui::PopID();
 				}
@@ -921,7 +933,7 @@ namespace redsquirrel
 				ImGui::SameLine();
 				ImGui::PushID(commit.sha.c_str());
 				const AgentCopyRequest request = AgentCopyForCommit(commit.sha);
-				CopyToAgentButton(theme, "##focusRowAgent", request.cacheId, [request] { return request.arguments; }, true);
+				RowCopyToAgent(theme, "##focusRowAgent", request);
 				ImGui::PopID();
 			}
 			ImGui::Dummy(ImVec2(0.0f, 1.0f));
@@ -1005,7 +1017,7 @@ namespace redsquirrel
 					// The pull request prompt of this branch, as on the PR pages.
 					ImGui::SameLine();
 					const AgentCopyRequest request = AgentCopyForBranch(row.name);
-					CopyToAgentButton(theme, "##branchAgent", request.cacheId, [request] { return request.arguments; }, true);
+					RowCopyToAgent(theme, "##branchAgent", request);
 				}
 				if (row.backup && !row.current)
 				{
