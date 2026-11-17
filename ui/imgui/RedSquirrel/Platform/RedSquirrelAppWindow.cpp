@@ -17,6 +17,7 @@
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "RedSquirrelClipboard.h"
+#include "RedSquirrelThreads.h"
 #include "imgui_impl_opengl3.h"
 #include "RedSquirrelPng.h"
 #include "RedSquirrelSlowScope.h"
@@ -46,6 +47,7 @@ namespace redsquirrel
 
 	bool RedSquirrelAppWindow::Open(const char* title, int width, int height, std::string& error)
 	{
+		MarkUiThread();   // whoever opens the window draws it (also when embedded in a host)
 		if (!glfwInit())
 		{
 			error = "GLFW could not start (no display?)";

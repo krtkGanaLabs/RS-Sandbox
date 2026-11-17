@@ -18,6 +18,7 @@
 #include "imgui_internal.h"
 #include "RedSquirrelGearRecorder.h"
 #include "RedSquirrelGolden.h"
+#include "RedSquirrelThreads.h"
 
 namespace redsquirrel
 {
@@ -875,6 +876,8 @@ namespace redsquirrel
 
 	bool RedSquirrelUiScript::Load(const std::filesystem::path& file, std::string& error)
 	{
+		MarkUiThread();   // the thread that loads the script runs the frames
+		EnableThreadChecksForUiScript();
 		std::ifstream input(file);
 		if (!input)
 		{
@@ -1593,6 +1596,22 @@ namespace redsquirrel
 					markdown << (index > 0 ? ", " : "") << "[" << change.files[index] << "](" << change.files[index] << ")";
 				markdown << " |\n";
 			}
+		}
+		report["thread_checks"] = nlohmann::json::array();
+		const std::vector<ThreadCheckViolation> threadViolations = ThreadCheckViolationList();
+		for (const ThreadCheckViolation& violation : threadViolations)
+			report["thread_checks"].push_back({ { "what", violation.what }, { "role", violation.role }, { "file", violation.file }, { "line", violation.line }, { "count", violation.count } });
+		markdown << "\n## Thread checks\n\n";
+		if (threadViolations.empty())
+		{
+			markdown << "No IO on the wrong thread.\n";
+		}
+		else
+		{
+			markdown << "Work that belongs off the UI thread ran on it (reporting only, not a FAIL yet): " << threadViolations.size() << " distinct place(s).\n\n"
+					 << "| What | Thread | Where | Count |\n|---|---|---|---|\n";
+			for (const ThreadCheckViolation& violation : threadViolations)
+				markdown << "| " << violation.what << " | " << violation.role << " | `" << violation.file << ":" << violation.line << "` | " << violation.count << " |\n";
 		}
 		std::ofstream(shotsFolder / "report.json") << report.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) << "\n";
 		std::ofstream(shotsFolder / "report.md") << markdown.str();

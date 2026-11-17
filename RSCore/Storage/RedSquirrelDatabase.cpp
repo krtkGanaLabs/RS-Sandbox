@@ -11,6 +11,7 @@
 
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelSlowScope.h"
+#include "RedSquirrelThreads.h"
 
 namespace redsquirrel
 {
@@ -70,6 +71,7 @@ namespace redsquirrel
 	Statement::Statement(sqlite3* connection, std::string_view sql)
 		: connection(connection)
 	{
+		AssertNotUiThread("database");
 		if (sqlite3_prepare_v2(connection, sql.data(), static_cast<int>(sql.size()), &statement, nullptr) != SQLITE_OK)
 			throw DatabaseError(Message(connection, "Prepare failed"));
 	}
@@ -127,6 +129,7 @@ namespace redsquirrel
 
 	bool Statement::Step()
 	{
+		AssertNotUiThread("database");
 		const char* sqlText = sqlite3_sql(statement);
 		const SlowScope slow(sqlText != nullptr ? std::string_view(sqlText).substr(0, 40) : std::string_view("db.step"), SlowKind::Wait);
 		const int result = sqlite3_step(statement);
@@ -233,6 +236,7 @@ namespace redsquirrel
 
 	void Connection::Execute(std::string_view sql)
 	{
+		AssertNotUiThread("database");
 		const SlowScope slow(sql.substr(0, 40), SlowKind::Wait);
 		const std::string script(sql);
 		char* error = nullptr;

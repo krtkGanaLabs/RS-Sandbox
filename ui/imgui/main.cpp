@@ -26,6 +26,7 @@
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelSlowScope.h"
+#include "RedSquirrelThreads.h"
 #include "RedSquirrelUiScript.h"
 #include "RedSquirrelUserData.h"
 #include "RedSquirrelTaskHub.h"
@@ -42,6 +43,7 @@
 
 int main(int argc, char** argv)
 {
+	redsquirrel::MarkUiThread();   // this thread draws; the thread checks (RedSquirrelThreads.h) judge IO against it
 	bool embedded = false;
 	std::filesystem::path tourFolder;
 	std::filesystem::path scriptFile;

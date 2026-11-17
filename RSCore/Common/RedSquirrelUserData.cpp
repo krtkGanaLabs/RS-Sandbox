@@ -13,6 +13,7 @@
 
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelSchemas.h"
+#include "RedSquirrelThreads.h"
 
 namespace redsquirrel
 {
@@ -107,6 +108,7 @@ namespace redsquirrel
 
 	bool WriteFileAtomic(const std::filesystem::path& file, const std::string& text, std::string& error, bool keepBackup)
 	{
+		AssertNotUiThread("file");
 		std::error_code fileError;
 		if (file.has_parent_path())
 			std::filesystem::create_directories(file.parent_path(), fileError);
@@ -139,6 +141,7 @@ namespace redsquirrel
 
 	std::optional<Json> ReadJsonWithBackup(const std::filesystem::path& file, bool* usedBackup)
 	{
+		AssertNotUiThread("file");
 		if (usedBackup != nullptr)
 			*usedBackup = false;
 		if (std::optional<Json> main = ParseFile(file))
@@ -164,6 +167,7 @@ namespace redsquirrel
 
 	void UserDataStore::Open(const std::filesystem::path& where)
 	{
+		AssertNotUiThread("file");
 		std::lock_guard<std::mutex> writing(writeMutex);   // always before `mutex`: a background save may be writing
 		std::lock_guard<std::mutex> lock(mutex);
 		if (where == folder)

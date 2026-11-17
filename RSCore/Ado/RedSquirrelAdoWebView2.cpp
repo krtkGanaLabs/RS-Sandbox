@@ -19,6 +19,7 @@
 #include <thread>
 
 #include "RedSquirrelLog.h"
+#include "RedSquirrelThreads.h"
 
 namespace redsquirrel::ado
 {
@@ -453,6 +454,7 @@ namespace redsquirrel::ado
 
 	FetchReply AdoWebReader::Fetch(const std::string& url)
 	{
+		AssertNotUiThread("network");
 		if (!IsAllowedUrl(url, impl->organisation))
 			return { 0, {}, "refused: not a read of this organisation's ADO API" };
 		if (const std::string problem = impl->StartError(); !problem.empty())

@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "RedSquirrelHttp.h"
+#include "RedSquirrelThreads.h"
 
 namespace redsquirrel
 {
@@ -68,6 +69,7 @@ namespace redsquirrel
 		public:
 			HttpResponse Post(const HttpRequest& request, const ChunkHandler& onChunk, const std::atomic<bool>* cancel) override
 			{
+				AssertNotUiThread("network");
 				HttpResponse response;
 				const std::wstring url = Widen(request.url);
 				URL_COMPONENTS parts{};

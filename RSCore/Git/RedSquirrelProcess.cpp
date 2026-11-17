@@ -18,6 +18,8 @@
 #include <unistd.h>
 #endif
 
+#include "RedSquirrelThreads.h"
+
 namespace redsquirrel
 {
 #ifdef _WIN32
@@ -179,6 +181,7 @@ namespace redsquirrel
 		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout, const ProcessEnvironment& environment,
 		const std::atomic<bool>* cancel)
 	{
+		AssertNotUiThread("process");
 		ProcessResult result;
 		SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
 		HANDLE inRead = nullptr, inWrite = nullptr, outRead = nullptr, outWrite = nullptr, errRead = nullptr, errWrite = nullptr;
@@ -282,6 +285,7 @@ namespace redsquirrel
 		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout, const ProcessEnvironment& environment,
 		const std::atomic<bool>* cancel)
 	{
+		AssertNotUiThread("process");
 		ProcessResult result;
 		int inPipe[2], outPipe[2], errPipe[2];
 		if (pipe(inPipe) != 0 || pipe(outPipe) != 0 || pipe(errPipe) != 0)
