@@ -1,0 +1,94 @@
+# The self walk: RedSquirrel on its own repository (a local clone at a fixed commit, real history), one screenshot per beat, for the deck.
+# No Azure DevOps for this repository, so there is no PR page. The injected Atlas page of RSCore/Search/RedSquirrelCodeSearch.cpp is a
+# Markdown file under .redsquirrel/atlas/ (written by the helpers, committed later); here it is opened in the Code view.
+# Each beat's caption is the "# caption:" line right before its screenshot.
+#   RedSquirrelApp.exe --script tests\ui\selfwalk.rsui --shots out\ui-shots-selfwalk
+# maker: self
+timeout 30
+wait 3
+wait ready index
+
+# caption: RedSquirrel opens its own repository: the index is ready and Home shows what is going on.
+do "place.open" place=home
+expect text "Repositories"
+screenshot "01-home"
+
+# caption: The Atlas maps the code by module and ranks the hotspots.
+do "place.open" place=code
+do "code.section" section=atlas
+expect item "##atlasFind"
+screenshot "02-atlas"
+
+# caption: The Atlas page of one file: what it does, who uses it, how it works.
+do "atlas.open" name=RSCore/Search/RedSquirrelCodeSearch.cpp
+wait 2
+expect text "RedSquirrelCodeSearch.cpp"
+screenshot "03-atlas-file"
+
+# caption: The page a helper model wrote for that file, kept in the repository under .redsquirrel/atlas.
+do "code.open" path=.redsquirrel/atlas/RSCore/Search/RedSquirrelCodeSearch.cpp.md
+wait 2
+screenshot "04-injected-page"
+
+# caption: Ask answers offline from the index: who calls a function, as cards for the code.
+do "place.open" place=ask
+click "##RedSquirrelInput"
+type "who calls SearchAndWait"
+press Enter
+wait 3
+expect text "In the Atlas"
+expect item "##miniOpen"
+screenshot "05-ask"
+
+# caption: Copy to agent builds a ready packet for a coding agent and shows what goes in and the token count.
+click "Copy to agent"
+expect text "Not included (budget)"
+click "Large"
+expect text "Large:"
+screenshot "06-copy-agent"
+
+# caption: Git history of the repository, with the real commits.
+click "Copy now"
+do "place.open" place=git
+do "git.page" page=history
+expect state page=history
+wait 2
+screenshot "07-git-history"
+
+# caption: The branch compared with its base: range, commits and the pull request rules.
+do "git.page" page=overview
+expect state page=overview
+expect text "Check this branch"
+screenshot "08-branch-compare"
+
+# caption: Tests > Static runs the checks over the repository and lists the findings.
+do "place.open" place=tests
+do "tests.tab" tab=static
+expect item "Run the checks"
+do "tests.static.run" scope=branch level=1
+wait 5
+screenshot "09-tests-static"
+
+# caption: Bench builds and tests in parallel lanes and shows one board: lanes, totals, failed and slowest tests.
+do "tests.tab" tab=bench
+do "bench.stub"
+click "Run all"
+wait 5
+expect text "Totals"
+screenshot "10-bench"
+
+# caption: Flows: the reusable steps, here a new flow with a Code search node.
+do "place.open" place=flows
+do "flowlib.view" view=library
+expect item "New flow"
+click "New flow"
+do "flowlib.view" view=editor
+expect item "Undo"
+do "flows.quick_add" query="Code search"
+wait 2
+screenshot "11-flows"
+
+# caption: Back on Home: code, history, checks and flows in one tool, offline on the machine.
+do "place.open" place=home
+expect text "Repositories"
+screenshot "12-end"

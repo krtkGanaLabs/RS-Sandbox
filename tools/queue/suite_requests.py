@@ -23,7 +23,7 @@ import sys
 
 TIERS = ["fast", "merge", "full", "nightly"]
 MAKER_ORDER = ["focus", "replay", "git", "guidelines", "llama"]
-SINGLE_MAKERS = {"world"}
+SINGLE_MAKERS = {"world", "self"}
 HANG_PROBES = {"hangprobe"}
 
 # Nightly extras: not click scripts, so not in suite.json. The queue has no action for them yet (that needs the PC visit, see

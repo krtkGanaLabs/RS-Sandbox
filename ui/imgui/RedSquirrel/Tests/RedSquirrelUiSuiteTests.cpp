@@ -149,7 +149,7 @@ TEST(RedSquirrelUiSuite, EveryEntryIsComplete)
 	std::string problem;
 	const std::vector<SuiteEntry> entries = ReadManifest(problem);
 	ASSERT_TRUE(problem.empty()) << problem;
-	const std::set<std::string> makers = { "focus", "replay", "git", "guidelines", "llama", "world" };
+	const std::set<std::string> makers = { "focus", "replay", "git", "guidelines", "llama", "world", "self" };
 	const std::set<std::string> tiers = { "fast", "merge", "full", "nightly" };
 	double fastLimit = 0.0;
 	for (const SuiteEntry& entry : entries)

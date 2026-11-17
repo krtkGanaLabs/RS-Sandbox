@@ -476,6 +476,14 @@
    "purpose": "Git > Update branch: steps, skip form, an aborted conflict, a resolved replay and the push command."
   },
   {
+   "name": "selfwalk",
+   "maker": "self",
+   "tier": "nightly",
+   "limit": 600,
+   "frozen": false,
+   "purpose": "The self walk: RedSquirrel on a local clone of its own repository at a fixed commit, one screenshot per beat, for the deck."
+  },
+  {
    "name": "sessions",
    "maker": "llama",
    "tier": "full",
