@@ -134,6 +134,7 @@ add_library(RSCore STATIC
     Common/RedSquirrelHash.cpp
     Common/RedSquirrelIds.cpp
     Common/RedSquirrelLog.cpp
+    Common/RedSquirrelThreads.cpp
     Common/RedSquirrelSeal.cpp
     Common/RedSquirrelPaths.cpp
     Common/RedSquirrelUserData.cpp

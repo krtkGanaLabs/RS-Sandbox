@@ -1,0 +1,209 @@
+#include "RedSquirrelThreads.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+
+#include "RedSquirrelLog.h"
+
+namespace redsquirrel
+{
+	namespace
+	{
+		constexpr int kModeUnset = -1;
+
+		std::atomic<int> modeValue{ kModeUnset };
+		std::atomic<bool> uiMarked{ false };
+		std::atomic<std::thread::id> uiThreadId{};
+		std::atomic<std::uint64_t> violationCount{ 0 };
+		thread_local const char* threadRoleName = nullptr;
+
+		std::mutex& ViolationMutex()
+		{
+			static std::mutex mutex;
+			return mutex;
+		}
+
+		std::vector<ThreadCheckViolation>& Violations()
+		{
+			static std::vector<ThreadCheckViolation> list;
+			return list;
+		}
+
+		ThreadCheckMode ModeFromEnvironment()
+		{
+			const char* text = std::getenv("REDSQUIRREL_THREAD_CHECKS");
+			if (text != nullptr)
+			{
+				if (std::strcmp(text, "off") == 0)
+					return ThreadCheckMode::Off;
+				if (std::strcmp(text, "log") == 0)
+					return ThreadCheckMode::Log;
+				if (std::strcmp(text, "fail") == 0)
+					return ThreadCheckMode::Fail;
+			}
+#ifdef NDEBUG
+			return ThreadCheckMode::Off;
+#else
+			return ThreadCheckMode::Log;
+#endif
+		}
+
+		bool EnvironmentNamesAMode()
+		{
+			const char* text = std::getenv("REDSQUIRREL_THREAD_CHECKS");
+			return (text != nullptr && (std::strcmp(text, "off") == 0 || std::strcmp(text, "log") == 0 || std::strcmp(text, "fail") == 0));
+		}
+
+		bool CallerIsUiThread()
+		{
+			return (uiThreadId.load() == std::this_thread::get_id());
+		}
+
+		std::string RoleOfThisThread()
+		{
+			if (threadRoleName != nullptr)
+				return threadRoleName;
+			return (CallerIsUiThread() ? "UI thread" : "worker thread");
+		}
+
+		void Report(const char* what, const std::string& role, const std::source_location& where)
+		{
+			const ThreadCheckMode mode = GetThreadCheckMode();
+			violationCount.fetch_add(1);
+			const std::string file = where.file_name() != nullptr ? where.file_name() : "";
+			const int line = static_cast<int>(where.line());
+			bool first = true;
+			{
+				std::lock_guard<std::mutex> lock(ViolationMutex());
+				for (ThreadCheckViolation& known : Violations())
+				{
+					if (known.what == what && known.file == file && known.line == line)
+					{
+						++known.count;
+						first = false;
+						break;
+					}
+				}
+				if (first)
+					Violations().push_back({ what, role, file, line, 1 });
+			}
+			if (first || mode == ThreadCheckMode::Fail)
+			{
+				const std::string text = "thread-check: " + std::string(what) + " on " + role + " at " + file + ":" + std::to_string(line);
+				std::fprintf(stderr, "%s\n", text.c_str());
+				std::fflush(stderr);
+				if (mode != ThreadCheckMode::Fail)
+					Log(LogLevel::Warning, text);
+			}
+			if (mode == ThreadCheckMode::Fail)
+				std::abort();
+		}
+	}
+
+	void MarkUiThread()
+	{
+		uiThreadId.store(std::this_thread::get_id());
+		uiMarked.store(true);
+	}
+
+	bool IsUiThread()
+	{
+		return (uiMarked.load() && CallerIsUiThread());
+	}
+
+	void SetThreadRoleName(const char* name)
+	{
+		threadRoleName = name;
+	}
+
+	ThreadCheckMode GetThreadCheckMode()
+	{
+		int value = modeValue.load(std::memory_order_relaxed);
+		if (value == kModeUnset)
+		{
+			int expected = kModeUnset;
+			modeValue.compare_exchange_strong(expected, static_cast<int>(ModeFromEnvironment()));
+			value = modeValue.load(std::memory_order_relaxed);
+		}
+		return static_cast<ThreadCheckMode>(value);
+	}
+
+	void SetThreadCheckMode(ThreadCheckMode mode)
+	{
+		modeValue.store(static_cast<int>(mode));
+	}
+
+	void EnableThreadChecksForUiScript()
+	{
+		if (!EnvironmentNamesAMode())
+			SetThreadCheckMode(ThreadCheckMode::Log);
+	}
+
+	void AssertUiThread(const char* what, std::source_location where)
+	{
+		if (GetThreadCheckMode() == ThreadCheckMode::Off || !uiMarked.load(std::memory_order_relaxed))
+			return;
+		if (!CallerIsUiThread())
+			Report(what, RoleOfThisThread() + " (needs the UI thread)", where);
+	}
+
+	void AssertNotUiThread(const char* what, std::source_location where)
+	{
+		if (GetThreadCheckMode() == ThreadCheckMode::Off || !uiMarked.load(std::memory_order_relaxed))
+			return;
+		if (CallerIsUiThread())
+			Report(what, "UI thread", where);
+	}
+
+	void ThreadOwner::Bind()
+	{
+		owner.store(std::this_thread::get_id());
+		bound.store(true);
+	}
+
+	void ThreadOwner::Unbind()
+	{
+		bound.store(false);
+		owner.store(std::thread::id{});
+	}
+
+	bool ThreadOwner::IsOwnerThread() const
+	{
+		return (!bound.load() || owner.load() == std::this_thread::get_id());
+	}
+
+	void ThreadOwner::Assert(const char* what, std::source_location where) const
+	{
+		if (GetThreadCheckMode() == ThreadCheckMode::Off)
+			return;
+		if (!IsOwnerThread())
+			Report(what, RoleOfThisThread() + " (not the owner thread)", where);
+	}
+
+	std::uint64_t ThreadCheckViolations()
+	{
+		return violationCount.load();
+	}
+
+	std::vector<ThreadCheckViolation> ThreadCheckViolationList()
+	{
+		std::lock_guard<std::mutex> lock(ViolationMutex());
+		return Violations();
+	}
+
+	void ResetThreadChecksForTests(bool clearUiThread)
+	{
+		{
+			std::lock_guard<std::mutex> lock(ViolationMutex());
+			Violations().clear();
+		}
+		violationCount.store(0);
+		if (clearUiThread)
+		{
+			uiMarked.store(false);
+			uiThreadId.store(std::thread::id{});
+		}
+	}
+}
