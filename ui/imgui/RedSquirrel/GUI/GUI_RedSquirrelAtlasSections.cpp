@@ -1,3 +1,4 @@
+#include "RedSquirrelSlowScope.h"
 #include "GUI_RedSquirrelAtlas.h"
 
 #include <algorithm>
@@ -470,7 +471,10 @@ namespace redsquirrel
 			OpenFile(lastFile, lastLine);
 		ImGui::Separator();
 		if (ImGui::BeginChild("##codeViewBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
+		{
+			const SlowScope slowCode("atlas code view file");
 			fileRenderer(theme, lastFile, "code:" + std::to_string(lastLine));
+		}
 		ImGui::EndChild();
 	}
 

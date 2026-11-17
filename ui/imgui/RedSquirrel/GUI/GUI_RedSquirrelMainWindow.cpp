@@ -1401,7 +1401,7 @@ namespace redsquirrel
 		if (!layoutChecked || resetLayout)
 		{
 			layoutChecked = true;
-			BuildDefaultLayout(dockspaceId);
+			{ const SlowScope slowLayout("frame layout"); BuildDefaultLayout(dockspaceId); }
 		}
 		// A panel alone in its place shows no tab: the side bar and the chat read as panels, not as tabs.
 		// In the theme's ground: a panel shown for the first time is hidden for one frame while ImGui sizes it, and the
@@ -1414,21 +1414,21 @@ namespace redsquirrel
 				node->LastBgColor = ToU32(ground.Get(Token::Surface0));
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToVec4(ground.Get(Token::Surface0)));
 		ImGui::PushStyleColor(ImGuiCol_DockingEmptyBg, ToVec4(ground.Get(Token::Surface0)));
-		ImGui::DockSpaceOverViewport(dockspaceId, ImGui::GetMainViewport(), ImGuiDockNodeFlags_AutoHideTabBar);
+		{ const SlowScope slowDock("frame dockspace"); ImGui::DockSpaceOverViewport(dockspaceId, ImGui::GetMainViewport(), ImGuiDockNodeFlags_AutoHideTabBar); }
 		ImGui::PopStyleColor(2);
 #endif
 		guideMe.SetRepository(navigator.RepositoryId());
-		guideMe.Frame(theme->Current());   // the app events of the last frame tick the open route; the target control is outlined while it draws
-		DrawWindows();
+		{ const SlowScope slow("frame guide me tick"); guideMe.Frame(theme->Current()); }   // the app events of the last frame tick the open route; the target control is outlined while it draws
+		{ const SlowScope slow("frame windows"); DrawWindows(); }
 		windowsDrawn = true;
 		{
 			const SlowScope slow("frame activity");
 			DrawActivityDrawer();
 		}
-		nightly.Frame();   // a finished run, the timer
-		bench.Frame();     // a finished Bench run
-		nightly.DrawReport(theme->Current());
-		guideMe.Draw(theme->Current());
+		{ const SlowScope slow("frame nightly"); nightly.Frame(); }   // a finished run, the timer
+		{ const SlowScope slow("frame bench"); bench.Frame(); }     // a finished Bench run
+		{ const SlowScope slow("frame nightly report"); nightly.DrawReport(theme->Current()); }
+		{ const SlowScope slow("frame guide me"); guideMe.Draw(theme->Current()); }
 		gearRecord.DrawSavedCard(theme->Current(), [this](const std::string& path, ImVec2 largest) { return screenshots.DrawThumbnail(path, largest); });
 		// After the windows: their rectangles are this frame's, so a panel shot crops the right place.
 		{

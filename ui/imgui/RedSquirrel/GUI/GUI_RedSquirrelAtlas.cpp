@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelAtlas.h"
+#include "RedSquirrelSlowScope.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "RSCore.h"
 #include "RedSquirrelSyntaxSpans.h"
@@ -643,8 +644,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelAtlas::Draw(const RedSquirrelTheme& theme)
 	{
-		Subscribe();
-		TakeChanges();   // also while hidden, so the pages are fresh when it comes back
+		{ const SlowScope slow("atlas takechanges"); Subscribe(); TakeChanges(); }   // also while hidden, so the pages are fresh when it comes back
 		if (!visible)
 			return;   // hidden, its tabs kept; the chat's links or the View menu bring it back
 		if (!ImGui::Begin(ICON_FA_MAP "  Code & Atlas###RedSquirrel/Atlas", &visible))
@@ -659,21 +659,21 @@ namespace redsquirrel
 			ImGui::End();
 			return;
 		}
-		DrawSectionSwitch(theme);
+		{ const SlowScope slow("atlas switch"); DrawSectionSwitch(theme); }
 		if (section != SectionAtlas)
 		{
 			if (section == SectionWalkthrough)
-				DrawWalkthrough(theme);
+			{ const SlowScope slow("atlas walkthrough"); DrawWalkthrough(theme); }
 			else if (section == SectionCode)
-				DrawCodeView(theme);
+			{ const SlowScope slow("atlas code view"); DrawCodeView(theme); }
 			else if (section == SectionSurvey)
-				DrawSurvey(theme);
+			{ const SlowScope slow("atlas survey"); DrawSurvey(theme); }
 			else
-				DrawWiki(theme);
+			{ const SlowScope slow("atlas wiki"); DrawWiki(theme); }
 			ImGui::End();
 			return;
 		}
-		DrawTabs(theme);
+		{ const SlowScope slow("atlas tabs"); DrawTabs(theme); }
 		if (Active() == nullptr)
 		{
 			ImGui::Spacing();
@@ -684,10 +684,10 @@ namespace redsquirrel
 			ImGui::End();
 			return;
 		}
-		DrawBar(theme);
+		{ const SlowScope slow("atlas bar"); DrawBar(theme); }
 		ImGui::Separator();
-		DrawChangedBanner(theme);
-		DrawWritingQuestion(theme);
+		{ const SlowScope slow("atlas banner"); DrawChangedBanner(theme); }
+		{ const SlowScope slow("atlas writing question"); DrawWritingQuestion(theme); }
 		const bool home = Current().rfind("overview:", 0) == 0;
 		const float lineHeight = home ? ImGui::GetFrameHeight() * 2.6f : 0.0f;
 		if (ImGui::BeginChild("##atlasPage", ImVec2(0, -lineHeight), ImGuiChildFlags_None))
@@ -702,10 +702,11 @@ namespace redsquirrel
 				// A file: its summary or its code, drawn by the code panel; the place after "@" says which.
 				const std::string base = BaseKey(current);
 				// The written text is the summary's lead, under the file's title (drawn by the code panel through its hook).
+				const SlowScope slowFile("atlas file page");
 				fileRenderer(theme, base.substr(5), current.size() > base.size() ? current.substr(base.size() + 1) : std::string());
 			}
 			else if (const AtlasPage* page = Page(current))
-				DrawPage(theme, *page);
+			{ const SlowScope slowPage("atlas page"); DrawPage(theme, *page); }
 			else
 				EmptyState(theme, ICON_FA_HOURGLASS_HALF, "Reading the index...");
 		}
