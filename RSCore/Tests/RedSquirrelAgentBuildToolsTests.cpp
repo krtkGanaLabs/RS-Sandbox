@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <thread>
 
 #include "RedSquirrelAgentBranch.h"
@@ -299,9 +300,42 @@ TEST(AgentBuildTools, TestsRunReadsAFakeGtestProgramFromTheBuildFolder)
 
 namespace
 {
+	// The gtest program built here must run all its tests: when this process is one shard of a sharded run, the shard variables
+	// would be inherited by that program and it would run only its own quarter of them.
+	struct ScopedNoShardVariables
+	{
+		ScopedNoShardVariables()
+		{
+			for (const char* name : { "GTEST_TOTAL_SHARDS", "GTEST_SHARD_INDEX" })
+			{
+				const char* value = std::getenv(name);
+				saved.emplace_back(name, value != nullptr ? std::optional<std::string>(value) : std::nullopt);
+				Set(name, nullptr);
+			}
+		}
+		~ScopedNoShardVariables()
+		{
+			for (const auto& [name, value] : saved)
+				Set(name.c_str(), value ? value->c_str() : nullptr);
+		}
+		static void Set(const char* name, const char* value)
+		{
+#ifdef _WIN32
+			_putenv_s(name, value != nullptr ? value : "");
+#else
+			if (value != nullptr)
+				setenv(name, value, 1);
+			else
+				unsetenv(name);
+#endif
+		}
+		std::vector<std::pair<std::string, std::optional<std::string>>> saved;
+	};
+
 	// A tiny CMake project with a gtest program, in a temp folder; the googletest source is the repository's third_party copy.
 	struct Fixture
 	{
+		ScopedNoShardVariables noShards;
 		TempFolder folder;
 		std::string skip;
 		fs::path project;

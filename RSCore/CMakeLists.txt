@@ -429,6 +429,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelBisectTests.cpp
         Tests/RedSquirrelBisectJobTests.cpp
         Tests/RedSquirrelFixtureCache.cpp
+        Tests/RedSquirrelTestGitCeiling.cpp
         Tests/RedSquirrelBranchReplayTests.cpp
         Tests/RedSquirrelGitTests.cpp
         Tests/RedSquirrelGraphLayoutTests.cpp
