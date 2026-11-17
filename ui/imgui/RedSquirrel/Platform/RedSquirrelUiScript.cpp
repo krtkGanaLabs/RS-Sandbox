@@ -1600,7 +1600,7 @@ namespace redsquirrel
 		report["thread_checks"] = nlohmann::json::array();
 		const std::vector<ThreadCheckViolation> threadViolations = ThreadCheckViolationList();
 		for (const ThreadCheckViolation& violation : threadViolations)
-			report["thread_checks"].push_back({ { "what", violation.what }, { "role", violation.role }, { "file", violation.file }, { "line", violation.line }, { "count", violation.count } });
+			report["thread_checks"].push_back({ { "what", violation.what }, { "role", violation.role }, { "area", violation.area }, { "file", violation.file }, { "line", violation.line }, { "count", violation.count } });
 		markdown << "\n## Thread checks\n\n";
 		if (threadViolations.empty())
 		{
@@ -1609,9 +1609,9 @@ namespace redsquirrel
 		else
 		{
 			markdown << "Work that belongs off the UI thread ran on it (reporting only, not a FAIL yet): " << threadViolations.size() << " distinct place(s).\n\n"
-					 << "| What | Thread | Where | Count |\n|---|---|---|---|\n";
+					 << "| What | Thread | UI area | Where | Count |\n|---|---|---|---|---|\n";
 			for (const ThreadCheckViolation& violation : threadViolations)
-				markdown << "| " << violation.what << " | " << violation.role << " | `" << violation.file << ":" << violation.line << "` | " << violation.count << " |\n";
+				markdown << "| " << violation.what << " | " << violation.role << " | " << (violation.area.empty() ? "-" : violation.area) << " | `" << violation.file << ":" << violation.line << "` | " << violation.count << " |\n";
 		}
 		std::ofstream(shotsFolder / "report.json") << report.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) << "\n";
 		std::ofstream(shotsFolder / "report.md") << markdown.str();

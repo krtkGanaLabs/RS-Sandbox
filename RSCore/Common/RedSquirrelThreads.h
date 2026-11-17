@@ -40,6 +40,20 @@ namespace redsquirrel
 	void AssertUiThread(const char* what, std::source_location where = std::source_location::current());
 	void AssertNotUiThread(const char* what, std::source_location where = std::source_location::current());
 
+	// Names the part of the UI that is running, so a violation says who asked for the IO and not only where the IO is.
+	// Put `ScopedUiArea area("Home");` at the start of a place's Draw or of a big panel; areas nest and the innermost
+	// one is recorded. The label must outlive the scope (pass a string literal). Cheap: a thread-local stack push.
+	class ScopedUiArea
+	{
+	public:
+		explicit ScopedUiArea(const char* label);
+		~ScopedUiArea();
+		ScopedUiArea(const ScopedUiArea&) = delete;
+		ScopedUiArea& operator=(const ScopedUiArea&) = delete;
+	};
+	// The calling thread's innermost area label, or "" when none.
+	const char* CurrentUiArea();
+
 	// A small object a service holds. Bind() on the owner thread; Assert(what) from the service's private
 	// functions checks the caller is that thread. Before Bind (or after Unbind) every caller passes.
 	class ThreadOwner
@@ -69,6 +83,7 @@ namespace redsquirrel
 		std::string file;
 		int line = 0;
 		std::uint64_t count = 0;
+		std::string area;   // the innermost ScopedUiArea of the calling thread ("Home", "Settings"); empty when none
 	};
 	// The distinct violations (what, location), in first-seen order, with how often each happened.
 	std::vector<ThreadCheckViolation> ThreadCheckViolationList();

@@ -19,6 +19,9 @@ namespace redsquirrel
 		std::atomic<std::thread::id> uiThreadId{};
 		std::atomic<std::uint64_t> violationCount{ 0 };
 		thread_local const char* threadRoleName = nullptr;
+		constexpr int kAreaDepthMax = 16;
+		thread_local const char* areaStack[kAreaDepthMax] = {};
+		thread_local int areaDepth = 0;
 
 		std::mutex& ViolationMutex()
 		{
@@ -92,12 +95,13 @@ namespace redsquirrel
 			violationCount.fetch_add(1);
 			const std::string file = where.file_name() != nullptr ? where.file_name() : "";
 			const int line = static_cast<int>(where.line());
+			const std::string area = CurrentUiArea();
 			bool first = true;
 			{
 				std::lock_guard<std::mutex> lock(ViolationMutex());
 				for (ThreadCheckViolation& known : Violations())
 				{
-					if (known.what == what && known.file == file && known.line == line)
+					if (known.what == what && known.file == file && known.line == line && known.area == area)
 					{
 						++known.count;
 						first = false;
@@ -105,11 +109,11 @@ namespace redsquirrel
 					}
 				}
 				if (first)
-					Violations().push_back({ what, role, file, line, 1 });
+					Violations().push_back({ what, role, file, line, 1, area });
 			}
 			if (first || mode == ThreadCheckMode::Fail)
 			{
-				const std::string text = "thread-check: " + std::string(what) + " on " + role + " at " + file + ":" + std::to_string(line);
+				const std::string text = "thread-check: " + std::string(what) + " on " + role + (area.empty() ? std::string() : " in " + area) + " at " + file + ":" + std::to_string(line);
 				std::fprintf(stderr, "%s\n", text.c_str());
 				std::fflush(stderr);
 				if (mode != ThreadCheckMode::Fail)
@@ -118,6 +122,26 @@ namespace redsquirrel
 			if (mode == ThreadCheckMode::Fail)
 				std::abort();
 		}
+	}
+
+	ScopedUiArea::ScopedUiArea(const char* label)
+	{
+		if (areaDepth < kAreaDepthMax)
+			areaStack[areaDepth] = label;
+		++areaDepth;   // deeper than the stack: counted, not stored
+	}
+
+	ScopedUiArea::~ScopedUiArea()
+	{
+		--areaDepth;
+	}
+
+	const char* CurrentUiArea()
+	{
+		if (areaDepth <= 0)
+			return "";
+		const int top = (areaDepth > kAreaDepthMax ? kAreaDepthMax : areaDepth) - 1;
+		return (areaStack[top] != nullptr ? areaStack[top] : "");
 	}
 
 	void MarkUiThread()
