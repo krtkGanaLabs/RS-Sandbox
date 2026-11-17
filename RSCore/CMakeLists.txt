@@ -243,6 +243,9 @@ add_library(RSCore STATIC
     Git/RedSquirrelFocus.cpp
     GuideMe/RedSquirrelGuideMe.cpp
     Git/RedSquirrelProcess.cpp
+    Search/RedSquirrelCodeSearch.cpp
+    Search/RedSquirrelTrigramIndex.cpp
+    Search/RedSquirrelCodeGrepTool.cpp
     Git/RedSquirrelGitService.cpp
     Index/RedSquirrelCppParser.cpp
     Index/RedSquirrelDocumentSplitter.cpp
@@ -301,6 +304,7 @@ target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Mcp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Overview"
     "${CMAKE_CURRENT_SOURCE_DIR}/Retrieval"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Search"
     "${CMAKE_CURRENT_SOURCE_DIR}/Review"
     "${CMAKE_CURRENT_SOURCE_DIR}/Analysis"
     "${CMAKE_CURRENT_SOURCE_DIR}/Flow/Nodes"
