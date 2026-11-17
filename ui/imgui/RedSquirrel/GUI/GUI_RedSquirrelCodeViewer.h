@@ -3,6 +3,8 @@
 #include "RedSquirrelHtmlBlocks.h"
 
 #include <functional>
+#include <map>
+#include <memory>
 
 #include <optional>
 #include <set>
@@ -12,6 +14,7 @@
 
 #include "GUI_RedSquirrelChat.h"
 #include "GUI_RedSquirrelGraphCanvas.h"
+#include "RedSquirrelAgentPage.h"
 #include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelFileMap.h"
 #include "RedSquirrelFolderSummary.h"
@@ -174,6 +177,11 @@ namespace redsquirrel
 		std::function<bool(const RedSquirrelTheme&, const std::string&)> writtenLead;
 		std::function<void(const std::string&, int)> openElsewhere;
 		GUI_RedSquirrelCodeOverlays* overlays = nullptr;
+		// The agent page of a file (.redsquirrel/atlas/<path>.md), read once per file on the background queue and drawn from the
+		// snapshot; a null entry means the file has no page. The Summary shows it as a card.
+		void DrawAgentPage(const RedSquirrelTheme& theme, const std::string& relPath, float width);
+		std::map<std::string, std::shared_ptr<const LoadedAgentPage>> agentPages;
+		std::set<std::string> agentPagesAsked;
 		double copiedAt = -10.0;   // when "Copy to agent" was last pressed, for its short confirmation
 	};
 }

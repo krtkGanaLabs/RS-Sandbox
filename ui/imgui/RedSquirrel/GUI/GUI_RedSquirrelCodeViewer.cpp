@@ -18,6 +18,7 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "RedSquirrelUiBackground.h"
 #include "GUI_RedSquirrelReviewKit.h"
 #include "RedSquirrelReviewBrief.h"
 
@@ -112,6 +113,8 @@ namespace redsquirrel
 		if (newRepoId == repoId)
 			return;
 		repoId = newRepoId;
+		agentPages.clear();
+		agentPagesAsked.clear();
 		tabs.clear();
 	}
 
@@ -992,6 +995,7 @@ namespace redsquirrel
 		if (tab.map.headline.empty() && !led)
 			TextColoredWrapped(muted, ICON_FA_CIRCLE_INFO "  No opening comment in this file: the line above is read from the code.");
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(16.0f)));
+		DrawAgentPage(theme, tab.relPath, width);
 
 		// Who uses it and what it uses, side by side when there is room.
 		const AtlasSection* usedBy = nullptr;
@@ -1420,5 +1424,61 @@ namespace redsquirrel
 			ImGui::EndTabBar();
 		}
 		ImGui::End();
+	}
+
+	// An agent's page for the open file as a card: In one line as the lead, then each section, with a chip for whether the page
+	// matches the file's current code. Nothing is drawn for a file without a page.
+	void GUI_RedSquirrelCodeViewer::DrawAgentPage(const RedSquirrelTheme& theme, const std::string& relPath, float width)
+	{
+		if (agentPagesAsked.insert(relPath).second)
+		{
+			const std::filesystem::path root = bridge.Session().Root();
+			UiBackground::Instance().Post([this, root, relPath]()
+			{
+				auto loaded = std::make_shared<const LoadedAgentPage>(LoadAgentPage(root, relPath));
+				UiBackground::Instance().ToUi([this, relPath, loaded]()
+				{
+					agentPages[relPath] = loaded->page.found ? loaded : nullptr;
+				});
+			});
+			return;
+		}
+		const auto found = agentPages.find(relPath);
+		if (found == agentPages.end() || found->second == nullptr)
+			return;
+		const AgentPage& page = found->second->page;
+		const AgentPageState state = found->second->state;
+		if (BeginFlatCard(theme, "##agentPage", width))
+		{
+			ImGui::TextUnformatted(ICON_FA_WAND_MAGIC_SPARKLES "  Agent page");
+			ImGui::SameLine();
+			StatusChip(theme, "made by an agent", Token::Accent);
+			if (state != AgentPageState::Unknown)
+			{
+				ImGui::SameLine();
+				StatusChip(theme, state == AgentPageState::Current ? "matches this code" : "out of date",
+					state == AgentPageState::Current ? Token::Success : Token::Warning);
+			}
+			ImGui::Spacing();
+			if (!page.oneLine.empty())
+			{
+				PushTextRole(theme, TextRole::Section);
+				DrawMarkdown(theme, ParseMarkdown(page.oneLine), width - theme.metrics.Scaled(32.0f), codeFont);
+				PopTextRole();
+				ImGui::Spacing();
+			}
+			for (const AgentPageSection& section : page.sections)
+			{
+				if (section.markdown.empty())
+					continue;
+				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
+				ImGui::TextUnformatted(section.title.c_str());
+				ImGui::PopStyleColor();
+				DrawMarkdown(theme, ParseMarkdown(section.markdown), width - theme.metrics.Scaled(32.0f), codeFont);
+				ImGui::Spacing();
+			}
+		}
+		EndFlatCard();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(16.0f)));
 	}
 }
