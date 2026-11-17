@@ -20,6 +20,7 @@
 #include "RedSquirrelFlowLibrary.h"
 #include "RedSquirrelPromptContexts.h"
 #include "RedSquirrelMeaningSearch.h"
+#include "RedSquirrelAnswerAtlasCards.h"
 
 namespace redsquirrel
 {
@@ -46,6 +47,8 @@ namespace redsquirrel
 		PromptContextStore Contexts() const;
 		// Offline meaning search: a question answered from the index, no model ("ask"). Safe off the UI thread.
 		MeaningAnswer AskOffline(const std::string& question) const;
+		// The Atlas cards for the code an answer is about, from the index ("answer_cards"); unknown keys give none. Safe off the UI thread.
+		std::vector<AtlasMiniCard> AnswerAtlasCards(const std::vector<std::string>& keys) const;
 		std::filesystem::path PersonalPhrasebook() const;   // where taught question shapes go
 		ChatService& Chat() { return *chat; }
 		ConversationStore& Conversations() { return RSCore::Instance().Conversations(); }

@@ -317,6 +317,16 @@ namespace redsquirrel
 		return MeaningAnswerFromJson(result.data);
 	}
 
+	std::vector<AtlasMiniCard> RedSquirrelCoreSession::AnswerAtlasCards(const std::vector<std::string>& keys) const
+	{
+		if (!commands || keys.empty())
+			return {};
+		const CommandResult result = commands->Run("answer_cards", { { "keys", keys } }, CommandCaller{ "chat:cards", CommandTier::Navigate, {}, {} });
+		if (!result.error.empty())
+			return {};
+		return AtlasMiniCardsFromJson(result.data);
+	}
+
 	std::filesystem::path RedSquirrelCoreSession::PersonalPhrasebook() const
 	{
 		const std::filesystem::path data = RSCore::Instance().IsRunning() ? RSCore::Instance().Settings().storage.databaseFile.parent_path()

@@ -248,6 +248,17 @@ namespace redsquirrel
 		std::function<std::string()> indexBusy;
 		std::function<std::string()> indexNote;
 		std::function<void(const std::string&)> openKey;
+		// The Atlas cards under an answer (GUI_RedSquirrelAnswerCards.cpp). Asked once per answer, built from the index on a worker; the UI keeps
+		// the finished list as an immutable snapshot and only draws it.
+		struct AnswerCardsEntry
+		{
+			std::size_t stamp = 0;   // the answer's text size when the cards were asked for: a changed answer asks again
+			bool asked = false;
+			std::shared_ptr<const std::vector<AtlasMiniCard>> cards;   // null until the worker is done
+		};
+		std::map<size_t, AnswerCardsEntry> answerCards;   // by timeline entry
+		void WantAnswerCards(size_t index, std::size_t stamp, const std::function<std::vector<std::string>()>& candidateKeys);
+		void DrawAtlasMiniCards(const RedSquirrelTheme& theme, size_t index);
 		std::set<std::string> openFamilies;   // meaning cards whose family list is open, as "entry/card"
 		void DrawMeaning(const RedSquirrelTheme& theme, const MeaningAnswer& answer, size_t index);
 		// The answer's card (GUI_RedSquirrelAnswerCards.cpp): fixed height, folding sections, Open in Atlas, Add to context, Pin.

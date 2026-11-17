@@ -127,6 +127,7 @@ namespace redsquirrel
 		timeline.Clear();
 		pendingPictures.clear();
 		pictureCanvases.clear();
+		answerCards.clear();
 		plans.clear();
 		diffs.clear();
 		markdown.clear();
@@ -494,6 +495,18 @@ namespace redsquirrel
 				if (!picture.empty())
 					RequestPicture(picture, target, 2);   // the picture beside the cards, drawn from the index too
 				scrollToBottom = true;
+			}
+			else if (result.kind == "cards")
+			{
+				// "<entry>:<stamp>"; the cards of a chat that is not open any more are dropped (they are rebuilt when it is opened again).
+				const std::size_t colon = result.question.find(':');
+				if (result.conversationId == conversationId && colon != std::string::npos)
+				{
+					const std::size_t index = static_cast<std::size_t>(std::strtoull(result.question.c_str(), nullptr, 10));
+					const auto found = answerCards.find(index);
+					if (found != answerCards.end() && found->second.stamp == static_cast<std::size_t>(std::strtoull(result.question.c_str() + colon + 1, nullptr, 10)))
+						found->second.cards = std::make_shared<const std::vector<AtlasMiniCard>>(AtlasMiniCardsFromJson(Json::parse(result.answer, nullptr, false)));
+				}
 			}
 			else if (result.kind == "title" && session.IsOpen())
 			{
@@ -963,9 +976,25 @@ namespace redsquirrel
 			else if (entries[index].fromUser)
 				DrawUserBubble(theme, entries[index]);
 			else if (entries[index].meaning)
-				DrawMeaning(theme, *entries[index].meaning, index);
+			{
+				const MeaningAnswer& meaning = *entries[index].meaning;
+				if (!meaning.card.Empty() && meaning.understood)
+					WantAnswerCards(index, meaning.summary.size() + meaning.cards.size() + 1, [&meaning] { return MeaningCandidateKeys(meaning); });
+				DrawMeaning(theme, meaning, index);
+			}
 			else
-				DrawReply(theme, entries[index], index);
+			{
+				const ChatEntry& reply = entries[index];
+				if (!reply.streaming && !reply.failed && !reply.cancelled && !reply.text.empty())
+					WantAnswerCards(index, reply.text.size() + reply.citations.size() + 1, [&reply]
+					{
+						std::vector<std::string> cited;
+						for (const ChatCitation& citation : reply.citations)
+							cited.push_back(citation.relPath);
+						return AnswerCandidateKeys(reply.text, cited);
+					});
+				DrawReply(theme, reply, index);
+			}
 		}
 		if (localRun)
 		{
@@ -984,6 +1013,29 @@ namespace redsquirrel
 			scrollSettle = scrollToBottom ? 4 : scrollSettle - 1;
 			scrollToBottom = false;
 		}
+	}
+
+	void GUI_RedSquirrelChat::WantAnswerCards(size_t index, std::size_t stamp, const std::function<std::vector<std::string>()>& candidateKeys)
+	{
+		if (!session.IsOpen() || conversationId.empty())
+			return;
+		AnswerCardsEntry& entry = answerCards[index];
+		if (entry.asked && entry.stamp == stamp)
+			return;
+		entry = AnswerCardsEntry();
+		entry.asked = true;
+		entry.stamp = stamp;
+		std::vector<std::string> keys = candidateKeys();
+		if (keys.empty())
+		{
+			entry.cards = std::make_shared<const std::vector<AtlasMiniCard>>();
+			return;
+		}
+		RunQuick([this, id = conversationId, keys = std::move(keys), index, stamp] {
+			const std::vector<AtlasMiniCard> cards = session.AnswerAtlasCards(keys);
+			return QuickResult{ "cards", id, std::to_string(index) + ":" + std::to_string(stamp),
+				AtlasMiniCardsToJson(cards).dump(-1, ' ', false, Json::error_handler_t::replace) };
+		});
 	}
 
 	void GUI_RedSquirrelChat::RunExplainCommand(const std::string& text)
@@ -1309,6 +1361,7 @@ namespace redsquirrel
 				ImGui::Spacing();
 				DrawFileChips(theme, entry.citations, width);
 			}
+			DrawAtlasMiniCards(theme, index);
 			if (entry.decision)
 				DrawDecision(theme, *entry.decision, index);
 		});
@@ -1657,6 +1710,8 @@ namespace redsquirrel
 		ImGui::Spacing();
 		if (hasCard)
 			DrawAnswerCard(theme, answer.card, index);
+		if (hasCard)
+			DrawAtlasMiniCards(theme, index);
 
 		// The cards, in the groups the command gave them (Callers, Derived, Files, ...); folded under the answer card.
 		bool showResults = !hasCard;

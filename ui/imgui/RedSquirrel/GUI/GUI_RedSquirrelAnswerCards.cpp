@@ -235,4 +235,46 @@ namespace redsquirrel
 		ImGui::EndChild();
 		ImGui::PopID();
 	}
+
+	// The other code an answer is about, as compact Atlas cards under it: name, kind, file:line, one fact from the index and how many
+	// callers and callees it has. Drawn from the list the worker built (null while it is still working); a click on the name or on
+	// Open in Atlas opens the page in the current session, Copy to agent is the shared button with the same packet as the Atlas page.
+	void GUI_RedSquirrelChat::DrawAtlasMiniCards(const RedSquirrelTheme& theme, size_t index)
+	{
+		const auto found = answerCards.find(index);
+		if (found == answerCards.end() || !found->second.cards || found->second.cards->empty())
+			return;
+		const std::vector<AtlasMiniCard>& cards = *found->second.cards;
+		ImGui::PushID(static_cast<int>(index) + 95000);
+		ImGui::Spacing();
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_BOOK_OPEN "  In the Atlas");
+		const float width = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(760.0f));
+		for (std::size_t cardIndex = 0; cardIndex < cards.size(); ++cardIndex)
+		{
+			const AtlasMiniCard& card = cards[cardIndex];
+			ImGui::PushID(static_cast<int>(cardIndex));
+			if (BeginFlatCard(theme, "##miniCard", width))
+			{
+				if (Link(theme, "##miniOpen", FitToWidth(card.title, width * 0.6f, codeFont).c_str(), codeFont) && openKey)
+					openKey(card.key);
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Open %s in the Atlas", card.title.c_str());
+				ImGui::SameLine(0.0f, theme.metrics.Space(2));
+				StateChip(theme, card.kind.c_str(), ChipState::Info);
+				if (!card.where.empty())
+					TextDisabledWrapped("%s", card.where.c_str());
+				if (!card.fact.empty())
+					ImGui::TextWrapped("%s", card.fact.c_str());
+				if (card.callers >= 0 && card.callees >= 0)
+					TextDisabledWrapped("%d %s \xC2\xB7 %d %s", card.callers, card.callers == 1 ? "caller" : "callers", card.callees, card.callees == 1 ? "callee" : "callees");
+				if (SecondaryButton(theme, ICON_FA_BOOK_OPEN "  Open in Atlas##miniAtlas") && openKey)
+					openKey(card.key);
+				ImGui::SameLine();
+				CopyToAgentButton(theme, "##miniAgent", "card|" + card.key, [key = card.key] { return Json{ { "kind", "symbol" }, { "key", key } }; });
+			}
+			EndFlatCard();
+			ImGui::PopID();
+		}
+		ImGui::PopID();
+	}
 }
