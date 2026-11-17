@@ -139,6 +139,21 @@ namespace redsquirrel
 			return (haystack.find(needle) != std::string::npos);
 		}
 
+		// The app says "chain" where it once said "flow". A script written before the rename (the frozen ones) still names the old
+		// words ("Flows", "New flow"); they are read as the new ones as well, so such a script keeps finding what it meant.
+		// Lower case in, lower case out; "" when the words hold no "flow".
+		std::string RenamedWords(const std::string& lowerWords)
+		{
+			std::string renamed = lowerWords;
+			bool changed = false;
+			for (std::size_t at = renamed.find("flow"); at != std::string::npos; at = renamed.find("flow", at))
+			{
+				renamed.replace(at, 4, "chain");
+				changed = true;
+			}
+			return (changed ? renamed : std::string());
+		}
+
 		// The best item for what the script names: an id (##...), else the shown words, exact before partial,
 		// enabled before disabled; among equals the one in a tooltip, else a popup/menu, else (ordinary windows) the one drawn last,
 		// as it always was: the frozen scripts name "##switch", "Home" or "Branch" and mean the last one on the page.
@@ -156,6 +171,7 @@ namespace redsquirrel
 			const std::string query = Lower(wanted);
 			const bool byId = query.rfind("##", 0) == 0;
 			const std::string words = byId ? query : Shown(wanted);
+			const std::string renamedWords = byId ? std::string() : RenamedWords(words);
 			const std::string inWindow = Lower(window);
 			const SeenItem* best = nullptr;
 			int bestScore = 0;
@@ -171,7 +187,11 @@ namespace redsquirrel
 				if (byId)
 					score = IdPart(item.raw) == query || Lower(item.raw) == query ? 3 : Contains(IdPart(item.raw), query) ? 1 : 0;
 				else if (!item.label.empty())
+				{
 					score = item.label == words ? 3 : Contains(item.label, words) ? 1 : 0;
+					if (score == 0 && !renamedWords.empty())
+						score = item.label == renamedWords ? 3 : Contains(item.label, renamedWords) ? 1 : 0;
+				}
 				if (score == 0)
 					continue;
 				score = score * 2 + (item.disabled ? 0 : 1);
@@ -203,15 +223,21 @@ namespace redsquirrel
 		bool TextShown(const std::string& wanted)
 		{
 			const std::string query = Lower(wanted);
+			const std::string renamed = RenamedWords(query);
 			const Capture& capture = Seen();
-			if (Contains(capture.text, query))
-				return true;
-			for (const SeenItem& item : capture.items)
-				if (item.coveredBy.empty() && Contains(item.label, query))
+			for (const std::string& wording : { query, renamed })
+			{
+				if (wording.empty())
+					continue;
+				if (Contains(capture.text, wording))
 					return true;
-			for (const std::string& window : capture.windows)
-				if (Contains(window, query))
-					return true;
+				for (const SeenItem& item : capture.items)
+					if (item.coveredBy.empty() && Contains(item.label, wording))
+						return true;
+				for (const std::string& window : capture.windows)
+					if (Contains(window, wording))
+						return true;
+			}
 			return false;
 		}
 
