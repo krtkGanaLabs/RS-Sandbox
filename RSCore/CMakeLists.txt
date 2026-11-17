@@ -198,6 +198,7 @@ add_library(RSCore STATIC
     Storage/RedSquirrelAppConfigStore.cpp
     Storage/RedSquirrelConversationStore.cpp
     Storage/RedSquirrelDatabase.cpp
+    Storage/RedSquirrelDbWriter.cpp
     Storage/RedSquirrelDocumentStore.cpp
     Storage/RedSquirrelFactStore.cpp
     Storage/RedSquirrelFileStore.cpp
