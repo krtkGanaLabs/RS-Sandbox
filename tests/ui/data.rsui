@@ -46,11 +46,14 @@ scroll down 30
 scroll down 30
 expect text "Saved"
 scroll down 30
+scroll down 30
+wait 1   # the page is taller with every card shown: let the scroll settle so the click lands on the button
 click "Export packet (JSON)"
 wait 1
 scroll down 30
 scroll down 30
 expect text "Saved"
+expect text ".json"
 expect text "packet-"
 screenshot "03-packet-exported"
 click "Tests"
