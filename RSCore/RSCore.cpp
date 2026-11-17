@@ -52,6 +52,12 @@ namespace redsquirrel
 			return DatabaseError("The database " + ToUtf8(settings.storage.databaseFile) + " cannot be used (" + why +
 				"). If it is damaged, move or delete it and RedSquirrel starts a fresh one; the settings kept in UserData and the index are rebuilt.");
 		};
+		// The raw connections below open before any Database object exists: make the folders first (a new install).
+		{
+			std::error_code folderError;
+			std::filesystem::create_directories(databaseFiles.index.parent_path(), folderError);
+			std::filesystem::create_directories(databaseFiles.app.parent_path(), folderError);
+		}
 		// A single file from an older build becomes index.db and app.db; a failure leaves that file as it was.
 		const SplitOutcome split = SplitLegacyDatabase(databaseFiles);
 		if (!split.ok)
