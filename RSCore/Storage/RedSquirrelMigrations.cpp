@@ -487,6 +487,11 @@ ALTER TABLE repositories ADD COLUMN symbol_count INTEGER NOT NULL DEFAULT -1;
 			"DROP TABLE IF EXISTS app_config;";
 
 		const char* kDropIndexTablesFromApp =
+			// The full-text triggers on symbols write into symbols_fts: drop them first, or the implicit deletes of the drops
+			// below fire them after symbols_fts is gone ("no such table: main.symbols_fts").
+			"DROP TRIGGER IF EXISTS symbols_fts_ai;"
+			"DROP TRIGGER IF EXISTS symbols_fts_ad;"
+			"DROP TRIGGER IF EXISTS symbols_fts_au;"
 			"DROP TABLE IF EXISTS file_facts;"
 			"DROP TABLE IF EXISTS graph_file_hashes;"
 			"DROP TABLE IF EXISTS library_files;"
