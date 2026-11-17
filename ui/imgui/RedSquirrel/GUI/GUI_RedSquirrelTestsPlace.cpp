@@ -1864,23 +1864,22 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelTestsPlace::RefreshReports()
 	{
-		// The folder's list as index.json has it (newest first), read again only when the folder changed. Listing the folder and
-		// reading every report in it (a big run is parsed to count its findings) is a task; the page keeps the last list meanwhile.
-		std::string listing;
-		{
-			const SlowScope slow("reports folder listing", SlowKind::Wait);   // names and sizes only
-			listing = ReportsFolderListing(ReportsFolder());
-		}
-		if (listing == reportsListing || (listing == reportsListingAsked && TaskStillActive(reportRefreshTask)))
+		// The folder's list as index.json has it (newest first), read again only when the folder changed. Listing the folder (a slow
+		// disk or a virus scanner can take hundreds of ms) and reading every report in it are a task; the page keeps the last list
+		// meanwhile, and only one listing runs at a time.
+		if (TaskStillActive(reportRefreshTask))
 			return;
-		reportsListingAsked = listing;
 		const std::filesystem::path folder = ReportsFolder();
 		const std::string repository = repoName;
+		const std::string known = reportsListing;
 		const std::shared_ptr<ReportJobs> jobs = reportJobs;
 		reportRefreshTask = TaskHub::Instance().Submit("List reports", TaskKind::Export,
-			[jobs, folder, repository, listing](TaskContext& context)
+			[jobs, folder, repository, known](TaskContext& context)
 			{
 				if (context.Cancelled())
+					return;
+				const std::string listing = ReportsFolderListing(folder);
+				if (listing == known)
 					return;
 				Json index = ReportIndexDocument(folder, repository).value("reports", Json::array());
 				if (!listing.empty())
