@@ -15,6 +15,7 @@
 #include "nlohmann/json.hpp"
 
 #include "GUI_RedSquirrelCitation.h"
+#include "RedSquirrelAsyncSnapshot.h"
 #include "GUI_RedSquirrelTestEditor.h"
 #include "RedSquirrelAnalysisRunner.h"
 #include "RedSquirrelAnalysisSuppressions.h"
@@ -198,6 +199,10 @@ namespace redsquirrel
 		void ReloadRules();
 		RuleSet rules = DefaultRules();   // built-in, team, personal; what the level and the runs use
 		double rulesReadAt = -100.0;
+		AsyncSnapshot<RuleSet> rulesLoad;   // the rules files, read on a worker
+		std::uint64_t rulesSeen = 0;
+		void AdoptRules();       // takes the rules a worker finished reading
+		void ReloadRulesNow();   // reads them and waits: before a run, so it follows the files as they are now
 		// The baseline of the checked-out branch (Reports/<repo>/baseline/<branch>.json) and the shown run against it.
 		std::string BaselineBranch() const;
 		const Baseline* CurrentBaseline();

@@ -78,6 +78,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::KeepUserData(bool now)
 	{
+		const ScopedUiArea uiAreaOfEntry("KeepUserData");
 		// Once a second: what the panels hold that belongs in UserData, then the autosave of whatever changed (every 30 s).
 		const double time = ImGui::GetCurrentContext() != nullptr ? ImGui::GetTime() : 0.0;
 		UserDataStore& data = UserDataStore::Instance();
@@ -492,6 +493,7 @@ namespace redsquirrel
 	// a View menu and Settings on the right. It replaces Dear ImGui's menu bar and the status strip at the bottom.
 	void GUI_RedSquirrelMainWindow::DrawHeaderBar()
 	{
+		const ScopedUiArea uiAreaOfEntry("Header");
 #ifdef IMGUI_HAS_DOCK
 		// Three groups with room between them: on the left the way around (Home, back, forward) and where you are;
 		// in the middle the places; on the right the mode, the index and the menus. Each item sits on the bar's middle.
@@ -776,6 +778,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::DrawWindows()
 	{
+		const ScopedUiArea uiAreaOfEntry("Window");
 		UiBackground::Instance().PumpUi();   // what the background queue has to tell the screen (a save that failed)
 		PumpEvents();
 		// A new mode shows a different set of windows: arrange them again.
@@ -1772,6 +1775,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::DrawPlaceRail()
 	{
+		const ScopedUiArea uiAreaOfEntry("PlaceRail");
 #ifdef IMGUI_HAS_DOCK
 		// The places, top to bottom, with Settings at the foot. Each is an icon over a short name; the one in front
 		// wears its place colour, with a bar on its left edge.
@@ -1952,6 +1956,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::DrawActivityDrawer()
 	{
+		const ScopedUiArea uiAreaOfEntry("ActivityDrawer");
 		if (!activityOpen)
 			return;
 		// A drawer on the right edge, over the panels: running work first, then what finished, each opening where it

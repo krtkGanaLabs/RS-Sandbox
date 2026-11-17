@@ -298,7 +298,7 @@ namespace redsquirrel
 		prNotice.clear();
 		prRulesWatch.Reset();
 		testEditor.SetRepository(folder);
-		ReloadRules();
+		ReloadRulesNow();
 		enabled.clear();   // the level's checks come from this repository's rules
 		shown.reset();
 		reportsReadAt = -100.0;
@@ -1270,12 +1270,33 @@ namespace redsquirrel
 	// The rules the checks follow: built-in, then the team's .redsquirrel/rules.json, then the person's UserData/rules.json.
 	void GUI_RedSquirrelTestsPlace::ReloadRules()
 	{
-		rules = root.empty() ? DefaultRules() : LoadRules(root, UserDataFolder());
+		// Read on a worker (the files are looked for on disk); the page keeps the rules it has until the new ones arrive.
 		rulesReadAt = ImGui::GetCurrentContext() != nullptr ? ImGui::GetTime() : 0.0;
+		rulesLoad.Request([folder = root, data = UserDataFolder()]
+		{
+			return std::make_shared<const RuleSet>(folder.empty() ? DefaultRules() : LoadRules(folder, data));
+		});
+	}
+
+	void GUI_RedSquirrelTestsPlace::AdoptRules()
+	{
+		if (rulesLoad.Version() == rulesSeen)
+			return;
+		rulesSeen = rulesLoad.Version();
+		if (const std::shared_ptr<const RuleSet> loaded = rulesLoad.Get())
+			rules = *loaded;
+	}
+
+	void GUI_RedSquirrelTestsPlace::ReloadRulesNow()
+	{
+		ReloadRules();
+		rulesLoad.Wait();
+		AdoptRules();
 	}
 
 	void GUI_RedSquirrelTestsPlace::DrawStatic(const RedSquirrelTheme& theme)
 	{
+		AdoptRules();
 		if (ImGui::GetTime() - rulesReadAt > 3.0 && !running.load())
 			ReloadRules();   // a rules file edited by hand shows within a few seconds
 		ReadGroups();
@@ -2143,7 +2164,7 @@ namespace redsquirrel
 		if (!base.empty())
 			prBase = base;
 		prNotice.clear();
-		ReloadRules();
+		ReloadRulesNow();
 		launched.erase(std::remove_if(launched.begin(), launched.end(), [](TaskId id) { return !TaskActive(id); }), launched.end());
 		const std::uint64_t mine = prGeneration->fetch_add(1) + 1;
 		std::shared_ptr<std::atomic<std::uint64_t>> current = prGeneration;
@@ -2235,6 +2256,7 @@ namespace redsquirrel
 		}
 		if (prRunning.load() && !TaskActive(prTask))
 			prRunning = false;   // cancelled while queued: the job never ran
+		AdoptRules();
 		if (prRulesWatch.Changed(root) && !PrCheckRunning())
 			ReloadRules();   // only when a rules file changed
 		// The header sits on top of the page across the full width; the columns (base and rules, result) follow below it.

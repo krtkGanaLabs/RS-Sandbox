@@ -103,6 +103,28 @@ TEST_F(ThreadsTest, AssertNotUiThreadPassesOnAWorkerAndFlagsTheUiThread)
 	EXPECT_GT(list[0].line, 0);
 }
 
+TEST_F(ThreadsTest, AViolationNamesTheInnermostUiArea)
+{
+	MarkUiThread();
+	EXPECT_STREQ(CurrentUiArea(), "");
+	{
+		const ScopedUiArea home("Home");
+		{
+			const ScopedUiArea card("Card");
+			EXPECT_STREQ(CurrentUiArea(), "Card");
+			AssertNotUiThread("file");
+		}
+		EXPECT_STREQ(CurrentUiArea(), "Home");
+		AssertNotUiThread("file");
+	}
+	EXPECT_STREQ(CurrentUiArea(), "");
+	const std::vector<ThreadCheckViolation> list = ThreadCheckViolationList();
+	ASSERT_EQ(list.size(), 2u);
+	EXPECT_EQ(list[0].area, "Card");
+	EXPECT_EQ(list[1].area, "Home");
+	OnOtherThread([] { EXPECT_STREQ(CurrentUiArea(), ""); });   // the stack belongs to its thread
+}
+
 TEST_F(ThreadsTest, AssertUiThreadFlagsAWorker)
 {
 	MarkUiThread();
