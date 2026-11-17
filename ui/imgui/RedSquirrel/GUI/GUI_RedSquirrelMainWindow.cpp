@@ -88,18 +88,25 @@ namespace redsquirrel
 		{
 			// The settings file against the database: a new or lost database gets the person's settings back.
 			settingsSynced = true;
-			const ModelMode before = RedSquirrelCapabilities::Mode();
-			const std::vector<std::string> restored = SyncSettingsWithUserData(RSCore::Instance().AppConfig(), data);
-			if (!restored.empty())
+			// Every setting is read from the database: on the background worker, the outcome applied on the UI thread.
+			UiBackground::Instance().Post([this]
 			{
-				Log(LogLevel::Info, std::to_string(restored.size()) + " settings restored from " + ToUtf8(data.FileOf("settings")));
-				RedSquirrelCapabilities::Load();
-				if (RedSquirrelCapabilities::Mode() != before)
-					bridge.ApplyModelMode();
-				const bool adoRestored = std::any_of(restored.begin(), restored.end(), [](const std::string& key) { return key.rfind("ado_", 0) == 0; });
-				if (adoRestored)
-					bridge.Session().ReopenAdo();   // the session opened before the settings came back: the replay folder, the mode and the team take effect now
-			}
+				UserDataStore& store = UserDataStore::Instance();
+				std::vector<std::string> restored = SyncSettingsWithUserData(RSCore::Instance().AppConfig(), store);
+				if (restored.empty())
+					return;
+				Log(LogLevel::Info, std::to_string(restored.size()) + " settings restored from " + ToUtf8(store.FileOf("settings")));
+				UiBackground::Instance().ToUi([this, restored = std::move(restored)]
+				{
+					const ModelMode before = RedSquirrelCapabilities::Mode();
+					RedSquirrelCapabilities::Load();
+					if (RedSquirrelCapabilities::Mode() != before)
+						bridge.ApplyModelMode();
+					const bool adoRestored = std::any_of(restored.begin(), restored.end(), [](const std::string& key) { return key.rfind("ado_", 0) == 0; });
+					if (adoRestored)
+						bridge.Session().ReopenAdo();   // the session opened before the settings came back: the replay folder, the mode and the team take effect now
+				});
+			});
 		}
 		if (now || time - userDataKeptAt >= 1.0)
 		{

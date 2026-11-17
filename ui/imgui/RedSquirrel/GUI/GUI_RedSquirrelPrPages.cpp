@@ -485,18 +485,20 @@ namespace redsquirrel
 		const FocusData focus = RedSquirrelFocusHub::Instance().Snapshot();
 		const bool focusReady = focus.kind != FocusKind::Repo && focus.branch == branch;
 		const auto found = reviews.find(branch);
-		const std::string agentNotes = NotesMarkdown(branch);
+		const std::string agentNotes = [&] { const SlowScope slowNotes("pr my prs: notes"); return NotesMarkdown(branch); }();
 		PageHeader(theme, ICON_FA_BOX_OPEN, "My PRs", (branch + ": a curated packet about your change, built without a model. Pick a flow; its prompts wrap the packet when you copy it.").c_str());
 		// Copy to agent sits under the title, so it is in reach without scrolling past the packet.
 		if (found != reviews.end())
 		{
 			const std::string cacheId = "pr|" + branch + "|" + found->second.when + "|" + std::to_string(std::hash<std::string>{}(agentNotes));
+			const SlowScope slowCopy("pr my prs: copy to agent");
 			CopyToAgentButton(theme, "##pageAgent", cacheId, [branch, agentNotes] { return Json{ { "kind", "pr" }, { "key", branch }, { "notes", agentNotes } }; });
 		}
 
 		// Overview: what the change is for and how big it is.
 		if (BeginSectionCard(theme, "##prOverview", "Overview", {}, icons::Note))
 		{
+			const SlowScope slowOverview("pr my prs: overview");
 			if (!focusReady)
 				TextDisabledWrapped(ICON_FA_SPINNER "  Reading %s...", branch.c_str());
 			else
@@ -531,6 +533,7 @@ namespace redsquirrel
 		// Files touched: one card per file; a click opens its side-by-side diff below it, a second click closes it.
 		if (BeginSectionCard(theme, "##prFiles", "Files touched", {}, icons::File))
 		{
+			const SlowScope slowFiles("pr my prs: files");
 			if (found == reviews.end())
 			{
 				if (building == branch)

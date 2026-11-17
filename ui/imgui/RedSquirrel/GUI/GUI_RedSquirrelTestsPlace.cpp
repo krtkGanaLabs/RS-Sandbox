@@ -1539,9 +1539,23 @@ namespace redsquirrel
 		const std::string wanted = repoName + "|" + BaselineBranch();
 		if (baselineFor != wanted)
 		{
+			// Read on the background worker; the screen shows "no baseline" for the frame or two until it is in.
 			baselineFor = wanted;
-			baseline = LoadBaseline(BaselineFile(ReportsFolder(), BaselineBranch()));
+			baseline.reset();
 			compared = nullptr;
+			const std::filesystem::path file = BaselineFile(ReportsFolder(), BaselineBranch());
+			UiBackground::Instance().Post([this, file, wanted]
+			{
+				std::optional<Baseline> loaded = LoadBaseline(file);
+				UiBackground::Instance().ToUi([this, wanted, loaded = std::move(loaded)]() mutable
+				{
+					if (baselineFor != wanted)
+						return;   // the branch changed again meanwhile: that read is on its way
+					baseline = std::move(loaded);
+					compared = nullptr;
+					homeRun.reset();
+				});
+			});
 		}
 		return (baseline ? &*baseline : nullptr);
 	}
