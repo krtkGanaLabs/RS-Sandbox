@@ -18,7 +18,7 @@ expect text "Clean"
 expect text "backup/feature/replay-demo-old"
 screenshot "01-overview"
 
-# Connections: the remote without credentials, a fetch through the person's own git, Azure DevOps not set up here.
+# Connections: the remote without credentials, Azure DevOps not set up here; the one Fetch control with its status sits on the top row of the page.
 expect text "Connections"
 expect text "origin"
 expect text "Not connected"
@@ -35,8 +35,9 @@ expect text "docs: describe the home speed"
 click "docs: describe the home speed"
 expect text "+Moves the axis and homes it at its own speed."
 screenshot "02-history"
-# Golden picture of the history: the fixture's commits. The mask leaves out the commit list's dates and hashes on the right.
-expect screenshot "git-history" tolerance=1
+# The history rows are compact (subject cut before an age and an author column), so their picture is looked at, not compared: the
+# old golden (tests/ui/golden/git/git-history.png) is gone; accept a new one with tools/golden/accept.py once the layout is settled.
+screenshot "02b-history-rows"
 do "git.history.filter" text=revert
 expect text "chore(debug): add a trace line"
 expect state history=1

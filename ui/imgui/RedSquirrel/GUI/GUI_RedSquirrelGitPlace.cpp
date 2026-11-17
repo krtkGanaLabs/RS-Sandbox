@@ -790,7 +790,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelGitPlace::DrawHistory(const RedSquirrelTheme& theme, const Data& data)
 	{
-		PageHeader(theme, ICON_FA_CLOCK_ROTATE_LEFT, "History", "The commits of this branch since its base. Pick one to see what it changed.");
+		PageHeader(theme, ICON_FA_CLOCK_ROTATE_LEFT, "History", "Commits since the base. Pick one for its diff.");
 		const FocusData focus = RedSquirrelFocusHub::Instance().Snapshot();
 		const bool focused = focus.kind != FocusKind::Repo;
 		const std::string baseName = focused ? focus.base : data.base;
@@ -804,7 +804,7 @@ namespace redsquirrel
 				const std::string since = baseName.empty() ? std::string("No base") : "Since " + baseName;
 				const float gap = metrics.Space(2);
 				const float chipPad = metrics.Scaled(26.0f);
-				const char* const firstParentLabel = ICON_FA_CODE_BRANCH "  First parent only";
+				const char* const firstParentLabel = ICON_FA_CODE_BRANCH "  First parent";
 				const char* const noMergesLabel = ICON_FA_CODE_MERGE "  No merges";
 				const float chipsWidth = ImGui::CalcTextSize(firstParentLabel).x + ImGui::CalcTextSize(noMergesLabel).x + chipPad * 2.0f + gap;
 				const float sinceWidth = ImGui::CalcTextSize(since.c_str()).x;
@@ -819,7 +819,7 @@ namespace redsquirrel
 				if (!labelAbove)
 					ImGui::SameLine(0.0f, gap);
 				ImGui::SetNextItemWidth((std::max)(metrics.Scaled(80.0f), ImGui::GetContentRegionAvail().x - chipsWidth - gap));
-				ImGui::InputTextWithHint("##historyFilter", ICON_FA_MAGNIFYING_GLASS "  Filter: subject, author or hash", historyText, sizeof(historyText));
+				ImGui::InputTextWithHint("##historyFilter", ICON_FA_MAGNIFYING_GLASS "  Filter", historyText, sizeof(historyText));
 				const auto toggle = [&](const char* label, const char* id, bool& value)
 				{
 					PillStyle style = value ? TintedPill(theme, Token::Accent, 0.22f) : TintedPill(theme, Token::TextSecondary, 0.0f);
@@ -840,7 +840,7 @@ namespace redsquirrel
 			GroupSeparator(theme);
 			char count[32];
 			std::snprintf(count, sizeof(count), "%zu", focused ? focus.commits.size() : data.history.size());
-			if (BeginSectionCard(theme, "##gitCommitsCard", ("Commits since " + (baseName.empty() ? std::string("(no base)") : baseName)).c_str(),
+			if (BeginSectionCard(theme, "##gitCommitsCard", "Commits",
 					{ HeaderChip{ count, (focused ? focus.commits.empty() : data.history.empty()) ? ChipState::Neutral : ChipState::Info } }, icons::History))
 			{
 				std::vector<GitLogEntry> entries = data.history;
@@ -856,30 +856,45 @@ namespace redsquirrel
 						entries.push_back(entry);
 					}
 				}
+				// Compact rows: the subject is cut with an ellipsis before two fixed right columns, a short age and the author (only when
+				// it is not the author of the row above); the full subject, hash, author and date are in the hover.
+				const long long nowSeconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+				const float spacing = ImGui::GetStyle().ItemSpacing.x;
+				const float copyWidth = ImGui::GetTextLineHeight() * 1.6f + spacing;   // the row-height Copy to agent sits at the right end
+				const float ageColumn = ImGui::CalcTextSize("00 mo ago").x;
+				const float authorColumn = (std::min)(theme.metrics.Scaled(110.0f), ImGui::GetContentRegionAvail().x * 0.22f);
+				std::string previousAuthor;
 				for (const GitLogEntry& entry : entries)
 				{
 					ImGui::PushID(entry.hash.c_str());
 					IconLabel(theme, entry.merge ? icons::Merge : icons::Commit, Token::TextMuted, "");
 					ImGui::SameLine();
 					const bool picked = !entry.hash.empty() && (wantedCommit.empty() ? data.commitHash : wantedCommit).rfind(entry.hash, 0) == 0;
-					const std::string meta = entry.date.empty() && entry.author.empty() ? std::string() : entry.date + " \xC2\xB7 " + entry.author + (entry.merge ? " \xC2\xB7 merge" : "");
-					const float spacing = ImGui::GetStyle().ItemSpacing.x;
-					const float room = ImGui::GetContentRegionAvail().x - ImGui::GetTextLineHeight() * 1.6f - spacing;   // the row-height Copy to agent sits at the right end
-					const float shaWidth = ImGui::CalcTextSize(entry.shortHash.c_str()).x;
-					const float metaWidth = (std::min)(ImGui::CalcTextSize(meta.c_str()).x, room * 0.35f);
-					ImGui::TextDisabled("%s", entry.shortHash.c_str());
-					ImGui::SameLine();
-					const float subjectWidth = (std::max)(theme.metrics.Scaled(40.0f), room - shaWidth - metaWidth - spacing * 3.0f);
-					if (ImGui::Selectable((entry.subject + "##commit").c_str(), picked, 0, ImVec2(subjectWidth, 0.0f)))
+					const float rowStart = ImGui::GetCursorPosX();
+					const float subjectWidth = (std::max)(theme.metrics.Scaled(60.0f),
+						ImGui::GetContentRegionAvail().x - copyWidth - ageColumn - authorColumn - spacing * 3.0f);
+					const std::string shownSubject = FitToWidth(entry.subject, subjectWidth - ImGui::GetStyle().FramePadding.x * 2.0f);
+					if (ImGui::Selectable((shownSubject + "##commit").c_str(), picked, 0, ImVec2(subjectWidth, 0.0f)))
 						ChooseVia(uiCall, "git.history.show", { { "commit", entry.hash } }, [&] { ShowCommit(entry.hash); });
-					ImGui::SameLine();
-					const ImVec2 metaMin = ImGui::GetCursorScreenPos();
-					ImGui::GetWindowDrawList()->PushClipRect(metaMin, ImVec2(metaMin.x + metaWidth, metaMin.y + ImGui::GetTextLineHeight()), true);
-					ImGui::TextDisabled("%s", meta.c_str());
-					ImGui::GetWindowDrawList()->PopClipRect();
+					if (ImGui::IsItemHovered() && !entry.hash.empty())
+					{
+						std::string detail = entry.subject + "\n" + entry.hash;
+						if (!entry.author.empty() || !entry.date.empty())
+							detail += "\n" + entry.author + (entry.author.empty() || entry.date.empty() ? "" : "  \xC2\xB7  ") + entry.date + (entry.merge ? "  \xC2\xB7  merge" : "");
+						ImGui::SetTooltip("%s", detail.c_str());
+					}
+					const std::string age = entry.when > 0 ? ShortAge(entry.when, nowSeconds) : entry.date;
+					ImGui::SameLine(rowStart + subjectWidth + spacing);
+					ImGui::TextDisabled("%s", age.c_str());
+					ImGui::SameLine(rowStart + subjectWidth + spacing * 2.0f + ageColumn);
+					const bool sameAuthor = (entry.author == previousAuthor);
+					ImGui::TextDisabled("%s", sameAuthor ? "" : FitToWidth(entry.author, authorColumn).c_str());
+					if (!sameAuthor && ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s", entry.author.c_str());
+					previousAuthor = entry.author;
 					if (!entry.hash.empty())
 					{
-						ImGui::SameLine();
+						ImGui::SameLine(rowStart + subjectWidth + spacing * 3.0f + ageColumn + authorColumn);
 						const AgentCopyRequest request = AgentCopyForCommit(entry.hash);
 						RowCopyToAgent(theme, "##rowAgent", request);
 					}
