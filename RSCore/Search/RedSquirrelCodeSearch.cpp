@@ -653,6 +653,8 @@ namespace redsquirrel::grep
 				WalkFolder(shared.root, std::string(), {}, cancel, *files);
 			std::sort(files->begin(), files->end());
 			files->erase(std::unique(files->begin(), files->end()), files->end());
+			if (cancel != nullptr && cancel->load(std::memory_order_acquire))
+				return files;   // a listing cut short by a cancel is partial: never kept for the next search
 			std::lock_guard<std::mutex> guard(shared.mutex);
 			shared.cachedFiles = files;
 			shared.cachedAt = std::chrono::steady_clock::now();
@@ -1023,6 +1025,11 @@ namespace redsquirrel::grep
 				return;
 			}
 			const std::shared_ptr<const std::vector<std::string>> listed = ListFiles(*state->shared, state->cancel);
+			if (state->ShouldStop())   // cancelled while the files were listed: the list may be partial
+			{
+				state->Finish();
+				return;
+			}
 			for (const std::string& path : *listed)
 			{
 				if (InBuiltInExcludedFolder(path))
