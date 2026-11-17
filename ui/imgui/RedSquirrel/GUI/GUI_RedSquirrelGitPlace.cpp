@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelGitPlace.h"
+#include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelCitation.h"
 #include "GUI_RedSquirrelGuideMe.h"
@@ -12,6 +13,7 @@
 #include <thread>
 #include <utility>
 
+#include "RedSquirrelAgentCopyTargets.h"
 #include "RedSquirrelFocus.h"
 #include "RedSquirrelFocusHub.h"
 #include "RedSquirrelPaths.h"
@@ -756,6 +758,12 @@ namespace redsquirrel
 		if (SecondaryButton(theme, ICON_FA_COPY " Copy hash"))
 			ImGui::SetClipboardText(data.commitHash.c_str());
 		ImGui::SameLine();
+		{
+			// Copy to agent: the message and the patch of each file; Small cuts a long patch, Large keeps more.
+			const AgentCopyRequest request = AgentCopyForCommit(data.commitHash);
+			CopyToAgentButton(theme, "##commitAgent", request.cacheId, [request] { return request.arguments; });
+		}
+		ImGui::SameLine();
 		ImGui::AlignTextToFramePadding();
 		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
 		ImGui::TextUnformatted(data.commitHash.substr(0, 12).c_str());
@@ -858,8 +866,8 @@ namespace redsquirrel
 					ImGui::SameLine();
 					const bool picked = !entry.hash.empty() && (wantedCommit.empty() ? data.commitHash : wantedCommit).rfind(entry.hash, 0) == 0;
 					const std::string meta = entry.date.empty() && entry.author.empty() ? std::string() : entry.date + " \xC2\xB7 " + entry.author + (entry.merge ? " \xC2\xB7 merge" : "");
-					const float room = ImGui::GetContentRegionAvail().x;
 					const float spacing = ImGui::GetStyle().ItemSpacing.x;
+					const float room = ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - spacing;   // the compact Copy to agent sits at the right end
 					const float shaWidth = ImGui::CalcTextSize(entry.shortHash.c_str()).x;
 					const float metaWidth = (std::min)(ImGui::CalcTextSize(meta.c_str()).x, room * 0.35f);
 					ImGui::TextDisabled("%s", entry.shortHash.c_str());
@@ -872,6 +880,12 @@ namespace redsquirrel
 					ImGui::GetWindowDrawList()->PushClipRect(metaMin, ImVec2(metaMin.x + metaWidth, metaMin.y + ImGui::GetTextLineHeight()), true);
 					ImGui::TextDisabled("%s", meta.c_str());
 					ImGui::GetWindowDrawList()->PopClipRect();
+					if (!entry.hash.empty())
+					{
+						ImGui::SameLine();
+						const AgentCopyRequest request = AgentCopyForCommit(entry.hash);
+						CopyToAgentButton(theme, "##rowAgent", request.cacheId, [request] { return request.arguments; }, true);
+					}
 					ImGui::PopID();
 				}
 				ImGui::Dummy(ImVec2(0.0f, 1.0f));   // an empty card still grows its parent
@@ -904,6 +918,11 @@ namespace redsquirrel
 				ImGui::TextDisabled("%s", commit.sha.c_str());
 				ImGui::SameLine();
 				ImGui::TextUnformatted(commit.subject.c_str());
+				ImGui::SameLine();
+				ImGui::PushID(commit.sha.c_str());
+				const AgentCopyRequest request = AgentCopyForCommit(commit.sha);
+				CopyToAgentButton(theme, "##focusRowAgent", request.cacheId, [request] { return request.arguments; }, true);
+				ImGui::PopID();
 			}
 			ImGui::Dummy(ImVec2(0.0f, 1.0f));
 		}
@@ -981,6 +1000,13 @@ namespace redsquirrel
 					ImGui::PopFont();
 				ImGui::TableNextColumn();
 				ImGui::TextDisabled("%s", row.when.c_str());
+				if (!remote)
+				{
+					// The pull request prompt of this branch, as on the PR pages.
+					ImGui::SameLine();
+					const AgentCopyRequest request = AgentCopyForBranch(row.name);
+					CopyToAgentButton(theme, "##branchAgent", request.cacheId, [request] { return request.arguments; }, true);
+				}
 				if (row.backup && !row.current)
 				{
 					ImGui::SameLine();
