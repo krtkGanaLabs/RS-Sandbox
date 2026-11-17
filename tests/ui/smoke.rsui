@@ -46,6 +46,8 @@ screenshot 04-atlas-find
 click "##home" in "Code & Atlas"
 click "Copy to agent" in "Code & Atlas"
 expect clipboard ""
+hover "Import" in "Code & Atlas"
+wait 1
 click "Export" in "Code & Atlas"
 expect item "Home, notes and reviews"
 screenshot 05-export
