@@ -15,12 +15,12 @@ wait 3
 # The answer, then the cards built from the index on a worker: they come a moment after the answer.
 expect text "In the Atlas"
 expect item "##miniOpen"
-expect item "##miniAgent"
+expect item "##miniAtlas"
 expect text "callers"
 screenshot "01-cards"
 
 # Copy to agent on a card: the same popover and the same packet as on the Atlas page.
-click "##miniAgent"
+click "Copy to agent" in "##miniCard"
 expect text "Not included (budget)"
 click "Large"
 expect text "Large:"
@@ -32,6 +32,8 @@ screenshot "02-copied"
 # A card opens its Atlas page in the current session.
 click "##miniAtlas"
 wait 2
-expect item "##symbolCopy"
+expect state place=code
+expect text "Ask about this"
+expect no text "In the Atlas"
 screenshot "03-atlas-page"
 
