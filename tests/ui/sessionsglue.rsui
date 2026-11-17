@@ -2,32 +2,32 @@
 # session a file the branch did not touch opens as the global page in the same group (grey chip), and the context rail
 # is the same on the Code view and the PR diff. Offline.
 #   RedSquirrelApp.exe --script tests\ui\sessionsglue.rsui --shots out\ui-shots-sessions-glue
-# Needs a repository with a checked-out branch ahead of its base (here feature/backend-timing-log).
+# Needs a repository with a checked-out branch ahead of its base (here story/2101-retrigger of the demo world).
 # maker: world
 timeout 30
 wait 2
 wait ready index
-do "pr.review_branch" branch=feature/backend-timing-log
+do "pr.review_branch" branch=story/2101-retrigger
 wait 6
-expect state reviewing=feature/backend-timing-log
+expect state reviewing=story/2101-retrigger
 
 do "session.switch" session=global
-do "atlas.open" name=ggml/src/ggml-backend-reg.cpp
+do "atlas.open" name=demo/Axis.cpp
 wait 2
-expect state changed_in=branch=feature/backend-timing-log
+expect state changed_in=branch=story/2101-retrigger
 expect state page_scope=
-click "Open in feature/backend-timing-log"
+click "Open in story/2101-retrigger"
 wait 1
-expect state id=branch=feature/backend-timing-log
+expect state id=branch=story/2101-retrigger
 expect state page_scope=session
 
-do "atlas.open" name=tools/imatrix/imatrix.cpp
+do "atlas.open" name=demo/Path.cpp
 wait 2
 expect state page_scope=global
-expect state id=branch=feature/backend-timing-log
+expect state id=branch=story/2101-retrigger
 screenshot "01-global-chip-in-session"
 
-do "code.open_line" path=ggml/src/ggml-backend-reg.cpp line=220
+do "code.open_line" path=demo/Axis.cpp line=12
 wait 2
 click "Context"
 expect text "Findings"
