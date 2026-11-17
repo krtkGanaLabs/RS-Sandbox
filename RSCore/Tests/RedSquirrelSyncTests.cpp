@@ -121,17 +121,28 @@ TEST_F(SyncTest, SettingsCallsDoNotWaitForASlowLogSink)
 {
 	RSCore& core = RSCore::Instance();
 	std::atomic<bool> sinkEntered{ false };
+	struct RestoreLog
+	{
+		~RestoreLog() { SetLogSink(nullptr); }
+	} restoreLog;   // the default sink comes back on every way out, an assertion too
 	SetLogSink([&](LogLevel, std::string_view)
 	{
 		sinkEntered = true;
 		std::this_thread::sleep_for(std::chrono::milliseconds(400));
 	});
 	std::atomic<bool> stopLogging{ false };
+	struct StopAndJoin
+	{
+		std::atomic<bool>& stop;
+		std::jthread& thread;
+		~StopAndJoin() { stop = true; if (thread.joinable()) thread.join(); }
+	};
 	std::jthread logger([&]
 	{
 		while (!stopLogging.load())
 			Log(LogLevel::Info, "another thread writing a line to a slow sink");
 	});
+	StopAndJoin stopAndJoin{ stopLogging, logger };
 	EXPECT_TRUE(WaitUntil([&] { return sinkEntered.load(); }, 10.0));
 
 	double slowestCall = 0.0;
@@ -148,6 +159,39 @@ TEST_F(SyncTest, SettingsCallsDoNotWaitForASlowLogSink)
 	logger.join();
 	SetLogSink(nullptr);
 	EXPECT_LT(slowestCall, 0.05);
+}
+
+// Exit must never hang on the log: a thread that logs without end into a sink that needs 50 ms per line leaves a full queue
+// that would take minutes to drain. Shutdown drains for its deadline, drops the rest and returns.
+TEST(LogShutdownTest, ShutdownReturnsInTimeWhileAThreadLogsWithoutEndIntoASlowSink)
+{
+	struct Restore
+	{
+		~Restore() { SetLogSink(nullptr); LogRestartWriter(); }
+	} restore;
+	SetLogSink([](LogLevel, std::string_view) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); });
+	std::atomic<bool> stopLogging{ false };
+	std::jthread logger([&]
+	{
+		while (!stopLogging.load())
+			Log(LogLevel::Info, "a thread logging in a loop during shutdown");
+	});
+	struct StopAndJoin
+	{
+		std::atomic<bool>& stop;
+		std::jthread& thread;
+		~StopAndJoin() { stop = true; if (thread.joinable()) thread.join(); }
+	} stopAndJoin{ stopLogging, logger };
+	std::this_thread::sleep_for(std::chrono::milliseconds(300));
+
+	const auto start = std::chrono::steady_clock::now();
+	LogShutdown(std::chrono::milliseconds(500));
+	const double shutdownSeconds = SecondsSince(start);
+	EXPECT_LT(shutdownSeconds, 3.0);
+
+	const auto afterShutdown = std::chrono::steady_clock::now();
+	Log(LogLevel::Info, "a line after shutdown is written by the caller, not queued");
+	EXPECT_LT(SecondsSince(afterShutdown), 1.0);
 }
 
 // The freeze: while a big repository's links are saved (minutes on a large one), what the UI reads and the small writes

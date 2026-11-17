@@ -30,6 +30,7 @@ namespace redsquirrel
 			std::mutex sinkMutex;   // held while a sink or tap runs; SetLogSink waits for a call in flight
 			LogSink sink;
 			LogSink tap;
+			std::atomic<int> sinkChangers{ 0 };   // SetLogSink/SetLogTap callers waiting: the writer lets them in between two lines
 
 			std::mutex queueMutex;  // short: only the queue and its counters
 			std::condition_variable lineQueued;
@@ -40,6 +41,9 @@ namespace redsquirrel
 			unsigned long long linesDropped = 0;   // thrown away from a full queue, told in one line later
 			bool writerRunning = false;
 			bool writerStopping = false;
+			bool writerExited = false;
+			bool discardQueued = false;   // shutdown ran out of time: the rest of the queue is thrown away
+			std::condition_variable writerExitedSignal;
 			std::thread writer;
 			std::thread::id writerId;
 		};
@@ -60,6 +64,10 @@ namespace redsquirrel
 
 		void WriteToSinks(LogState& state, LogLevel level, std::string_view message)
 		{
+			// A std::mutex is not fair: a writer that frees and takes the lock again at once would starve a SetLogSink
+			// waiting for a slow call, and the whole queue would drain through the old sink first.
+			while (state.sinkChangers.load() > 0)
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
 			std::lock_guard<std::mutex> calling(state.sinkMutex);
 			if (state.sink)
 				state.sink(level, message);
@@ -75,8 +83,14 @@ namespace redsquirrel
 			while (true)
 			{
 				state->lineQueued.wait(lock, [state] { return (!state->queue.empty() || state->writerStopping); });
+				if (state->discardQueued)
+					state->queue.clear();
 				if (state->queue.empty())
-					return;   // stopping, and everything is written
+				{
+					state->writerExited = true;   // stopping, and everything is written (or dropped)
+					state->writerExitedSignal.notify_all();
+					return;
+				}
 				QueuedLine line = std::move(state->queue.front());
 				state->queue.pop_front();
 				const unsigned long long dropped = state->linesDropped;
@@ -116,13 +130,17 @@ namespace redsquirrel
 
 	void SetLogSink(LogSink sink)
 	{
+		State().sinkChangers.fetch_add(1);
 		std::lock_guard<std::mutex> lock(State().sinkMutex);
+		State().sinkChangers.fetch_sub(1);
 		State().sink = std::move(sink);
 	}
 
 	void SetLogTap(LogSink tap)
 	{
+		State().sinkChangers.fetch_add(1);
 		std::lock_guard<std::mutex> lock(State().sinkMutex);
+		State().sinkChangers.fetch_sub(1);
 		State().tap = std::move(tap);
 	}
 
@@ -167,8 +185,27 @@ namespace redsquirrel
 				return;
 			}
 		}
-		// No writer (shut down, or the sink itself logging): write it right here.
-		WriteToSinks(state, level, message);
+		// No writer (shut down, or the sink itself logging): write it right here. After a shutdown a busy sink means the
+		// line is dropped, so a thread that still logs never queues up behind a stuck sink while the program exits.
+		bool shutDown;
+		{
+			std::lock_guard<std::mutex> lock(state.queueMutex);
+			shutDown = state.writerStopping;
+		}
+		if (!shutDown)
+		{
+			WriteToSinks(state, level, message);
+			return;
+		}
+		std::unique_lock<std::mutex> calling(state.sinkMutex, std::try_to_lock);
+		if (!calling.owns_lock())
+			return;
+		if (state.sink)
+			state.sink(level, message);
+		else
+			std::cerr << "[RedSquirrel] " << LevelName(level) << ": " << message << '\n';
+		if (state.tap)
+			state.tap(level, message);
 	}
 
 	void LogFlush()
@@ -183,18 +220,51 @@ namespace redsquirrel
 
 	void LogShutdown()
 	{
+		LogShutdown(std::chrono::milliseconds(2000));
+	}
+
+	void LogShutdown(std::chrono::milliseconds drainTime)
+	{
 		LogState& state = State();
 		std::thread writer;
+		std::unique_lock<std::mutex> lock(state.queueMutex);
+		if (!state.writerRunning || std::this_thread::get_id() == state.writerId)
+			return;
+		state.writerRunning = false;
+		state.writerStopping = true;
+		writer = std::move(state.writer);
+		state.lineQueued.notify_all();
+		// Drain for the given time, then drop what is left; a sink stuck in one call is given the same time again, then abandoned.
+		if (!state.writerExitedSignal.wait_for(lock, drainTime, [&state] { return state.writerExited; }))
 		{
-			std::lock_guard<std::mutex> lock(state.queueMutex);
-			if (!state.writerRunning || std::this_thread::get_id() == state.writerId)
-				return;
-			state.writerRunning = false;
-			state.writerStopping = true;
-			writer = std::move(state.writer);
+			state.discardQueued = true;
 			state.lineQueued.notify_all();
+			state.writerExitedSignal.wait_for(lock, drainTime, [&state] { return state.writerExited; });
 		}
-		if (writer.joinable())
-			writer.join();   // writes what is still queued first
+		const bool exited = state.writerExited;
+		lock.unlock();
+		if (!writer.joinable())
+			return;
+		if (exited)
+			writer.join();
+		else
+			writer.detach();   // the state is never destroyed, so the stuck writer can finish whenever its sink returns
+	}
+
+	bool LogRestartWriter()
+	{
+		LogState& state = State();
+		std::lock_guard<std::mutex> lock(state.queueMutex);
+		if (state.writerRunning)
+			return true;
+		if (!state.writerExited)
+			return false;   // the old writer is stuck in a sink: it cannot be replaced
+		state.writerExited = false;
+		state.writerStopping = false;
+		state.discardQueued = false;
+		state.writerRunning = true;
+		state.writer = std::thread(RunWriter, &state);
+		state.writerId = state.writer.get_id();
+		return true;
 	}
 }

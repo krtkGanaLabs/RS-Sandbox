@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <chrono>
 #include <functional>
 #include <string_view>
 
@@ -22,6 +23,10 @@ namespace redsquirrel
 
 	// Drains the queue and stops the writer thread; later lines are written by the calling thread. Runs by itself at exit.
 	void LogShutdown();
+	// Drains for at most drainTime, drops the rest, never waits longer than twice that for a stuck sink.
+	void LogShutdown(std::chrono::milliseconds drainTime);
+	// Starts the writer again after LogShutdown (tests, which shut it down on purpose). False when the old writer is still stuck in a sink.
+	bool LogRestartWriter();
 
 	// A second listener beside the sink (GEAR Record copies the app's lines into the walk). Called from the log's writer
 	// thread, one line at a time, in order: it must be quick and never log. SetLogTap returns once no call is in flight. An empty function removes it.
