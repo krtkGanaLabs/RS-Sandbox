@@ -5,26 +5,61 @@
 #include <sstream>
 #include <utility>
 
+#include "RedSquirrelGitService.h"
+#include "RedSquirrelGitStatus.h"
 #include "RedSquirrelProcess.h"
 
 namespace redsquirrel
 {
 	namespace
 	{
-		const ProcessEnvironment kGitEnvironment = { { "LC_ALL", "C" } };
-
 		struct GitOutput
 		{
 			bool ok = false;
 			std::string text;
 		};
 
+		GitRequest FocusRequest(const std::vector<std::string>& arguments)
+		{
+			GitRequest request;
+			request.args = { "-c", "core.quotepath=off" };
+			request.args.insert(request.args.end(), arguments.begin(), arguments.end());
+			return request;
+		}
+
 		GitOutput RunGit(const std::filesystem::path& repoRoot, const std::vector<std::string>& arguments)
 		{
-			std::vector<std::string> full = { "-c", "core.quotepath=off" };
-			full.insert(full.end(), arguments.begin(), arguments.end());
-			const ProcessResult result = RunProcess("git", full, repoRoot, {}, std::chrono::seconds(30), kGitEnvironment);
+			const ProcessResult result = GitServiceFor(repoRoot)->ExecuteCached(FocusRequest(arguments));
 			return GitOutput{ result.Succeeded(), result.output };
+		}
+
+		// Every local and remote branch from the one command the Git place and the status line share (cached): whether a
+		// ref exists, its short sha and which one is checked out come from here instead of a command each.
+		struct Refs
+		{
+			std::vector<BranchRefRow> rows;
+
+			const BranchRefRow* Find(const std::string& reference) const
+			{
+				const auto found = std::find_if(rows.begin(), rows.end(), [&](const BranchRefRow& row) { return (row.reference == reference); });
+				return (found == rows.end() ? nullptr : &*found);
+			}
+			std::string CheckedOut() const
+			{
+				for (const BranchRefRow& row : rows)
+					if (row.current && !row.Remote())
+						return row.reference.substr(11);
+				return std::string();
+			}
+		};
+
+		Refs ReadRefs(const std::filesystem::path& repoRoot)
+		{
+			Refs refs;
+			bool ok = false;
+			std::string text;
+			refs.rows = ReadBranchRefRows(repoRoot, GitPriority::Normal, ok, text);
+			return refs;
 		}
 
 		std::vector<std::string> SplitLines(const std::string& text)
@@ -47,29 +82,27 @@ namespace redsquirrel
 			return (lines.empty() ? std::string() : lines.front());
 		}
 
-		bool RefExists(const std::filesystem::path& repoRoot, const std::string& ref)
+		// The name git understands for a branch the person picked: local first, then the remote-tracking copy.
+		std::string ResolveBranchRef(const Refs& refs, const std::string& branch)
 		{
-			if (ref.empty())
-				return false;
-			const GitOutput found = RunGit(repoRoot, { "rev-parse", "--verify", "--quiet", ref + "^{commit}" });
-			return found.ok;
+			for (const std::string& candidate : { "refs/heads/" + branch, "refs/remotes/" + branch, "refs/remotes/origin/" + branch })
+				if (refs.Find(candidate) != nullptr)
+					return candidate;
+			return std::string();
 		}
 
-		std::string ShortSha(const std::filesystem::path& repoRoot, const std::string& ref)
+		std::string ShortShaOf(const std::filesystem::path& repoRoot, const std::string& revision)
 		{
-			const GitOutput found = RunGit(repoRoot, { "rev-parse", "--short", ref });
+			const GitOutput found = RunGit(repoRoot, { "rev-parse", "--short", revision });
 			return (found.ok ? FirstLine(found.text) : std::string());
 		}
 
-		// The name git understands for a branch the person picked: local first, then the remote-tracking copy.
-		std::string ResolveBranchRef(const std::filesystem::path& repoRoot, const std::string& branch)
+		std::string ResolveBase(const Refs& refs, const std::string& name)
 		{
-			if (RefExists(repoRoot, "refs/heads/" + branch))
-				return ("refs/heads/" + branch);
-			if (RefExists(repoRoot, "refs/remotes/" + branch))
-				return ("refs/remotes/" + branch);
-			if (RefExists(repoRoot, "refs/remotes/origin/" + branch))
-				return ("refs/remotes/origin/" + branch);
+			if (refs.Find("refs/remotes/origin/" + name) != nullptr)
+				return ("origin/" + name);
+			if (refs.Find("refs/heads/" + name) != nullptr)
+				return name;
 			return std::string();
 		}
 
@@ -92,11 +125,7 @@ namespace redsquirrel
 
 	std::string ResolveFocusBase(const std::filesystem::path& repoRoot, const std::string& name)
 	{
-		if (RefExists(repoRoot, "refs/remotes/origin/" + name))
-			return ("origin/" + name);
-		if (RefExists(repoRoot, "refs/heads/" + name))
-			return name;
-		return std::string();
+		return ResolveBase(ReadRefs(repoRoot), name);
 	}
 
 	int WorkItemFromBranch(const std::string& branch)
@@ -129,7 +158,8 @@ namespace redsquirrel
 	bool FocusState::SelectBranch(const std::string& branch)
 	{
 		std::string baseName = "master";
-		if (ResolveFocusBase(data.repoRoot, baseName).empty() && !ResolveFocusBase(data.repoRoot, "main").empty())
+		const Refs refs = ReadRefs(data.repoRoot);
+		if (ResolveBase(refs, baseName).empty() && !ResolveBase(refs, "main").empty())
 			baseName = "main";
 		return Load(FocusKind::Branch, branch, baseName, 0);
 	}
@@ -167,7 +197,8 @@ namespace redsquirrel
 	{
 		if (kind == FocusKind::Repo)
 			return false;
-		const std::string ref = ResolveBranchRef(data.repoRoot, branch);
+		const Refs refs = ReadRefs(data.repoRoot);
+		const std::string ref = ResolveBranchRef(refs, branch);
 		if (ref.empty())
 			return false;
 
@@ -176,23 +207,25 @@ namespace redsquirrel
 		next.repoRoot = data.repoRoot;
 		next.repoName = data.repoName;
 		next.branch = branch;
-		next.branchSha = ShortSha(data.repoRoot, ref);
+		next.branchSha = refs.Find(ref)->commit;
 		next.workItemId = WorkItemFromBranch(branch);
 		next.pullRequest = (kind == FocusKind::PullRequest ? pullRequest : 0);
+		next.checkedOut = (refs.CheckedOut() == branch);
 
-		const GitOutput head = RunGit(data.repoRoot, { "rev-parse", "--abbrev-ref", "HEAD" });
-		next.checkedOut = (head.ok && FirstLine(head.text) == branch);
-
-		next.base = ResolveFocusBase(data.repoRoot, baseName);
+		next.base = ResolveBase(refs, baseName);
 		if (!next.base.empty())
 		{
-			next.baseSha = ShortSha(data.repoRoot, next.base);
-			const GitOutput mergeBase = RunGit(data.repoRoot, { "merge-base", next.base, ref });
-			if (mergeBase.ok)
-				next.mergeBase = ShortSha(data.repoRoot, FirstLine(mergeBase.text));
+			next.baseSha = refs.Find(next.base.rfind("origin/", 0) == 0 ? "refs/remotes/" + next.base : "refs/heads/" + next.base)->commit;
+			// The merge base, the commits and the files do not depend on each other: ask together.
+			std::vector<GitRequest> together;
+			together.push_back(FocusRequest({ "merge-base", next.base, ref }));
+			together.push_back(FocusRequest({ "log", next.base + ".." + ref, "--format=%h%x09%s" }));
+			together.push_back(FocusRequest({ "diff", "--name-only", next.base + "..." + ref }));
+			const std::vector<ProcessResult> answers = GitServiceFor(data.repoRoot)->ExecuteMany(std::move(together));
+			if (answers[0].Succeeded())
+				next.mergeBase = ShortShaOf(data.repoRoot, FirstLine(answers[0].output));
 
-			const GitOutput log = RunGit(data.repoRoot, { "log", next.base + ".." + ref, "--format=%h%x09%s" });
-			for (const std::string& line : SplitLines(log.text))
+			for (const std::string& line : SplitLines(answers[1].output))
 			{
 				const std::size_t tab = line.find('\t');
 				if (tab == std::string::npos)
@@ -201,8 +234,7 @@ namespace redsquirrel
 					next.commits.push_back(FocusCommit{ line.substr(0, tab), line.substr(tab + 1) });
 			}
 
-			const GitOutput diff = RunGit(data.repoRoot, { "diff", "--name-only", next.base + "..." + ref });
-			next.files = SplitLines(diff.text);
+			next.files = SplitLines(answers[2].output);
 			std::sort(next.files.begin(), next.files.end());
 		}
 

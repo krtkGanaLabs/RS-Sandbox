@@ -5,11 +5,14 @@
 #include <string>
 #include <vector>
 
+#include "RedSquirrelGitService.h"
+
 namespace redsquirrel
 {
 	// What the Git place reads from a repository. Every function here only reads, except DeleteBackupBranch, which deletes
 	// one local backup/ branch and nothing else (never a remote branch; nothing is ever pushed). git runs with argument
-	// lists, never a shell line. Every call blocks, so call it off the UI thread.
+	// lists, never a shell line. Every call blocks, so call it off the UI thread. Reads go through the repository's GitService: batched, run a few at a time and
+	// kept until .git changes. priority: Interactive for what the person just asked, Normal for a page's data, Background for refreshes.
 
 	struct GitRemoteInfo
 	{
@@ -32,7 +35,7 @@ namespace redsquirrel
 		std::string lastFetch;               // "3 min ago", from FETCH_HEAD; empty when never fetched
 		std::string error;
 	};
-	GitOverview ReadGitOverview(const std::filesystem::path& root);
+	GitOverview ReadGitOverview(const std::filesystem::path& root, GitPriority priority = GitPriority::Normal);
 
 	struct GitLogEntry
 	{
@@ -51,9 +54,10 @@ namespace redsquirrel
 		int most = 500;
 	};
 	// The commits of base..HEAD (or HEAD's last ones when base is empty), newest first.
-	std::vector<GitLogEntry> ReadGitHistory(const std::filesystem::path& root, const std::string& base, const GitHistoryFilter& filter, std::string& error);
+	std::vector<GitLogEntry> ReadGitHistory(const std::filesystem::path& root, const std::string& base, const GitHistoryFilter& filter, std::string& error,
+		GitPriority priority = GitPriority::Normal);
 	// One commit: its header, the files with their counts and the patch (git show --stat --patch), at most 400 KB.
-	std::string ReadGitCommit(const std::filesystem::path& root, const std::string& hash, std::string& error);
+	std::string ReadGitCommit(const std::filesystem::path& root, const std::string& hash, std::string& error, GitPriority priority = GitPriority::Interactive);
 
 	struct GitBranchRow
 	{
@@ -67,7 +71,7 @@ namespace redsquirrel
 		bool backup = false;    // a local backup/* branch: the only kind the Git place may delete
 		int unique = 0;         // backup only: its commits on no other branch (-1 unknown)
 	};
-	std::vector<GitBranchRow> ReadGitBranches(const std::filesystem::path& root, std::string& error);
+	std::vector<GitBranchRow> ReadGitBranches(const std::filesystem::path& root, std::string& error, GitPriority priority = GitPriority::Normal);
 
 	// A remote's address without what signs in: https://user:token@host/x -> https://host/x. scp-like ssh addresses
 	// (git@host:org/repo) keep their user, which is not a secret.

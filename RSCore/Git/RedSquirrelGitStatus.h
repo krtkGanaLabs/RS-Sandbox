@@ -10,6 +10,8 @@
 #include <thread>
 #include <vector>
 
+#include "RedSquirrelGitService.h"
+
 namespace redsquirrel
 {
 	// A branch name as the pull request will be compared against: origin/<name> when that remote-tracking
@@ -34,6 +36,24 @@ namespace redsquirrel
 		std::vector<GitBranch> remote;
 	};
 	GitBranchList ParseBranchRefs(const std::string& text);
+
+	// Every local and remote branch with everything the Git place, the status line and the focus need, from ONE command
+	// (so the three share one cached result): for-each-ref --sort=-committerdate, fields separated by \x1f.
+	struct BranchRefRow
+	{
+		std::string reference;   // refs/heads/x or refs/remotes/origin/x
+		std::string shortName;   // x or origin/x
+		std::string commit;      // short sha
+		std::string when;        // "3 days ago"
+		std::string upstream;    // short name; empty when none
+		std::string track;       // "[ahead 2, behind 1]"
+		bool current = false;    // %(HEAD) is '*': the branch checked out
+		bool Remote() const { return (reference.rfind("refs/remotes/", 0) == 0); }
+	};
+	GitRequest BranchRefsRequest();
+	std::vector<BranchRefRow> ParseBranchRefRows(const std::string& text);
+	// The rows through the repository's GitService (cached). ok is false when git failed; text then says why.
+	std::vector<BranchRefRow> ReadBranchRefRows(const std::filesystem::path& root, GitPriority priority, bool& ok, std::string& text);
 
 	// `git status --porcelain -b`: the branch of the "## " line (without upstream or counts) and the changed files (a rename gives its new name).
 	struct PorcelainStatus
@@ -66,7 +86,7 @@ namespace redsquirrel
 	{
 	public:
 		explicit GitStatus(std::filesystem::path root);
-		GitSnapshot Read() const;
+		GitSnapshot Read(GitPriority priority = GitPriority::Normal) const;
 		bool Fetch(std::string& error) const;
 		// Another git command is running, or a merge or rebase is in progress: wait before fetching.
 		bool Busy() const;

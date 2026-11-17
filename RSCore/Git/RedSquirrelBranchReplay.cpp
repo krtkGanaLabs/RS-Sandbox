@@ -10,6 +10,7 @@
 #include <sstream>
 
 #include "RedSquirrelGitPlace.h"
+#include "RedSquirrelGitService.h"
 #include "RedSquirrelProcess.h"
 
 namespace redsquirrel
@@ -518,7 +519,13 @@ namespace redsquirrel
 		std::vector<std::string> full = { "-c", "core.pager=", "-c", "credential.interactive=never", "-c", "core.quotepath=false",
 			"-c", "advice.detachedHead=false" };
 		full.insert(full.end(), arguments.begin(), arguments.end());
-		return RunProcess("git", full, root, std::string(), timeout, kEnglish);
+		// Through the repository's service: at most three git processes at a time, a command that may move a ref
+		// clears what the service kept. The person drives a replay, so it runs first.
+		GitRequest request;
+		request.args = std::move(full);
+		request.timeout = timeout;
+		request.environment = kEnglish;
+		return GitServiceFor(root)->Execute(std::move(request), GitPriority::Interactive);
 	}
 
 	ReplayCommand BranchReplay::Git(const std::vector<std::string>& arguments, std::chrono::seconds timeout) const
@@ -984,7 +991,42 @@ namespace redsquirrel
 					}
 				masters.push_back(entry);
 			}
+			// The changed lines of commits, read many at a time: one `git show` for a whole group instead of one per commit.
 			std::map<std::string, std::set<std::string>> masterLines;
+			const auto fetchLines = [&](const std::vector<std::string>& hashes)
+			{
+				std::vector<std::string> arguments = { "show", "--format=%x1e%H", "--unified=0", "--no-color" };
+				arguments.insert(arguments.end(), hashes.begin(), hashes.end());
+				arguments.push_back("--");
+				const ProcessResult shown = RunGit(arguments, std::chrono::seconds(60));
+				for (const std::string& record : Split(shown.Succeeded() ? shown.output : std::string(), '\x1e'))
+				{
+					const std::size_t end = record.find('\n');
+					const std::string hash = Trim(record.substr(0, end));
+					if (hash.empty())
+						continue;
+					masterLines[hash] = ChangedLines(end == std::string::npos ? std::string() : record.substr(end + 1));
+				}
+				for (const std::string& hash : hashes)
+					if (masterLines.count(hash) == 0)
+						masterLines[hash] = ChangedLines(Value({ "show", "--format=", "--unified=0", "--no-color", hash }));   // as before, when the group failed
+			};
+			const auto LinesOf = [&](const std::string& hash) -> const std::set<std::string>&
+			{
+				if (masterLines.count(hash) == 0)
+					fetchLines({ hash });
+				return masterLines[hash];
+			};
+			{
+				// Our own commits that will be compared are all needed: read them together, 100 to a command.
+				std::vector<std::string> wanted;
+				for (const ReplayCommit& commit : commits)
+					if (commit.reason == SkipReason::None && !commit.files.empty())
+						wanted.push_back(commit.hash);
+				for (std::size_t from = 0; wanted.size() > 1 && from < wanted.size(); from += 100)
+					fetchLines(std::vector<std::string>(wanted.begin() + static_cast<std::ptrdiff_t>(from),
+						wanted.begin() + static_cast<std::ptrdiff_t>((std::min)(from + 100, wanted.size()))));
+			}
 			for (ReplayCommit& commit : commits)
 			{
 				if (commit.reason != SkipReason::None)
@@ -999,19 +1041,30 @@ namespace redsquirrel
 					}
 				if (commit.reason != SkipReason::None || commit.files.empty())
 					continue;
-				const std::set<std::string> own = ChangedLines(Value({ "show", "--format=", "--unified=0", "--no-color", commit.hash }));
+				const std::set<std::string> own = LinesOf(commit.hash);
 				if (own.empty())
 					continue;
 				std::vector<std::string> touching = { "log", "--no-merges", "--format=%H", mergeBase + ".." + upstream, "--" };
 				touching.insert(touching.end(), commit.files.begin(), commit.files.end());
 				int looked = 0;
-				for (const std::string& hash : Lines(Value(touching)))
+				const std::vector<std::string> touchingHashes = Lines(Value(touching));
+				{
+					std::vector<std::string> missing;
+					for (const std::string& hash : touchingHashes)
+					{
+						if (hash.empty() || missing.size() >= 30)
+							break;
+						if (masterLines.count(hash) == 0)
+							missing.push_back(hash);
+					}
+					if (missing.size() > 1)
+						fetchLines(missing);
+				}
+				for (const std::string& hash : touchingHashes)
 				{
 					if (hash.empty() || ++looked > 30)
 						break;
-					if (masterLines.count(hash) == 0)
-						masterLines[hash] = ChangedLines(Value({ "show", "--format=", "--unified=0", "--no-color", hash }));
-					const std::set<std::string>& theirs = masterLines[hash];
+					const std::set<std::string>& theirs = LinesOf(hash);
 					std::size_t shared = 0;
 					for (const std::string& line : own)
 						shared += theirs.count(line);

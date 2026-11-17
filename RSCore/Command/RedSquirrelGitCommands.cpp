@@ -4,6 +4,7 @@
 
 #include <sstream>
 
+#include "RedSquirrelGitService.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelReview.h"
@@ -25,13 +26,23 @@ namespace redsquirrel
 		CommandResult ReadGit(const std::filesystem::path& root, std::vector<std::string> arguments, const char* nothing)
 		{
 			arguments.insert(arguments.begin(), { "-c", "core.pager=", "-c", "core.quotePath=false" });
-			const ProcessResult run = RunProcess("git", arguments, root);
+			// These answer a person's or the agent's request now: first in the repository's queue; reads that only depend on
+			// refs are kept until .git changes.
+			GitRequest request;
+			request.args = std::move(arguments);
+			const ProcessResult run = GitServiceFor(root)->ExecuteCached(std::move(request), GitPriority::Interactive);
 			if (!run.Succeeded() && !(run.exitCode == 1 && run.errors.empty()))   // grep finds nothing: exit 1, no error
 				return CommandResult::Failed(run.errors.empty() ? "git failed" : ValidUtf8(run.errors.substr(0, 400)));
 			CommandResult result;
 			// A file in another encoding (or git's own garbage) must not break the JSON the answer travels in.
 			result.text = run.output.empty() ? nothing : ValidUtf8(LimitText(run.output, kMaxOutput));
 			return result;
+		}
+
+		// A git command that may change things, now, in the repository's queue (clears what the service kept).
+		ProcessResult RunGitNow(const std::filesystem::path& root, std::vector<std::string> arguments)
+		{
+			return GitServiceFor(root)->Execute(std::move(arguments), GitPriority::Interactive);
 		}
 
 		std::string RefProblem(const std::string& ref)
@@ -107,7 +118,22 @@ namespace redsquirrel
 				const std::string path = arguments["path"].get<std::string>();
 				if (const std::string problem = RefProblem(ref) + PathProblem(root, path); !problem.empty())
 					return CommandResult::Failed(problem);
-				const ProcessResult shown = RunProcess("git", { "-c", "core.pager=", "show", ref + ":" + path }, root);   // whole file, cut below
+				// The persistent `git cat-file --batch` reads the blob (no process per file); anything else (a folder, a missing
+				// path, git trouble) goes through `git show` so its words explain what is wrong.
+				const std::shared_ptr<GitService> service = GitServiceFor(root);
+				ProcessResult shown;
+				const GitObject object = service->ReadObject(ref + ":" + path);
+				if (object.found && object.type == "blob")
+				{
+					shown.exitCode = 0;
+					shown.output = object.content;
+				}
+				else
+				{
+					GitRequest request;
+					request.args = { "-c", "core.pager=", "show", ref + ":" + path };   // whole file, cut below
+					shown = service->Execute(std::move(request), GitPriority::Interactive);
+				}
 				if (!shown.Succeeded())
 				{
 					// git's own words ("fatal: path ... exists on disk, but not in 'main'") said plainly.
@@ -185,7 +211,7 @@ namespace redsquirrel
 		registry.Add({ "git", "fetch", "Bring the server's branches up to date (git fetch --prune); the working copy is not touched.", {},
 			CommandTier::Navigate, [root](const Json&)
 			{
-				const ProcessResult run = RunProcess("git", { "fetch", "--all", "--prune", "--quiet" }, root);
+				const ProcessResult run = RunGitNow(root, { "fetch", "--all", "--prune", "--quiet" });
 				if (!run.Succeeded())
 					return CommandResult::Failed(run.errors.empty() ? "git fetch failed" : run.errors.substr(0, 400));
 				CommandResult result;
@@ -201,13 +227,13 @@ namespace redsquirrel
 				const std::string from = arguments["from"].get<std::string>();
 				if (const std::string problem = RefProblem(from); !problem.empty())
 					return CommandResult::Failed(problem);
-				const ProcessResult valid = RunProcess("git", { "check-ref-format", "--branch", name }, root);
+				const ProcessResult valid = RunGitNow(root, { "check-ref-format", "--branch", name });
 				if (!IsSafeRef(name) || !valid.Succeeded())
 					return CommandResult::Failed("Not a valid branch name: " + name);
-				const ProcessResult exists = RunProcess("git", { "rev-parse", "--verify", "--quiet", "refs/heads/" + name }, root);
+				const ProcessResult exists = RunGitNow(root, { "rev-parse", "--verify", "--quiet", "refs/heads/" + name });
 				if (exists.Succeeded())
 					return CommandResult::Failed("A branch called " + name + " is there already");
-				const ProcessResult run = RunProcess("git", { "branch", "--no-track", name, from }, root);
+				const ProcessResult run = RunGitNow(root, { "branch", "--no-track", name, from });
 				if (!run.Succeeded())
 					return CommandResult::Failed(run.errors.empty() ? "git branch failed" : run.errors.substr(0, 400));
 				CommandResult result;

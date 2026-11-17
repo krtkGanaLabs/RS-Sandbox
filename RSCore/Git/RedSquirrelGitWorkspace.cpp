@@ -5,6 +5,7 @@
 #include <regex>
 #include <sstream>
 
+#include "RedSquirrelGitService.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProcess.h"
 
@@ -122,7 +123,12 @@ namespace redsquirrel
 		// No prompts and no pager: git must never wait for a person here.
 		std::vector<std::string> full = { "-c", "core.pager=", "-c", "credential.interactive=never" };
 		full.insert(full.end(), arguments.begin(), arguments.end());
-		const ProcessResult run = RunProcess("git", full, root, input);
+		GitRequest request;
+		request.args = std::move(full);
+		request.input = input;
+		request.timeout = std::chrono::seconds(30);
+				// What only depends on refs is answered from the service's cache; everything else runs at once (a command that may move a ref clears the cache).
+		const ProcessResult run = GitServiceFor(root)->ExecuteCached(std::move(request), GitPriority::Interactive);
 		GitResult result;
 		result.ok = run.Succeeded();
 		result.output = run.output;   // only the end: a status line starts with a space
@@ -145,7 +151,7 @@ namespace redsquirrel
 
 	std::string GitWorkspace::Problem() const
 	{
-		const ProcessResult run = RunProcess("git", { "--version" }, root);
+		const ProcessResult run = GitServiceFor(root)->Execute({ "--version" }, GitPriority::Interactive);
 		if (run.Succeeded())
 			return {};
 		std::string reason = Trim(run.errors.empty() ? run.output : run.errors);

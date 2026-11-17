@@ -8,6 +8,7 @@
 #include <optional>
 #include <sstream>
 
+#include "RedSquirrelGitService.h"
 #include "RedSquirrelHash.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProcess.h"
@@ -226,7 +227,14 @@ namespace redsquirrel
 		full.insert(full.end(), arguments.begin(), arguments.end());
 		static const ProcessEnvironment environment = { { "LC_ALL", "C" }, { "LANGUAGE", "C" }, { "GIT_TERMINAL_PROMPT", "0" }, { "GIT_EDITOR", "true" } };
 		const auto began = std::chrono::steady_clock::now();
-		const ProcessResult run = RunProcess("git", full, folder, input, timeout, environment);
+		// Through the folder's service (a worktree has its own): at most three git processes at once; a command that may
+		// move a ref clears what the service kept.
+		GitRequest request;
+		request.args = std::move(full);
+		request.input = input;
+		request.timeout = timeout;
+		request.environment = environment;
+		const ProcessResult run = GitServiceFor(folder)->Execute(std::move(request), GitPriority::Normal);
 		++gitStats.calls;
 		gitStats.seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
 		AgentGitRun result;

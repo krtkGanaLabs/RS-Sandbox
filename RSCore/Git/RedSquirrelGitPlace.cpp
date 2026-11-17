@@ -8,6 +8,8 @@
 #include <sstream>
 
 #include "RedSquirrelBranchReplay.h"
+#include "RedSquirrelGitService.h"
+#include "RedSquirrelGitStatus.h"
 #include "RedSquirrelProcess.h"
 
 namespace redsquirrel
@@ -20,13 +22,78 @@ namespace redsquirrel
 			std::string text;
 		};
 
-		// Read-only git: no pager, no prompts, paths as they are.
-		Output Git(const std::filesystem::path& root, const std::vector<std::string>& arguments, std::chrono::seconds timeout = std::chrono::seconds(60))
+		// No pager, no prompts, paths as they are.
+		GitRequest PlaceRequest(const std::vector<std::string>& arguments, std::chrono::seconds timeout = std::chrono::seconds(60))
 		{
-			std::vector<std::string> full = { "-c", "core.pager=", "-c", "credential.interactive=never", "-c", "core.quotepath=false" };
-			full.insert(full.end(), arguments.begin(), arguments.end());
-			const ProcessResult run = RunProcess("git", full, root, std::string(), timeout, { { "LC_ALL", "C" }, { "LANGUAGE", "C" } });
+			GitRequest request;
+			request.args = { "-c", "core.pager=", "-c", "credential.interactive=never", "-c", "core.quotepath=false" };
+			request.args.insert(request.args.end(), arguments.begin(), arguments.end());
+			request.timeout = timeout;
+			request.environment = { { "LC_ALL", "C" }, { "LANGUAGE", "C" } };
+			return request;
+		}
+
+		Output ToOutput(const ProcessResult& run)
+		{
 			return { run.Succeeded(), HideCredentials(run.Succeeded() ? run.output : (run.errors.empty() ? run.output : run.errors)) };
+		}
+
+		// Read-only commands are answered from the service's cache while .git has not changed; others (branch -D) run at once.
+		Output Git(const std::filesystem::path& root, const std::vector<std::string>& arguments, std::chrono::seconds timeout = std::chrono::seconds(60),
+			GitPriority priority = GitPriority::Normal)
+		{
+			return ToOutput(GitServiceFor(root)->ExecuteCached(PlaceRequest(arguments, timeout), priority));
+		}
+
+		// First line of `status -b`: the branch, its upstream and the counts ("## main...origin/main [ahead 2, behind 1]").
+		struct BranchLine
+		{
+			std::string branch;      // empty when detached
+			std::string upstream;    // empty when none or gone
+			int ahead = 0;
+			int behind = 0;
+		};
+
+		BranchLine ParseBranchLine(std::string line)
+		{
+			BranchLine parsed;
+			if (line.rfind("## ", 0) != 0)
+				return parsed;
+			line = line.substr(3);
+			for (const char* unborn : { "No commits yet on ", "Initial commit on " })
+				if (line.rfind(unborn, 0) == 0)
+				{
+					parsed.branch = line.substr(std::char_traits<char>::length(unborn));
+					return parsed;
+				}
+			if (line.rfind("HEAD (no branch)", 0) == 0)
+				return parsed;
+			const std::size_t dots = line.find("...");
+			const std::size_t bracket = line.find(" [");
+			if (dots == std::string::npos)
+			{
+				parsed.branch = line.substr(0, line.find(' '));
+				return parsed;
+			}
+			parsed.branch = line.substr(0, dots);
+			parsed.upstream = line.substr(dots + 3, bracket == std::string::npos ? std::string::npos : (bracket > dots + 3 ? bracket - dots - 3 : 0));
+			if (bracket != std::string::npos)
+			{
+				const std::string counts = line.substr(bracket);
+				if (counts.find("gone") != std::string::npos)
+					parsed.upstream.clear();   // the remote branch is deleted: git has no upstream to compare with
+				else
+				{
+					const auto number = [&counts](const char* word)
+					{
+						const std::size_t at = counts.find(word);
+						return (at == std::string::npos ? 0 : std::atoi(counts.c_str() + at + std::char_traits<char>::length(word)));
+					};
+					parsed.ahead = number("ahead ");
+					parsed.behind = number("behind ");
+				}
+			}
+			return parsed;
 		}
 
 		std::string Trim(const std::string& text)
@@ -90,44 +157,68 @@ namespace redsquirrel
 		}
 	}
 
-	GitOverview ReadGitOverview(const std::filesystem::path& root)
+	GitOverview ReadGitOverview(const std::filesystem::path& root, GitPriority priority)
 	{
 		GitOverview overview;
-		const Output top = Git(root, { "rev-parse", "--show-toplevel" });
-		if (!top.ok)
+		const std::shared_ptr<GitService> service = GitServiceFor(root);
+		// One command for the top folder and the git folder; the rest of the data in one round of parallel commands.
+		const Output folders = ToOutput(service->ExecuteCached(PlaceRequest({ "rev-parse", "--show-toplevel", "--absolute-git-dir" }), priority));
+		if (!folders.ok)
 		{
 			overview.error = "Not a git repository";
 			return overview;
 		}
 		overview.repository = true;
-		overview.top = Trim(top.text);
-		const Output branch = Git(root, { "symbolic-ref", "--quiet", "--short", "HEAD" });
-		overview.branch = branch.ok ? Trim(branch.text) : std::string();
-		overview.head = Trim(Git(root, { "rev-parse", "--short", "HEAD" }).text);
-		if (!overview.branch.empty())
+		const std::vector<std::string> folderLines = Lines(folders.text);
+		overview.top = folderLines.empty() ? std::string() : Trim(folderLines[0]);
+		const std::string gitFolder = folderLines.size() > 1 ? Trim(folderLines[1]) : std::string();
+
+		std::vector<GitRequest> round;
+		round.push_back(PlaceRequest({ "status", "--porcelain=v1", "-b" }));
+		round.push_back(BranchRefsRequest());   // the same command as the branch list: it gives the backups and the short head too
+		round.push_back(PlaceRequest({ "remote", "-v" }));
+		const std::vector<ProcessResult> results = service->ExecuteMany(std::move(round), priority);
+
+		const Output status = ToOutput(results[0]);
+		bool first = true;
+		for (const std::string& line : Lines(status.text))
 		{
-			const Output upstream = Git(root, { "rev-parse", "--abbrev-ref", "--symbolic-full-name", overview.branch + "@{upstream}" });
-			if (upstream.ok)
+			if (first && line.rfind("## ", 0) == 0)
 			{
-				overview.upstream = Trim(upstream.text);
-				const Output counts = Git(root, { "rev-list", "--left-right", "--count", "HEAD..." + overview.upstream, "--" });
-				if (counts.ok)
-				{
-					std::istringstream numbers(counts.text);
-					numbers >> overview.ahead >> overview.behind;
-				}
+				const BranchLine parsed = ParseBranchLine(line);
+				overview.branch = parsed.branch;
+				overview.upstream = parsed.upstream;
+				overview.ahead = parsed.ahead;
+				overview.behind = parsed.behind;
 			}
+			else
+				overview.dirty.push_back(line);
+			first = false;
 		}
-		for (const std::string& line : Lines(Git(root, { "status", "--porcelain=v1" }).text))
-			overview.dirty.push_back(line);
-		for (const std::string& line : Lines(Git(root, { "for-each-ref", "--format=%(refname:short)", "refs/heads/backup/" }).text))
-			overview.backups.push_back(line);
-		for (const std::string& name : Lines(Git(root, { "remote" }).text))
+		const std::vector<BranchRefRow> refs = ParseBranchRefRows(results[1].Succeeded() ? results[1].output : std::string());
+		bool onBranch = false;
+		for (const BranchRefRow& ref : refs)
 		{
-			const Output url = Git(root, { "remote", "get-url", "--", name });
-			overview.remotes.push_back({ name, url.ok ? StripCredentials(Trim(url.text)) : std::string() });
+			if (ref.current && !ref.Remote())
+			{
+				overview.head = ref.commit;   // the same short id `rev-parse --short HEAD` gives
+				onBranch = true;
+			}
+			if (!ref.Remote() && ref.reference.rfind("refs/heads/backup/", 0) == 0)
+				overview.backups.push_back(ref.shortName);
 		}
-		const std::string gitFolder = Trim(Git(root, { "rev-parse", "--absolute-git-dir" }).text);
+		std::sort(overview.backups.begin(), overview.backups.end());   // git lists refs by name
+		if (!onBranch)
+			overview.head = Trim(Git(root, { "rev-parse", "--short", "HEAD" }, std::chrono::seconds(60), priority).text);   // detached, or nothing committed
+		for (const std::string& line : Lines(ToOutput(results[2]).text))
+		{
+			// "origin<TAB>https://host/x (fetch)": the fetch address of each remote, in the order git lists them
+			const std::size_t tab = line.find('\t');
+			const std::size_t suffix = line.rfind(" (fetch)");
+			if (tab == std::string::npos || suffix == std::string::npos || suffix != line.size() - 8)
+				continue;
+			overview.remotes.push_back({ line.substr(0, tab), StripCredentials(Trim(line.substr(tab + 1, suffix - tab - 1))) });
+		}
 		std::error_code error;
 		const auto fetched = std::filesystem::last_write_time(std::filesystem::path(gitFolder) / "FETCH_HEAD", error);
 		if (!gitFolder.empty() && !error)
@@ -139,7 +230,7 @@ namespace redsquirrel
 		return overview;
 	}
 
-	std::vector<GitLogEntry> ReadGitHistory(const std::filesystem::path& root, const std::string& base, const GitHistoryFilter& filter, std::string& error)
+	std::vector<GitLogEntry> ReadGitHistory(const std::filesystem::path& root, const std::string& base, const GitHistoryFilter& filter, std::string& error, GitPriority priority)
 	{
 		std::vector<GitLogEntry> entries;
 		if (!base.empty() && !SafeRef(base))
@@ -154,7 +245,7 @@ namespace redsquirrel
 			arguments.push_back("--no-merges");
 		arguments.push_back(base.empty() ? std::string("HEAD") : base + "..HEAD");
 		arguments.push_back("--");
-		const Output log = Git(root, arguments);
+		const Output log = Git(root, arguments, std::chrono::seconds(60), priority);
 		if (!log.ok)
 		{
 			error = "git log: " + Trim(log.text).substr(0, 300);
@@ -175,14 +266,14 @@ namespace redsquirrel
 		return entries;
 	}
 
-	std::string ReadGitCommit(const std::filesystem::path& root, const std::string& hash, std::string& error)
+	std::string ReadGitCommit(const std::filesystem::path& root, const std::string& hash, std::string& error, GitPriority priority)
 	{
 		if (hash.empty() || hash.find_first_not_of("0123456789abcdef") != std::string::npos)
 		{
 			error = "Not a commit hash: " + hash;
 			return std::string();
 		}
-		const Output shown = Git(root, { "show", "--stat", "--patch", "--no-color", "--no-ext-diff", "--format=commit %H%nAuthor: %an%nDate:   %ad%n%n    %s%n%n%b", hash, "--" });
+		const Output shown = Git(root, { "show", "--stat", "--patch", "--no-color", "--no-ext-diff", "--format=commit %H%nAuthor: %an%nDate:   %ad%n%n    %s%n%n%b", hash, "--" }, std::chrono::seconds(60), priority);
 		if (!shown.ok)
 		{
 			error = "git show: " + Trim(shown.text).substr(0, 300);
@@ -192,39 +283,48 @@ namespace redsquirrel
 		return (shown.text.size() > kMost ? shown.text.substr(0, kMost) + "\n... (cut: the commit is larger than 400 KB)\n" : shown.text);
 	}
 
-	std::vector<GitBranchRow> ReadGitBranches(const std::filesystem::path& root, std::string& error)
+	std::vector<GitBranchRow> ReadGitBranches(const std::filesystem::path& root, std::string& error, GitPriority priority)
 	{
 		std::vector<GitBranchRow> rows;
-		const Output current = Git(root, { "symbolic-ref", "--quiet", "--short", "HEAD" });
-		const Output refs = Git(root, { "for-each-ref", "--sort=-committerdate",
-			"--format=%(refname)%1f%(refname:short)%1f%(objectname:short)%1f%(committerdate:relative)%1f%(upstream:short)%1f%(upstream:track)",
-			"refs/heads", "refs/remotes" });
-		if (!refs.ok)
+		// One command lists every branch with its upstream, counts and the checked-out mark (shared with the status line).
+		bool listed = false;
+		std::string text;
+		const std::vector<BranchRefRow> refs = ReadBranchRefRows(root, priority, listed, text);
+		if (!listed)
 		{
-			error = "git for-each-ref: " + Trim(refs.text).substr(0, 300);
+			error = "git for-each-ref: " + Trim(HideCredentials(text)).substr(0, 300);
 			return rows;
 		}
-		for (const std::string& line : Lines(refs.text))
+		for (const BranchRefRow& ref : refs)
 		{
-			const std::vector<std::string> fields = Fields(line);
-			if (fields.size() < 6 || (fields[0].size() >= 5 && fields[0].compare(fields[0].size() - 5, 5, "/HEAD") == 0))
+			if (ref.reference.size() >= 5 && ref.reference.compare(ref.reference.size() - 5, 5, "/HEAD") == 0)
 				continue;   // origin/HEAD only points at another branch
 			GitBranchRow row;
-			row.remote = fields[0].rfind("refs/remotes/", 0) == 0;
-			row.name = fields[1];
-			row.commit = fields[2];
-			row.when = fields[3];
-			row.upstream = fields[4];
-			row.track = fields[5];
-			row.current = !row.remote && current.ok && Trim(current.text) == row.name;
-			row.backup = !row.remote && row.name.rfind("backup/", 0) == 0;
-			if (row.backup)
-			{
-				// What would only be reachable through the reflog once it is gone: its commits on no other branch.
-				const Output unique = Git(root, { "rev-list", "--count", "refs/heads/" + row.name, "--not", "--exclude=refs/heads/" + row.name, "--branches", "--remotes" });
-				row.unique = unique.ok ? std::atoi(Trim(unique.text).c_str()) : -1;
-			}
+			row.remote = ref.Remote();
+			row.name = ref.shortName;
+			row.commit = ref.commit;
+			row.when = ref.when;
+			row.upstream = ref.upstream;
+			row.track = ref.track;
+			row.current = (!row.remote && ref.current);
+			row.backup = (!row.remote && row.name.rfind("backup/", 0) == 0);
 			rows.push_back(row);
+		}
+		// What would only be reachable through the reflog once it is gone: a backup's commits on no other branch.
+		// All the counts are asked together (the service runs a few at a time).
+		std::vector<GitRequest> counts;
+		std::vector<std::size_t> owners;
+		for (std::size_t index = 0; index < rows.size(); ++index)
+			if (rows[index].backup)
+			{
+				counts.push_back(PlaceRequest({ "rev-list", "--count", "refs/heads/" + rows[index].name, "--not", "--exclude=refs/heads/" + rows[index].name, "--branches", "--remotes" }));
+				owners.push_back(index);
+			}
+		if (!counts.empty())
+		{
+			const std::vector<ProcessResult> answers = GitServiceFor(root)->ExecuteMany(std::move(counts), priority);
+			for (std::size_t position = 0; position < owners.size(); ++position)
+				rows[owners[position]].unique = (answers[position].Succeeded() ? std::atoi(Trim(answers[position].output).c_str()) : -1);
 		}
 		return rows;
 	}
@@ -280,6 +380,12 @@ namespace redsquirrel
 			result.message = "git could not start: " + error;
 			return result;
 		}
+		// The fetch moves remote-tracking refs behind the service's back: whatever it kept is old once this ends.
+		struct InvalidateAtEnd
+		{
+			const std::filesystem::path& folder;
+			~InvalidateAtEnd() { GitInvalidateRepository(folder); }
+		} invalidateAtEnd{ root };
 		const auto started = std::chrono::steady_clock::now();
 		while (true)
 		{
