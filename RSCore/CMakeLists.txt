@@ -186,6 +186,7 @@ add_library(RSCore STATIC
     Overview/RedSquirrelAtlasWriter.cpp
     Overview/RedSquirrelSessionAtlas.cpp
     Chat/RedSquirrelMeaningSearch.cpp
+    Chat/RedSquirrelAnswerAtlasCards.cpp
     Chat/RedSquirrelMeaningPhrases.cpp
     Overview/RedSquirrelProfile.cpp
     Overview/RedSquirrelReport.cpp
@@ -494,6 +495,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelFileKindsTests.cpp
         Tests/RedSquirrelAtlasWriterTests.cpp
         Tests/RedSquirrelMeaningSearchTests.cpp
+        Tests/RedSquirrelAnswerAtlasCardsTests.cpp
         Tests/RedSquirrelRemoteToolsTests.cpp
         Tests/RedSquirrelLocalModelTests.cpp
         Tests/RedSquirrelLocalModelManagerTests.cpp

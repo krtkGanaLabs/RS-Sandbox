@@ -1,4 +1,5 @@
 #include "RedSquirrelMeaningSearch.h"
+#include "RedSquirrelAnswerAtlasCards.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1275,6 +1276,7 @@ namespace redsquirrel
 		const std::filesystem::path& dataFolder)
 	{
 		auto search = std::make_shared<MeaningSearch>(database, registry, repositoryId, root);
+		AddAnswerCardsCommand(registry, database, repositoryId, root);   // the Atlas cards under an answer
 		registry.Add({ "code", "ask", "Answer a question about the code from the index alone, without a model: who calls, where is, what breaks, "
 			"where something is handled. Gives a short answer and the places it is about.",
 			{ CommandParameter{ "question", ParameterKind::Text, "The question in your own words, e.g. 'who calls Axis::Home' or 'where is homing reset handled'",
