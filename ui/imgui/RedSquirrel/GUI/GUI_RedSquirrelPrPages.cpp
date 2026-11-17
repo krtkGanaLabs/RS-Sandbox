@@ -602,12 +602,16 @@ namespace redsquirrel
 			// The checks on the lines this change touched; the copy wraps what is left in the flow's prompts.
 			LeadIcon(theme, icons::Tip, Token::Info);
 			TextDisabledWrapped("Copy wraps the findings in the prompts of the packet.");
+			const SlowScope slowChecks("pr my prs: checks page");
 			prChecks.Draw(theme, branch, found->second.report, &packetHeader, &packetFooter);
 		}
 		else
 		{
 			// Kept under Tests > Reports, where it opens again read-only and can be imported on another PC.
-			mineStudio.Draw(theme, branch, 0);
+			{
+				const SlowScope slowStudio("pr my prs: packet studio");
+				mineStudio.Draw(theme, branch, 0);
+			}
 			if (BeginSectionCard(theme, "##packetExport", "Export", {}, icons::Backup))
 			{
 				if (SecondaryButton(theme, ICON_FA_FILE_EXPORT "  Export packet (JSON)"))
