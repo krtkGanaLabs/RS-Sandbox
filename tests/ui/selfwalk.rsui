@@ -58,7 +58,7 @@ screenshot "07-git-history"
 # caption: The branch compared with its base: range, commits and the pull request rules.
 do "git.page" page=overview
 expect state page=overview
-expect text "Merge-base"
+expect text "Base"
 screenshot "08-branch-compare"
 
 # caption: Tests > Static runs the checks over the repository and lists the findings.
