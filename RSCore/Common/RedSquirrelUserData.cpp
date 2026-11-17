@@ -41,7 +41,7 @@ namespace redsquirrel
 			return parsed;
 		}
 
-		bool WriteAndFlush(const std::filesystem::path& file, const std::string& text)
+		bool WriteAndFlush(const std::filesystem::path& file, const std::string& text, bool durable)
 		{
 #ifdef _WIN32
 			FILE* handle = nullptr;
@@ -54,11 +54,15 @@ namespace redsquirrel
 				return false;
 			bool written = std::fwrite(text.data(), 1, text.size(), handle) == text.size() && std::fflush(handle) == 0;
 			// On the disk before the rename, so a power cut cannot leave an empty file under the real name.
+			// Not for files that are rewritten after every step (agent job journals): the flush there costs about a second on a busy disk.
+			if (durable)
+			{
 #ifdef _WIN32
-			written = written && _commit(_fileno(handle)) == 0;
+				written = written && _commit(_fileno(handle)) == 0;
 #else
-			written = written && fsync(fileno(handle)) == 0;
+				written = written && fsync(fileno(handle)) == 0;
 #endif
+			}
 			return (std::fclose(handle) == 0 && written);
 		}
 	}
@@ -106,14 +110,14 @@ namespace redsquirrel
 		return (DefaultDataFolder() / "UserData");
 	}
 
-	bool WriteFileAtomic(const std::filesystem::path& file, const std::string& text, std::string& error, bool keepBackup)
+	bool WriteFileAtomic(const std::filesystem::path& file, const std::string& text, std::string& error, bool keepBackup, bool durable)
 	{
 		AssertNotUiThread("file");
 		std::error_code fileError;
 		if (file.has_parent_path())
 			std::filesystem::create_directories(file.parent_path(), fileError);
 		const std::filesystem::path temporary = WithSuffix(file, ".tmp");
-		if (!WriteAndFlush(temporary, text))
+		if (!WriteAndFlush(temporary, text, durable))
 		{
 			error = "Cannot write " + ToUtf8(temporary) + " (is the disk full or the folder read-only?)";
 			std::filesystem::remove(temporary, fileError);   // a half-written copy is not left behind

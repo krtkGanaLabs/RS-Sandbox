@@ -741,7 +741,21 @@ TEST(FailureFiles, AFullDiskNeverReplacesAGoodFileWithAHalfFile)
 		EXPECT_NE(entry.path().extension(), ".tmp") << "a failed write leaves no temporary file: " << entry.path();
 	RemoveFolder(folder);
 }
+
 #endif
+
+// A file rewritten after every step (an agent job's journal) is written without the flush; the swap stays whole.
+TEST(FailureFiles, WriteWithoutFlushStillReplacesTheFileWhole)
+{
+	const fs::path folder = FreshFolder("write_no_flush");
+	WriteAll(folder / "journal.json", "{\"entries\":[]}");
+	std::string error;
+	EXPECT_TRUE(WriteFileAtomic(folder / "journal.json", "{\"entries\":[1]}", error, false, false)) << error;
+	EXPECT_EQ(ReadAll(folder / "journal.json"), "{\"entries\":[1]}");
+	for (const auto& entry : fs::directory_iterator(folder))
+		EXPECT_NE(entry.path().extension(), ".tmp") << entry.path();
+	RemoveFolder(folder);
+}
 
 TEST(FailureFiles, NotesInAnUnwritableFolderFailPlainlyAndAFullDiskKeepsTheOldNote)
 {

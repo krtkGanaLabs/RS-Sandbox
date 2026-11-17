@@ -39,7 +39,7 @@ namespace redsquirrel
 
 		bool Write(const std::filesystem::path& file, const Json& json, std::string& error)
 		{
-			return WriteFileAtomic(file, json.dump(1) + "\n", error, false);
+			return WriteFileAtomic(file, json.dump(1) + "\n", error, false, false);   // rewritten after every step: no flush to the disk
 		}
 
 		Json BudgetToJson(const AgentJobBudget& budget)

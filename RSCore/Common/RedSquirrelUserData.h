@@ -37,7 +37,8 @@ namespace redsquirrel
 
 	// Writes name.tmp, flushes it to the disk, keeps the previous good copy as name.bak and moves the new one over.
 	// A crash at any point leaves the old file, the .bak or the new one, never half a file under the name.
-	bool WriteFileAtomic(const std::filesystem::path& file, const std::string& text, std::string& error, bool keepBackup = true);
+	bool WriteFileAtomic(const std::filesystem::path& file, const std::string& text, std::string& error, bool keepBackup = true, bool durable = true);
+	// durable = false skips the flush to the disk (the rename stays atomic): for files written again after every step, where a lost last write costs nothing.
 	// The file's JSON; when it is missing or unreadable (cut short by a crash), its .bak; nothing when neither reads.
 	std::optional<nlohmann::json> ReadJsonWithBackup(const std::filesystem::path& file, bool* usedBackup = nullptr);
 
