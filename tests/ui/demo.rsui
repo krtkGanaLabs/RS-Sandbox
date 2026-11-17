@@ -55,8 +55,8 @@ screenshot "06-git-history"
 # caption: The branch compared with master: only what the story changed, file by file.
 do "git.page" page=overview
 expect state page=overview
-expect text "Base and range"
-expect text "Pull request rules"
+expect text "Focus base"
+expect text "Check this branch"
 screenshot "07-branch-compare"
 
 # caption: My PRs opens PR 2110 as a packet: the story, the files and the commits in one place.
@@ -91,8 +91,8 @@ screenshot "10-pr-threads"
 do "session.switch" session=global
 do "atlas.open" name=src/motion/AxisController.cpp
 wait 2
-expect state changed_in=branch=story/2110-soft-limit
-click "Open in story/2110-soft-limit"
+expect text "Changed in !2110"
+click "Open in !2110"
 wait 1
 expect state page_scope=session
 do "atlas.open" name=src/planning/PathPlanner.cpp
