@@ -78,10 +78,10 @@ screenshot "09-pr-checks"
 
 # caption: The Azure DevOps threads of PR 2110: one still active, one resolved after the backlash fix.
 do "pr.review_branch" branch=story/2110-soft-limit
-do "pr.view" view=reviews page=review
+do "pr.view" view=reviews page=merge
 wait 2
 expect state view=reviews
-expect text "log the requested target"
+expect text "Should the refusal also log the requested target?"
 screenshot "10-pr-threads"
 
 # caption: A symbol the branch did not touch opens as the global page, marked with the grey Global chip.

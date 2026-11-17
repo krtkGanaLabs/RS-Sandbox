@@ -1,0 +1,31 @@
+# The demo story on the world repository: story 2110 "Soft limits for the axis" is visible in Git history and in the PR pages.
+# maker: world
+timeout 30
+wait 3
+wait ready
+
+expect text "AxisPanel.cpp"
+do "place.open" place=git
+do "git.ado.sync"
+wait 5
+
+# Git history of the story branch: its 4 commits.
+do "git.page" page=branches
+expect text "story/2110-soft-limit"
+click "story/2110-soft-limit"
+expect text "Focus: story/2110-soft-limit"
+do "git.page" page=history
+expect state page=history
+expect text "feat(axis): read soft limits from the axis config"
+expect text "feat(axis): refuse a move that ends past a soft limit"
+expect text "test(axis): soft limit refusal and the exact edge"
+expect text "fix(axis): compare the limit after the backlash offset"
+
+# PR 2110 with its two threads.
+do "pr.review_branch" branch=story/2110-soft-limit
+do "pr.view" view=reviews page=merge
+wait 2
+expect state view=reviews
+expect text "Soft limits for the axis"
+expect text "Should the refusal also log the requested target?"
+expect text "Good catch on the backlash offset"

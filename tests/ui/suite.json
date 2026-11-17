@@ -396,6 +396,14 @@
    "purpose": "The 15-beat demo walk on the demo world (story 2110): one screenshot and caption per beat, for the walkthrough page and the video."
   },
   {
+   "name": "demoworld",
+   "maker": "world",
+   "tier": "full",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "The demo story on the world repository: story 2110 shows in Git history and PR 2110 with its two threads in the PR pages."
+  },
+  {
    "name": "gitadofreeze",
    "maker": "world",
    "tier": "full",
