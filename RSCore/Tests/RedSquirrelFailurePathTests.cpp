@@ -679,7 +679,7 @@ TEST_F(FailureCoreTest, SettingsOnAFullDiskStayInMemoryTheFailureIsReportedAndTh
 	AppConfigStore config(RSCore::Instance().GetDatabase());
 	config.Set("before", "kept");
 	ASSERT_TRUE(config.Flush());
-	const auto size = fs::file_size(folder / "redsquirrel.db");
+	const auto size = fs::file_size(folder / "app.db");   // the settings are in the app file
 	FullDisk disk(static_cast<rlim_t>(size));   // the database cannot grow, and nor can its log
 	for (int index = 0; index < 200; ++index)
 		config.Set("key" + std::to_string(index), std::string(500, 'x'));

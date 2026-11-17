@@ -43,19 +43,24 @@ namespace redsquirrel
 		const std::string& sourcePath, const std::string& sourceHash)
 	{
 		const std::string id = RandomId();
-		Statement insert = database.ForThisThread().Prepare(
-			"INSERT INTO memory(id, scope, repo_id, kind, content, source_path, source_hash, created_at) VALUES (?, 'repository', ?, ?, ?, ?, ?, ?)");
-		insert.Bind(1, id).Bind(2, repositoryId).Bind(3, kind).Bind(4, content);
-		if (sourcePath.empty())
-			insert.BindNull(5).BindNull(6);
-		else
-			insert.Bind(5, sourcePath).Bind(6, sourceHash);
-		insert.Bind(7, NowUtc()).Run();
+		// Fire and forget: the entry is queued and the id comes back at once; a read waits for it.
+		database.Pending().Add(database.WriteAsync("memory.remember", [id, repositoryId, kind, content, sourcePath, sourceHash, stamp = NowUtc()](Connection& connection)
+		{
+			Statement insert = connection.Prepare(
+				"INSERT INTO memory(id, scope, repo_id, kind, content, source_path, source_hash, created_at) VALUES (?, 'repository', ?, ?, ?, ?, ?, ?)");
+			insert.Bind(1, id).Bind(2, repositoryId).Bind(3, kind).Bind(4, content);
+			if (sourcePath.empty())
+				insert.BindNull(5).BindNull(6);
+			else
+				insert.Bind(5, sourcePath).Bind(6, sourceHash);
+			insert.Bind(7, stamp).Run();
+		}));
 		return id;
 	}
 
 	std::vector<MemoryEntry> MemoryStore::Recall(const std::string& repositoryId, const std::string& query, int limit)
 	{
+		database.Pending().WaitAll();
 		Statement rows = database.ForThisThread().Prepare(
 			"SELECT id, kind, content, COALESCE(source_path, ''), COALESCE(source_hash, ''), created_at FROM memory "
 			"WHERE repo_id = ? ORDER BY created_at DESC, id LIMIT 2000");
@@ -72,6 +77,7 @@ namespace redsquirrel
 
 	std::optional<MemoryEntry> MemoryStore::Get(const std::string& id)
 	{
+		database.Pending().WaitAll();
 		Statement row = database.ForThisThread().Prepare(
 			"SELECT id, kind, content, COALESCE(source_path, ''), COALESCE(source_hash, ''), created_at FROM memory WHERE id = ?");
 		row.Bind(1, id);
@@ -82,9 +88,12 @@ namespace redsquirrel
 
 	bool MemoryStore::Forget(const std::string& id)
 	{
-		Connection& connection = database.ForThisThread();
-		connection.Prepare("DELETE FROM memory WHERE id = ?").Bind(1, id).Run();
-		return connection.Changes() > 0;
+		database.Pending().WaitAll();
+		return database.Write("memory.forget", [&](Connection& connection) -> bool
+		{
+			connection.Prepare("DELETE FROM memory WHERE id = ?").Bind(1, id).Run();
+			return (connection.Changes() > 0);
+		});
 	}
 
 	std::string MemoryStore::SaveHandoff(const std::string& repositoryId, const Handoff& handoff)
@@ -93,15 +102,19 @@ namespace redsquirrel
 		for (const HandoffFile& file : handoff.files)
 			files.push_back({ { "path", file.path }, { "sha256", file.sha256 } });
 		const std::string id = RandomId();
-		database.ForThisThread()
-			.Prepare("INSERT INTO handoffs(id, repo_id, title, content, files, author, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-			.Bind(1, id).Bind(2, repositoryId).Bind(3, handoff.title).Bind(4, handoff.content).Bind(5, files.dump())
-			.Bind(6, handoff.author).Bind(7, NowUtc()).Run();
+		database.Pending().Add(database.WriteAsync("memory.handoff", [id, repositoryId, title = handoff.title, content = handoff.content,
+			filesText = files.dump(), author = handoff.author, stamp = NowUtc()](Connection& connection)
+		{
+			connection.Prepare("INSERT INTO handoffs(id, repo_id, title, content, files, author, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+				.Bind(1, id).Bind(2, repositoryId).Bind(3, title).Bind(4, content).Bind(5, filesText)
+				.Bind(6, author).Bind(7, stamp).Run();
+		}));
 		return id;
 	}
 
 	std::optional<Handoff> MemoryStore::LoadHandoff(const std::string& repositoryId, const std::string& id)
 	{
+		database.Pending().WaitAll();
 		Statement row = database.ForThisThread().Prepare(id.empty()
 			? "SELECT id, title, content, files, author, created_at FROM handoffs WHERE repo_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 1"
 			: "SELECT id, title, content, files, author, created_at FROM handoffs WHERE repo_id = ?1 AND id = ?2");
@@ -115,6 +128,7 @@ namespace redsquirrel
 
 	std::vector<Handoff> MemoryStore::Handoffs(const std::string& repositoryId, int limit)
 	{
+		database.Pending().WaitAll();
 		Statement rows = database.ForThisThread().Prepare(
 			"SELECT id, title, content, files, author, created_at FROM handoffs WHERE repo_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?");
 		rows.Bind(1, repositoryId).Bind(2, limit);

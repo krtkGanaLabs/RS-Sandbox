@@ -43,7 +43,7 @@ TEST_F(StorageTest, MigrationsRunOnceAndCreateTheSchema)
 	EXPECT_TRUE(ApplyMigrations(database.ForThisThread()).empty());
 	Statement count = database.ForThisThread().Prepare("SELECT COUNT(*) FROM schema_migrations");
 	ASSERT_TRUE(count.Step());
-	EXPECT_EQ(count.Int(0), static_cast<std::int64_t>(AllMigrations().size()));
+	EXPECT_EQ(count.Int(0), static_cast<std::int64_t>(AllMigrations().size() + 1));   // and the one that took the app tables out
 }
 
 TEST_F(StorageTest, AFailedChangeIsRolledBack)

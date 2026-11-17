@@ -18,9 +18,11 @@ namespace redsquirrel
 	{
 		const std::string now = NowUtc();
 		ConversationRecord conversation{ RandomId(), repositoryId, title, now, now };
-		database.ForThisThread()
-			.Prepare("INSERT INTO conversations(id, repo_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
-			.Bind(1, conversation.id).Bind(2, repositoryId).Bind(3, title).Bind(4, now).Bind(5, now).Run();
+		database.Write("conversations.create", [&](Connection& connection)
+		{
+			connection.Prepare("INSERT INTO conversations(id, repo_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
+				.Bind(1, conversation.id).Bind(2, repositoryId).Bind(3, title).Bind(4, now).Bind(5, now).Run();
+		});
 		return conversation;
 	}
 
@@ -47,23 +49,29 @@ namespace redsquirrel
 
 	void ConversationStore::Rename(const std::string& conversationId, const std::string& title)
 	{
-		database.ForThisThread().Prepare("UPDATE conversations SET title = ? WHERE id = ?").Bind(1, title).Bind(2, conversationId).Run();
+		database.Write("conversations.rename", [&](Connection& connection)
+		{
+			connection.Prepare("UPDATE conversations SET title = ? WHERE id = ?").Bind(1, title).Bind(2, conversationId).Run();
+		});
 	}
 
 	void ConversationStore::Remove(const std::string& conversationId)
 	{
-		database.ForThisThread().Prepare("DELETE FROM conversations WHERE id = ?").Bind(1, conversationId).Run();
+		database.Write("conversations.remove", [&](Connection& connection)
+		{
+			connection.Prepare("DELETE FROM conversations WHERE id = ?").Bind(1, conversationId).Run();
+		});
 	}
 
 	MessageRecord ConversationStore::AddMessage(const std::string& conversationId, const std::string& role, const std::string& content)
 	{
 		MessageRecord message{ RandomId(), conversationId, role, content, NowUtc() };
-		Connection& connection = database.ForThisThread();
-		Transaction transaction(connection);
+		database.Write("messages.add", [&](Connection& connection)
+		{
 		connection.Prepare("INSERT INTO messages(id, conversation_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)")
 			.Bind(1, message.id).Bind(2, conversationId).Bind(3, role).Bind(4, content).Bind(5, message.createdAt).Run();
 		connection.Prepare("UPDATE conversations SET updated_at = ? WHERE id = ?").Bind(1, message.createdAt).Bind(2, conversationId).Run();
-		transaction.Commit();
+		});   // both rows or none: the job is one savepoint
 		return message;
 	}
 

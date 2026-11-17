@@ -40,7 +40,7 @@ namespace redsquirrel
 	class MemoryStore
 	{
 	public:
-		explicit MemoryStore(Database& database) : database(database) {}
+		explicit MemoryStore(Database& database) : database(database.ForApp()) {}
 
 		std::string Remember(const std::string& repositoryId, const std::string& kind, const std::string& content,
 			const std::string& sourcePath = {}, const std::string& sourceHash = {});

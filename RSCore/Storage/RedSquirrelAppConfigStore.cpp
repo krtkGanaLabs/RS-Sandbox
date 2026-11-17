@@ -12,17 +12,35 @@
 namespace redsquirrel
 {
 	AppConfigStore::AppConfigStore(Database& database)
-		: database(database)
+		: database(database.ForApp())
 	{
-		writer = std::jthread([this](std::stop_token stop) { WriterLoop(stop); });
+		refresher = std::jthread([this](std::stop_token stop) { RefresherLoop(stop); });
 	}
 
 	AppConfigStore::~AppConfigStore()
 	{
-		writer.request_stop();
-		changed.notify_all();
-		if (writer.joinable())
-			writer.join();   // the loop writes what is pending before it ends
+		refresher.request_stop();
+		wakeRefresher.notify_all();
+		if (refresher.joinable())
+			refresher.join();
+		// What is queued is written by the writer of the file; wait for it for a while, trying again what failed.
+		const auto giveUpAt = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+		for (;;)
+		{
+			{
+				std::unique_lock<std::mutex> lock(mutex);
+				Reap();
+				if (pending.empty())
+					return;
+				RequeueFailed();
+				if (std::chrono::steady_clock::now() >= giveUpAt)
+				{
+					Log(LogLevel::Warning, std::to_string(pending.size()) + " setting changes could not be saved before closing");
+					return;
+				}
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(2));
+		}
 	}
 
 	std::optional<std::string> AppConfigStore::Get(const std::string& key)
@@ -52,97 +70,125 @@ namespace redsquirrel
 		return cache.emplace(key, std::move(value)).first->second;   // a Set that came meanwhile wins
 	}
 
+	void AppConfigStore::Queue(const std::string& key, std::optional<std::string> value)
+	{
+		// No log line here: Log takes a process-wide lock that a slow sink (a file on a slow disk) can hold for a long time.
+		std::lock_guard<std::mutex> lock(mutex);
+		cache[key] = value;
+		Change& change = pending[key];
+		change.value = std::move(value);
+		change.version = ++versionCounter;
+		change.inFlight = false;
+		failed = false;   // a Flush from now on waits for this change's own try
+		Reap();
+		RequeueFailed();   // also what an earlier try could not write
+	}
+
 	void AppConfigStore::Set(const std::string& key, const std::string& value)
 	{
-		{   // no log line here: Log takes a process-wide lock that a slow sink (a file on a slow disk) can hold for a long time
-			std::lock_guard<std::mutex> lock(mutex);
-			cache[key] = value;
-			pending[key] = value;
-			++queued;
-			failed = false;   // a Flush from now on waits for this change's own try
-		}
-		changed.notify_all();
+		Queue(key, value);
 	}
 
 	void AppConfigStore::Remove(const std::string& key)
 	{
+		Queue(key, std::nullopt);
+	}
+
+	void AppConfigStore::QueueWrite(const std::string& key, Change& change)
+	{
+		change.inFlight = true;
+		Save save;
+		save.key = key;
+		save.version = change.version;
+		save.done = database.WriteAsync("settings.save", [key, value = change.value](Connection& connection)
 		{
-			std::lock_guard<std::mutex> lock(mutex);
-			cache[key] = std::nullopt;
-			pending[key] = std::nullopt;
-			++queued;
-			failed = false;
+			if (value)
+				connection.Prepare("INSERT INTO app_config(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+					.Bind(1, key).Bind(2, *value).Run();
+			else
+				connection.Prepare("DELETE FROM app_config WHERE key = ?").Bind(1, key).Run();
+		});
+		saves.push_back(std::move(save));
+	}
+
+	void AppConfigStore::RequeueFailed()
+	{
+		for (auto& [key, change] : pending)
+			if (!change.inFlight)
+				QueueWrite(key, change);
+	}
+
+	void AppConfigStore::Reap()
+	{
+		for (auto save = saves.begin(); save != saves.end();)
+		{
+			if (save->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+			{
+				++save;
+				continue;
+			}
+			bool saved = true;
+			try
+			{
+				save->done.get();
+			}
+			catch (const std::exception& problem)
+			{
+				saved = false;
+				Log(LogLevel::Warning, std::string("Saving settings failed; tried again shortly: ") + problem.what());
+			}
+			catch (...)
+			{
+				saved = false;   // whatever it was, the next try comes
+			}
+			const auto found = pending.find(save->key);
+			if (found != pending.end() && found->second.version == save->version)
+			{
+				if (saved)
+					pending.erase(found);
+				else
+				{
+					found->second.inFlight = false;   // stays pending; the next Set or Flush queues it again
+					failed = true;
+				}
+			}
+			save = saves.erase(save);
 		}
-		changed.notify_all();
 	}
 
 	bool AppConfigStore::Flush()
 	{
-		std::unique_lock<std::mutex> lock(mutex);
-		const std::uint64_t target = queued;
-		changed.notify_all();
 		// Bounded: a caller on the UI thread never waits longer than this for a busy database.
-		const bool done = written.wait_for(lock, std::chrono::seconds(2), [&] { return (stored >= target || failed); });
-		if (!done)
-			Log(LogLevel::Warning, "Settings: saving is still going on after 2 s; not waiting any longer");
-		return (done && !failed);
-	}
-
-	bool AppConfigStore::WritePending(std::unique_lock<std::mutex>& lock)
-	{
-		std::map<std::string, std::optional<std::string>> batch;
-		batch.swap(pending);
-		const std::uint64_t upTo = queued;
-		lock.unlock();
-		std::string keys;   // the changes are named here, on the writer thread, so the UI thread never logs
-		for (const auto& [key, value] : batch)
-			keys += (keys.empty() ? "" : ", ") + key;
-		Log(LogLevel::Debug, "Settings: saving " + std::to_string(batch.size()) + " change(s): " + keys);
-		bool ok = true;
-		try
+		const auto giveUpAt = std::chrono::steady_clock::now() + std::chrono::seconds(2);
 		{
-			Connection& connection = database.ForThisThread();
-			Transaction transaction(connection);
-			Statement upsert = connection.Prepare(
-				"INSERT INTO app_config(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value");
-			Statement remove = connection.Prepare("DELETE FROM app_config WHERE key = ?");
-			for (const auto& [key, value] : batch)
+			std::unique_lock<std::mutex> lock(mutex);
+			failed = false;
+			RequeueFailed();
+		}
+		for (;;)
+		{
 			{
-				Statement& statement = value ? upsert : remove;
-				statement.Bind(1, key);
-				if (value)
-					statement.Bind(2, *value);
-				statement.Run();
-				statement.Reset();
+				std::unique_lock<std::mutex> lock(mutex);
+				Reap();
+				if (pending.empty())
+					return true;
+				const bool anyInFlight = std::any_of(pending.begin(), pending.end(), [](const auto& item) { return item.second.inFlight; });
+				if (!anyInFlight)
+					return false;   // every try failed; a later Set or Flush tries again
+				if (std::chrono::steady_clock::now() >= giveUpAt)
+				{
+					Log(LogLevel::Warning, "Settings: saving is still going on after 2 s; not waiting any longer");
+					return false;
+				}
 			}
-			transaction.Commit();
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		}
-		catch (const std::exception& problem)
-		{
-			ok = false;
-			Log(LogLevel::Warning, std::string("Saving settings failed; tried again shortly: ") + problem.what());
-		}
-		catch (...)
-		{
-			ok = false;   // whatever it was, the writer thread lives on and tries again
-			Log(LogLevel::Warning, "Saving settings failed; tried again shortly");
-		}
-		lock.lock();
-		if (ok)
-		{
-			stored = (std::max)(stored, upTo);
-			Log(LogLevel::Debug, "Settings: saved " + std::to_string(batch.size()) + " change(s)");
-		}
-		else
-			for (auto& [key, value] : batch)
-				pending.emplace(key, std::move(value));   // a newer change made meanwhile stays
-		return ok;
 	}
 
 	void AppConfigStore::RefreshFromDatabase(Connection& connection)
 	{
-		// Another instance (or the CLI) may have saved settings: data_version moves when any other connection commits.
-		// The index's writes move it too, so this costs one small read now and then while an index run writes.
+		// Another instance (or the CLI) may have saved settings: data_version moves when any other connection commits to
+		// this file. Only settings and the like are in it, so it moves rarely.
 		Statement version = connection.Prepare("PRAGMA data_version");
 		const std::int64_t now = version.Step() ? version.Int(0) : 0;
 		if (now == dataVersion)
@@ -162,57 +208,19 @@ namespace redsquirrel
 		}
 	}
 
-	void AppConfigStore::WriterLoop(std::stop_token stop)
+	void AppConfigStore::RefresherLoop(std::stop_token stop)
 	{
 		SetBusyBudgetForThisThread(std::chrono::milliseconds(500));   // short tries, so closing is never held for long
 		std::unique_lock<std::mutex> lock(mutex);
-		int failures = 0;
-		std::optional<std::chrono::steady_clock::time_point> giveUpAt;   // set when the store is going away
-		for (;;)
+		while (!stop.stop_requested())
 		{
-			if (!stop.stop_requested())
-				changed.wait_for(lock, stop, std::chrono::seconds(1), [this] { return !pending.empty(); });
-			if (stop.stop_requested() && !giveUpAt)
-				giveUpAt = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-			if (!pending.empty())
-			{
-				bool ok = false;
-				try
-				{
-					ok = WritePending(lock);
-				}
-				catch (...)
-				{
-					if (!lock.owns_lock())
-						lock.lock();
-				}
-				failures = ok ? 0 : failures + 1;
-				failed = (failures >= 3);   // Flush stops waiting; the loop keeps trying while the store lives
-				written.notify_all();
-				if (!ok)
-				{
-					// A real pause before the next try, also while stopping (the database may be busy for a moment).
-					lock.unlock();
-					std::this_thread::sleep_for(std::chrono::milliseconds(stop.stop_requested() ? 100 : 500));
-					lock.lock();
-				}
-			}
+			wakeRefresher.wait_for(lock, stop, std::chrono::seconds(1), [] { return false; });
 			if (stop.stop_requested())
+				return;
+			const bool idle = pending.empty();
+			lock.unlock();
+			if (idle)
 			{
-				if (!giveUpAt)   // the stop came while a try was running
-					giveUpAt = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-				if (pending.empty())
-					return;
-				if (std::chrono::steady_clock::now() >= *giveUpAt)
-				{
-					Log(LogLevel::Warning, std::to_string(pending.size()) + " setting changes could not be saved before closing");
-					return;
-				}
-				continue;
-			}
-			if (pending.empty())
-			{
-				lock.unlock();
 				try
 				{
 					RefreshFromDatabase(database.ForThisThread());
@@ -221,8 +229,8 @@ namespace redsquirrel
 				{
 					// the cache stays as it is; the next second tries again
 				}
-				lock.lock();
 			}
+			lock.lock();
 		}
 	}
 }

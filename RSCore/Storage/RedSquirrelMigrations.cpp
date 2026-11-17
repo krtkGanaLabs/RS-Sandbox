@@ -460,6 +460,73 @@ ALTER TABLE repositories ADD COLUMN symbol_count INTEGER NOT NULL DEFAULT -1;
 )sql" },
 		};
 	}
+	namespace
+	{
+		// App tables, parents first. "repositories" lives in both files: app.db is the list, index.db keeps a copy of the
+		// rows so its tables keep their foreign keys to it.
+		const std::vector<std::string> kAppTables = {
+			"repositories", "app_config", "conversations", "messages", "pinned_context", "change_proposals", "proposal_files",
+			"traces", "trace_steps", "memory", "flow_runs", "handoffs", "ado_cache" };
+		const std::vector<std::string> kIndexTables = {
+			"repositories", "files", "symbols", "symbols_fts", "graph_edges", "symbol_references", "repo_profile", "repo_profile_source",
+			"doc_chunks", "atlas", "working_set", "file_facts", "graph_file_hashes", "library_files", "index_info", "index_runs" };
+
+		// Children before parents, so every drop finds no row that refers to it.
+		const char* kDropAppTablesFromIndex =
+			"DROP TABLE IF EXISTS proposal_files;"
+			"DROP TABLE IF EXISTS change_proposals;"
+			"DROP TABLE IF EXISTS trace_steps;"
+			"DROP TABLE IF EXISTS traces;"
+			"DROP TABLE IF EXISTS pinned_context;"
+			"DROP TABLE IF EXISTS messages;"
+			"DROP TABLE IF EXISTS conversations;"
+			"DROP TABLE IF EXISTS memory;"
+			"DROP TABLE IF EXISTS handoffs;"
+			"DROP TABLE IF EXISTS flow_runs;"
+			"DROP TABLE IF EXISTS ado_cache;"
+			"DROP TABLE IF EXISTS app_config;";
+
+		const char* kDropIndexTablesFromApp =
+			"DROP TABLE IF EXISTS file_facts;"
+			"DROP TABLE IF EXISTS graph_file_hashes;"
+			"DROP TABLE IF EXISTS library_files;"
+			"DROP TABLE IF EXISTS graph_edges;"
+			"DROP TABLE IF EXISTS symbol_references;"
+			"DROP TABLE IF EXISTS repo_profile_source;"
+			"DROP TABLE IF EXISTS repo_profile;"
+			"DROP TABLE IF EXISTS atlas;"
+			"DROP TABLE IF EXISTS working_set;"
+			"DROP TABLE IF EXISTS index_info;"
+			"DROP TABLE IF EXISTS index_runs;"
+			"DROP TABLE IF EXISTS doc_chunks;"
+			"DROP TABLE IF EXISTS symbols_fts;"
+			"DROP TABLE IF EXISTS symbols;"
+			"DROP TABLE IF EXISTS files;"
+			// The pinned files are named by id only: the files are in the other file now.
+			"ALTER TABLE pinned_context RENAME TO pinned_context_old;"
+			"CREATE TABLE pinned_context ("
+			" conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,"
+			" file_id TEXT NOT NULL,"
+			" added_at TEXT NOT NULL,"
+			" PRIMARY KEY (conversation_id, file_id));"
+			"INSERT INTO pinned_context SELECT conversation_id, file_id, added_at FROM pinned_context_old;"
+			"DROP TABLE pinned_context_old;";
+
+		// Later changes, one list per file: never edit one that shipped.
+		const std::vector<Migration> kIndexMigrations;
+		const std::vector<Migration> kAppMigrations;
+	}
+
+	const std::vector<std::string>& AppTableNames()
+	{
+		return kAppTables;
+	}
+
+	const std::vector<std::string>& IndexTableNames()
+	{
+		return kIndexTables;
+	}
+
 	const std::vector<Migration>& AllMigrations()
 	{
 		static const std::vector<Migration> migrations(std::begin(kMigrations), std::end(kMigrations));
@@ -474,6 +541,39 @@ ALTER TABLE repositories ADD COLUMN symbol_count INTEGER NOT NULL DEFAULT -1;
 			" applied_at TEXT NOT NULL DEFAULT (datetime('now')))");
 		std::vector<std::string> applied;
 		for (const Migration& migration : AllMigrations())
+		{
+			Statement known = connection.Prepare("SELECT 1 FROM schema_migrations WHERE name = ?");
+			known.Bind(1, migration.name);
+			if (known.Step())
+				continue;
+			Log(LogLevel::Info, "Applying migration " + std::string(migration.name));
+			Transaction transaction(connection);
+			connection.Execute(migration.sql);
+			connection.Prepare("INSERT INTO schema_migrations(name) VALUES (?)").Bind(1, migration.name).Run();
+			transaction.Commit();
+			applied.emplace_back(migration.name);
+		}
+		return applied;
+	}
+
+	std::vector<std::string> ApplyMigrations(Connection& connection, DatabaseKind kind)
+	{
+		std::vector<std::string> applied = ApplyMigrations(connection);   // the single file's history first
+		const std::string splitName = (kind == DatabaseKind::Index ? "0100_split_index" : "0100_split_app");
+		{
+			Statement known = connection.Prepare("SELECT 1 FROM schema_migrations WHERE name = ?");
+			known.Bind(1, splitName);
+			if (!known.Step())
+			{
+				Log(LogLevel::Info, "Applying migration " + splitName);
+				Transaction transaction(connection);
+				connection.Execute(kind == DatabaseKind::Index ? kDropAppTablesFromIndex : kDropIndexTablesFromApp);
+				connection.Prepare("INSERT INTO schema_migrations(name) VALUES (?)").Bind(1, splitName).Run();
+				transaction.Commit();
+				applied.push_back(splitName);
+			}
+		}
+		for (const Migration& migration : (kind == DatabaseKind::Index ? kIndexMigrations : kAppMigrations))
 		{
 			Statement known = connection.Prepare("SELECT 1 FROM schema_migrations WHERE name = ?");
 			known.Bind(1, migration.name);

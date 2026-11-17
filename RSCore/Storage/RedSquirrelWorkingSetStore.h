@@ -19,7 +19,7 @@ namespace redsquirrel
 	class WorkingSetStore
 	{
 	public:
-		explicit WorkingSetStore(Database& database) : database(database) {}
+		explicit WorkingSetStore(Database& database) : database(database.ForIndex()) {}
 
 		// Adds or refreshes; "edited" is never downgraded, and files the person removed stay removed.
 		void Add(const std::string& conversationId, const std::vector<std::string>& relPaths, FileUse use);

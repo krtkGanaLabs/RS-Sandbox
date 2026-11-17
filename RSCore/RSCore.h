@@ -63,7 +63,12 @@ namespace redsquirrel
 		CoreUse Use();
 
 		const CoreSettings& Settings() const { return settings; }
+		// index.db: files, symbols, graph, facts, index runs. Its read connections also see app.db's tables (attached as
+		// "app"), so code that reads both with plain SQL keeps working.
 		Database& GetDatabase() { return *database; }
+		Database& IndexDatabase() { return *database; }
+		// app.db: settings, conversations, memory, ADO copy, repositories, flow runs. Small, written often.
+		Database& AppDatabase() { return *appDatabase; }
 		RepositoryStore& Repositories() { return *repositories; }
 		WorkingSetStore& WorkingSet() { return *workingSet; }
 		FileStore& Files() { return *files; }
@@ -94,7 +99,8 @@ namespace redsquirrel
 		std::atomic<bool> stopping{ false };
 
 		CoreSettings settings;
-		std::unique_ptr<Database> database;
+		std::unique_ptr<Database> appDatabase;
+		std::unique_ptr<Database> database;   // the index file; after appDatabase so it is destroyed first
 		std::unique_ptr<RepositoryStore> repositories;
 		std::unique_ptr<WorkingSetStore> workingSet;
 		std::unique_ptr<FileStore> files;

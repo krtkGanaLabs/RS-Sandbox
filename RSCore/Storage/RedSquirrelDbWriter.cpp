@@ -3,11 +3,34 @@
 #include <stdexcept>
 #include <utility>
 
+#include "RedSquirrelLog.h"
+
 namespace redsquirrel
 {
 	namespace
 	{
 		constexpr std::size_t kMostJobsPerTransaction = 64;
+		constexpr std::chrono::milliseconds kLeastPartBeforeShortWrites{ 20 };
+	}
+
+	namespace
+	{
+		void LogFailure(const char* label, const std::exception_ptr& problem)
+		{
+			try
+			{
+				if (problem)
+					std::rethrow_exception(problem);
+			}
+			catch (const std::exception& error)
+			{
+				Log(LogLevel::Warning, std::string("Database write \"") + (label != nullptr ? label : "") + "\" failed: " + error.what());
+			}
+			catch (...)
+			{
+				Log(LogLevel::Warning, std::string("Database write \"") + (label != nullptr ? label : "") + "\" failed");
+			}
+		}
 	}
 
 	DbWriter::DbWriter(Database& databaseToUse)
@@ -45,6 +68,15 @@ namespace redsquirrel
 		return Enqueue(std::move(job));
 	}
 
+	std::future<void> DbWriter::WriteDetached(std::function<void(Connection&)> work, const char* label)
+	{
+		Job job;
+		job.works.push_back(std::move(work));
+		job.label = label;
+		job.logFailure = true;
+		return Enqueue(std::move(job));
+	}
+
 	std::future<void> DbWriter::WriteBatch(std::vector<std::function<void(Connection&)>> works, const char* label)
 	{
 		Job job;
@@ -65,9 +97,41 @@ namespace redsquirrel
 
 	bool DbWriter::YieldPoint()
 	{
+		return YieldPoint(false);
+	}
+
+	bool DbWriter::YieldPoint(bool force)
+	{
 		if (!OnWriterThread() || activeParts == nullptr)
 			return false;
-		return activeParts->Boundary();
+		const bool early = (activeParts->RunningFor() >= kLeastPartBeforeShortWrites && ShortWritesWaiting());
+		return activeParts->Boundary(force || early);
+	}
+
+	bool DbWriter::ShortWritesWaiting() const
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		return (!queue.empty() && !queue.front().chunked && !queue.front().barrier);
+	}
+
+	void DbWriter::RunWaitingShortWrites(Connection& connection)
+	{
+		for (;;)
+		{
+			std::vector<Job> group;
+			{
+				std::lock_guard<std::mutex> lock(mutex);
+				// Only the short writes in front: a Flush (barrier) and everything behind a long write keep their place.
+				while (!queue.empty() && !queue.front().chunked && !queue.front().barrier && group.size() < kMostJobsPerTransaction)
+				{
+					group.push_back(std::move(queue.front()));
+					queue.pop_front();
+				}
+			}
+			if (group.empty())
+				return;
+			RunGroup(connection, group);
+		}
 	}
 
 	void DbWriter::Flush()
@@ -98,6 +162,8 @@ namespace redsquirrel
 
 	void DbWriter::Fail(Job& job, std::exception_ptr problem)
 	{
+		if (job.logFailure)
+			LogFailure(job.label, problem);
 		job.done.set_exception(std::move(problem));
 	}
 
@@ -133,7 +199,7 @@ namespace redsquirrel
 			try
 			{
 				owner.Assert("db writer loop");
-				connection = &database.ForThisThread();
+				connection = &database.WriterConnection();
 			}
 			catch (...)
 			{
@@ -213,6 +279,7 @@ namespace redsquirrel
 		try
 		{
 			WriteParts parts(connection, job.partBudget);
+			parts.SetBetweenParts([this, &connection] { RunWaitingShortWrites(connection); });
 			activeParts = &parts;
 			try
 			{

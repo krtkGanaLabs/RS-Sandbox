@@ -797,14 +797,14 @@ TEST_F(SyncTest, ASessionOwnsExactNamesAndBothSidesOfARename)
 
 namespace
 {
-	// Another connection holds the write lock until `release` is set.
+	// Another connection holds the write lock of app.db (where the settings go) until `release` is set.
 	std::jthread HoldTheWriteLock(Database& database, std::atomic<bool>& holding, std::atomic<bool>& release)
 	{
 		return std::jthread([&database, &holding, &release]
 		{
 			Connection& connection = database.ForThisThread();
 			Transaction transaction(connection);
-			connection.Execute("INSERT OR REPLACE INTO index_info(key, value) VALUES ('lock_test', '1')");
+			connection.Execute("INSERT OR REPLACE INTO app_config(key, value) VALUES ('lock_test', '1')");
 			holding = true;
 			while (!release.load())
 				std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -823,7 +823,7 @@ namespace
 // Closing while the database is busy for a moment: the pending setting is still saved (real pauses between tries).
 TEST_F(SyncTest, ASettingChangedJustBeforeClosingIsSavedThroughABusyMoment)
 {
-	Database& database = RSCore::Instance().GetDatabase();
+	Database& database = RSCore::Instance().AppDatabase();
 	std::atomic<bool> holding{ false };
 	std::atomic<bool> release{ false };
 	double closing = 0.0;
@@ -845,7 +845,7 @@ TEST_F(SyncTest, ASettingChangedJustBeforeClosingIsSavedThroughABusyMoment)
 // Flush gives up after failed tries, but a new change makes it wait for that change's own try.
 TEST_F(SyncTest, FlushWaitsForTheTryOfANewChangeAfterFailures)
 {
-	Database& database = RSCore::Instance().GetDatabase();
+	Database& database = RSCore::Instance().AppDatabase();
 	AppConfigStore store(database);
 	std::atomic<bool> holding{ false };
 	std::atomic<bool> release{ false };
@@ -865,7 +865,7 @@ TEST_F(SyncTest, FlushWaitsForTheTryOfANewChangeAfterFailures)
 // Settings another instance saved are seen within about a second.
 TEST_F(SyncTest, SettingsSavedByAnotherInstanceArePickedUp)
 {
-	Database& database = RSCore::Instance().GetDatabase();
+	Database& database = RSCore::Instance().AppDatabase();
 	AppConfigStore store(database);
 	EXPECT_FALSE(store.Get("other_instance").has_value());
 	std::jthread other([&database]

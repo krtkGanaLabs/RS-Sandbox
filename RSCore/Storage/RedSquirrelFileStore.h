@@ -45,7 +45,7 @@ namespace redsquirrel
 	class FileStore
 	{
 	public:
-		explicit FileStore(Database& database) : database(database) {}
+		explicit FileStore(Database& database) : database(database.ForIndex()) {}
 
 		// What the last run left behind, by file id; read before saving a new scan.
 		std::unordered_map<std::string, StoredFileState> StoredStates(const std::string& repositoryId);

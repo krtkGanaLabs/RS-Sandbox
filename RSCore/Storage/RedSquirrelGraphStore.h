@@ -54,7 +54,7 @@ namespace redsquirrel
 	class GraphStore
 	{
 	public:
-		explicit GraphStore(Database& database) : database(database) {}
+		explicit GraphStore(Database& database) : database(database.ForIndex()) {}
 
 		SyncCounts SyncEdges(const std::string& repositoryId, const std::vector<GraphEdge>& edges);
 		SyncCounts SyncReferences(const std::string& repositoryId, const std::vector<SymbolReference>& references);

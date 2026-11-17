@@ -198,6 +198,7 @@ add_library(RSCore STATIC
     Storage/RedSquirrelAppConfigStore.cpp
     Storage/RedSquirrelConversationStore.cpp
     Storage/RedSquirrelDatabase.cpp
+    Storage/RedSquirrelDatabaseFiles.cpp
     Storage/RedSquirrelDbWriter.cpp
     Storage/RedSquirrelDocumentStore.cpp
     Storage/RedSquirrelFactStore.cpp
@@ -503,6 +504,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelRetrievalTests.cpp
         Tests/RedSquirrelTreeSitterTests.cpp
         Tests/RedSquirrelStorageTests.cpp
+        Tests/RedSquirrelDatabaseSplitTests.cpp
         Tests/RedSquirrelStabilityTests.cpp
         Tests/RedSquirrelUserDataTests.cpp
         Tests/RedSquirrelTaskHubTests.cpp

@@ -14,8 +14,9 @@ namespace redsquirrel
 	{
 		if (files.empty())
 			return 0;
-		Connection& connection = database.ForThisThread();
-		WriteParts parts(connection);   // a file's sections stay together; the parts stay short
+		return database.WriteChunked("documents.replace", [&](Connection& connection) -> int
+		{
+		WriterParts parts(database);   // a file's sections stay together; the parts stay short
 		Statement remove = connection.Prepare("DELETE FROM doc_chunks WHERE file_id = ?");
 		Statement insert = connection.Prepare(
 			"INSERT INTO doc_chunks(heading, body, repo_id, file_id, rel_path, start_line, end_line) VALUES (?, ?, ?, ?, ?, ?, ?)");
@@ -35,14 +36,16 @@ namespace redsquirrel
 		}
 		parts.Commit();
 		return written;
+		});
 	}
 
 	void DocumentStore::RemoveForFiles(const std::vector<std::string>& fileIds)
 	{
 		if (fileIds.empty())
 			return;
-		Connection& connection = database.ForThisThread();
-		WriteParts parts(connection);
+		database.WriteChunked("documents.remove", [&](Connection& connection)
+		{
+		WriterParts parts(database);
 		Statement remove = connection.Prepare("DELETE FROM doc_chunks WHERE file_id = ?");
 		for (const std::string& fileId : fileIds)
 		{
@@ -51,6 +54,7 @@ namespace redsquirrel
 			parts.Boundary();
 		}
 		parts.Commit();
+		});
 	}
 
 	int DocumentStore::Count(const std::string& repositoryId)

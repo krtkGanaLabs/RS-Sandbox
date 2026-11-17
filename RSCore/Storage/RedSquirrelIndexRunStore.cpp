@@ -38,16 +38,20 @@ namespace redsquirrel
 		run.repositoryId = repositoryId;
 		run.backend = backend;
 		run.startedAt = NowUtc();
-		database.ForThisThread()
-			.Prepare("INSERT INTO index_runs(id, repo_id, status, backend, started_at) VALUES (?, ?, ?, ?, ?)")
-			.Bind(1, run.id).Bind(2, repositoryId).Bind(3, IndexStatusName(run.status)).Bind(4, backend).Bind(5, run.startedAt)
-			.Run();
+		database.Write("index_runs.start", [&](Connection& connection)
+		{
+			connection.Prepare("INSERT INTO index_runs(id, repo_id, status, backend, started_at) VALUES (?, ?, ?, ?, ?)")
+				.Bind(1, run.id).Bind(2, repositoryId).Bind(3, IndexStatusName(run.status)).Bind(4, backend).Bind(5, run.startedAt)
+				.Run();
+		});
 		return run;
 	}
 
 	void IndexRunStore::Save(const IndexRun& run)
 	{
-		Statement update = database.ForThisThread().Prepare(
+		database.Write("index_runs.save", [&](Connection& connection)
+		{
+		Statement update = connection.Prepare(
 			"UPDATE index_runs SET status = ?, finished_at = ?, files_total = ?, files_parsed = ?, files_failed = ?, "
 			"symbols_written = ?, edges_written = ?, error = ? WHERE id = ?");
 		update.Bind(1, IndexStatusName(run.status));
@@ -62,6 +66,7 @@ namespace redsquirrel
 		else
 			update.Bind(8, run.error);
 		update.Bind(9, run.id).Run();
+		});
 	}
 
 	std::optional<IndexRun> IndexRunStore::Latest(const std::string& repositoryId)

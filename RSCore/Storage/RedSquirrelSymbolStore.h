@@ -34,7 +34,7 @@ namespace redsquirrel
 	class SymbolStore
 	{
 	public:
-		explicit SymbolStore(Database& database) : database(database) {}
+		explicit SymbolStore(Database& database) : database(database.ForIndex()) {}
 
 		int ReplaceForFiles(const std::vector<FileSymbols>& files);   // one transaction
 		std::vector<SymbolRecord> ForFile(const std::string& fileId);

@@ -113,9 +113,9 @@ namespace redsquirrel
 	SyncCounts GraphStore::SyncEdges(const std::string& repositoryId, const std::vector<GraphEdge>& edges)
 	{
 		struct Stored { double confidence; std::string resolution; std::string access; std::string type; std::string source; std::string target; int line; };
-		Connection& connection = database.ForThisThread();
+		Connection& reader = database.ForThisThread();   // the stored rows are read here; only the writer writes
 		std::unordered_map<std::string, Stored> stored;
-		Statement row = connection.Prepare(
+		Statement row = reader.Prepare(
 			"SELECT type, src_id, dst_id, line, confidence, resolution, access FROM graph_edges WHERE repo_id = ?");
 		row.Bind(1, repositoryId);
 		while (row.Step())
@@ -125,7 +125,8 @@ namespace redsquirrel
 		}
 
 		SyncCounts counts;
-		Transaction transaction(connection);
+		database.WriteChunked("graph.edges", [&](Connection& connection)
+		{   // one part: the edges of a repository change together
 		Statement upsert = connection.Prepare(
 			"INSERT INTO graph_edges(repo_id, type, src_id, dst_id, line, confidence, resolution, access) "
 			"VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(type, src_id, dst_id, line) DO UPDATE SET "
@@ -161,7 +162,7 @@ namespace redsquirrel
 			remove.Reset();
 			++counts.removed;
 		}
-		transaction.Commit();
+		});
 		counts.total = static_cast<int>(edges.size());
 		return counts;
 	}
@@ -169,9 +170,9 @@ namespace redsquirrel
 	SyncCounts GraphStore::SyncReferences(const std::string& repositoryId, const std::vector<SymbolReference>& references)
 	{
 		struct Stored { double confidence; std::string enclosing; std::string resolution; SymbolReference key; };
-		Connection& connection = database.ForThisThread();
+		Connection& reader = database.ForThisThread();
 		std::unordered_map<std::string, Stored> stored;
-		Statement row = connection.Prepare(
+		Statement row = reader.Prepare(
 			"SELECT symbol_id, file_id, line, kind, enclosing_id, confidence, resolution FROM symbol_references WHERE repo_id = ?");
 		row.Bind(1, repositoryId);
 		while (row.Step())
@@ -182,7 +183,8 @@ namespace redsquirrel
 		}
 
 		SyncCounts counts;
-		Transaction transaction(connection);
+		database.WriteChunked("graph.references", [&](Connection& connection)
+		{
 		Statement upsert = connection.Prepare(
 			"INSERT INTO symbol_references(repo_id, symbol_id, file_id, line, kind, enclosing_id, confidence, resolution) "
 			"VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(repo_id, symbol_id, file_id, line, kind) DO UPDATE SET "
@@ -221,7 +223,7 @@ namespace redsquirrel
 			remove.Reset();
 			++counts.removed;
 		}
-		transaction.Commit();
+		});
 		counts.total = static_cast<int>(references.size());
 		return counts;
 	}
@@ -270,8 +272,10 @@ namespace redsquirrel
 
 	void GraphStore::ForgetResolverVersion(const std::string& repositoryId)
 	{
-		Statement forget = database.ForThisThread().Prepare("DELETE FROM graph_file_hashes WHERE repo_id = ? AND file_id = ?");
-		forget.Bind(1, repositoryId).Bind(2, kResolverRow).Run();
+		database.Write("graph.forget", [&](Connection& connection)
+		{
+			connection.Prepare("DELETE FROM graph_file_hashes WHERE repo_id = ? AND file_id = ?").Bind(1, repositoryId).Bind(2, kResolverRow).Run();
+		});
 	}
 
 	bool GraphStore::HasLinksFromOtherFiles(const std::string& repositoryId, const std::unordered_set<std::string>& fileIds)
@@ -323,10 +327,11 @@ namespace redsquirrel
 			groups[reference.fileId].references.Add({ reference.symbolId, std::to_string(reference.line), reference.kind, reference.enclosingId,
 				Number(reference.confidence), reference.resolution });
 		}
-		Connection& connection = database.ForThisThread();
+		struct StoppedWrite {};
 		try
 		{
-			Transaction transaction(connection);
+			return database.WriteChunked("graph.files", [&](Connection& connection) -> bool
+			{   // one part: the files' rows change together, or (stopped, collision) not at all
 			Statement dropEdges = connection.Prepare("DELETE FROM graph_edges WHERE repo_id = ? AND file_id = ?");
 			Statement dropReferences = connection.Prepare("DELETE FROM symbol_references WHERE repo_id = ? AND file_id = ?");
 			Statement dropHash = connection.Prepare("DELETE FROM graph_file_hashes WHERE repo_id = ? AND file_id = ?");
@@ -345,7 +350,7 @@ namespace redsquirrel
 			for (const GraphEdge& edge : edges)
 			{
 				if (cancelled && cancelled())
-					return false;
+					throw StoppedWrite();   // the part rolls back
 				insertEdge.Bind(1, repositoryId).Bind(2, edge.type).Bind(3, edge.sourceId).Bind(4, edge.targetId).Bind(5, edge.line).Bind(6, edge.confidence);
 				BindOptional(insertEdge, 7, edge.resolution);
 				BindOptional(insertEdge, 8, edge.access);
@@ -375,12 +380,16 @@ namespace redsquirrel
 			}
 			saveHash.Bind(1, repositoryId).Bind(2, kResolverRow).Bind(3, resolverVersion).Bind(4, "").Run();
 			saveHash.Reset();
-			transaction.Commit();
 			return true;
+			});
 		}
 		catch (const DatabaseError&)
 		{
-			return false;   // the transaction rolled back
+			return false;   // the part rolled back
+		}
+		catch (const StoppedWrite&)
+		{
+			return false;
 		}
 	}
 
@@ -410,9 +419,9 @@ namespace redsquirrel
 			group.referenceRows.push_back(&reference);
 		}
 
-		Connection& connection = database.ForThisThread();
+		Connection& reader = database.ForThisThread();   // what is stored is read here; only the writer thread writes
 		std::unordered_map<std::string, std::pair<std::string, std::string>> stored;   // file -> (edges, references)
-		Statement read = connection.Prepare("SELECT file_id, edges_hash, references_hash FROM graph_file_hashes WHERE repo_id = ?");
+		Statement read = reader.Prepare("SELECT file_id, edges_hash, references_hash FROM graph_file_hashes WHERE repo_id = ?");
 		read.Bind(1, repositoryId);
 		while (read.Step())
 			if (read.Text(0) != kResolverRow)
@@ -420,6 +429,8 @@ namespace redsquirrel
 
 		SyncCounts edgeCounts;
 		referenceCounts = {};
+		return database.WriteChunked("graph.sync", [&](Connection& connection) -> SyncCounts
+		{
 		// Written in short parts at file boundaries, each its own transaction: the chat, the settings and the Atlas
 		// write between the parts instead of waiting for one long write, and readers keep every index all along (WAL
 		// readers see the last committed part, never a table without its indexes). A run stopped half way keeps the
@@ -435,7 +446,7 @@ namespace redsquirrel
 				try { connection.Execute("PRAGMA cache_size=-2000"); } catch (const DatabaseError&) {}
 			}
 		} defaultCache{ connection };
-		WriteParts parts(connection);
+		WriterParts parts(database);
 		EnsureGraphIndexes(connection);   // after a bulk write that was stopped or failed half way
 		ForgetResolverVersion(repositoryId);   // set again at the end: a write that is stopped half way leaves no version
 		if (stored.empty())
@@ -660,5 +671,6 @@ namespace redsquirrel
 		edgeCounts.total = static_cast<int>(edges.size());
 		referenceCounts.total = static_cast<int>(references.size());
 		return edgeCounts;
+		});
 	}
 }

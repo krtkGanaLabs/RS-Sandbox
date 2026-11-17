@@ -32,7 +32,7 @@ namespace redsquirrel
 	class IndexRunStore
 	{
 	public:
-		explicit IndexRunStore(Database& database) : database(database) {}
+		explicit IndexRunStore(Database& database) : database(database.ForIndex()) {}
 
 		IndexRun Start(const std::string& repositoryId, const std::string& backend);
 		void Save(const IndexRun& run);

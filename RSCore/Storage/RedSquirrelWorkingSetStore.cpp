@@ -8,10 +8,10 @@ namespace redsquirrel
 {
 	void WorkingSetStore::Add(const std::string& conversationId, const std::vector<std::string>& relPaths, FileUse use)
 	{
-		Connection& connection = database.ForThisThread();
-		const std::string stamp = NowUtc();
+		// Fire and forget: the chat records what it read while it works. List waits for these first.
+		database.Pending().Add(database.WriteAsync("working_set.add", [relPaths, conversationId, use, stamp = NowUtc()](Connection& connection)
+		{
 		std::unordered_set<std::string> seen;
-		Transaction transaction(connection);
 		for (const std::string& relPath : relPaths)
 		{
 			if (!seen.insert(relPath).second)
@@ -23,11 +23,12 @@ namespace redsquirrel
 				.Bind(1, conversationId).Bind(2, relPath).Bind(3, use == FileUse::Edited ? "edited" : "read").Bind(4, stamp)
 				.Run();
 		}
-		transaction.Commit();
+		}));
 	}
 
 	std::vector<WorkingSetEntry> WorkingSetStore::List(const std::string& conversationId, int limit)
 	{
+		database.Pending().WaitAll();
 		Statement row = database.ForThisThread().Prepare(
 			"SELECT rel_path, source FROM working_set WHERE conversation_id = ? AND excluded = 0 "
 			"ORDER BY updated_at DESC, rel_path LIMIT ?");
@@ -40,8 +41,10 @@ namespace redsquirrel
 
 	void WorkingSetStore::Exclude(const std::string& conversationId, const std::string& relPath)
 	{
-		database.ForThisThread()
-			.Prepare("UPDATE working_set SET excluded = 1 WHERE conversation_id = ? AND rel_path = ?")
-			.Bind(1, conversationId).Bind(2, relPath).Run();
+		database.Pending().Add(database.WriteAsync("working_set.exclude", [conversationId, relPath](Connection& connection)
+		{
+			connection.Prepare("UPDATE working_set SET excluded = 1 WHERE conversation_id = ? AND rel_path = ?")
+				.Bind(1, conversationId).Bind(2, relPath).Run();
+		}));
 	}
 }

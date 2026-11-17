@@ -1,6 +1,7 @@
 #include "RSCore.h"
 
 #include "RedSquirrelAppSettings.h"
+#include "RedSquirrelDatabaseFiles.h"
 #include "RedSquirrelIndexVersion.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelMigrations.h"
@@ -44,20 +45,43 @@ namespace redsquirrel
 		if (IsRunning())
 			Stop();
 		settings = newSettings;
-		auto opened = std::make_unique<Database>(settings.storage.databaseFile);
+		const DatabaseFiles databaseFiles = DeriveDatabaseFiles(settings.storage.databaseFile);
+		const auto cannotBeUsed = [this](const std::string& why)
+		{
+			// A damaged file or a database that cannot be written: say which file and what to do, and start nothing half-way.
+			return DatabaseError("The database " + ToUtf8(settings.storage.databaseFile) + " cannot be used (" + why +
+				"). If it is damaged, move or delete it and RedSquirrel starts a fresh one; the settings kept in UserData and the index are rebuilt.");
+		};
+		// A single file from an older build becomes index.db and app.db; a failure leaves that file as it was.
+		const SplitOutcome split = SplitLegacyDatabase(databaseFiles);
+		if (!split.ok)
+			throw cannotBeUsed(split.error);
+		std::unique_ptr<Database> openedApp;
+		std::unique_ptr<Database> openedIndex;
 		try
 		{
-			ApplyMigrations(opened->ForThisThread());
-			CheckIndexSchema(opened->ForThisThread());   // a new install picks up this index; only a real schema change rebuilds
+			{
+				// On their own connections, which close at once: the attach of app.db to index.db comes after.
+				Connection appConnection(databaseFiles.app);
+				ApplyMigrations(appConnection, DatabaseKind::App);
+				Connection indexConnection(databaseFiles.index);
+				ApplyMigrations(indexConnection, DatabaseKind::Index);
+				CheckIndexSchema(indexConnection);   // a new install picks up this index; only a real schema change rebuilds
+			}
+			openedApp = std::make_unique<Database>(databaseFiles.app);
+			openedIndex = std::make_unique<Database>(databaseFiles.index);
+			openedIndex->LinkApp(*openedApp);
+			openedApp->ForThisThread();
+			openedIndex->ForThisThread();   // opens, and attaches app.db: a damaged file fails here, before anything starts
 		}
 		catch (const DatabaseError& problem)
 		{
-			// A damaged file or a database that cannot be written: say which file and what to do, and start nothing half-way.
-			throw DatabaseError("The database " + ToUtf8(settings.storage.databaseFile) + " cannot be used (" + problem.what() +
-				"). If it is damaged, move or delete it and RedSquirrel starts a fresh one; the settings kept in UserData and the index are rebuilt.");
+			throw cannotBeUsed(problem.what());
 		}
-		database = std::move(opened);
+		appDatabase = std::move(openedApp);
+		database = std::move(openedIndex);
 		repositories = std::make_unique<RepositoryStore>(*database);
+		repositories->EnsureMirrored();   // index.db refers to a row for every repository
 		workingSet = std::make_unique<WorkingSetStore>(*database);
 		files = std::make_unique<FileStore>(*database);
 		symbols = std::make_unique<SymbolStore>(*database);
@@ -67,7 +91,7 @@ namespace redsquirrel
 		graph = std::make_unique<GraphStore>(*database);
 		profiles = std::make_unique<ProfileStore>(*database);
 		conversations = std::make_unique<ConversationStore>(*database);
-		flowRuns = std::make_unique<FlowRunStore>(*database);
+		flowRuns = std::make_unique<FlowRunStore>(*appDatabase);
 		appConfig = std::make_unique<AppConfigStore>(*database);
 		ApplyPerformanceSettings(*appConfig, settings.index);
 		TaskHub::Instance().Configure(ReadTaskHubSettings(*appConfig));
@@ -77,7 +101,7 @@ namespace redsquirrel
 			stopping = false;
 			accepting = true;
 		}
-		Log(LogLevel::Info, "Started with " + ToUtf8(database->File()));
+		Log(LogLevel::Info, "Started with " + ToUtf8(database->File()) + " and " + ToUtf8(appDatabase->File()));
 	}
 
 	void RSCore::Stop()
@@ -102,6 +126,7 @@ namespace redsquirrel
 		files.reset();
 		workingSet.reset();
 		repositories.reset();
-		database.reset();
+		database.reset();      // the index file first: its writer ends before the app file's
+		appDatabase.reset();
 	}
 }

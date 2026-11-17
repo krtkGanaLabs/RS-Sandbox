@@ -27,7 +27,9 @@ namespace redsquirrel
 	// committed.
 	//
 	// Long writes: WriteChunked runs alone and calls YieldPoint() between whole units; the open part commits once
-	// it has run past the budget, so other writers get a turn. Not committed work rolls back if the job throws.
+	// it has run past the budget, or early when short writes are waiting, and those run between two parts, so a short
+	// write never waits for the end of a long one. They may therefore overtake the running long write (never each
+	// other, and never a Flush). Not committed work rolls back if the job throws.
 	//
 	// Lifetime: Stop() (also the destructor) runs what is queued, then ends the thread. Write after Stop returns a
 	// future that already holds an exception.
@@ -42,6 +44,9 @@ namespace redsquirrel
 		// label: what the write is, for the log and the slow-scope names; a string literal.
 		std::future<void> Write(std::function<void(Connection&)> work, const char* label);
 
+		// Like Write, for a caller that does not wait: a failure is written to the log.
+		std::future<void> WriteDetached(std::function<void(Connection&)> work, const char* label);
+
 		// All the works in one transaction, in order, or none of them (one throws: all undone, the future throws).
 		std::future<void> WriteBatch(std::vector<std::function<void(Connection&)>> works, const char* label);
 
@@ -51,7 +56,10 @@ namespace redsquirrel
 			std::chrono::milliseconds partBudget = std::chrono::milliseconds(150));
 
 		// Call from inside a WriteChunked work only; elsewhere it does nothing. True when it committed a part.
+		// The open part commits once it ran past the budget, or after about 20 ms when short writes are waiting; the
+		// short writes then run before the next part begins. force: commit now (a unit that ends a step of the write).
 		bool YieldPoint();
+		bool YieldPoint(bool force);
 
 		// Returns when every write queued before this call is done.
 		void Flush();
@@ -69,6 +77,7 @@ namespace redsquirrel
 			const char* label = "";
 			std::promise<void> done;
 			bool chunked = false;
+			bool logFailure = false;   // WriteDetached: nobody may be waiting to see the exception
 			bool barrier = false;   // Flush: no work, just completes in order
 			std::chrono::milliseconds partBudget{ 150 };
 		};
@@ -76,6 +85,8 @@ namespace redsquirrel
 		std::future<void> Enqueue(Job job);
 		void Loop();
 		void RunGroup(Connection& connection, std::vector<Job>& group);
+		bool ShortWritesWaiting() const;
+		void RunWaitingShortWrites(Connection& connection);
 		void RunChunked(Connection& connection, Job& job);
 		static void Fail(Job& job, std::exception_ptr problem);
 

@@ -31,7 +31,7 @@ namespace redsquirrel
 	class DocumentStore
 	{
 	public:
-		explicit DocumentStore(Database& database) : database(database) {}
+		explicit DocumentStore(Database& database) : database(database.ForIndex()) {}
 
 		int ReplaceForFiles(const std::string& repositoryId, const std::vector<FileSections>& files);
 		void RemoveForFiles(const std::vector<std::string>& fileIds);

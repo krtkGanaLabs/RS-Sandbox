@@ -2,6 +2,7 @@
 
 #include <sqlite3.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -9,6 +10,7 @@
 #include <thread>
 #include <utility>
 
+#include "RedSquirrelDbWriter.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelSlowScope.h"
 #include "RedSquirrelThreads.h"
@@ -17,41 +19,16 @@ namespace redsquirrel
 {
 	namespace
 	{
-		// When a connection of this process last waited for the write lock. A long write (WriteParts) looks at it between
-		// two units and lets the waiting one in first, so a small write never starves behind part after part.
-		std::atomic<std::int64_t> lastBusyTicks{ 0 };
-		// Counts the waits that began: a long write yields once to each, so a UI that writes every frame cannot keep it
-		// yielding. The long writer's own waits are not counted.
-		std::atomic<std::uint64_t> waitGeneration{ 0 };
-		thread_local bool longWriter = false;
-
-		std::int64_t Ticks()
-		{
-			return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-		}
-
-		bool SomeoneWaits()
-		{
-			return (Ticks() - lastBusyTicks.load() < 30);
-		}
-
 		// How long this thread waits for another connection's write lock: 10 s, or what SetBusyBudgetForThisThread said
 		// (the UI thread asks for less, so a frame never hangs on a long write; it gets "busy" and tries again).
 		thread_local std::chrono::milliseconds busyBudget{ 10000 };
 		thread_local std::chrono::steady_clock::time_point busySince;
 
-		// SQLite's busy timeout sleeps longer and longer (up to 100 ms a try) and so misses the short gaps between the
-		// parts of a long write; this one tries every 2 ms. Timed by the clock, not by tries: a 2 ms sleep lasts up to
+		// SQLite's busy timeout sleeps longer and longer (up to 100 ms a try); this one tries every 2 ms. Timed by the clock, not by tries: a 2 ms sleep lasts up to
 		// 15.6 ms on Windows.
 		int RetrySoon(void*, int count)
 		{
 			const auto now = std::chrono::steady_clock::now();
-			if (!longWriter)
-			{
-				lastBusyTicks = Ticks();
-				if (count == 0)
-					++waitGeneration;
-			}
 			if (count == 0)
 				busySince = now;
 			if (now - busySince >= busyBudget)
@@ -294,41 +271,23 @@ namespace redsquirrel
 	WriteParts::WriteParts(Connection& connection, std::chrono::milliseconds budget)
 		: connection(connection), budget(budget)
 	{
-		longWriter = true;
-		yieldedGeneration = waitGeneration.load();
 		transaction.emplace(connection);
 		partStarted = std::chrono::steady_clock::now();
-	}
-
-	WriteParts::~WriteParts()
-	{
-		longWriter = false;
 	}
 
 	bool WriteParts::Boundary(bool force)
 	{
 		const auto ran = std::chrono::steady_clock::now() - partStarted;
-		const std::uint64_t generation = waitGeneration.load();
-		// A writer waiting that this write has not yielded to yet: let it in once at least 30 ms of work are done.
-		const bool newWaiter = SomeoneWaits() && generation != yieldedGeneration;
-		if (!transaction || (!force && ran < budget && !(newWaiter && ran >= std::chrono::milliseconds(30))))
+		if (!transaction || (!force && ran < budget))
 			return false;
 		transaction->Commit();
 		++parts;
-		transaction.reset();   // the lock goes here: a writer waiting for it gets its turn
-		// The part goes into the database file now, on this thread: otherwise the next small write (the chat, a
-		// setting, on the UI thread) would do it when the log passes SQLite's checkpoint size, and wait for it.
+		transaction.reset();   // the lock goes here
+		// The part goes into the database file now, on this thread: otherwise the next small write would do it when
+		// the log passes SQLite's checkpoint size, and wait for it.
 		connection.Execute("PRAGMA wal_checkpoint(PASSIVE)");
-		// A writer that waited gets its turn before the next part: its busy handler retries every 2 ms.
-		// Until it is in: its busy handler marks each try, and a try comes every 2 ms (about 16 ms on Windows, whose
-		// sleeps are that coarse), so a quiet 30 ms means it got the lock. Never more than a fifth of a second.
-		if (newWaiter)
-		{
-			yieldedGeneration = generation;
-			const auto yielded = std::chrono::steady_clock::now();
-			while (SomeoneWaits() && std::chrono::steady_clock::now() - yielded < std::chrono::milliseconds(40))
-				std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		}
+		if (betweenParts)
+			betweenParts();   // the short writes that queued up get their turn here
 		transaction.emplace(connection);
 		partStarted = std::chrono::steady_clock::now();
 		return true;
@@ -345,11 +304,59 @@ namespace redsquirrel
 			connection.Execute("PRAGMA wal_checkpoint(PASSIVE)");   // a long write leaves no backlog for the next small one
 	}
 
+	void PendingWrites::Add(std::future<void> write)
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		// Done ones go, so a store that writes every frame does not collect futures.
+		writes.erase(std::remove_if(writes.begin(), writes.end(), [](std::future<void>& item)
+		{
+			return (item.wait_for(std::chrono::seconds(0)) == std::future_status::ready);
+		}), writes.end());
+		writes.push_back(std::move(write));
+	}
+
+	void PendingWrites::WaitAll()
+	{
+		std::vector<std::future<void>> waiting;
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			waiting.swap(writes);
+		}
+		for (std::future<void>& write : waiting)
+		{
+			try
+			{
+				write.get();
+			}
+			catch (...)
+			{
+				// logged by the writer when it failed
+			}
+		}
+	}
+
 	Database::Database(std::filesystem::path file)
 		: file(std::move(file))
 	{
 		if (this->file.has_parent_path())
 			std::filesystem::create_directories(this->file.parent_path());
+	}
+
+	Database::~Database()
+	{
+		std::unique_ptr<DbWriter> ending;
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			ending = std::move(writer);
+		}
+		ending.reset();   // runs what is queued; the connections close after it
+	}
+
+	void Database::LinkApp(Database& app)
+	{
+		appSide = &app;
+		app.indexSide = this;
+		attachedApp = app.File();
 	}
 
 	Connection& Database::ForThisThread()
@@ -363,10 +370,76 @@ namespace redsquirrel
 		}
 		// Opened without the lock: opening can wait on the file, and every other thread asks this map for its connection.
 		auto opened = std::make_unique<Connection>(file);
+		if (!attachedApp.empty())
+		{
+			std::string quoted;
+			for (const char character : ToUtf8(attachedApp))
+			{
+				quoted.push_back(character);
+				if (character == '\'')
+					quoted.push_back('\'');
+			}
+			opened->Execute("ATTACH DATABASE '" + quoted + "' AS app");
+		}
 		std::lock_guard<std::mutex> lock(mutex);
 		std::unique_ptr<Connection>& connection = connections[thread];
 		if (!connection)
 			connection = std::move(opened);
 		return *connection;
+	}
+
+	Connection& Database::WriterConnection()
+	{
+		const std::thread::id thread = std::this_thread::get_id();
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			const auto found = connections.find(thread);
+			if (found != connections.end())
+				return *found->second;
+		}
+		auto opened = std::make_unique<Connection>(file);   // no app.db attached: a write here locks only this file
+		std::lock_guard<std::mutex> lock(mutex);
+		std::unique_ptr<Connection>& connection = connections[thread];
+		if (!connection)
+			connection = std::move(opened);
+		return *connection;
+	}
+
+	DbWriter& Database::Writer()
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		if (!writer)
+			writer = std::make_unique<DbWriter>(*this);
+		return *writer;
+	}
+
+	void Database::RunBlocking(bool chunked, const char* label, const std::function<void(Connection&)>& work)
+	{
+		DbWriter& active = Writer();
+		if (active.OnWriterThread())
+		{
+			work(ForThisThread());   // a store called from inside a write: inside the open transaction
+			return;
+		}
+		std::future<void> done = (chunked ? active.WriteChunked(work, label) : active.Write(work, label));
+		done.get();
+	}
+
+	std::future<void> Database::WriteAsync(const char* label, std::function<void(Connection&)> work)
+	{
+		DbWriter& active = Writer();
+		if (active.OnWriterThread())
+		{
+			std::promise<void> finished;
+			work(ForThisThread());
+			finished.set_value();
+			return finished.get_future();
+		}
+		return active.WriteDetached(std::move(work), label);
+	}
+
+	bool Database::YieldPoint(bool force)
+	{
+		return Writer().YieldPoint(force);
 	}
 }

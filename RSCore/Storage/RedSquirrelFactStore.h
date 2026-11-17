@@ -19,7 +19,7 @@ namespace redsquirrel
 	class FactStore
 	{
 	public:
-		explicit FactStore(Database& database) : database(database) {}
+		explicit FactStore(Database& database) : database(database.ForIndex()) {}
 
 		void Save(const std::string& repositoryId, const std::vector<FileFacts>& files);   // one transaction
 		std::unordered_map<std::string, std::string> ParserVersions(const std::string& repositoryId);

@@ -1,10 +1,14 @@
 #pragma once
 
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <deque>
+#include <future>
 #include <map>
 #include <mutex>
 #include <optional>
+#include <stop_token>
 #include <string>
 #include <thread>
 
@@ -15,11 +19,12 @@ namespace redsquirrel
 	// Small per-user settings as text by key (the model list, ...). Never secrets: keys stay in the
 	// environment or the Windows Credential Manager. Any thread.
 	// The UI reads settings every frame and writes one when a switch is flipped, also while an index run writes for
-	// minutes: so reads come from memory once read, and writes go to memory at once and to the database from a writer
-	// thread of this store. A setting is therefore never waited for on the UI thread; the destructor (and Flush)
-	// writes what is still pending (trying for up to 3 s when the database is busy). Settings saved by another instance
-	// are picked up within about a second (PRAGMA data_version), except for keys changed here and not saved yet: the
-	// last writer wins.
+	// minutes: so reads come from memory once read, and a change goes to memory at once and is queued on the writer of
+	// app.db (fire and forget: that file holds only small, short writes, and the index never writes into it). A setting
+	// is therefore never waited for on the UI thread; Flush waits (up to 2 s) for what is queued, the destructor for up
+	// to 3 s when the database is busy. A change that failed to save stays marked and is queued again by the next Set or
+	// Flush. Settings saved by another instance are picked up within about a second (PRAGMA data_version), except for
+	// keys changed here and not saved yet: the last writer wins.
 	class AppConfigStore
 	{
 	public:
@@ -35,20 +40,35 @@ namespace redsquirrel
 		bool Flush();
 
 	private:
-		void WriterLoop(std::stop_token stop);
-		void RefreshFromDatabase(Connection& connection);   // writer thread, without the lock
-		bool WritePending(std::unique_lock<std::mutex>& lock);   // takes the pending changes, writes them without the lock
+		struct Change
+		{
+			std::optional<std::string> value;   // nullopt: remove
+			std::uint64_t version = 0;          // which Set this is, so an older save never clears a newer change
+			bool inFlight = false;
+		};
+		struct Save
+		{
+			std::future<void> done;
+			std::string key;
+			std::uint64_t version = 0;
+		};
+
+		void Queue(const std::string& key, std::optional<std::string> value);
+		void QueueWrite(const std::string& key, Change& change);   // lock held
+		void RequeueFailed();   // lock held: queues the changes whose last try failed
+		void Reap();   // lock held: settles the saves that are done
+		void RefresherLoop(std::stop_token stop);
+		void RefreshFromDatabase(Connection& connection);   // refresher thread, without the lock
 
 		Database& database;
 		std::mutex mutex;
-		std::condition_variable_any changed;
-		std::condition_variable written;
 		std::map<std::string, std::optional<std::string>> cache;     // nullopt: known to be absent
-		std::map<std::string, std::optional<std::string>> pending;   // nullopt: remove
-		std::uint64_t queued = 0;   // changes asked for so far
-		std::uint64_t stored = 0;   // changes written so far
+		std::map<std::string, Change> pending;                      // not saved yet (or failed)
+		std::deque<Save> saves;
+		std::uint64_t versionCounter = 0;
 		bool failed = false;
-		std::int64_t dataVersion = -1;   // writer thread only
-		std::jthread writer;        // last: stops before the rest goes
+		std::int64_t dataVersion = -1;   // refresher thread only
+		std::condition_variable_any wakeRefresher;
+		std::jthread refresher;          // last: stops before the rest goes
 	};
 }

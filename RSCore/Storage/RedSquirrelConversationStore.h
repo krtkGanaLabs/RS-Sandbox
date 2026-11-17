@@ -30,7 +30,7 @@ namespace redsquirrel
 	class ConversationStore
 	{
 	public:
-		explicit ConversationStore(Database& database) : database(database) {}
+		explicit ConversationStore(Database& database) : database(database.ForApp()) {}
 
 		ConversationRecord Create(const std::string& repositoryId, const std::string& title);
 		std::optional<ConversationRecord> Get(const std::string& conversationId);
