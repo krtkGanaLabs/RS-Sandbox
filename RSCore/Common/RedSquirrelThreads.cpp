@@ -2,11 +2,25 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstdint>
 #include <cstring>
+#include <map>
 #include <mutex>
 #include <string>
 
 #include "RedSquirrelLog.h"
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <dbghelp.h>
+#pragma comment(lib, "dbghelp.lib")
+#endif
 
 namespace redsquirrel
 {
@@ -89,6 +103,69 @@ namespace redsquirrel
 			return (CallerIsUiThread() ? "UI thread" : "worker thread");
 		}
 
+		// The nearest callers of the checked call, skipping the check itself and the IO layer it guards (Storage, Process, UserData,
+		// Threads), so one database line reached from several places is told apart. Symbols come from the PDB next to the exe.
+		std::string CallerChain()
+		{
+#ifdef _WIN32
+			static std::mutex symbolMutex;
+			std::lock_guard<std::mutex> lock(symbolMutex);
+			static bool symbolsReady = false;
+			HANDLE process = GetCurrentProcess();
+			if (!symbolsReady)
+			{
+				SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES);
+				symbolsReady = (SymInitialize(process, nullptr, TRUE) != FALSE);
+				if (!symbolsReady)
+					return {};
+			}
+			void* frames[32] = {};
+			const USHORT captured = CaptureStackBackTrace(1, 32, frames, nullptr);
+			// The same call path repeats thousands of times: symbolize each distinct path once.
+			std::string pathKey;
+			for (USHORT index = 0; index < captured && index < 12; ++index)
+				pathKey += std::to_string(reinterpret_cast<std::uintptr_t>(frames[index])) + ",";
+			static std::map<std::string, std::string> known;
+			const auto cached = known.find(pathKey);
+			if (cached != known.end())
+				return cached->second;
+			std::string chain;
+			int kept = 0;
+			alignas(SYMBOL_INFO) char buffer[sizeof(SYMBOL_INFO) + 256] = {};
+			for (USHORT index = 0; index < captured && kept < 4; ++index)
+			{
+				SYMBOL_INFO* symbol = reinterpret_cast<SYMBOL_INFO*>(buffer);
+				symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+				symbol->MaxNameLen = 255;
+				const DWORD64 address = reinterpret_cast<DWORD64>(frames[index]);
+				if (!SymFromAddr(process, address, nullptr, symbol))
+					continue;
+				IMAGEHLP_LINE64 lineInfo = {};
+				lineInfo.SizeOfStruct = sizeof(IMAGEHLP_LINE64);
+				DWORD displacement = 0;
+				std::string place;
+				if (SymGetLineFromAddr64(process, address, &displacement, &lineInfo) && lineInfo.FileName != nullptr)
+				{
+					const std::string fileName = lineInfo.FileName;
+					const std::size_t slash = fileName.find_last_of("\\/");
+					place = fileName.substr(slash == std::string::npos ? 0 : slash + 1) + ":" + std::to_string(lineInfo.LineNumber);
+				}
+				const bool checkedLayer = place.rfind("RedSquirrelThreads", 0) == 0 || place.rfind("RedSquirrelDatabase", 0) == 0 ||
+					place.rfind("RedSquirrelProcess", 0) == 0 || place.rfind("RedSquirrelUserData.cpp", 0) == 0 || place.empty();
+				if (checkedLayer)
+					continue;
+				if (!chain.empty())
+					chain += " < ";
+				chain += std::string(symbol->Name) + " (" + place + ")";
+				++kept;
+			}
+			known[pathKey] = chain;
+			return chain;
+#else
+			return {};
+#endif
+		}
+
 		void Report(const char* what, const std::string& role, const std::source_location& where)
 		{
 			const ThreadCheckMode mode = GetThreadCheckMode();
@@ -96,12 +173,13 @@ namespace redsquirrel
 			const std::string file = where.file_name() != nullptr ? where.file_name() : "";
 			const int line = static_cast<int>(where.line());
 			const std::string area = CurrentUiArea();
+			const std::string callers = CallerChain();
 			bool first = true;
 			{
 				std::lock_guard<std::mutex> lock(ViolationMutex());
 				for (ThreadCheckViolation& known : Violations())
 				{
-					if (known.what == what && known.file == file && known.line == line && known.area == area)
+					if (known.what == what && known.file == file && known.line == line && known.area == area && known.callers == callers)
 					{
 						++known.count;
 						first = false;
@@ -109,11 +187,12 @@ namespace redsquirrel
 					}
 				}
 				if (first)
-					Violations().push_back({ what, role, file, line, 1, area });
+					Violations().push_back({ what, role, file, line, 1, area, callers });
 			}
 			if (first || mode == ThreadCheckMode::Fail)
 			{
-				const std::string text = "thread-check: " + std::string(what) + " on " + role + (area.empty() ? std::string() : " in " + area) + " at " + file + ":" + std::to_string(line);
+				const std::string text = "thread-check: " + std::string(what) + " on " + role + (area.empty() ? std::string() : " in " + area) + " at " + file + ":" + std::to_string(line) +
+					(callers.empty() ? std::string() : " from " + callers);
 				std::fprintf(stderr, "%s\n", text.c_str());
 				std::fflush(stderr);
 				if (mode != ThreadCheckMode::Fail)

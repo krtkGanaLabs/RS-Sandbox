@@ -84,6 +84,7 @@ namespace redsquirrel
 		int line = 0;
 		std::uint64_t count = 0;
 		std::string area;   // the innermost ScopedUiArea of the calling thread ("Home", "Settings"); empty when none
+		std::string callers;   // Windows: the nearest callers outside the checked code ("Fn (file:line) < Fn2 (...)"); empty elsewhere
 	};
 	// The distinct violations (what, location), in first-seen order, with how often each happened.
 	std::vector<ThreadCheckViolation> ThreadCheckViolationList();
