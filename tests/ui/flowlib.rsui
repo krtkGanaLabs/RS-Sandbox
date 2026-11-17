@@ -12,9 +12,9 @@ timeout 30
 wait 2
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready
-click "Flows"
+click "Chains"
 expect state view=library
-expect item "New flow"
+expect item "New chain"
 expect item "##flowSearch"
 screenshot "01-library"
 
@@ -75,7 +75,7 @@ do "flowlib.preview"
 expect state sheet=,
 
 # New flow: an empty flow on the editor page.
-click "New flow"
+click "New chain"
 expect state view=editor
 expect item "Add step"
 click "##flowsBack"

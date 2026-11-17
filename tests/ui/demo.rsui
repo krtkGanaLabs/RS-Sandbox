@@ -122,8 +122,8 @@ screenshot "13-bench"
 # caption: Flows is where the steps become reusable: a flow with a Code search node, here looking for "soft limit".
 do "place.open" place=flows
 do "flowlib.view" view=library
-expect item "New flow"
-click "New flow"
+expect item "New chain"
+click "New chain"
 do "flowlib.view" view=editor
 expect item "Undo"
 do "flows.quick_add" query="Code search"

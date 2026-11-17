@@ -39,9 +39,9 @@ screenshot "02-stopped"
 
 # Scripts off: the Script step is greyed in the palette.
 expect state script_step=greyed
-click "Flows"
+click "Chains"
 wait 1
-click "New flow"
+click "New chain"
 expect item "Script"
 expect state script_step=greyed
 
@@ -51,7 +51,7 @@ do "settings.open" page=run_apace
 click "##switch"
 expect state scripts_allowed=yes
 expect state script_step=available
-click "Flows"
+click "Chains"
 wait 1
 click "Script"
 expect item "##canvasnode3"

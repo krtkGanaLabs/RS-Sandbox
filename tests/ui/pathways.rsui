@@ -85,11 +85,11 @@ screenshot "16-tests-reports"
 
 do "place.open" place=flows
 do "flowlib.view" view=library
-expect item "New flow"
+expect item "New chain"
 screenshot "17-flows-library"
 
 # The editor needs a flow: a new one, as a fresh profile has none open.
-click "New flow"
+click "New chain"
 do "flowlib.view" view=editor
 expect item "Undo"
 screenshot "18-flows-editor"

@@ -73,7 +73,7 @@ do "place.open" place=home
 click "Open Tests"
 expect state place=tests
 do "place.open" place=home
-click "All flows"
+click "All chains"
 expect state place=flows
 expect state view=library
 

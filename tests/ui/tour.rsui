@@ -138,7 +138,7 @@ do "tests.tab" tab=reports
 wait 1
 screenshot "23-tests-reports"
 
-# Flows: the editor, the library and the runs.
+# Chains: the editor, the library and the runs.
 do "place.open" place=flows
 expect state place=flows
 screenshot "24-flows"

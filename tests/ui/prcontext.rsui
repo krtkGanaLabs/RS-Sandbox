@@ -94,7 +94,7 @@ click "PR"
 click "Reviews"
 click "feature/replay-demo"
 wait 2
-expect text "Flow files in this change"
+expect text "Chain files in this change"
 expect text "TestBench for this commit"
 click "Packet"
 wait 3
@@ -104,9 +104,9 @@ expect text "Header prompt"
 screenshot "06-reviews-packet"
 
 # The flow editor's palette: Flow, Logic, Loop, AI, Tools and Agent steps, each with what it does on hover.
-click "Flows"
+click "Chains"
 wait 1
-click "New flow"
+click "New chain"
 click "Add step"
 expect text "Logic"
 expect text "Loop"
