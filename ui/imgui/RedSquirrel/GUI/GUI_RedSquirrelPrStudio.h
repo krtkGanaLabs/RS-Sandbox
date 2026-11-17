@@ -55,7 +55,9 @@ namespace redsquirrel
 
 	private:
 		void Request(const std::string& branch, int prId);
-		void LoadFlows();
+		void LoadFlows();                       // at once (an action asks for the flows): the first Draw uses StartLoadFlows
+		void StartLoadFlows();
+		void TakeFlows(std::vector<PrFlow> loaded);
 		std::string PacketTextNow() const;
 		int TokensNow() const;
 		void Deliver(const std::string& branch, int prId, bool promptFile, bool contextFile);
@@ -77,6 +79,8 @@ namespace redsquirrel
 		ImFont* codeFont = nullptr;
 		std::vector<PrFlow> flows;
 		bool flowsLoaded = false;
+		bool flowsLoading = false;   // LoadPrFlows is on the background queue
+		bool guideLoading = false;   // LoadRules is on the background queue
 		std::string shownBranch;     // what the last Draw showed: the deliveries use it
 		int shownPr = 0;
 		int flowIndex = 0;

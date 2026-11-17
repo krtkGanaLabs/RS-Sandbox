@@ -87,12 +87,17 @@ namespace redsquirrel
 			std::filesystem::file_time_type written{};   // checked here: the file's time then; an edit drops the result
 		};
 		// One file being checked on a worker; the future is the result's hand-over between the threads.
+		struct CheckedFile
+		{
+			std::string message;   // why it was not checked; empty when it was
+			std::vector<StaticFinding> findings;
+			std::filesystem::file_time_type written{};
+		};
 		struct Pending
 		{
 			std::string key;
 			std::string relPath;
-			std::filesystem::file_time_type written{};
-			std::future<std::vector<StaticFinding>> result;
+			std::future<CheckedFile> result;
 		};
 		std::string Key(const std::string& relPath) const { return (root.generic_string() + "|" + relPath); }
 		bool SameRoot(const std::string& folder) const;

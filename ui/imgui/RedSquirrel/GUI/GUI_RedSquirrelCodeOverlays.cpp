@@ -88,16 +88,24 @@ namespace redsquirrel
 	{
 		if (!checking || checking->result.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
 			return;
+		CheckedFile checked = checking->result.get();
+		const std::string key = checking->key;
+		const bool sameFolder = (key == Key(checking->relPath));   // a repository switched meanwhile drops the answer
+		checking.reset();
+		if (!checked.message.empty())
+		{
+			if (sameFolder)
+				checkMessages[key] = checked.message;
+			return;
+		}
 		FileFindings file;
-		file.findings = checking->result.get();
+		file.findings = std::move(checked.findings);
 		file.known = true;
 		file.source = "checked now";
-		file.written = checking->written;
+		file.written = checked.written;
 		Mark(file);
-		// Only for the folder it was asked in: a repository switched meanwhile drops it.
-		if (checking->key == Key(checking->relPath))
-			checkedHere[checking->key] = std::move(file);
-		checking.reset();
+		if (sameFolder)
+			checkedHere[key] = std::move(file);
 	}
 
 	const GUI_RedSquirrelCodeOverlays::FolderFindings& GUI_RedSquirrelCodeOverlays::FindingsUnder(const std::string& folder)
@@ -187,24 +195,32 @@ namespace redsquirrel
 			return ("Still checking " + checking->relPath);
 		const std::string key = Key(relPath);
 		const std::filesystem::path file = root / std::filesystem::path(relPath);
-		std::error_code error;
-		const std::uintmax_t size = std::filesystem::file_size(file, error);
-		const std::filesystem::file_time_type written = std::filesystem::last_write_time(file, error);
-		if (error)
-			return (checkMessages[key] = "Could not read " + relPath);
-		if (size > kLargest)
-			return (checkMessages[key] = "Over 1 MB: run the checks from the Tests place");
+		const std::filesystem::path projectRoot = root;
 		checkMessages.erase(key);
-		// Read and checked on a worker, so a big file never stops the frame; the rail says "checking..." meanwhile.
-		// The same merged rules as the Tests place (built-in, team, personal), at the Team level.
-		auto rules = std::make_shared<const RuleSet>(LoadRules(root, UserDataFolder()));
-		std::vector<std::string> checks = rules->ChecksUpTo(1);
-		checking = Pending{ key, relPath, written, std::async(std::launch::async, [file, relPath, checks = std::move(checks), rules]
+		// Everything that touches the disk runs on the worker, so the click never stops the frame: the size and time of the
+		// file, the merged rules (built-in, team, personal, at the Team level) and the file itself. The rail says "checking..." meanwhile.
+		checking = Pending{ key, relPath, std::async(std::launch::async, [file, relPath, projectRoot]
 		{
+			CheckedFile checked;
+			std::error_code error;
+			const std::uintmax_t size = std::filesystem::file_size(file, error);
+			checked.written = std::filesystem::last_write_time(file, error);
+			if (error)
+			{
+				checked.message = "Could not read " + relPath;
+				return checked;
+			}
+			if (size > kLargest)
+			{
+				checked.message = "Over 1 MB: run the checks from the Tests place";
+				return checked;
+			}
+			const RuleSet rules = LoadRules(projectRoot, UserDataFolder());
 			std::ifstream in(file, std::ios::binary);
 			std::ostringstream text;
 			text << in.rdbuf();
-			return CheckSource(relPath, text.str(), checks, rules.get());
+			checked.findings = CheckSource(relPath, text.str(), rules.ChecksUpTo(1), &rules);
+			return checked;
 		}) };
 		return {};
 	}

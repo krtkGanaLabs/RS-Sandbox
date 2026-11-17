@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "GUI_RedSquirrelMarkdown.h"
+#include "RedSquirrelUiBackground.h"
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
@@ -482,130 +483,76 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelAtlas::ReadSurvey()
 	{
-		if (ImGui::GetTime() - surveyReadAt < 3.0)
+		// The reports folder is listed and the newest whole run parsed on the background queue (a run holds thousands of
+		// findings); the frame only asks every 3 s and takes the answer when it is there.
+		if (surveyReading || ImGui::GetTime() - surveyReadAt < 3.0)
 			return;
 		surveyReadAt = ImGui::GetTime();
+		surveyReading = true;
 		const std::filesystem::path folder = reportsFolder ? reportsFolder() : std::filesystem::path();
-		std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> runs;
-		std::error_code error;
-		if (!folder.empty() && std::filesystem::is_directory(folder, error))
-			for (const auto& entry : std::filesystem::directory_iterator(folder, error))
-			{
-				const std::string name = ToUtf8(entry.path().filename());
-				if (name.rfind("static-", 0) == 0 && entry.path().extension() == ".json")
-					runs.push_back({ entry.last_write_time(error), entry.path() });
-			}
-		std::sort(runs.begin(), runs.end(), [](const auto& left, const auto& right) { return left.first > right.first; });
-		for (const auto& [when, file] : runs)
+		const std::string shownFile = survey.found ? survey.file : std::string();
+		UiBackground::Instance().Post([this, folder, shownFile, notWhole = surveyNotWhole]() mutable
 		{
-			(void)when;
-			const std::string fileName = ToUtf8(file);
-			if (survey.found && survey.file == fileName)
-				return;   // the newest whole run is the one shown
-			StaticRun run;
-			if (!StaticRunFromJson(ReadText(file), run) || run.scope.rfind("Repository", 0) != 0)
-				continue;   // a branch or a folder: not the whole repository
-			SurveySummary summary;
-			summary.found = true;
-			summary.file = fileName;
-			summary.scope = run.scope;
-			summary.started = run.started;
-			summary.files = run.files;
-			summary.lines = run.lines;
-			summary.seconds = run.seconds;
-			summary.findings = static_cast<int>(run.findings.size());
-			std::map<std::string, int> categories;
-			std::map<std::string, int> severities;
-			std::map<std::string, int> files;
-			for (const StaticFinding& finding : run.findings)
-			{
-				const StaticCheck* check = FindStaticCheck(finding.check);
-				++categories[check != nullptr ? check->category : finding.check];
-				++severities[check != nullptr ? check->severity : std::string("note")];
-				++files[finding.path];
-			}
-			summary.categories = MostFirst(categories, 12);
-			summary.severities = MostFirst(severities, 3);
-			summary.topFiles = MostFirst(files, 6);
-			survey = std::move(summary);
-			return;
-		}
-		survey = SurveySummary{};
-	}
-
-	void GUI_RedSquirrelAtlas::DrawSurvey(const RedSquirrelTheme& theme)
-	{
-		ReadSurvey();
-		if (!survey.found)
-		{
-			if (BeginSectionCard(theme, "##surveyEmpty", "No survey yet"))
-			{
-				EmptyState(theme, ICON_FA_CHART_COLUMN, "The survey sums up the newest static checks run over the whole repository: findings by category, "
-					"by severity and the files with the most. Runs are made in the Tests place and kept with its reports; "
-					"nothing leaves this PC.");
-				ImGui::Spacing();
-				if (PrimaryButton(theme, ICON_FA_PLAY "  Run in Tests") && openTests)
-					openTests(true);
-			}
-			EndSectionCard();
-			return;
-		}
-		if (ImGui::BeginChild("##surveyBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
-		{
-			char facts[256];
-			std::snprintf(facts, sizeof(facts), "%s · run %s · %d files · %d lines · %.1f s", survey.scope.c_str(), survey.started.c_str(),
-				survey.files, survey.lines, survey.seconds);
-			if (BeginSectionCard(theme, "##surveyRun", "Survey",
-				{ HeaderChip{ std::to_string(survey.findings) + (survey.findings == 1 ? " finding" : " findings"), survey.findings == 0 ? ChipState::Ok : ChipState::Warn } }))
-			{
-				TextDisabledWrapped("%s", facts);
-				ImGui::Spacing();
-				if (SecondaryButton(theme, ICON_FA_FLASK "  Open in Tests") && openTests)
-					openTests(false);
-				ImGui::SameLine();
-				if (SecondaryButton(theme, ICON_FA_ROTATE "  Run again") && openTests)
-					openTests(true);
-			}
-			EndSectionCard();
-
-			const float labelWidth = theme.metrics.Scaled(190.0f);
-			BeginCardColumns(theme, "##surveyCards");
-			NextCardCell();
-			std::vector<HeaderChip> severityChips;
-			for (const auto& [severity, count] : survey.severities)
-				severityChips.push_back({ std::to_string(count) + " " + severity, severity == "error" ? ChipState::Bad : severity == "warning" ? ChipState::Warn : ChipState::Info });
-			if (BeginSectionCard(theme, "##surveyCategories", "By category", severityChips))
-			{
-				if (survey.categories.empty())
-					EmptyState(theme, ICON_FA_CHECK, "No findings: every check passed.");
-				const int largest = survey.categories.empty() ? 0 : survey.categories.front().second;
-				for (const auto& [category, count] : survey.categories)
-					CountBar(theme, category, count, largest, Token::Accent, labelWidth);
-			}
-			EndSectionCard();
-			NextCardCell();
-			if (BeginSectionCard(theme, "##surveyFiles", "Files with the most findings"))
-			{
-				if (survey.topFiles.empty())
-					EmptyState(theme, ICON_FA_FILE_CODE, "None.");
-				for (std::size_t index = 0; index < survey.topFiles.size(); ++index)
+			std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> runs;
+			std::error_code error;
+			if (!folder.empty() && std::filesystem::is_directory(folder, error))
+				for (const auto& entry : std::filesystem::directory_iterator(folder, error))
 				{
-					const auto& [path, count] = survey.topFiles[index];
-					ImGui::PushID(static_cast<int>(index));
-					const std::string label = std::to_string(count) + "  " + path + "##surveyFile" + std::to_string(index);
-					if (ImGui::Selectable(label.c_str()))
-						OpenFile(path, 0);
-					if (ImGui::IsItemHovered())
-						ImGui::SetTooltip("Open %s", path.c_str());
-					ImGui::PopID();
+					const std::string name = ToUtf8(entry.path().filename());
+					if (name.rfind("static-", 0) == 0 && entry.path().extension() == ".json")
+						runs.push_back({ entry.last_write_time(error), entry.path() });
 				}
+			std::sort(runs.begin(), runs.end(), [](const auto& left, const auto& right) { return left.first > right.first; });
+			bool unchanged = false;
+			SurveySummary summary;
+			for (const auto& [when, file] : runs)
+			{
+				const std::string fileName = ToUtf8(file);
+				if (!shownFile.empty() && shownFile == fileName)
+				{
+					unchanged = true;   // the newest whole run is the one shown
+					break;
+				}
+				const std::string stamp = fileName + "@" + std::to_string(when.time_since_epoch().count());
+				if (notWhole.count(stamp) > 0)
+					continue;   // a branch or folder run seen before: not parsed again
+				StaticRun run;
+				if (!StaticRunFromJson(ReadText(file), run) || run.scope.rfind("Repository", 0) != 0)
+				{
+					notWhole.insert(stamp);
+					continue;   // a branch or a folder: not the whole repository
+				}
+				summary.found = true;
+				summary.file = fileName;
+				summary.scope = run.scope;
+				summary.started = run.started;
+				summary.files = run.files;
+				summary.lines = run.lines;
+				summary.seconds = run.seconds;
+				summary.findings = static_cast<int>(run.findings.size());
+				std::map<std::string, int> categories;
+				std::map<std::string, int> severities;
+				std::map<std::string, int> files;
+				for (const StaticFinding& finding : run.findings)
+				{
+					const StaticCheck* check = FindStaticCheck(finding.check);
+					++categories[check != nullptr ? check->category : finding.check];
+					++severities[check != nullptr ? check->severity : std::string("note")];
+					++files[finding.path];
+				}
+				summary.categories = MostFirst(categories, 12);
+				summary.severities = MostFirst(severities, 3);
+				summary.topFiles = MostFirst(files, 6);
+				break;
 			}
-			EndSectionCard();
-			EndCardColumns();
-			ImGui::Spacing();
-			TextDisabledWrapped("From the newest whole-repository run in the Tests place's reports. Branch and folder runs are left out.");
-		}
-		ImGui::EndChild();
+			UiBackground::Instance().ToUi([this, unchanged, summary = std::move(summary), notWhole = std::move(notWhole)]() mutable
+			{
+				surveyReading = false;
+				surveyNotWhole = std::move(notWhole);
+				if (!unchanged)
+					survey = std::move(summary);
+			});
+		});
 	}
 
 	// Wiki: the Markdown pages of a folder (a setting), as a tree, with the guidelines page pinned.

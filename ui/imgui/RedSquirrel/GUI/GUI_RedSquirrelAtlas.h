@@ -328,6 +328,8 @@ namespace redsquirrel
 		void ReadSurvey();
 		SurveySummary survey;
 		double surveyReadAt = -100.0;
+		bool surveyReading = false;                // a read is on the background queue
+		std::set<std::string> surveyNotWhole;      // branch and folder runs already parsed once (file@time)
 		std::function<std::filesystem::path()> reportsFolder;
 		std::function<void(bool)> openTests;
 		// Wiki: the Markdown files of the wiki folder (a setting), the one shown, the pinned guidelines.

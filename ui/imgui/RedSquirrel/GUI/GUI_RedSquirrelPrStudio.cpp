@@ -1,4 +1,5 @@
 #include "RedSquirrelSlowScope.h"
+#include "RedSquirrelUiBackground.h"
 #include "GUI_RedSquirrelPrStudio.h"
 #include <chrono>
 
@@ -51,6 +52,15 @@ namespace redsquirrel
 			return ImGui::InputTextMultiline(id, text.data(), text.capacity() + 1, ImVec2(-1.0f, height), ImGuiInputTextFlags_CallbackResize, Resize, &text);
 		}
 
+		// The packet's cards without a copy of their text: the cards can hold the whole diff and its callers, and several
+		// functions read them every frame.
+		const nlohmann::json& CardsOf(const nlohmann::json& packet)
+		{
+			static const nlohmann::json none = nlohmann::json::array();
+			const auto found = packet.is_object() ? packet.find("cards") : packet.end();
+			return ((packet.is_object() && found != packet.end() && found->is_array()) ? *found : none);
+		}
+
 		std::string ReadAll(const std::filesystem::path& file)
 		{
 			std::ifstream stream(file, std::ios::binary);
@@ -81,7 +91,30 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelPrStudio::LoadFlows()
 	{
-		flows = LoadPrFlows(root);
+		TakeFlows(LoadPrFlows(root));
+	}
+
+	// The flows are read on the background queue by the first Draw (LoadPrFlows also writes the built-in flow files).
+	void GUI_RedSquirrelPrStudio::StartLoadFlows()
+	{
+		if (flowsLoading)
+			return;
+		flowsLoading = true;
+		UiBackground::Instance().Post([this, folder = root]
+		{
+			std::vector<PrFlow> loaded = LoadPrFlows(folder);
+			UiBackground::Instance().ToUi([this, folder, loaded = std::move(loaded)]() mutable
+			{
+				flowsLoading = false;
+				if (folder == root && !flowsLoaded)   // another repository meanwhile: the next Draw asks again
+					TakeFlows(std::move(loaded));
+			});
+		});
+	}
+
+	void GUI_RedSquirrelPrStudio::TakeFlows(std::vector<PrFlow> loaded)
+	{
+		flows = std::move(loaded);
 		for (const PrFlow& taken : presetFlows)   // presets picked as packet flows stay in the list
 		{
 			const auto same = std::find_if(flows.begin(), flows.end(), [&](const PrFlow& other) { return (other.name == taken.name); });
@@ -124,14 +157,14 @@ namespace redsquirrel
 		}
 		packet = event.payload;
 		cardOn.clear();
-		for (const Json& card : packet.value("cards", Json::array()))
+		for (const Json& card : CardsOf(packet))
 			cardOn[card.value("id", std::string())] = card.value("on", false);
 	}
 
 	std::string GUI_RedSquirrelPrStudio::PacketTextNow() const
 	{
 		std::vector<PacketCard> cards;
-		for (const Json& entry : packet.value("cards", Json::array()))
+		for (const Json& entry : CardsOf(packet))
 		{
 			PacketCard card;
 			card.id = entry.value("id", std::string());
@@ -147,7 +180,7 @@ namespace redsquirrel
 	int GUI_RedSquirrelPrStudio::TokensNow() const
 	{
 		int tokens = EstimateTokens(edit.footer);
-		for (const Json& entry : packet.value("cards", Json::array()))
+		for (const Json& entry : CardsOf(packet))
 		{
 			const std::string id = entry.value("id", std::string());
 			const auto on = cardOn.find(id);
@@ -162,7 +195,7 @@ namespace redsquirrel
 	{
 		std::vector<std::pair<std::string, std::string>> sections;
 		std::string header;
-		for (const Json& entry : packet.value("cards", Json::array()))
+		for (const Json& entry : CardsOf(packet))
 		{
 			const std::string id = entry.value("id", std::string());
 			const auto on = cardOn.find(id);
@@ -261,8 +294,9 @@ namespace redsquirrel
 		shownPr = prId;
 		if (!flowsLoaded)
 		{
-			const SlowScope slowFlows("studio: load flows");
-			LoadFlows();
+			StartLoadFlows();
+			EmptyState(theme, ICON_FA_SPINNER, "Reading the packet flows...");
+			return;
 		}
 		BeginCardColumns(theme, "##packetTop");
 		NextCardCell();
@@ -338,8 +372,23 @@ namespace redsquirrel
 	// Which guideline cards the packet's Guidelines card takes: a chip per tag of the team's cards, none picked for all.
 	void GUI_RedSquirrelPrStudio::DrawGuidelineTags(const RedSquirrelTheme& theme)
 	{
-		if (!root.empty() && guideWatch.Changed(root))
-			guideRules = LoadRules(root, UserDataFolder());
+		// The rules are read on the background queue when a rules file changed; the chips show the last ones meanwhile.
+		if (!root.empty() && !guideLoading && guideWatch.Changed(root))
+		{
+			guideLoading = true;
+			UiBackground::Instance().Post([this, folder = root]
+			{
+				RuleSet loaded = LoadRules(folder, UserDataFolder());
+				UiBackground::Instance().ToUi([this, folder, loaded = std::move(loaded)]() mutable
+				{
+					guideLoading = false;
+					if (folder == root)
+						guideRules = std::move(loaded);
+					else
+						guideWatch.Reset();   // another repository meanwhile: read again
+				});
+			});
+		}
 		const std::vector<std::string> tags = GuidelineTags(guideRules);
 		KeyLabel(theme, "Guideline tags");
 		if (tags.empty())
@@ -515,7 +564,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelPrStudio::DrawCards(const RedSquirrelTheme& theme)
 	{
-		const Json cards = packet.value("cards", Json::array());
+		const Json& cards = CardsOf(packet);
 		int switchedOn = 0;
 		for (const Json& entry : cards)
 			switchedOn += cardOn[entry.value("id", std::string())] ? 1 : 0;
