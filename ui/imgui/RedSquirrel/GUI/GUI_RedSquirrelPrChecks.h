@@ -99,7 +99,12 @@ namespace redsquirrel
 		};
 		void Start(const std::string& branch, const nlohmann::json& report);
 		// PR hygiene on the pool: the team's pull request rules on base..branch. Publishes only while the generation is its own.
-		void StartHygiene(const std::string& branch, const std::string& base);
+		void StartHygiene(const std::string& branch, const std::string& base, const RuleSet& rules);
+		// The second half of Start, on the UI thread once the files were looked at and the rules read on the background queue.
+		void FinishStart(const std::string& branch, const std::string& baseName, std::vector<std::string> paths,
+			std::shared_ptr<std::map<std::string, std::set<int>>> changed, std::shared_ptr<const RuleSet> rulesRead);
+		bool starting = false;                       // Start waits for the background queue (files, rules)
+		std::shared_ptr<const RuleSet> startedRules; // the rules the last run was started with: the hygiene poll uses them
 		struct Hygiene
 		{
 			bool ran = false;
@@ -162,6 +167,8 @@ namespace redsquirrel
 		std::string repositoryId;
 		std::function<PrData(const std::string&)> pullRequestData;
 		RuleSet guideRules = DefaultRules();
+		bool guideReady = false;     // guideRules were read from the files (until then the checklist is not built)
+		bool guideLoading = false;   // the read is on the background queue
 		RulesFileWatch guideWatch;
 		std::map<std::string, std::string> noteDrafts;   // checklist key|card: the note as typed, saved when the field is left
 		std::string drawnBranch;

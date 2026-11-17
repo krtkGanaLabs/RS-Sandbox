@@ -146,7 +146,7 @@ namespace redsquirrel
 
 	bool GUI_RedSquirrelPrChecks::Running() const
 	{
-		return (running.load() && TaskActive(task));
+		return (starting || (running.load() && TaskActive(task)));
 	}
 
 	// The run in progress stops counting (another repository, the panel going away): its callback sees the generation moved on.
@@ -159,6 +159,7 @@ namespace redsquirrel
 		if (hygieneTask != 0)
 			TaskHub::Instance().Cancel(hygieneTask);
 		running = false;
+		starting = false;
 		hygieneRunning = false;
 		std::lock_guard<std::mutex> lock(mutex);
 		result.reset();
@@ -170,11 +171,12 @@ namespace redsquirrel
 		if (folder == root)
 			return;
 		FlushNotes();   // into the old repository's checklist
-		if (running.load() || hygieneRunning.load())
+		if (running.load() || hygieneRunning.load() || starting)
 			DropRun();   // the old repository's run is not shown here
 		root = folder;
 		branches.clear();
 		guideRules = DefaultRules();
+		guideReady = false;
 		guideWatch.Reset();
 		noteDrafts.clear();
 		dirtyNotes.clear();
@@ -201,33 +203,53 @@ namespace redsquirrel
 						lines.insert(line);
 			files.push_back({ file.value("path", std::string()), std::move(lines) });
 		}
+		// The files are looked at and the merged rules (built-in, team, personal) are read on the background queue, not in the
+		// frame; the run starts when they are there. Meanwhile the page says the checks are running.
+		starting = true;
+		runningFor = branch;
+		const std::uint64_t seen = generation->load();
+		const std::shared_ptr<std::atomic<std::uint64_t>> asked = generation;
+		UiBackground::Instance().Post([this, files = std::move(files), folder = root, userData = UserDataFolder(), branch, baseName = report.value("base", std::string()), seen, asked]() mutable
+		{
+			std::vector<std::string> paths;
+			auto changed = std::make_shared<std::map<std::string, std::set<int>>>();
+			std::error_code error;
+			for (const auto& [path, lines] : files)
+				if (std::filesystem::is_regular_file(folder / FromUtf8(path), error))
+				{
+					paths.push_back(path);
+					(*changed)[path] = lines;
+				}
+			auto rules = std::make_shared<const RuleSet>(LoadRules(folder, userData));
+			UiBackground::Instance().ToUi([this, branch, baseName, seen, asked, paths = std::move(paths), changed, rules]() mutable
+			{
+				if (asked->load() != seen)
+					return;   // dropped meanwhile (another repository, the panel going away): this object may be gone
+				starting = false;
+				FinishStart(branch, baseName, std::move(paths), changed, rules);
+			});
+		});
+	}
+
+	void GUI_RedSquirrelPrChecks::FinishStart(const std::string& branch, const std::string& baseName, std::vector<std::string> paths,
+		std::shared_ptr<std::map<std::string, std::set<int>>> changed, std::shared_ptr<const RuleSet> rulesRead)
+	{
+		const SlowScope slow("pr checks finish start");
 		cancel = false;
 		running = true;
-		runningFor = branch;
-		// On the task hub's pool: the whole changed files are checked (all levels once; the level switch only filters),
-		// then each finding is marked by whether it falls on a line the branch changed.
-		std::vector<std::string> paths;
-		auto changed = std::make_shared<std::map<std::string, std::set<int>>>();
-		std::error_code error;
-		for (const auto& [path, lines] : files)
-			if (std::filesystem::is_regular_file(root / FromUtf8(path), error))
-			{
-				paths.push_back(path);
-				(*changed)[path] = lines;
-			}
-		// The merged rules (built-in, team, personal) decide the checks, their levels, limits and severities.
-		const RuleSet rules = LoadRules(root, UserDataFolder());
+		startedRules = rulesRead;
+		const RuleSet& rules = *rulesRead;
 		StaticOptions options;
 		options.checks = rules.ChecksUpTo(3);
 		options.rules = &rules;   // copied into the task
 		options.cancelled = [this] { return cancel.load(); };
 		// The baseline to say what is new: the base branch's (what the team kept for it), else this branch's own; read in the task.
 		const std::filesystem::path baselines = reportsFolder ? reportsFolder() : std::filesystem::path();
-		const std::vector<std::string> baselineNames = { report.value("base", std::string()), branch };
+		const std::vector<std::string> baselineNames = { baseName, branch };
 		const std::uint64_t mine = generation->fetch_add(1) + 1;
 		std::shared_ptr<std::atomic<std::uint64_t>> current = generation;
 		task = StartStaticChecksTask(TaskHub::Instance(), "PR checks · " + branch, ToUtf8(root), paths, std::move(options),
-			[this, changed, branch, baselines, baselineNames, paths, mine, current, rules, baseName = report.value("base", std::string()), checkIds = options.checks](StaticRun run)
+			[this, changed, branch, baselines, baselineNames, paths, mine, current, rules, baseName, checkIds = options.checks](StaticRun run)
 			{
 				if (current->load() != mine)
 					return;   // dropped: another repository, or the panel going away
@@ -289,13 +311,12 @@ namespace redsquirrel
 				running = false;
 			});
 		launched.push_back(task);
-		StartHygiene(branch, report.value("base", std::string()));
+		StartHygiene(branch, baseName, rules);
 	}
 
-	void GUI_RedSquirrelPrChecks::StartHygiene(const std::string& branch, const std::string& base)
+	void GUI_RedSquirrelPrChecks::StartHygiene(const std::string& branch, const std::string& base, const RuleSet& rules)
 	{
 		const SlowScope slow("pr hygiene start");
-		const RuleSet rules = LoadRules(root, UserDataFolder());
 		if (PrChecksUpTo(rules).empty() || root.empty())
 			return;   // the team has no pull request rules: no stack
 		// The pull request (its description, its work items) from the Azure DevOps copy, asked here on the UI thread.
@@ -526,8 +547,8 @@ namespace redsquirrel
 			ImGui::GetTime() - pullRequestPolledAt > 2.0)
 		{
 			pullRequestPolledAt = ImGui::GetTime();
-			if (pullRequestData(branch).known)
-				StartHygiene(branch, state.hygieneBase);
+			if (pullRequestData(branch).known && startedRules != nullptr)
+				StartHygiene(branch, state.hygieneBase, *startedRules);
 		}
 		const bool busy = Running();
 
@@ -966,11 +987,29 @@ namespace redsquirrel
 	{
 		const SlowScope slow("pr guideline rules");
 		// Read again only when the team's or the person's rules file changed.
-		if (!root.empty() && guideWatch.Changed(root))
+		// The rules are read on the background queue; until they are there the checklist waits (GuideRulesReady).
+		if (!root.empty() && !guideLoading && guideWatch.Changed(root))
 		{
-			FlushNotes();   // typed notes go to the checklist before it is built again
-			guideRules = LoadRules(root, UserDataFolder());
-			checklist.valid = false;
+			guideLoading = true;
+			UiBackground::Instance().Post([this, folder = root, userData = UserDataFolder(), asked = generation, seen = generation->load()]
+			{
+				RuleSet loaded = LoadRules(folder, userData);
+				UiBackground::Instance().ToUi([this, folder, asked, seen, loaded = std::move(loaded)]() mutable
+				{
+					if (asked->load() != seen)
+						return;   // dropped meanwhile: this object may be gone
+					guideLoading = false;
+					if (folder != root)
+					{
+						guideWatch.Reset();   // another repository meanwhile: read again
+						return;
+					}
+					FlushNotes();   // typed notes go to the checklist before it is built again
+					guideRules = std::move(loaded);
+					guideReady = true;
+					checklist.valid = false;
+				});
+			});
 		}
 		return guideRules;
 	}
@@ -1077,6 +1116,12 @@ namespace redsquirrel
 			FlushNotes();
 		guidelinesFrame = frame;
 		const RuleSet& rules = GuideRules();
+		if (!guideReady)
+		{
+			SectionTitle(theme, "Guidelines");
+			TextDisabledWrapped("Reading the team's guidelines...");
+			return;
+		}
 		if (!checklist.valid || checklist.branch != branch)
 		{
 			FlushNotes();   // the other branch's typed notes, into its own checklist
