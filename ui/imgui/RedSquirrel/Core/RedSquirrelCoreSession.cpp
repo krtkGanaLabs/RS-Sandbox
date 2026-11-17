@@ -1,7 +1,9 @@
 #include "RedSquirrelCoreSession.h"
 
 #include <chrono>
+#include <utility>
 #include "RedSquirrelFlowCommands.h"
+#include "RedSquirrelLatestWins.h"
 #include "RedSquirrelIds.h"
 #include "RedSquirrelGearWalk.h"
 
@@ -36,10 +38,26 @@
 
 namespace redsquirrel
 {
+	// What the opening thread builds: a whole session of its own, which TakeOpened swaps in when the person still wants it.
+	struct RedSquirrelCoreSession::OpenWorker
+	{
+		struct Outcome
+		{
+			std::unique_ptr<RedSquirrelCoreSession> staged;
+			OpenReport report;
+		};
+		LatestWinsWorker<Outcome> worker;
+	};
+
+	RedSquirrelCoreSession::RedSquirrelCoreSession() = default;
+
 	RedSquirrelCoreSession::~RedSquirrelCoreSession()
 	{
-		Close();
-		if (startedCore)
+		openWorker.reset();   // waits for the opening thread: it reads this session's shared parts
+		if (reaping.valid())
+			reaping.wait();
+		CloseState();
+		if (startedCore || startedCoreByOpen.load())
 			RSCore::Instance().Stop();
 	}
 
@@ -60,6 +78,19 @@ namespace redsquirrel
 	}
 
 	void RedSquirrelCoreSession::Close()
+	{
+		if (openWorker)
+		{
+			openWorker->worker.Cancel();
+			openWorker->worker.WaitIdle();
+			(void)openWorker->worker.Take();
+		}
+		loading.store(false);
+		requestedRoot.clear();
+		CloseState();
+	}
+
+	void RedSquirrelCoreSession::CloseState()
 	{
 		adoSync.reset();          // its worker stops before the reader and the store go
 		adoReader->Set(nullptr);
@@ -82,6 +113,110 @@ namespace redsquirrel
 
 	bool RedSquirrelCoreSession::Open(const std::filesystem::path& folder, std::string& error, const CoreSettings& settings)
 	{
+		BeginOpen(folder, settings);
+		if (!openWorker)
+			return true;   // already open on this folder
+		openWorker->worker.WaitIdle();
+		const std::optional<OpenReport> report = TakeOpened();
+		if (report && !report->ok)
+		{
+			error = report->error;
+			return false;
+		}
+		return true;
+	}
+
+	void RedSquirrelCoreSession::BeginOpen(const std::filesystem::path& folder, const CoreSettings& settings)
+	{
+		if (folder == requestedRoot && (loading.load() || IsOpen()))
+			return;   // the same folder again: nothing to do (no file access here, this runs while drawing)
+		requestedRoot = folder;
+		loading.store(true);
+		if (!openWorker)
+			openWorker = std::make_unique<OpenWorker>();
+		openWorker->worker.Post([this, folder, settings](const LatestWinsWorker<OpenWorker::Outcome>::Cancelled& cancelled)
+		{
+			OpenWorker::Outcome outcome;
+			outcome.report.root = folder;
+			outcome.staged = std::make_unique<RedSquirrelCoreSession>();
+			RedSquirrelCoreSession& staged = *outcome.staged;
+			staged.uiRequests = uiRequests;   // the window holds these: they stay the same objects across repositories
+			staged.uiActions = uiActions;
+			staged.quickModel = quickModel;
+			outcome.report.ok = staged.OpenState(folder, outcome.report.error, settings, cancelled);
+			if (staged.startedCore)
+			{
+				startedCoreByOpen.store(true);   // the window's session stops RSCore at the end, not a dropped one
+				staged.startedCore = false;
+			}
+			return outcome;
+		});
+	}
+
+	std::optional<RedSquirrelCoreSession::OpenReport> RedSquirrelCoreSession::TakeOpened()
+	{
+		if (!openWorker)
+			return std::nullopt;
+		std::optional<OpenWorker::Outcome> outcome = openWorker->worker.Take();
+		if (!outcome)
+			return std::nullopt;
+		AdoptState(*outcome->staged);   // the old repository's parts end up in the staged session
+		if (!outcome->report.ok)
+			requestedRoot.clear();   // asking again may work
+		loading.store(false);
+		OpenReport report = outcome->report;
+		if (std::exchange(reopenAdoAfterOpen, false))
+			ReopenAdo();
+		if (reaping.valid())
+			reaping.wait();
+		reaping = std::async(std::launch::async, [old = std::move(outcome->staged)]() mutable
+		{
+			SetThreadRoleName("session close");
+			old.reset();   // stops the old chat's runs and closes its files, off the UI thread
+		});
+		return report;
+	}
+
+	void RedSquirrelCoreSession::AdoptState(RedSquirrelCoreSession& staged)
+	{
+		std::swap(repository, staged.repository);
+		std::swap(root, staged.root);
+		std::swap(search, staged.search);
+		std::swap(graph, staged.graph);
+		std::swap(commands, staged.commands);
+		std::swap(tools, staged.tools);
+		std::swap(actions, staged.actions);
+		std::swap(remoteClients, staged.remoteClients);
+		std::swap(activity, staged.activity);
+		std::swap(registry, staged.registry);
+		std::swap(flows, staged.flows);
+		std::swap(providers, staged.providers);
+		std::swap(providerSettings, staged.providerSettings);
+		std::swap(providersLoaded, staged.providersLoaded);
+		std::swap(chat, staged.chat);
+		std::swap(adoStore, staged.adoStore);
+		std::swap(adoReader, staged.adoReader);
+		std::swap(adoSync, staged.adoSync);
+		std::swap(adoDataFolder, staged.adoDataFolder);
+		std::swap(adoProfile, staged.adoProfile);
+		std::swap(adoOrganisation, staged.adoOrganisation);
+		const bool wasOnPrem = adoOnPrem;
+		adoOnPrem = staged.adoOnPrem;
+		staged.adoOnPrem = wasOnPrem;
+		const bool wasReplay = adoReplay;
+		adoReplay = staged.adoReplay;
+		staged.adoReplay = wasReplay;
+		// The commands' callbacks point at the session that shows them from now on.
+		staged.self->store(this);
+		self->store(this);
+		// The flow listing lives in each session; the new one's first listing shows at once.
+		flowList.Wait();
+		flowList.Publish(staged.flowList.Get() != nullptr ? staged.flowList.Get() : std::make_shared<const std::vector<FlowEntry>>());
+		flowListAskedAt.store(staged.flowListAskedAt.load());
+	}
+
+	bool RedSquirrelCoreSession::OpenState(const std::filesystem::path& folder, std::string& error, const CoreSettings& settings, const std::function<bool()>& cancelled)
+	{
 		std::error_code fileError;
 		const std::filesystem::path canonical = std::filesystem::weakly_canonical(folder, fileError);
 		if (fileError || !std::filesystem::is_directory(canonical, fileError))
@@ -89,9 +224,11 @@ namespace redsquirrel
 			error = "Not a folder: " + ToUtf8(folder);
 			return false;
 		}
-		if (IsOpen() && canonical == root)
-			return true;
-		Close();
+		if (cancelled())
+		{
+			error = "A newer repository was chosen";
+			return false;
+		}
 
 		RSCore& core = RSCore::Instance();
 		if (!core.IsRunning())
@@ -100,10 +237,15 @@ namespace redsquirrel
 			startedCore = true;
 		}
 		root = canonical;
-		// The bridge registered the folder on its worker already: a read finds it, so this UI-thread call writes nothing
-		// (an INSERT would wait for the writer, 2 s when the database is busy, with the frame stopped).
+		// The bridge registered the folder on its worker already: a read finds it, so this call writes nothing
+		// (an INSERT would wait for the writer, 2 s when the database is busy).
 		const std::optional<RepositoryRecord> known = core.Repositories().Get(redsquirrel::RepositoryId(ToUtf8(root)));
 		repository = known ? *known : core.Repositories().Upsert(ToUtf8(root.filename()), ToUtf8(root));
+		if (cancelled())
+		{
+			error = "A newer repository was chosen";
+			return false;
+		}
 		core.Indexing().Start(repository.id);   // in the background; the chat works on what is there
 		core.Indexing().Watch(repository.id);
 
@@ -134,6 +276,11 @@ namespace redsquirrel
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 		AddTestCommands(*commands, { root, TestDataFolder(dataFolder), dataFolder / "Flows" }, false);   // the Tests panel; a person approves and runs
 #endif
+		if (cancelled())
+		{
+			error = "A newer repository was chosen";
+			return false;   // before the git call and the sync of Azure DevOps
+		}
 		OpenAdo(dataFolder);
 		AddUiCommands(*commands, uiRequests, root);
 		AddUiActionCommands(*commands, uiActions);   // the buttons by id; the CLI has no window, so they say they need the app
@@ -141,17 +288,20 @@ namespace redsquirrel
 		AddSchemaCommands(*commands);   // the schemas of the files, the same as rs schema
 		AddPrContextCommands(*commands, { core.GetDatabase(), repository.id, root, active.retrieval.minEdgeConfidence, GuidelinesReader(core.AppConfig(), root), dataFolder / "Reports" / ToUtf8(root.filename()) });   // the PR packet, also for MCP
 		AddAgentCommands(*commands, { core.GetDatabase(), repository.id, root, active.retrieval.minEdgeConfidence, GuidelinesReader(core.AppConfig(), root), dataFolder / "Reports" / ToUtf8(root.filename()) }, dataFolder / "UserData");   // Copy to agent, also for MCP
-		AddSettingsCommands(*commands, core.AppConfig(), [this](const std::string& key, const std::string& value) {
-			if (key == "log_detail" && activity)   // the rest is read where it is used
-				activity->SetDetail(ActivityDetailFrom(value));
+		AddSettingsCommands(*commands, core.AppConfig(), [holder = self](const std::string& key, const std::string& value) {
+			RedSquirrelCoreSession* const owner = holder->load();   // the session that shows these commands, also after the swap
+			if (owner == nullptr)
+				return;
+			if (key == "log_detail" && owner->activity)   // the rest is read where it is used
+				owner->activity->SetDetail(ActivityDetailFrom(value));
 			else if (key == "quick_model")
-				SetQuickModel(value);
+				owner->SetQuickModel(value);
 			else if (key == "strong_model")
-				ApplyModelParts();
+				owner->ApplyModelParts();
 			else if (key == "ado_sync")
-				ApplyAdoMode(ado::AdoSyncModeFrom(value));
-			else if (key == "ado_team" && adoSync)
-				adoSync->SetTeam(value);
+				owner->ApplyAdoMode(ado::AdoSyncModeFrom(value));
+			else if (key == "ado_team" && owner->adoSync)
+				owner->adoSync->SetTeam(value);
 		});
 		std::string remoteError;
 		std::vector<std::string> remoteProblems;
@@ -368,6 +518,11 @@ namespace redsquirrel
 
 	void RedSquirrelCoreSession::ReopenAdo()
 	{
+		if (loading.load())
+		{
+			reopenAdoAfterOpen = true;   // the session that is opening reads the settings as they were; asked again when it is in
+			return;
+		}
 		if (adoDataFolder.empty())
 			return;   // the session never got as far as opening Azure DevOps
 		adoSync.reset();          // its worker stops before the reader and the store go

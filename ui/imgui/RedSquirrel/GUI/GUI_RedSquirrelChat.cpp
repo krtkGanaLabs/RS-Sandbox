@@ -195,8 +195,21 @@ namespace redsquirrel
 		conversationId.clear();   // a conversation belongs to one repository
 		ResetView();
 		sessionError.clear();
-		if (!session.Open(FromUtf8(rootPath), sessionError))
+		session.BeginOpen(FromUtf8(rootPath));   // on the session's thread; TakeSessionOpened swaps it in
+	}
+
+	void GUI_RedSquirrelChat::TakeSessionOpened()
+	{
+		const std::optional<RedSquirrelCoreSession::OpenReport> report = session.TakeOpened();
+		if (!report)
+			return;
+		if (!report->ok)
+		{
+			sessionError = report->error;
 			timeline.AddNotice("The chat cannot open this repository: " + sessionError);
+		}
+		if (sessionOpened)
+			sessionOpened();
 	}
 
 	void GUI_RedSquirrelChat::Send()
@@ -252,7 +265,8 @@ namespace redsquirrel
 		}
 		if (!session.IsOpen())
 		{
-			timeline.AddNotice(sessionError.empty() ? "Open a repository first." : "The chat cannot open this repository: " + sessionError);
+			timeline.AddNotice(session.Opening() ? "The repository is still opening. Ask again in a moment; your question stays in the box."
+				: sessionError.empty() ? "Open a repository first." : "The chat cannot open this repository: " + sessionError);
 			return;
 		}
 		if (const std::string slot = RedSquirrelCapabilities::Setting("model_slot"); slot == "local" || slot == "rules")
@@ -867,6 +881,11 @@ namespace redsquirrel
 		{
 			Banner(theme, Token::Info, ICON_FA_HOURGLASS_HALF "  Indexing", (note + ". Ask works now; who calls what may be incomplete "
 				"until the links are saved.").c_str());
+			ImGui::Spacing();
+		}
+		if (session.Opening())
+		{
+			Banner(theme, Token::Info, ICON_FA_HOURGLASS_HALF "  Opening", "The repository is being opened for the chat. Ask works in a moment.");
 			ImGui::Spacing();
 		}
 		if (ImGui::BeginChild("##RedSquirrelMessages", ImVec2(0.0f, -footerHeight)))

@@ -133,6 +133,7 @@ namespace redsquirrel
 		GUI_RedSquirrelCodeViewer& codeToUse, RedSquirrelCoreSession& sessionToUse, std::function<void()> openSettingsWindow)
 		: bridge(bridgeToUse), chat(chatToUse), code(codeToUse), session(sessionToUse), openSettings(std::move(openSettingsWindow))
 	{
+		chat.SetSessionOpened([this] { RefreshConversations(); });   // the session opens on its own thread; the list is read when it is in
 	}
 
 	void GUI_RedSquirrelNavigator::RefreshConversations()

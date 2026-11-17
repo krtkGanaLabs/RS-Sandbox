@@ -41,7 +41,11 @@ namespace redsquirrel
 		GUI_RedSquirrelChat(RedSquirrelBridge& bridge, const GUI_RedSquirrelSettings& settings, RedSquirrelCoreSession& session);
 
 		// The repository and its folder; the session opens the folder for the chat.
+		// Returns at once: the session opens on its own thread. sessionOpened runs (UI thread) when it is in, or has failed.
 		void SetRepository(const std::string& repoId, const std::string& rootPath);
+		// Every frame, drawn or not: swaps the opened session in, and says a failure in the timeline.
+		void TakeSessionOpened();
+		void SetSessionOpened(std::function<void()> callback) { sessionOpened = std::move(callback); }
 		void OpenConversation(const std::string& id);
 		void StartNewConversation();
 		bool ShowRequested() const { return showRequested; }   // a chat was opened or started: the window should show
@@ -207,6 +211,7 @@ namespace redsquirrel
 		RedSquirrelChatFeed feed{ timeline };
 		std::string repoId;
 		std::string conversationId;
+		std::function<void()> sessionOpened;
 		std::string sessionError;        // why the repository could not be opened for the chat
 		std::string selectedModel;       // a provider name from the settings, empty = the default
 		std::string selectedFlow = "Ask";

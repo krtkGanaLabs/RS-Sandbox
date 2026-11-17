@@ -1,8 +1,11 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
 #include <filesystem>
+#include <future>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -30,16 +33,31 @@ namespace redsquirrel
 	class RedSquirrelCoreSession
 	{
 	public:
-		RedSquirrelCoreSession() = default;
+		RedSquirrelCoreSession();
 		~RedSquirrelCoreSession();
 		RedSquirrelCoreSession(const RedSquirrelCoreSession&) = delete;
 		RedSquirrelCoreSession& operator=(const RedSquirrelCoreSession&) = delete;
 
 		// Starts RSCore when the host has not, opens the folder as a repository and keeps its index
 		// up to date in the background. The settings are used only when this starts RSCore.
+		// Blocks until the session is open: for the CLI and tests. The window uses BeginOpen, which never blocks.
 		bool Open(const std::filesystem::path& root, std::string& error, const CoreSettings& settings = {});
+		// Asks for the folder to be opened on the session's own thread and returns at once. The session that was open stays
+		// as it is (IsOpen() is false meanwhile, Opening() true) until TakeOpened() swaps the new one in. A newer BeginOpen
+		// wins: an older one still waiting never runs, one running stops early and its session is dropped. UI thread.
+		void BeginOpen(const std::filesystem::path& root, const CoreSettings& settings = {});
+		struct OpenReport
+		{
+			bool ok = false;
+			std::string error;
+			std::filesystem::path root;   // as asked for
+		};
+		// Once per finished open (the newest request): swaps the new session in and says how it went; empty while it works. UI thread, every frame.
+		std::optional<OpenReport> TakeOpened();
+		bool Opening() const { return loading.load(); }
+		const std::filesystem::path& OpeningRoot() const { return requestedRoot; }
 		void Close();
-		bool IsOpen() const { return chat != nullptr; }
+		bool IsOpen() const { return (chat != nullptr && !loading.load()); }
 
 		const std::string& RepositoryId() const { return repository.id; }
 		const std::filesystem::path& Root() const { return root; }
@@ -100,6 +118,10 @@ namespace redsquirrel
 		void ReopenAdo();
 
 	private:
+		struct OpenWorker;   // the thread that opens, and what it hands back (in the .cpp)
+		bool OpenState(const std::filesystem::path& folder, std::string& error, const CoreSettings& settings, const std::function<bool()>& cancelled);
+		void CloseState();
+		void AdoptState(RedSquirrelCoreSession& staged);   // swaps the repository's parts with the staged session's
 		void OpenAdo(const std::filesystem::path& dataFolder);
 		bool adoOnPrem = false;
 		bool adoReplay = false;   // recorded replies stand in for the network: no browser is needed
@@ -108,6 +130,13 @@ namespace redsquirrel
 		void BuildProviders();
 
 		bool startedCore = false;
+		std::atomic<bool> startedCoreByOpen{ false };        // a BeginOpen started RSCore on the session's thread
+		std::atomic<bool> loading{ false };
+		bool reopenAdoAfterOpen = false;
+		std::filesystem::path requestedRoot;                 // what BeginOpen was last given (UI thread)
+		std::shared_ptr<std::atomic<RedSquirrelCoreSession*>> self = std::make_shared<std::atomic<RedSquirrelCoreSession*>>(this);   // what callbacks in the commands point at; follows the parts into the session that shows them
+		std::unique_ptr<OpenWorker> openWorker;              // made by the first BeginOpen
+		std::future<void> reaping;                           // the replaced session being torn down off the UI thread
 		bool providersLoaded = false;
 		std::vector<ProviderSettings> providerSettings;
 		RepositoryRecord repository;
