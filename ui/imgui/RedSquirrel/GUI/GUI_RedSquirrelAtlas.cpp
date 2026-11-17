@@ -5,6 +5,7 @@
 #include "GUI_RedSquirrelCodeViewer.h"
 #include "RedSquirrelReviewBrief.h"
 #include "RedSquirrelNotes.h"
+#include "RedSquirrelSessionLinks.h"
 #include "GUI_RedSquirrelReviewKit.h"
 #include "RedSquirrelWorkState.h"
 
@@ -1689,15 +1690,17 @@ namespace redsquirrel
 
 	bool GUI_RedSquirrelAtlas::IsGlobalHere(const std::string& key) const
 	{
-		if (group == "global")
-			return false;
 		const std::string base = BaseKey(key);
-		if (base.rfind("file:", 0) != 0 && base.rfind("symbol:", 0) != 0)
-			return false;
-		if (OwnedBySession(group, base))
-			return false;   // the session's overlay has its own page for it
-		const SessionChanges* changes = ChangesOf(group);
-		return (changes == nullptr || !ChangedIn(*changes, base));   // a session with no built change has touched nothing yet
+		SessionLinkQuery query;
+		query.currentSession = group;
+		query.subjectKind = (base.rfind("file:", 0) == 0 ? "file" : (base.rfind("symbol:", 0) == 0 ? "symbol" : ""));
+		if (group != "global" && IsSessionSubject(query.subjectKind))
+		{
+			const SessionChanges* changes = ChangesOf(group);
+			// The session's overlay owns a page of it, or its change touched it; a session with no built change has touched nothing yet.
+			query.touchedByCurrent = (OwnedBySession(group, base) || (changes != nullptr && ChangedIn(*changes, base)));
+		}
+		return ResolveSessionLink(query).globalChip;
 	}
 
 	std::string GUI_RedSquirrelAtlas::PageScope()
