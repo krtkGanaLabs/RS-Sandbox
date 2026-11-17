@@ -1139,6 +1139,7 @@ namespace redsquirrel
 				if (SecondaryButton(theme, ICON_FA_STOP "  Stop##gitFetch"))
 					StopFetch();
 				ImGui::SameLine();
+				ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (ImGui::GetFrameHeight() - theme.metrics.Scaled(20.0f)) * 0.5f);   // the chip is lower than a button: centre it on the button's line
 				StateChip(theme, "fetching...", ChipState::Info, icons::Sync);
 			}
 			else
@@ -1154,6 +1155,7 @@ namespace redsquirrel
 				if (hasRemote)
 				{
 					ImGui::SameLine();
+					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (ImGui::GetFrameHeight() - theme.metrics.Scaled(20.0f)) * 0.5f);
 					const bool failed = !data.noticeOk && data.notice.rfind("Fetch: ", 0) == 0;
 					const bool fetched = !data.overview.lastFetch.empty();
 					StateChip(theme, failed ? "fetch failed" : fetched ? ("fetched " + data.overview.lastFetch).c_str() : "never fetched",
