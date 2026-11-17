@@ -1,0 +1,32 @@
+# Offline Ask with no model configured: the question is answered from the index (callers, a name, an explanation), never "No default model is set".
+# The composer shows the mode "Ask" and "default model"; nothing is set in Settings > Models.
+#   RedSquirrelApp.exe --script tests\ui\askoffline.rsui --shots out\ui-shots-askoffline
+# maker: llama
+timeout 30
+wait 2
+wait ready index
+click "Ask"
+click "##RedSquirrelInput"
+type "who calls llama_decode"
+press Enter
+wait 3
+expect text "In the Atlas"
+expect no text "No default model"
+expect no text "Failed"
+screenshot "01-callers"
+
+click "##RedSquirrelInput"
+type "what is llama_n_ctx"
+press Enter
+wait 2
+expect text "uint32_t llama_n_ctx"
+expect no text "No default model"
+screenshot "02-find"
+
+click "##RedSquirrelInput"
+type "what does llama_decode do"
+press Enter
+wait 2
+expect text "OFFLINE"
+expect no text "No default model"
+screenshot "03-explain"

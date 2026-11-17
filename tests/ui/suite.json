@@ -380,6 +380,14 @@
    "purpose": "Atlas cards in an Ask answer: open one, Copy to agent on a card shares the page's popover."
   },
   {
+   "name": "askoffline",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "Offline Ask with no model set answers from the index (callers, find, explain) and never says no default model."
+  },
+  {
    "name": "gitadofreeze",
    "maker": "world",
    "tier": "full",
