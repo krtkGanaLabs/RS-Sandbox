@@ -245,6 +245,7 @@ add_library(RSCore STATIC
     Git/RedSquirrelFocus.cpp
     GuideMe/RedSquirrelGuideMe.cpp
     Git/RedSquirrelProcess.cpp
+    Git/RedSquirrelApaceRunner.cpp
     Search/RedSquirrelCodeSearch.cpp
     Search/RedSquirrelTrigramIndex.cpp
     Search/RedSquirrelCodeGrepTool.cpp
@@ -406,6 +407,7 @@ endif()
 if(TARGET GTest::gtest_main)
     add_executable(RSCoreTests
         Tests/RedSquirrelAdoTests.cpp
+        Tests/RedSquirrelApaceRunnerTests.cpp
         Tests/RedSquirrelAdoReplayTests.cpp
         Tests/RedSquirrelAdoSyncTests.cpp
         Tests/RedSquirrelLibraryTests.cpp
