@@ -226,6 +226,7 @@ add_library(RSCore STATIC
     Flow/RedSquirrelFlowXml.cpp
     Flow/RedSquirrelLogicNodes.cpp
     Gear/RedSquirrelGearWalk.cpp
+    Bench/RedSquirrelBench.cpp
     Nightly/RedSquirrelNightly.cpp
     Nightly/RedSquirrelNightlyDemo.cpp
     Nightly/RedSquirrelNightlyReal.cpp
@@ -289,6 +290,7 @@ target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Storage"
     "${CMAKE_CURRENT_SOURCE_DIR}/Flow"
     "${CMAKE_CURRENT_SOURCE_DIR}/Gear"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Bench"
     "${CMAKE_CURRENT_SOURCE_DIR}/Nightly"
     "${CMAKE_CURRENT_SOURCE_DIR}/Triage"
     "${CMAKE_CURRENT_SOURCE_DIR}/Bisect"
@@ -422,6 +424,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelAgentMergeTests.cpp
         Tests/RedSquirrelAgentAutoModeTests.cpp
         Tests/RedSquirrelGearWalkTests.cpp
+        Tests/RedSquirrelBenchTests.cpp
         Tests/RedSquirrelNightlyTests.cpp
         Tests/RedSquirrelNightlyRealTests.cpp
         Tests/RedSquirrelNightlyStaticTests.cpp

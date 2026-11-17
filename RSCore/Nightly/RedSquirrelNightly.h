@@ -160,6 +160,7 @@ namespace redsquirrel
 		std::string overall;              // Passed, Failed or Stopped by you
 		bool manual = false;              // Run now
 		bool caughtUp = false;            // started by the catch-up at launch
+		std::string kind;                 // empty: the Nightly check; "bench": a Bench run (docs/plans/bench.md). Same format otherwise.
 		std::string commit;               // the revision that was tested (HEAD of the tested repository); empty when not known. Failure triage reads it.
 		std::vector<NightlyStepReport> steps;
 		std::vector<NightlySuiteReport> suites;
