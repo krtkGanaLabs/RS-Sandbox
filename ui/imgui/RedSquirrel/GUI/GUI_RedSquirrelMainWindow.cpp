@@ -5,6 +5,7 @@
 #include "GUI_RedSquirrelJobs.h"
 #include "RedSquirrelSlowScope.h"
 #include "RedSquirrelThreads.h"
+#include "RedSquirrelUiBackground.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelFocusHub.h"
 
@@ -120,8 +121,9 @@ namespace redsquirrel
 	void GUI_RedSquirrelMainWindow::Start()
 	{
 		// The person's data folder first: the sessions, prompts and marks the panels read come from there.
+		bridge.WaitForUserData();   // read on its own thread since the bridge was made
 		if (!UserDataStore::Instance().IsOpen())
-			UserDataStore::Instance().Open(UserDataFolder());
+			UserDataStore::Instance().Open(UserDataFolder());   // only when no bridge started it
 		RedSquirrelCapabilities::Load();
 		lastMode = RedSquirrelCapabilities::Mode();
 		gearRecord.Start();
@@ -774,6 +776,7 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::DrawWindows()
 	{
+		UiBackground::Instance().PumpUi();   // what the background queue has to tell the screen (a save that failed)
 		PumpEvents();
 		// A new mode shows a different set of windows: arrange them again.
 		if (RedSquirrelCapabilities::Mode() != lastMode)

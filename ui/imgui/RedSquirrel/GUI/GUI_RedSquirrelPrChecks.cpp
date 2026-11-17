@@ -1,4 +1,6 @@
 #include "GUI_RedSquirrelPrChecks.h"
+#include "RedSquirrelUiBackground.h"
+#include "RedSquirrelLog.h"
 
 #include <algorithm>
 #include <chrono>
@@ -996,14 +998,21 @@ namespace redsquirrel
 		if ((mine.is_object() && !mine.empty()) || !older.is_object() || older.empty())
 			return;
 		store.SetAt("pr-checklist", { "repositories", RepositoryKey(), key }, older);
-		store.Save("pr-checklist");
+		UiBackground::Instance().Post([] { UserDataStore::Instance().Save("pr-checklist"); });   // the file is written off the UI thread
 	}
 
 	bool GUI_RedSquirrelPrChecks::SaveItem(const std::string& id, ChecklistState state, const std::string& note)
 	{
 		if (!checklist.valid)
 			return false;
-		const bool saved = SetChecklistItem(UserDataStore::Instance(), RepositoryKey(), checklist.key, id, state, note);
+		// The item is set and the file written on the background queue (the write flushes to the disk); the cached list below
+		// is what the page shows meanwhile.
+		UiBackground::Instance().Post([repository = RepositoryKey(), key = checklist.key, id, state, note]
+		{
+			if (!SetChecklistItem(UserDataStore::Instance(), repository, key, id, state, note))
+				Log(LogLevel::Warning, "The PR checklist could not be saved for " + id);
+		});
+		const bool saved = true;
 		// The cached list follows the write; nothing is read back.
 		for (ChecklistItem& item : checklist.list.items)
 			if (item.guideline == id)

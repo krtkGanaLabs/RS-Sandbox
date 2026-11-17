@@ -1,4 +1,5 @@
 #include "RedSquirrelBridge.h"
+#include "RedSquirrelThreads.h"
 
 #include <algorithm>
 #include <chrono>
@@ -24,6 +25,7 @@
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProvider.h"
+#include "RedSquirrelUserData.h"
 #include "RedSquirrelProviderConfig.h"
 #include "RedSquirrelAdoSync.h"
 #include "RedSquirrelChangeSet.h"
@@ -138,17 +140,55 @@ Json WorkingSetRows(const std::string& conversationId) {
 RedSquirrelBridge::RedSquirrelBridge(const CoreSettings& settings) {
     // Built on the UI thread: its database waits stay short, so a frame shows "busy" instead of hanging on a long write.
     SetBusyBudgetForThisThread(std::chrono::milliseconds(2000));
+    // The UserData files (settings, sessions, marks) are read and their schemas written beside the core's start.
+    if (!UserDataStore::Instance().IsOpen())
+        user_data_open_ = std::async(std::launch::async, [] {
+            SetThreadRoleName("user data open");
+            UserDataStore::Instance().Open(UserDataFolder());
+        });
     try {
         if (!RSCore::Instance().IsRunning())
             RSCore::Instance().Start(settings);
     } catch (const std::exception& problem) {
         startup_error_ = std::string("RedSquirrel's core could not start: ") + problem.what();
     }
+    // The settings store reads a key from the database the first time it is asked, and the UI asks for dozens on its
+    // first frames: read them here, on a thread of their own, so Draw finds them in memory.
+    if (RSCore::Instance().IsRunning()) {
+        settings_warmup_ = std::jthread([](std::stop_token stop) {
+            SetThreadRoleName("settings warm-up");
+            static const char* const keys[] = { "model_mode", "model_slot", "layout_built_for", "show_model_flows", "show_labs", "chat_layout", "companion",
+                "ask_at_start", "ask_context_panel", "index_at_start", "git_auto_fetch", "local_model", "log_detail", "apply_mode", "providers",
+                "quick_model", "strong_model", "mcp_enabled", "review_on_switch", "review_source", "screenshot_copy", "atlas_refresh",
+                "ado_sync", "ado_team", "ado_organisation", "ado_project", "ado_replay_folder", "github_repository", "workspace_folder",
+                "wiki_folder", "wiki_guidelines", "activity_history", "agent_api", "agent_build_timeout_seconds", "agent_task_mode_default",
+                "agent_test_timeout_seconds", "brief_asks_page", "nightly_enabled", "nightly_repo", "nightly_time", "nightly_days",
+                "nightly_steps", "nightly_tier", "nightly_since", "nightly_build_mode", "nightly_build_command", "nightly_gtest_filter" };
+            for (const char* key : keys) {
+                if (stop.stop_requested())
+                    return;
+                try {
+                    RSCore::Instance().AppConfig().Get(key);
+                } catch (const std::exception&) {
+                }
+            }
+        });
+    }
     worker_ = std::jthread([this](std::stop_token stop) { WorkerLoop(stop, Lane::Main); });
     quick_worker_ = std::jthread([this](std::stop_token stop) { WorkerLoop(stop, Lane::Quick); });
 }
 
+void RedSquirrelBridge::WaitForUserData() {
+    if (user_data_open_.valid())
+        user_data_open_.get();
+}
+
 RedSquirrelBridge::~RedSquirrelBridge() {
+    if (user_data_open_.valid())
+        user_data_open_.wait();
+    settings_warmup_.request_stop();
+    if (settings_warmup_.joinable())
+        settings_warmup_.join();
     worker_.request_stop();
     quick_worker_.request_stop();
     job_ready_.notify_all();

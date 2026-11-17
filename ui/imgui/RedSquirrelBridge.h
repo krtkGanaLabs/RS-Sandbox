@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -97,6 +98,9 @@ public:
     int InFlight() const { return in_flight_.load(std::memory_order_relaxed); }
     std::string BaseUrl() const { return "RSCore"; }
     std::string StartupError() const { return startup_error_; }
+    // The person's data files (UserData) are read on a thread of their own while the core starts; the window calls this
+    // before it first reads them. A no-op once they are open.
+    void WaitForUserData();
     RedSquirrelCoreSession& Session() { return session_; }
 
     void GetHealth();
@@ -234,6 +238,8 @@ private:
     std::map<std::string, std::vector<std::string>> undone_;   // per repository, newest last; worker thread only
     std::jthread worker_;              // last: stop before what the jobs use goes away
     std::jthread quick_worker_;
+    std::future<void> user_data_open_;  // UserDataStore::Open, started by the constructor
+    std::jthread settings_warmup_;     // reads the settings the UI asks for every frame into the cache, off the UI thread
 };
 
 }  // namespace redsquirrel

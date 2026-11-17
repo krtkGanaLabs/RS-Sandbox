@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelSettings.h"
+#include "RedSquirrelUiBackground.h"
 #include "RedSquirrelVersion.h"
 
 #include <iterator>
@@ -728,7 +729,14 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		}
 		ImGui::SameLine();
 		if (ChipButton(theme, ICON_FA_FLOPPY_DISK "  Save now"))
-			dataNotice = data.SaveAll() ? "Saved." : "Could not write every file; the next autosave tries again.";
+		{
+			dataNotice = "Saving ...";
+			UiBackground::Instance().Post([this, &data]   // the files are flushed to the disk off the UI thread
+			{
+				const bool written = data.SaveAll();
+				UiBackground::Instance().ToUi([this, written] { dataNotice = written ? "Saved." : "Could not write every file; the next autosave tries again."; });
+			});
+		}
 		ImGui::Spacing();
 		if (ImGui::BeginTable("##userDataFiles", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg))
 		{
