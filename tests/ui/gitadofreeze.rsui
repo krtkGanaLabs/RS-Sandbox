@@ -1,0 +1,40 @@
+# Git and Azure DevOps pages on the demo world, switched back and forth: nothing may freeze the window. The runner's freeze watch
+# (frame over 1 s, or over 250 ms inside a named wait) and its thread checks fail the script; the checks here prove the rows appear.
+# maker: world
+timeout 30
+wait 3
+wait ready
+
+expect text "AxisPanel.cpp"
+do "place.open" place=git
+do "git.ado.sync"
+wait 5
+
+do "git.page" page=overview
+expect text "story/2101-retrigger"
+
+do "git.page" page=branches
+expect text "story/2102-valve-cmd"
+do "git.page" page=history
+expect state page=history
+expect text "Retrigger"
+click "feat(axis): retrigger the move"
+wait 2
+expect text "demo/"
+
+do "pr.view" view=home
+expect state view=home
+expect text "Retrigger"
+expect text "ValveCommand"
+do "place.open" place=git
+do "git.page" page=branches
+expect text "story/2102-valve-cmd"
+do "pr.view" view=home
+expect text "ProcessFlow"
+do "place.open" place=git
+do "git.page" page=history
+expect text "Retrigger"
+do "place.open" place=home
+do "place.open" place=git
+do "git.page" page=overview
+expect text "story/2101-retrigger"
