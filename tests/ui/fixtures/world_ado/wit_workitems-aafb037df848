@@ -1,0 +1,200 @@
+{
+ "count": 9,
+ "value": [
+  {
+   "id": 2101,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "Retrigger - Restart a cycle from the failed step",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: a failed cycle restarts from the first step.</p><h2>Scope</h2><h3>Included</h3><ul><li>Restart from the step that failed</li><li>Keep the results of the steps before it</li><li>Log the restart</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>Retrigger resumes at the failed step</li><li>A restart is logged with the step name</li><li>Tests added or updated</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Sam Rivera"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2101"
+    }
+   ]
+  },
+  {
+   "id": 2102,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "ValveCommand - Open and close commands for the pneumatic valve",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: valves can only be switched through raw outputs.</p><h2>Scope</h2><h3>Included</h3><ul><li>Open and Close commands</li><li>Close waits for the closed sensor</li><li>Timeout when the sensor does not answer</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>Open and Close are in the command list</li><li>Close fails after the timeout with a clear message</li><li>No performance regression</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Tomas Berg"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2102"
+    }
+   ]
+  },
+  {
+   "id": 2103,
+   "fields": {
+    "System.WorkItemType": "Bug",
+    "System.State": "New",
+    "System.BoardColumn": "New",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "ProcessFlow - Crash on an empty step list",
+    "Microsoft.VSTS.Common.Priority": 1,
+    "System.Description": "<p>Demo text: starting a flow with no steps ends in a crash.</p>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>An empty step list ends the run with a message</li><li>Test added</li></ul>"
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2103"
+    }
+   ]
+  },
+  {
+   "id": 2104,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Resolved",
+    "System.BoardColumn": "Resolved",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "PathPlanner - Shortest path between two stations",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: the planner takes the first path it finds.</p><h2>Scope</h2><h3>Included</h3><ul><li>Choose the shortest of the possible paths</li><li>Say so when no path exists</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>The shortest path is chosen on the demo layout</li><li>No path gives a message, not an empty move</li><li>Tests added or updated</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Alex Morgan"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2104"
+    }
+   ]
+  },
+  {
+   "id": 2105,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "TimingLog - Log the duration of every step",
+    "Microsoft.VSTS.Common.Priority": 3,
+    "System.Description": "<p>Demo text: the cycle log shows no durations.</p><h2>Scope</h2><h3>Included</h3><ul><li>Duration per step in the cycle log</li><li>Total per cycle</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>Every step line shows its duration</li><li>The cycle total is logged</li><li>No performance regression</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Priya Nair"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2105"
+    }
+   ]
+  },
+  {
+   "id": 2106,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "Sensor - Debounce the part-present sensor",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: a flickering sensor starts and stops the cycle.</p><h2>Scope</h2><h3>Included</h3><ul><li>Debounce time per sensor</li><li>Log a flicker</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>Flicker shorter than the debounce time is ignored</li><li>Tests added or updated</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Sam Rivera"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2106"
+    }
+   ]
+  },
+  {
+   "id": 2107,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "Config - Reload the machine config without a restart",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: every config change needs a restart of the machine software.</p><h2>Scope</h2><h3>Included</h3><ul><li>Reload while idle</li><li>Keep the old values when the file is broken</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>Reload only runs while the machine idles</li><li>Broken file keeps the old values</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Alex Morgan"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2107"
+    }
+   ]
+  },
+  {
+   "id": 2108,
+   "fields": {
+    "System.WorkItemType": "Bug",
+    "System.State": "Closed",
+    "System.BoardColumn": "Closed",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "Log - The cycle log grows without a limit",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: the log file fills the disk after a few weeks.</p>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>A new file starts at the size limit</li><li>Test added</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Priya Nair"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2108"
+    }
+   ]
+  },
+  {
+   "id": 2110,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "Soft limits for the axis",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: the axis must stop before its mechanical end stops.</p><h2>Scope</h2><h3>Included</h3><ul><li>Soft limits and backlash from the axis config</li><li>A move past a limit is refused with a clear message</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>A move that ends past a soft limit is refused and logged</li><li>The exact limit is still allowed</li><li>Tests added or updated</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Sam Lee"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2110"
+    }
+   ]
+  }
+ ]
+}

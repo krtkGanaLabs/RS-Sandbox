@@ -1,0 +1,70 @@
+{
+ "value": [
+  {
+   "id": 8710,
+   "threadContext": null,
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Microsoft.VisualStudio.Services.TFS"
+     },
+     "content": "created the pull request",
+     "commentType": "system"
+    }
+   ],
+   "properties": {
+    "CodeReviewThreadType": {
+     "$type": "System.String",
+     "$value": "RefUpdate"
+    }
+   },
+   "isDeleted": false
+  },
+  {
+   "id": 7110,
+   "status": "active",
+   "threadContext": {
+    "filePath": "/src/motion/AxisController.cpp",
+    "rightFileStart": {
+     "line": 27,
+     "offset": 1
+    }
+   },
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Robin Chen"
+     },
+     "content": "Should the refusal also log the requested target?",
+     "commentType": "text"
+    }
+   ],
+   "isDeleted": false
+  },
+  {
+   "id": 7111,
+   "status": "fixed",
+   "threadContext": {
+    "filePath": "/src/motion/AxisController.cpp",
+    "rightFileStart": {
+     "line": 76,
+     "offset": 1
+    }
+   },
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Alex Morgan"
+     },
+     "content": "Good catch on the backlash offset 👍",
+     "commentType": "text"
+    }
+   ],
+   "isDeleted": false
+  }
+ ],
+ "count": 3
+}

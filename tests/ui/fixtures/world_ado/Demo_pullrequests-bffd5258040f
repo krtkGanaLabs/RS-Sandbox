@@ -230,7 +230,41 @@
      "displayName": "Jordan Lee"
     }
    ]
+  },
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Demo",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Demo"
+    }
+   },
+   "pullRequestId": 2110,
+   "status": "active",
+   "createdBy": {
+    "displayName": "Sam Lee"
+   },
+   "creationDate": "2026-11-16T10:30:00.000Z",
+   "title": "Soft limits for the axis",
+   "description": "The axis now stops before its mechanical end stops. The soft limits (and the backlash) come from the axis config, and a move that would end past a limit is refused with a message in the log.\n\nTested: a move past the limit is refused, the exact limit still works, and the backlash offset counts.",
+   "sourceRefName": "refs/heads/story/2110-soft-limit",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "succeeded",
+   "isDraft": false,
+   "reviewers": [
+    {
+     "vote": 0,
+     "isRequired": true,
+     "displayName": "Robin Chen"
+    },
+    {
+     "vote": 10,
+     "isRequired": false,
+     "displayName": "Alex Morgan"
+    }
+   ]
   }
  ],
- "count": 7
+ "count": 8
 }

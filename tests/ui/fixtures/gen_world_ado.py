@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Adds the recorded replies of PRs 2106-2108 to world_ado (same naming as RecordedFileName in RedSquirrelAdoDemo.cpp)."""
+"""Adds the recorded replies of PRs 2106-2108 and 2110 to world_ado (same naming as RecordedFileName in RedSquirrelAdoDemo.cpp)."""
 import json, os, re, urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -90,6 +90,11 @@ new = [
     pr(2108, "completed", "Priya Nair", "(fix) - Log - Rotate the cycle log by size",
        "Start a new log file when the current one is larger than the limit.", "bugfix/2108-log-rotation", False,
        [("Jordan Lee", 10, True), ("Alex Morgan", 10, False)], created="2026-11-05T09:10:00.000Z"),
+    pr(2110, "active", "Sam Lee", "Soft limits for the axis",
+       "The axis now stops before its mechanical end stops. The soft limits (and the backlash) come from the axis config, "
+       "and a move that would end past a limit is refused with a message in the log.\n\n"
+       "Tested: a move past the limit is refused, the exact limit still works, and the backlash offset counts.",
+       "story/2110-soft-limit", False, [("Robin Chen", 0, True), ("Alex Morgan", 10, False)], created="2026-11-16T10:30:00.000Z"),
 ]
 items = {
     2106: story(2106, "User Story", "Active", "Sensor - Debounce the part-present sensor",
@@ -101,12 +106,15 @@ items = {
     2108: story(2108, "Bug", "Closed", "Log - The cycle log grows without a limit",
                 "<p>Demo text: the log file fills the disk after a few weeks.</p>",
                 "<ul><li>A new file starts at the size limit</li><li>Test added</li></ul>", 2108, "Priya Nair"),
+    2110: story(2110, "User Story", "Active", "Soft limits for the axis",
+                "<p>Demo text: the axis must stop before its mechanical end stops.</p><h2>Scope</h2><h3>Included</h3><ul><li>Soft limits and backlash from the axis config</li><li>A move past a limit is refused with a clear message</li></ul>",
+                "<ul><li>A move that ends past a soft limit is refused and logged</li><li>The exact limit is still allowed</li><li>Tests added or updated</li></ul>", 2110, "Sam Lee"),
 }
 
 # The lists.
 active_url = REPO + "pullrequests?searchCriteria.status=active&$top=100&" + API
 data = read(active_url)
-data["value"] = [p for p in data["value"] if p["pullRequestId"] < 2106] + new[:2]
+data["value"] = [p for p in data["value"] if p["pullRequestId"] < 2106] + [new[0], new[1], new[3]]
 data["count"] = len(data["value"])
 write(active_url, data)
 completed_url = REPO + "pullrequests?searchCriteria.status=completed&$top=20&" + API
@@ -127,11 +135,14 @@ for p in new:
         threads.append(lineThread(7106, "active", "/src/io/Sensor.cpp", 31, "Jordan Lee", "Demo comment: should the debounce time come from the config?"))
     if pid == 2108:
         threads.append(lineThread(7108, "fixed", "/src/common/Logger.cpp", 52, "Alex Morgan", "Demo comment: please close the old file before renaming it."))
+    if pid == 2110:
+        threads.append(lineThread(7110, "active", "/src/motion/AxisController.cpp", 27, "Robin Chen", "Should the refusal also log the requested target?"))
+        threads.append(lineThread(7111, "fixed", "/src/motion/AxisController.cpp", 76, "Alex Morgan", "Good catch on the backlash offset \U0001F44D"))
     write(REPO + "pullRequests/%d/threads?%s" % (pid, API), {"value": threads, "count": len(threads)})
     write(REPO + "pullRequests/%d/workitems?%s" % (pid, API),
           {"count": 1, "value": [{"id": str(pid), "url": "https://dev.azure.com/Contoso-DevOps/_apis/wit/workItems/%d" % pid}]})
     states = {2106: ["approved", "approved", "queued", "queued"], 2107: ["approved", "approved", "queued", "queued"],
-              2108: ["approved"] * 4}[pid]
+              2108: ["approved"] * 4, 2110: ["approved", "queued", "approved", "approved"]}[pid]
     write(BASE + "policy/evaluations?artifactId=" + enc("vstfs:///CodeReview/CodeReviewId/%s/%d" % (PROJECT, pid)) + "&api-version=7.1-preview.1",
           policies(states))
     write(BASE + "wit/workitems?ids=%d&$expand=all&%s" % (pid, API), {"count": 1, "value": [items[pid]]})
@@ -139,7 +150,7 @@ for p in new:
 # The board backlog and the batch of all stories.
 team = "Demo%20Team"
 backlog_url = "https://dev.azure.com/Contoso-DevOps/Demo/%s/_apis/work/backlogs/Microsoft.RequirementCategory/workItems?%s" % (team, API)
-write(backlog_url, {"workItems": [{"target": {"id": i}} for i in range(2101, 2109)]})
+write(backlog_url, {"workItems": [{"target": {"id": i}} for i in list(range(2101, 2109)) + [2110]]})
 old = read(BASE + "wit/workitems?ids=2101,2102,2103,2104,2105&$expand=all&" + API)
-batch = {"count": 8, "value": old["value"] + [items[i] for i in (2106, 2107, 2108)]}
-write(BASE + "wit/workitems?ids=2101,2102,2103,2104,2105,2106,2107,2108&$expand=all&" + API, batch)
+batch = {"count": 9, "value": old["value"] + [items[i] for i in (2106, 2107, 2108, 2110)]}
+write(BASE + "wit/workitems?ids=2101,2102,2103,2104,2105,2106,2107,2108,2110&$expand=all&" + API, batch)

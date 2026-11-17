@@ -1,0 +1,27 @@
+{
+ "count": 1,
+ "value": [
+  {
+   "id": 2110,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "Soft limits for the axis",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: the axis must stop before its mechanical end stops.</p><h2>Scope</h2><h3>Included</h3><ul><li>Soft limits and backlash from the axis config</li><li>A move past a limit is refused with a clear message</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>A move that ends past a soft limit is refused and logged</li><li>The exact limit is still allowed</li><li>Tests added or updated</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Sam Lee"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F2110"
+    }
+   ]
+  }
+ ]
+}

@@ -5,12 +5,14 @@
 #   story/2101-retrigger checked out with 3 own commits; story/2102-valve-cmd conflicts with master in demo/Valve.cpp;
 #   bugfix/2103-empty has no own commit; story/2104-shortest-path and feature/2105-timing-log have one or two;
 #   origin/master is one squash commit ("Merged PR 2100") ahead of the local master.
-# Deliberate slips, each marked with a "// demo: <rule>" comment: 2 naming, 1 unlocked thread lambda, 1 thread never joined,
+# Deliberate slips, each marked with a "// demo: <rule>" comment: 2 naming (+1 on story/2110), 1 unlocked thread lambda, 1 thread never joined,
 # 1 guidelines rule (raw new/delete).
 # Bigger world: the invented machine code base of world_src/ (6 modules + tests, made by gen_world_src.py) lands in src/ with
 # ~25 commits by Alex Morgan, Sam Lee and Robin Chen over 60 days (fixed dates, so the hashes are the same on every run);
 # bugfix/2108-log-rotation is squashed into master as "Merged PR 2108"; story/2106-sensor-debounce and feature/2107-config-reload
-# are the new open branches. The recorded Azure DevOps replies of PRs 2106-2108 are in world_ado (gen_world_ado.py).
+# are the new open branches. story/2110-soft-limit (Sam Lee, 4 commits, 14-16 Nov) adds soft limits to the axis controller: read from
+# the config, refuse a move past a limit, a test for the edge case, and the fix that compares after the backlash offset; one more
+# "// demo: naming" slip (a one-letter name) in it. The recorded Azure DevOps replies of PRs 2106-2108 and 2110 are in world_ado (gen_world_ado.py).
 set -euo pipefail
 folder="${1:-}"
 [ -n "$folder" ] || { echo "usage: world_repo.sh <folder> [source folder]" >&2; exit 2; }
@@ -186,7 +188,22 @@ printf '\n// Replaces all values; the old ones stay when a line is broken.\nbool
 commit alex "2026-11-13T08:40:00+01:00" -am "feat(common): reload the config"
 printf '\nTEST(Config, ReloadKeepsTheOldValuesOnABrokenLine)\n{\n\tConfig config;\n\tconfig.Parse("speed=1");\n\tEXPECT_FALSE(config.Reload({ "speed=2", "broken" }));\n\tEXPECT_DOUBLE_EQ(config.GetNumber("speed", 0.0), 1.0);\n}\n' >> src/tests/common_test.cpp
 commit alex "2026-11-13T09:15:00+01:00" -am "test(common): reload with a broken line"
-for branch in story/2101-retrigger story/2102-valve-cmd story/2104-shortest-path feature/2105-timing-log bugfix/2103-empty story/2106-sensor-debounce feature/2107-config-reload bugfix/2108-log-rotation; do git push -q origin "$branch"; done
+# story/2110-soft-limit: Sam Lee, 4 commits on the invented axis module (the test of the third commit catches the edge case the fourth fixes).
+git switch -q -c story/2110-soft-limit master
+sed -i 's|^#include "../common/Logger.h"|&\n#include "../common/Config.h"|; s|^\tvoid Configure(const std::string& name, const Limits& limits, Logger\* log);|&\n\t// Reads <name>.softMin, <name>.softMax and <name>.backlash from the config.\n\tvoid ReadSoftLimits(const Config\& config);|; s|^\tLimits mLimits;|\tdouble mSoftMinimum = -100.0;\n\tdouble mSoftMaximum = 100.0;\n\tdouble mBacklash = 0.0;\n&|' src/motion/AxisController.h
+sed -i '$d' src/motion/AxisController.cpp
+printf '\n// Reads <name>.softMin, <name>.softMax and <name>.backlash from the config.\nvoid AxisController::ReadSoftLimits(const Config& config)\n{\n\tmSoftMinimum = config.GetNumber(mName + ".softMin", mSoftMinimum);\n\tmSoftMaximum = config.GetNumber(mName + ".softMax", mSoftMaximum);\n\tmBacklash = config.GetNumber(mName + ".backlash", 0.0);\n}\n}\n' >> src/motion/AxisController.cpp
+commit sam "2026-11-14T09:05:00+01:00" -am "feat(axis): read soft limits from the axis config"
+sed -i 's|^\tbool MoveTo(double target);|&\n\t// True when a move to the target would end past a soft limit.\n\tbool IsPastSoftLimit(double target) const;|' src/motion/AxisController.h
+sed -i 's|^\tmTarget = target;|\tif (IsPastSoftLimit(target))\n\t{\n\t\tif (mLog)\n\t\t\tmLog->Error(mName + ": move to " + std::to_string(target) + " refused, past the soft limit");\n\t\treturn false;\n\t}\n&|' src/motion/AxisController.cpp
+sed -i '$d' src/motion/AxisController.cpp
+printf '\n// True when a move to the target would end past a soft limit.\nbool AxisController::IsPastSoftLimit(double target) const\n{\n\tconst double l = mSoftMaximum; // demo: naming, no one-letter names\n\treturn (target < mSoftMinimum || target > l);\n}\n}\n' >> src/motion/AxisController.cpp
+commit sam "2026-11-14T11:20:00+01:00" -am "feat(axis): refuse a move that ends past a soft limit"
+printf '\nTEST(AxisController, RefusesAMovePastTheSoftLimit)\n{\n\tConfig config;\n\tconfig.Parse("x.softMax=90");\n\tAxisController axis;\n\taxis.Configure("x", Limits(), nullptr);\n\taxis.ReadSoftLimits(config);\n\taxis.SetHomed(true);\n\tEXPECT_FALSE(axis.MoveTo(95.0));\n\tEXPECT_TRUE(axis.MoveTo(90.0));\n}\n\nTEST(AxisController, SoftLimitCountsTheBacklashOffset)\n{\n\tConfig config;\n\tconfig.Parse("x.softMax=90");\n\tconfig.Parse("x.backlash=0.5");\n\tAxisController axis;\n\taxis.Configure("x", Limits(), nullptr);\n\taxis.ReadSoftLimits(config);\n\taxis.SetHomed(true);\n\tEXPECT_FALSE(axis.MoveTo(89.8));\n\tEXPECT_TRUE(axis.MoveTo(89.5));\n}\n' >> src/tests/motion_test.cpp
+commit sam "2026-11-14T15:10:00+01:00" -am "test(axis): soft limit refusal and the exact edge"
+sed -i 's|^\treturn (target < mSoftMinimum \|\| target > l);|\tconst double end = target + mBacklash;\n\treturn (end < mSoftMinimum \|\| end > l);|' src/motion/AxisController.cpp
+commit sam "2026-11-16T09:40:00+01:00" -am "fix(axis): compare the limit after the backlash offset"
+for branch in story/2101-retrigger story/2102-valve-cmd story/2104-shortest-path feature/2105-timing-log bugfix/2103-empty story/2106-sensor-debounce feature/2107-config-reload bugfix/2108-log-rotation story/2110-soft-limit; do git push -q origin "$branch"; done
 git branch -q -D base-old
 
 cd "$folder"
@@ -195,7 +212,7 @@ cd world-demo
 git config core.autocrlf false; git config core.safecrlf false
 printf '* -text\n' > .git/info/attributes
 git config user.name "Alex Morgan"; git config user.email "alex.morgan@example.com"
-for branch in story/2102-valve-cmd story/2104-shortest-path feature/2105-timing-log bugfix/2103-empty story/2106-sensor-debounce feature/2107-config-reload bugfix/2108-log-rotation; do git branch -q "$branch" "origin/$branch"; done
+for branch in story/2102-valve-cmd story/2104-shortest-path feature/2105-timing-log bugfix/2103-empty story/2106-sensor-debounce feature/2107-config-reload bugfix/2108-log-rotation story/2110-soft-limit; do git branch -q "$branch" "origin/$branch"; done
 git switch -q -c story/2101-retrigger origin/story/2101-retrigger
 git branch -q -f master origin/master~1
 git branch -q --set-upstream-to=origin/master master
