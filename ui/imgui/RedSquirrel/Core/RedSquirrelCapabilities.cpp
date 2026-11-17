@@ -38,7 +38,8 @@ namespace redsquirrel
 
 	bool RedSquirrelCapabilities::Chat()
 	{
-		return true;   // everything is shown; a step that needs a model says so when it runs
+		// Stays on the mode: offline, Ask answers from the index (meaning search, cards) and "Ask about" becomes Copy to agent.
+		return (Mode() == ModelMode::Connected);
 	}
 
 	bool RedSquirrelCapabilities::Flows()
