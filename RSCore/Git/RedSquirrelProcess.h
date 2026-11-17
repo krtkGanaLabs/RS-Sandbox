@@ -53,6 +53,8 @@ namespace redsquirrel
 		// The next line of output, without its line end; empty when the time is up or the program ended.
 		std::optional<std::string> ReadLine(std::chrono::milliseconds timeout);
 		bool Running() const;
+		// Before Start: keep a '\r' that ends a line (for binary output such as git cat-file); the default drops it.
+		void KeepCarriageReturns(bool keep) { keepCarriageReturns = keep; }
 		void Stop();
 		// After Stop: the exit code of a program that ended by itself (-1 when it was stopped or never ran).
 		int ExitCode() const { return exitCode; }
@@ -64,6 +66,7 @@ namespace redsquirrel
 		std::condition_variable lineReady;
 		std::deque<std::string> lines;
 		bool ended = true;
+		bool keepCarriageReturns = false;
 		int exitCode = -1;
 		std::thread reader;
 #ifdef _WIN32

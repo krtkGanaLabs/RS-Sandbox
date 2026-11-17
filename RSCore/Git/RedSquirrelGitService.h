@@ -2,6 +2,9 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <cstdint>
+#include <map>
+#include <memory>
 #include <deque>
 #include <filesystem>
 #include <functional>
@@ -19,13 +22,34 @@ namespace redsquirrel
 	// A higher priority starts first; within one priority the order is first come first served.
 	enum class GitPriority { Interactive = 0, Normal = 1, Background = 2 };
 
+	// One git command. Defaults match the plain Run(): 30 s, LC_ALL=C, no input.
+	struct GitRequest
+	{
+		std::vector<std::string> args;
+		std::string input;                                   // stdin
+		std::chrono::milliseconds timeout = std::chrono::seconds(30);
+		ProcessEnvironment environment;                      // empty: LC_ALL=C
+	};
+
+	// One object read through the persistent `git cat-file --batch`.
+	struct GitObject
+	{
+		bool found = false;      // the spec named an object
+		bool failed = false;     // git could not be asked (not a repository, process died)
+		std::string type;        // blob, tree, commit, tag
+		std::string content;     // the bytes exactly as stored
+	};
+
 	// All git work for one repository root (threading model, rule 2). Callers never start `git` themselves: they
 	// queue arguments and get a future. At most kMostWorkers git processes run at once, on threads this service
 	// owns (not the TaskHub, which is for CPU work). Never call Run().get() on the UI thread; post a continuation.
 	//
-	// Planned on top of this (not here yet): a Batch helper (one `for-each-ref`, one `log` with a rich --format),
-	// a persistent `git cat-file --batch`, and a result cache keyed by arguments and cleared by Invalidate().
-	// Lock order: mutex only; no lock is held while git runs.
+	// On top of Run: Submit/Execute (stdin, timeout, environment), ExecuteCached (read-only results kept per
+	// CacheGeneration (commands that depend only on refs and objects; not status or a working-tree diff), dropped by Invalidate() and when .git/HEAD, the index, packed-refs, FETCH_HEAD or a refs folder
+	// changes), ReadObject (one persistent `git cat-file --batch`, started on first use, restarted on failure).
+	// Any command that is not on the read-only list invalidates the cache when it finishes.
+	// Locks (mutex, cacheMutex, catMutex, the registry) are never held together; none is held while a git command runs, except
+	// catMutex while one cat-file request is answered (that process is one stream).
 	class GitService
 	{
 	public:
@@ -45,10 +69,31 @@ namespace redsquirrel
 		// Queue `git <args>` in the root. A command queued after the service stopped completes at once with
 		// exitCode -1 and errors "git service stopped".
 		std::future<ProcessResult> Run(std::vector<std::string> args, GitPriority priority = GitPriority::Normal);
+		std::future<ProcessResult> Submit(GitRequest request, GitPriority priority = GitPriority::Normal);
+		// Submit and wait. Never on the UI thread.
+		ProcessResult Execute(GitRequest request, GitPriority priority = GitPriority::Normal);
+		ProcessResult Execute(std::vector<std::string> args, GitPriority priority = GitPriority::Normal);
+		// For a read-only command: the kept result of the same arguments in this CacheGeneration, else run and keep it
+		// (successful runs only). A command that is not read-only is run uncached.
+		ProcessResult ExecuteCached(GitRequest request, GitPriority priority = GitPriority::Normal);
+		ProcessResult ExecuteCached(std::vector<std::string> args, GitPriority priority = GitPriority::Normal);
+		// Several independent commands at once (at most kMostWorkers run together); results in request order. With cached
+		// set, the read-only ones are looked up and kept as in ExecuteCached.
+		std::vector<ProcessResult> ExecuteMany(std::vector<GitRequest> requests, GitPriority priority = GitPriority::Normal, bool cached = true);
 
-		// Stub of the cache API: results will be dropped when .git changes. Today it only bumps CacheGeneration().
+		// Drops every kept result, bumps CacheGeneration() and restarts cat-file on next use (refs may have moved).
 		void Invalidate();
 		std::uint64_t CacheGeneration() const { return generation.load(); }
+
+		// One object by spec (`<sha>`, `HEAD:path`, `origin/main:src/a.cpp`). Serialized: one request at a time.
+		GitObject ReadObject(const std::string& spec);
+		std::vector<GitObject> ReadObjects(const std::vector<std::string>& specs);
+
+		// Counters for tests and measuring: git processes started (queued commands and cat-file starts), cache hits.
+		std::uint64_t SpawnCount() const { return spawns.load(); }
+		std::uint64_t CacheHitCount() const { return cacheHits.load(); }
+		std::uint64_t CatFileStartCount() const { return catStarts.load(); }
+		int PeakRunningCount() const { return peakRunning.load(); }
 
 		int RunningCount() const { return running.load(); }
 		std::size_t QueuedCount() const;
@@ -56,11 +101,18 @@ namespace redsquirrel
 	private:
 		struct Task
 		{
-			std::vector<std::string> args;
+			GitRequest request;
 			std::promise<ProcessResult> done;
+		};
+		struct CacheEntry
+		{
+			std::uint64_t generation = 0;
+			ProcessResult result;
 		};
 
 		void WorkerLoop();
+		bool DropIfRepositoryChanged();   // true while the repository changed a moment ago
+		void StopCatFile();
 
 		std::filesystem::path root;
 		int workerLimit;
@@ -74,5 +126,31 @@ namespace redsquirrel
 		std::atomic<bool> cancel{ false };
 		std::atomic<int> running{ 0 };
 		std::atomic<std::uint64_t> generation{ 0 };
+		bool customRunner = false;
+
+		mutable std::mutex cacheMutex;
+		std::map<std::string, CacheEntry> cache;
+		std::uint64_t repositoryStamp = 0;
+		std::atomic<std::uint64_t> spawns{ 0 };
+		std::atomic<std::uint64_t> cacheHits{ 0 };
+		std::atomic<int> peakRunning{ 0 };
+
+		std::mutex catMutex;
+		std::unique_ptr<ChildProcess> catFile;
+		std::atomic<bool> catStale{ false };
+		std::atomic<std::uint64_t> catStarts{ 0 };
 	};
+
+	// One service per repository root, created on first use and kept for the life of the program.
+	// Roots are compared as normalized paths (case-insensitive on Windows). Safe from any thread.
+	std::shared_ptr<GitService> GitServiceFor(const std::filesystem::path& root);
+	// Call when .git/HEAD, a ref or the index of this root changed (the index watcher, after a git command).
+	// Does nothing when no service exists for the root yet. GitInvalidateAll for every known root.
+	void GitInvalidateRepository(const std::filesystem::path& root);
+	void GitInvalidateAll();
+	// True for a command that only reads (status, log, rev-parse, for-each-ref, ...): its result may be cached.
+	bool GitCommandIsReadOnly(const std::vector<std::string>& args);
+	// A read-only command whose answer depends only on refs, objects and the index: kept until .git changes. Not status,
+	// ls-files, grep, blame, or a diff without a revision range: those follow edits to files, which .git does not show.
+	bool GitCommandIsCacheable(const std::vector<std::string>& args);
 }

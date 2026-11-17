@@ -438,7 +438,7 @@ namespace redsquirrel
 			{
 				std::string line = partial.substr(0, end);
 				partial.erase(0, end + 1);
-				if (!line.empty() && line.back() == '\r')
+				if (!keepCarriageReturns && !line.empty() && line.back() == '\r')
 					line.pop_back();
 				std::scoped_lock lock(mutex);
 				lines.push_back(std::move(line));
