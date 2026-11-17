@@ -26,7 +26,7 @@ namespace redsquirrel::ado
 		AdoWebReader(const AdoWebReader&) = delete;
 		AdoWebReader& operator=(const AdoWebReader&) = delete;
 
-		FetchReply Fetch(const std::string& url);   // any thread; waits at most 30 s
+		FetchReply Fetch(const std::string& url);   // any thread; waits at most 30 s, and gives up with "stopped" within ~20 ms once FetchCancelled()
 		bool SignedIn() const;
 		void ShowSignIn();   // a window for a person to sign in; it hides itself once back on dev.azure.com
 		void SignOut();      // clears the profile's cookies and storage

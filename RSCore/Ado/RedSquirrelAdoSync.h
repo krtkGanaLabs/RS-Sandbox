@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "RedSquirrelAdoStore.h"
+#include "RedSquirrelSnapshot.h"
 
 namespace redsquirrel::ado
 {
@@ -29,6 +30,7 @@ namespace redsquirrel::ado
 		AdoFetch fetch;                          // null when this build has no ADO reader
 		std::chrono::seconds interval{ 300 };
 		std::chrono::seconds idleAfter{ 600 };   // Auto pauses when the window had no input for this long
+		std::chrono::seconds reuseDetailsFor{ 900 };   // timed passes re-read only changed pull requests, and all of them after this long
 	};
 
 	struct AdoSyncStatus
@@ -42,8 +44,10 @@ namespace redsquirrel::ado
 		std::string signedInAs;
 	};
 
-	// The one place RedSquirrel reads Azure DevOps. A worker thread runs the passes; callers only ask
-	// (Refresh, a mode) and read the published copy. Every pass is saved to the store before it is shown.
+	// The one place RedSquirrel reads Azure DevOps. One network owner thread runs the passes and does only the reads
+	// (and the store write); parsing and the copy's JSON run in the TaskHub pool. Callers only ask (Refresh, a mode)
+	// and read the published Snapshot without a lock or a query. The copy is published after each stage of a pass
+	// (pull requests, then the finished pass); only a finished pass is saved, and it is saved before it is shown.
 	class AdoSync
 	{
 	public:
@@ -63,6 +67,8 @@ namespace redsquirrel::ado
 
 		std::shared_ptr<const AdoSnapshot> Snapshot() const;
 		AdoSyncStatus Status() const;
+		std::uint64_t Version() const { return published.Version(); }   // grows with every published copy (a stage or a pass)
+		AdoPassStats LastPassStats() const;
 		const AdoTarget& Target() const { return setup.target; }
 
 	private:
@@ -73,13 +79,16 @@ namespace redsquirrel::ado
 		const AdoSyncSetup setup;
 		mutable std::mutex mutex;
 		std::condition_variable_any wake;
-		std::shared_ptr<const AdoSnapshot> published;
+		redsquirrel::Snapshot<AdoSnapshot> published;
+		AdoPassStats lastStats;
 		AdoSyncMode mode;
 		std::string team;
 		bool refreshAsked = false;
 		bool onceAsked = false;   // RefreshOnce: this pass runs whatever the mode
 		bool syncing = false;
 		std::atomic<bool> off{ false };
+		std::atomic<bool> onceRunning{ false };
+		std::atomic<bool> cancelFetch{ false };   // watched by the reader on the network thread (SetFetchCancel)
 		std::atomic<std::int64_t> lastActivity{ 0 };
 		std::jthread worker;   // last: joined before the rest goes
 	};

@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cctype>
 #include <deque>
 #include <functional>
@@ -474,10 +475,21 @@ namespace redsquirrel::ado
 			if (raw->webView == nullptr || FAILED(raw->webView->Navigate(Wide(url).c_str())))   // a GET with the browser's own sign-in
 				raw->Finish({ 0, {}, "the browser could not open the address" });
 		});
-		if (reply.wait_for(std::chrono::seconds(30)) != std::future_status::ready)
+		// Waits in short slices so leaving the page or closing the window ends the read within a few milliseconds
+		// (one wait of up to 30 s kept the sync thread, and so the close, waiting).
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+		while (reply.wait_for(std::chrono::milliseconds(20)) != std::future_status::ready)
 		{
-			impl->Finish({ 0, {}, "Azure DevOps did not answer in 30 s" });
-			return reply.get();
+			if (FetchCancelled())
+			{
+				impl->Finish({ 0, {}, "stopped" });
+				return reply.get();
+			}
+			if (std::chrono::steady_clock::now() >= deadline)
+			{
+				impl->Finish({ 0, {}, "Azure DevOps did not answer in 30 s" });
+				return reply.get();
+			}
 		}
 		return reply.get();
 	}
