@@ -1,3 +1,4 @@
+#include "RedSquirrelSlowScope.h"
 #include "GUI_RedSquirrelPrStudio.h"
 #include <chrono>
 
@@ -259,7 +260,10 @@ namespace redsquirrel
 		shownBranch = branch;
 		shownPr = prId;
 		if (!flowsLoaded)
+		{
+			const SlowScope slowFlows("studio: load flows");
 			LoadFlows();
+		}
 		BeginCardColumns(theme, "##packetTop");
 		NextCardCell();
 		const bool flowCard = BeginSectionCard(theme, "##packetFlow", "Packet flow",
@@ -285,7 +289,10 @@ namespace redsquirrel
 		Request(branch, prId);
 		NextCardCell();
 		if (packet.is_object())
+		{
+			const SlowScope slowDeliver("studio: deliver");
 			DrawDeliver(theme, branch, prId);   // beside the flow, above the cards, so it stays in reach
+		}
 		EndCardColumns();
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 		if (waiting)
@@ -308,7 +315,10 @@ namespace redsquirrel
 		}
 		if (!packet.is_object())
 			return;
-		DrawCards(theme);
+		{
+			const SlowScope slowCards("studio: cards");
+			DrawCards(theme);
+		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
 	}
 
