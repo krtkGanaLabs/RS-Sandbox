@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <fstream>
 #include <functional>
+#include <map>
+#include <mutex>
 #include <sstream>
 
 #include "RedSquirrelPaths.h"
@@ -22,6 +24,25 @@ namespace redsquirrel
 			std::ostringstream text;
 			text << stream.rdbuf();
 			return text.str();
+		}
+
+		struct IndexEntryCacheItem
+		{
+			std::uintmax_t size = 0;
+			long long written = 0;
+			Json entry;
+		};
+
+		std::mutex& IndexEntryCacheMutex()
+		{
+			static std::mutex mutex;
+			return mutex;
+		}
+
+		std::map<std::string, IndexEntryCacheItem>& IndexEntryCache()
+		{
+			static std::map<std::string, IndexEntryCacheItem> cache;
+			return cache;
 		}
 	}
 
@@ -96,6 +117,21 @@ namespace redsquirrel
 		for (const std::filesystem::path& file : files)
 		{
 			const std::string name = ToUtf8(file.filename());
+			// A report is read and parsed once: a 50k-finding run takes seconds, and the list is built again whenever the folder changes.
+			// The entry is kept per file, path and size and write time; a changed or replaced file is read again.
+			std::error_code statError;
+			const std::uintmax_t size = std::filesystem::file_size(file, statError);
+			const long long written = std::filesystem::last_write_time(file, statError).time_since_epoch().count();
+			const std::string cacheKey = ToUtf8(file);
+			{
+				std::lock_guard<std::mutex> lock(IndexEntryCacheMutex());
+				const auto cached = IndexEntryCache().find(cacheKey);
+				if (!statError && cached != IndexEntryCache().end() && cached->second.size == size && cached->second.written == written)
+				{
+					reports.push_back(cached->second.entry);
+					continue;
+				}
+			}
 			Json entry = { { "file", name }, { "imported", name.rfind("imported-", 0) == 0 } };
 			const std::string text = file.extension() == ".json" ? ReadText(file) : std::string();
 			StaticRun run;
@@ -117,6 +153,11 @@ namespace redsquirrel
 			}
 			else
 				entry["kind"] = "export";
+			if (!statError)
+			{
+				std::lock_guard<std::mutex> lock(IndexEntryCacheMutex());
+				IndexEntryCache()[cacheKey] = IndexEntryCacheItem{ size, written, entry };
+			}
 			reports.push_back(entry);
 		}
 		return { { "$schema", SchemaId("report-index") }, { "version", 1 }, { "repository", repository }, { "reports", reports } };

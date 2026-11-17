@@ -428,6 +428,32 @@ TEST(RedSquirrelReportFiles, ExportedReportsImportBackAndAreListed)
 	std::filesystem::remove_all(outside);
 }
 
+TEST(RedSquirrelUserData, TheReportListReadsAgainAReplacedFileAndKeepsTheOthers)
+{
+	const std::filesystem::path folder = TestFolder("reportlistcache");
+	const Json packet = PacketDocument("story/1", "master", "Self-review", "Header", { { "Summary", "One." } }, "Footer", "2026-11-10 21:10");
+	std::ofstream(folder / "packet-20261110-211000.json", std::ios::binary) << packet.dump(1);
+	std::ofstream(folder / "notes-20261110-211100.json", std::ios::binary) << "{ \"kind\": \"other\" }";
+	const Json first = ReportIndexDocument(folder, "demo");
+	ASSERT_EQ(first["reports"].size(), 2u);
+	const Json again = ReportIndexDocument(folder, "demo");   // from what was read before
+	EXPECT_EQ(first["reports"], again["reports"]);
+
+	// The same name with other content (a different size) is read again, never answered from the old entry.
+	const Json changed = PacketDocument("story/2", "master", "Self-review", "A longer header than before", { { "Summary", "Two." } }, "Footer", "2026-11-10 21:10");
+	std::ofstream(folder / "packet-20261110-211000.json", std::ios::binary | std::ios::trunc) << changed.dump(1);
+	const Json after = ReportIndexDocument(folder, "demo");
+	bool found = false;
+	for (const Json& entry : after["reports"])
+		if (entry["file"] == "packet-20261110-211000.json")
+		{
+			found = true;
+			EXPECT_EQ(entry["title"], "Self-review \xC2\xB7 story/2");
+		}
+	EXPECT_TRUE(found);
+	std::filesystem::remove_all(folder);
+}
+
 TEST(RedSquirrelUserData, ExportTakesTheFeedbackFilesButNoSecret)
 {
 	const std::filesystem::path folder = TestFolder("bundle");
