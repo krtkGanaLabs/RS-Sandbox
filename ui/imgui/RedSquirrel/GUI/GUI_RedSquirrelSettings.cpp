@@ -782,20 +782,20 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			"only the files that differ. No key, token, chat, memory or setting goes into it.");
 		RedSquirrelCoreSession& open = bridge.Session();
 		const std::string repositoryId = open.IsOpen() ? open.RepositoryId() : std::string();
-		if (repositoryId.empty())
-		{
-			TextDisabledWrapped("Open a repository first.");
-			return;
-		}
-		if (packFor != repositoryId)
+		const bool repositoryOpen = !repositoryId.empty();
+		if (!repositoryOpen)
+			TextDisabledWrapped("Open a repository first. The file and the buttons below work as soon as it is open.");   // shown, not hidden: the section stays whole while the repository is still opening
+		if (repositoryOpen && packFor != repositoryId)
 		{
 			packFor = repositoryId;
 			const std::string name = ToUtf8(open.Root().filename());
 			std::snprintf(packFile.data(), packFile.size(), "%s",
 				ToUtf8(DefaultDataFolder() / "Exports" / ((name.empty() ? std::string("repository") : name) + ".rspack")).c_str());
 		}
+		ImGui::BeginDisabled(!repositoryOpen);
 		ImGui::SetNextItemWidth(-1.0f);
 		ImGui::InputTextWithHint("##packFile", "the full path of an .rspack file", packFile.data(), packFile.size());
+		ImGui::EndDisabled();
 		bool busy = false;
 		std::string text;
 		bool warns = false;
@@ -807,7 +807,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			warns = packNotice->warns;
 			confirmText = packNotice->confirmFile.empty() ? std::string() : packNotice->confirmText;
 		}
-		ImGui::BeginDisabled(busy);
+		ImGui::BeginDisabled(busy || !repositoryOpen);   // visible while it waits; a click works once the repository is open and no pack job runs
 		if (ChipButton(theme, ICON_FA_BOX_ARCHIVE "  Export pack"))
 			ExportPack(FromUtf8(packFile.data()));
 		ImGui::SameLine();

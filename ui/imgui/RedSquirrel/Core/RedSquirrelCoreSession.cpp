@@ -1,5 +1,6 @@
 #include "RedSquirrelCoreSession.h"
 #include "RedSquirrelFlowCommands.h"
+#include "RedSquirrelIds.h"
 #include "RedSquirrelGearWalk.h"
 
 #include <filesystem>
@@ -79,7 +80,10 @@ namespace redsquirrel
 			startedCore = true;
 		}
 		root = canonical;
-		repository = core.Repositories().Upsert(ToUtf8(root.filename()), ToUtf8(root));
+		// The bridge registered the folder on its worker already: a read finds it, so this UI-thread call writes nothing
+		// (an INSERT would wait for the writer, 2 s when the database is busy, with the frame stopped).
+		const std::optional<RepositoryRecord> known = core.Repositories().Get(redsquirrel::RepositoryId(ToUtf8(root)));
+		repository = known ? *known : core.Repositories().Upsert(ToUtf8(root.filename()), ToUtf8(root));
 		core.Indexing().Start(repository.id);   // in the background; the chat works on what is there
 		core.Indexing().Watch(repository.id);
 

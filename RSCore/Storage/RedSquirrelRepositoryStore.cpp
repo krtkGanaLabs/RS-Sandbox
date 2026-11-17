@@ -18,6 +18,9 @@ namespace redsquirrel
 		const std::string& parserBackend)
 	{
 		const std::string id = RepositoryId(rootPath);
+		// Nothing to change: no write, so a busy writer never holds this caller up.
+		if (const std::optional<RepositoryRecord> existing = Get(id); existing && existing->name == name && existing->parserBackend == parserBackend)
+			return *existing;
 		database.ForThisThread()
 			.Prepare("INSERT INTO repositories(id, name, root_path, parser_backend, created_at) VALUES (?, ?, ?, ?, ?) "
 				"ON CONFLICT(id) DO UPDATE SET name = excluded.name, parser_backend = excluded.parser_backend")

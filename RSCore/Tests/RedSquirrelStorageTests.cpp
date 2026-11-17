@@ -77,6 +77,16 @@ TEST_F(StorageTest, RepositoriesKeepTheirPathAndOneIdPerSpelling)
 	EXPECT_FALSE(repositories.Get(first.id).has_value());
 }
 
+TEST_F(StorageTest, UpsertOfAnUnchangedRepositoryWritesNothing)
+{
+	RepositoryStore& repositories = RSCore::Instance().Repositories();
+	const RepositoryRecord first = repositories.Upsert("Same", "D:\\Code\\Same");
+	const RepositoryRecord again = repositories.Upsert("Same", "D:\\Code\\Same");
+	EXPECT_EQ(first.id, again.id);
+	EXPECT_EQ(first.createdAt, again.createdAt);
+	EXPECT_EQ(repositories.List().size(), 1u);
+}
+
 // The list the window waits for at start must not count rows: the counts sit on the repository row, and the list
 // answers at once while another connection holds the write lock (it counted 50 000 symbols before and took 12 s cold).
 TEST_F(StorageTest, TheRepositoryListReadsKeptCountsAndDoesNotWaitForAWriter)
