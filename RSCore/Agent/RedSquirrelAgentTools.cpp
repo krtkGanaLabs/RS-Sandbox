@@ -11,6 +11,7 @@
 #include "RedSquirrelAgentBranch.h"
 #include "RedSquirrelAgentBuildTools.h"
 #include "RedSquirrelAgentMerge.h"
+#include "RedSquirrelCodeGrepTool.h"
 #include "RedSquirrelPaths.h"
 
 namespace redsquirrel
@@ -82,6 +83,12 @@ namespace redsquirrel
 			specs.push_back(Spec("index.search", AgentToolClass::Read, "Search symbols, text and docs of the repository index.",
 				{ Param("query", text, "words or a name", true), Param("limit", integer, "at most this many hits", false) }, "hits: path, line, symbol, snippet", 5000, true, {},
 				"search_symbols, find_text, search_docs"));
+			specs.push_back(Spec("code.grep", AgentToolClass::Read, "Search the text of the files in the job's tree (plain text or regex): string literals, log texts, settings keys, comments, CMake, JSON, new code.",
+				{ Param("pattern", text, "the text or regular expression", true), Param("regex", ParameterKind::Toggle, "pattern is a regular expression", false),
+					Param("case", ParameterKind::Toggle, "match case", false), Param("word", ParameterKind::Toggle, "whole words only", false),
+					Param("include", ParameterKind::List, "only files matching these globs, e.g. *.cpp, src/**", false), Param("exclude", ParameterKind::List, "skip files matching these globs", false),
+					Param("max_hits", integer, "at most this many hits (default 50, up to 200)", false), Param("context", integer, "lines around a hit (default 1, up to 5)", false) },
+				"path:line: text grouped by file, with the enclosing symbol when known", 6000, true, {}, "RSCore/Search CodeSearch (the same service as the Code/Grep flow node)"));
 			specs.push_back(Spec("symbol.callers", AgentToolClass::Read, "List the functions that call a function.", { Param("symbol", text, "qualified or short name", true) },
 				"callers: path, line, caller", 5000, true, {}, "callers"));
 			specs.push_back(Spec("file.read", AgentToolClass::Read, "Read numbered lines of a file inside the job's tree.",
@@ -764,6 +771,13 @@ namespace redsquirrel
 			const int to = (std::max)(Int(arguments, "to", from + 199), from);
 			return { Numbered(text, from, to), false };
 		}
+		if (name == "code.grep")
+		{
+			// The search runs in the sandbox root only: globs may not contain ".." or an absolute path, and links are not followed.
+			const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(call.deadline - std::chrono::steady_clock::now());
+			const grep::GrepToolOutput found = grep::RunCodeGrep(sandbox.root, arguments, (std::min)(left, std::chrono::milliseconds(5000)), nullptr, backend.enclosingSymbol);
+			return { found.text, found.isError };
+		}
 		if (name == "file.write")
 		{
 			const AgentPathCheck check = AgentCheckPath(sandbox, Str(arguments, "path"), true);
@@ -956,6 +970,10 @@ namespace redsquirrel
 		backend.bodies["index.search"] = [](const AgentToolCall&) -> ToolResult
 		{
 			return { "src/Axis.cpp:12  Axis::Home  void Axis::Home()\nsrc/Axis.cpp:40  Axis::Move  void Axis::Move(double)\n", false };
+		};
+		backend.bodies["code.grep"] = [](const AgentToolCall&) -> ToolResult
+		{
+			return { "src/Axis.cpp:12: void Axis::Home()\n  in Axis::Home\n", false };
 		};
 		backend.bodies["symbol.callers"] = [](const AgentToolCall&) -> ToolResult { return { "src/Motion.cpp:88  Motion::Start\n", false }; };
 		for (const char* tool : { "ado.comment", "ado.set_state", "ado.link" })

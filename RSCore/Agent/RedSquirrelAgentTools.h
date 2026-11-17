@@ -140,6 +140,8 @@ namespace redsquirrel
 		// (index.search, symbol.callers, pr.checks, static.run, tests.run, build, git.commit, ado.*) answer "not connected here" until one is set.
 		std::map<std::string, AgentToolBody> bodies;
 		TestImpactIndex tests;
+		// Optional: names the symbol that holds a line, for code.grep ("  in Axis::Home"). Called from pool threads; the Ask / agent wiring backs it with the index.
+		std::function<std::string(const std::string& path, int line)> enclosingSymbol;
 		// Optional, for a job whose files are git objects and not a checkout (the Review job): file.read takes its text from here (false: the file
 		// could not be read), and tests.targeted takes the changed files from here and does not ask git for the status of the folder.
 		std::function<bool(const std::string& relative, std::string& text)> readFile;
