@@ -36,6 +36,8 @@
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelAnswerEval.h"
 #include "RedSquirrelLocalModelManager.h"
+#include "RedSquirrelFolderPicker.h"
+#include "RedSquirrelProcess.h"
 
 #include <ctime>
 #include <thread>
@@ -234,8 +236,8 @@ namespace redsquirrel
 			// Sections on the left, the chosen one on the right: like a settings page, not a strip of tabs. Mode comes
 			// first; offline, the model pages are not listed at all.
 			static const char* const kSections[] = { "Models", "Connections and keys", "Local model", "Changes", "Appearance", "Usage", "Mode & Git",
-				"Performance", "Your data", "Agents" };
-			static const int kOrder[] = { kModeSection, 0, kConnectionsSection, 2, kPerformanceSection, 3, 4, 5, kAgentsSection, kDataSection };
+				"Performance", "Your data", "Agents", "Run APACE" };
+			static const int kOrder[] = { kModeSection, 0, kConnectionsSection, 2, kPerformanceSection, kRunApaceSection, 3, 4, 5, kAgentsSection, kDataSection };
 			// Connections hold Azure DevOps and the libraries too, so they stay listed offline; only the model pages go.
 			const auto listed = [](int index) { return ((index != 0 && index != 2) || RedSquirrelCapabilities::ModelSettings()); };
 			if (!listed(section))
@@ -253,7 +255,7 @@ namespace redsquirrel
 					const std::string rowId = std::string(kSections[index]) + "##section";
 					if (NavRow(theme, rowId.c_str(), nullptr, kSections[index], nullptr, section == index))
 					{
-						static const char* const kPageNames[] = { "models", "connections", "local_model", "changes", "appearance", "usage", "mode", "performance", "data", "agents" };
+						static const char* const kPageNames[] = { "models", "connections", "local_model", "changes", "appearance", "usage", "mode", "performance", "data", "agents", "run_apace" };
 						ChooseVia(uiCall, "settings.open", { { "page", kPageNames[index] } }, [&] { section = index; });
 					}
 					ImGui::PopID();
@@ -265,10 +267,11 @@ namespace redsquirrel
 			{
 				{
 					static const char* const kIcons[] = { ICON_FA_MICROCHIP, ICON_FA_KEY, ICON_FA_BOX_OPEN, ICON_FA_LIST_CHECK, ICON_FA_PALETTE, ICON_FA_CHART_LINE,
-						ICON_FA_CODE_BRANCH, ICON_FA_GAUGE_HIGH, ICON_FA_DATABASE, ICON_FA_ROBOT };
+						ICON_FA_CODE_BRANCH, ICON_FA_GAUGE_HIGH, ICON_FA_DATABASE, ICON_FA_ROBOT, ICON_FA_PLAY };
 					static const char* const kLines[] = { "Which models answer, and whether each is reachable from here.", "Azure DevOps, libraries and the keys they use.",
 						"A model that runs on this PC.", "What an approved change may do, and the log of it.", "Theme and colours.", "What the models were used for, and what it cost.",
-						"Whether RedSquirrel may use models, and how it reads git.", "How much of this PC background work may use.", "What RedSquirrel keeps on this PC, and packs to share.", "Let an outside agent work through RedSquirrel: the packet, the job's tools and the result." };
+						"Whether RedSquirrel may use models, and how it reads git.", "How much of this PC background work may use.", "What RedSquirrel keeps on this PC, and packs to share.", "Let an outside agent work through RedSquirrel: the packet, the job's tools and the result.",
+						"Start the APACE program from here and watch its output; and whether scripts may run at all." };
 					PageHeader(theme, kIcons[section], kSections[section], kLines[section]);
 				}
 				ImGui::PushTextWrapPos(0.0f);   // explanations wrap at the page edge
@@ -283,6 +286,7 @@ namespace redsquirrel
 				case kModeSection: DrawMode(theme); break;
 				case kDataSection: DrawData(theme); break;
 				case kAgentsSection: DrawAgents(theme); break;
+				case kRunApaceSection: DrawRunApace(theme); break;
 				default: DrawAppearance(theme); break;
 				}
 				ImGui::PopTextWrapPos();
@@ -354,6 +358,145 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 				RedSquirrelCapabilities::SetSetting("show_labs", showLabs ? "yes" : "no");
 		}
 		ImGui::EndChild();
+	}
+
+	namespace
+	{
+		const char* ApacePhaseName(ApaceRunner::Phase phase)
+		{
+			switch (phase)
+			{
+			case ApaceRunner::Phase::Starting: return "starting";
+			case ApaceRunner::Phase::Running: return "running";
+			case ApaceRunner::Phase::Exited: return "exited";
+			case ApaceRunner::Phase::Stopped: return "stopped";
+			case ApaceRunner::Phase::Failed: return "failed";
+			default: return "idle";
+			}
+		}
+	}
+
+	void GUI_RedSquirrelSettings::SetApaceProgram(const std::string& path)
+	{
+		std::snprintf(apaceProgram.data(), apaceProgram.size(), "%s", path.c_str());
+		RedSquirrelCapabilities::SetSetting("apace_program", path);
+		apaceLoaded = true;
+	}
+
+	Json GUI_RedSquirrelSettings::ApaceStateJson() const
+	{
+		const ApaceRunner::Snapshot now = apaceRunner->State();
+		return { { "apace_status", ApacePhaseName(now.phase) }, { "apace_exit", now.phase == ApaceRunner::Phase::Exited ? std::to_string(now.exitCode) : std::string("none") },
+			{ "scripts_allowed", ScriptsAllowed() ? "yes" : "no" }, { "script_step", ScriptsAllowed() ? "available" : "greyed" } };
+	}
+
+	// Settings > Run APACE. Only this one program can be started: an existing .exe, no arguments, no shell. Start and Stop are
+	// posted to UiBackground (the runner checks the disk and owns the process on its own thread); this page only draws.
+	void GUI_RedSquirrelSettings::DrawRunApace(const RedSquirrelTheme& theme)
+	{
+		if (!apaceLoaded)
+		{
+			std::snprintf(apaceProgram.data(), apaceProgram.size(), "%s", RedSquirrelCapabilities::Setting("apace_program").c_str());
+			apaceLoaded = true;
+		}
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
+			"Starts the APACE program named here, as it is: no command line, no shell. Its output shows below; Stop ends it.");
+		ImGui::Spacing();
+		if (ImGui::InputTextWithHint("APACE program", "C:\\...\\APACE.exe", apaceProgram.data(), apaceProgram.size()))
+			RedSquirrelCapabilities::SetSetting("apace_program", apaceProgram.data());
+		if (HasFolderPicker())
+		{
+			ImGui::SameLine();
+			if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Browse##apaceBrowse"))
+				if (const std::optional<std::string> picked = PickFile("Choose the APACE program", "exe"))
+					SetApaceProgram(*picked);
+		}
+
+		// The runner's report, copied again only when it says something changed.
+		const unsigned long long revision = apaceRunner->Revision();
+		const bool changed = (revision != apaceShownRevision);
+		if (changed)
+		{
+			apaceShown = apaceRunner->State();
+			apaceShownRevision = apaceShown.revision;
+		}
+		const ApaceRunner::Snapshot& now = apaceShown;
+		const bool active = (now.phase == ApaceRunner::Phase::Starting || now.phase == ApaceRunner::Phase::Running);
+		const bool waiting = apaceNotice->requested.load();
+		ImGui::BeginDisabled(active || waiting);
+		if (ImGui::Button(ICON_FA_PLAY "  Run##apaceRun"))
+		{
+			{
+				std::scoped_lock lock(apaceNotice->mutex);
+				apaceNotice->text.clear();
+			}
+			apaceNotice->requested = true;
+			const std::string program = apaceProgram.data();
+			UiBackground::Instance().Post([runner = apaceRunner, notice = apaceNotice, program]
+			{
+				std::string error;
+				runner->Run(program, error);
+				{
+					std::scoped_lock lock(notice->mutex);
+					notice->text = error;
+				}
+				notice->requested = false;
+			});
+		}
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		ImGui::BeginDisabled(!active);
+		if (ImGui::Button(ICON_FA_STOP "  Stop##apaceStop"))
+			UiBackground::Instance().Post([runner = apaceRunner] { runner->Stop(); });
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		std::string status = "Not running";
+		Token tone = Token::TextMuted;
+		switch (now.phase)
+		{
+		case ApaceRunner::Phase::Starting: status = "Starting..."; break;
+		case ApaceRunner::Phase::Running: status = "Running"; tone = Token::Success; break;
+		case ApaceRunner::Phase::Exited:
+			status = "Exited with code " + std::to_string(now.exitCode);
+			tone = (now.exitCode == 0 ? Token::TextMuted : Token::Warning);
+			break;
+		case ApaceRunner::Phase::Stopped: status = "Stopped"; break;
+		case ApaceRunner::Phase::Failed: status = "Could not start"; tone = Token::Error; break;
+		default: break;
+		}
+		TextColoredWrapped(ToVec4(theme.Get(tone)), "Status: %s", status.c_str());
+		std::string refusal;
+		{
+			std::scoped_lock lock(apaceNotice->mutex);
+			refusal = apaceNotice->text;
+		}
+		if (now.phase == ApaceRunner::Phase::Failed && !now.message.empty())
+			refusal = now.message;
+		if (!refusal.empty())
+			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", refusal.c_str());
+
+		// The log: the last lines of its output.
+		ImGui::Spacing();
+		ImGui::TextUnformatted("Output");
+		if (ImGui::BeginChild("##apaceLog", ImVec2(0.0f, theme.metrics.Scaled(220.0f)), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar))
+		{
+			if (apaceShown.tail.empty())
+				ImGui::TextDisabled("%s", active ? "No output yet." : "Nothing has run.");
+			for (const std::string& line : apaceShown.tail)
+				ImGui::TextUnformatted(line.c_str());
+			if (changed && apaceStickToEnd)
+				ImGui::SetScrollHereY(1.0f);
+			apaceStickToEnd = (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 2.0f);
+		}
+		ImGui::EndChild();
+
+		ImGui::Spacing();
+		ImGui::Separator();
+		ImGui::Spacing();
+		bool allowScripts = (RedSquirrelCapabilities::Setting("allow_scripts") == "yes");
+		if (SwitchRow(theme, "##allowScripts", "Allow scripts",
+			"Off (the default): the flow step Run script refuses and is greyed, and nothing starts PowerShell, cmd or a shell script. On: it runs after a person approves it in the flow.", &allowScripts))
+			RedSquirrelCapabilities::SetSetting("allow_scripts", allowScripts ? "yes" : "no");
 	}
 
 	void GUI_RedSquirrelSettings::DrawModels(const RedSquirrelTheme& theme)

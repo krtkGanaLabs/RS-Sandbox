@@ -15,4 +15,7 @@ namespace redsquirrel
 	void AllowStartSetup(bool allowed);
 	bool StartSetupAllowed();
 	std::optional<std::string> PickFolder(const std::string& title);
+	// The same for one file: the system's "Open" dialog, listing only files of this kind (extension without the dot, e.g. "exe";
+	// empty for every file). Same rules as PickFolder.
+	std::optional<std::string> PickFile(const std::string& title, const std::string& extension);
 }

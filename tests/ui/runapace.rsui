@@ -1,0 +1,65 @@
+# Run APACE and Allow scripts, as a person clicks them. Settings > Run APACE: the APACE program is one .exe path; Run starts only that
+# program (no command line, no shell), its output shows in the log, Stop ends it. Allow scripts is off by default: the flow step Script is
+# greyed in the palette until it is turned on. The test build's stand-in APACE (fake_apace) is the program; nothing leaves the PC.
+#   RedSquirrelApp.exe --script tests\ui\runapace.rsui --shots out\ui-shots-runapace
+#   do "apace.use_test_program"          sets the APACE program to the stand-in, as if chosen with Browse (the system dialog is off in scripts)
+#   state keys: apace_status=idle|starting|running|exited|stopped|failed, apace_exit, scripts_allowed=yes|no, script_step=greyed|available
+# maker: focus
+timeout 30
+wait 2
+# Ready: the window has drawn and a repository is open before the first step acts.
+wait ready
+
+# The page: one field for the program, Run and Stop, the log, and the Allow scripts switch (off).
+do "settings.open" page=run_apace
+expect window "Settings"
+expect state settings.page=run_apace
+expect text "APACE program"
+expect item "##apaceRun"
+expect item "##apaceStop"
+expect text "Allow scripts"
+expect state apace_status=idle
+expect state scripts_allowed=no
+expect text "Nothing has run."
+
+# Run the stand-in: running, its output in the log.
+do "apace.use_test_program"
+click "##apaceRun"
+expect text "Status: Running"
+expect state apace_status=running
+expect text "fake_apace listening"
+screenshot "01-running"
+
+# Stop ends it; the log stays.
+click "##apaceStop"
+expect text "Status: Stopped"
+expect state apace_status=stopped
+expect text "fake_apace listening"
+screenshot "02-stopped"
+
+# Scripts off: the Script step is greyed in the palette.
+expect state script_step=greyed
+click "Flows"
+wait 1
+click "New flow"
+expect state view=editor
+expect item "Script"
+expect state script_step=greyed
+
+# Allow scripts on: the step can be added.
+do "settings.open" page=run_apace
+click "##switch"
+expect state scripts_allowed=yes
+expect state script_step=available
+click "Flows"
+wait 1
+expect state view=editor
+click "Script"
+expect item "##canvasnode3"
+screenshot "03-script-added"
+
+# And off again, so the switch is left as it was found.
+do "settings.open" page=run_apace
+click "##switch"
+expect state scripts_allowed=no
+expect state script_step=greyed

@@ -40,8 +40,8 @@ namespace redsquirrel
 		const std::vector<std::string> kPlaceChoices = { "home", "ask", "code", "pr", "git", "tests", "jobs", "flows", "memory", "settings" };
 		const std::vector<std::string> kSectionChoices = { "atlas", "walkthrough", "code", "survey", "wiki" };
 		// Settings pages by name; the number is the page the Settings window keeps.
-		constexpr std::array<std::pair<const char*, int>, 10> kSettingsPages = { { { "models", 0 }, { "connections", 1 }, { "local_model", 2 }, { "changes", 3 },
-			{ "appearance", 4 }, { "usage", 5 }, { "mode", 6 }, { "performance", 7 }, { "data", 8 }, { "agents", 9 } } };
+		constexpr std::array<std::pair<const char*, int>, 11> kSettingsPages = { { { "models", 0 }, { "connections", 1 }, { "local_model", 2 }, { "changes", 3 },
+			{ "appearance", 4 }, { "usage", 5 }, { "mode", 6 }, { "performance", 7 }, { "data", 8 }, { "agents", 9 }, { "run_apace", 10 } } };
 
 		std::string Text(const Json& arguments, const char* name)
 		{
@@ -267,6 +267,7 @@ namespace redsquirrel
 			const std::string slot = RedSquirrelCapabilities::Setting("model_slot");
 			state["model_slot"] = slot.empty() ? "default" : slot;   // local, rules, or the usual models
 		}
+		state.update(settings.ApaceStateJson());   // apace_status, apace_exit, scripts_allowed, script_step
 		state.update(guideMe.StateJson());      // guideme_open, guideme_route, guideme_step, guideme_progress, guideme_step_state.<id>, guideme_problems
 		return state;
 	}
@@ -1494,6 +1495,19 @@ namespace redsquirrel
 						return done("Settings shows " + page);
 					}
 				return no("No page " + page);
+			} });
+		// Run APACE, for tests/ui/runapace.rsui: the stand-in program the test build has, set as if a person had chosen it.
+		hub.Register({ "apace.use_test_program", "Use the test APACE program", "Test hook: sets Settings > Run APACE to the stand-in program the test build has (fake_apace), "
+			"as if it was chosen with Browse. Nothing else can be set this way.", {}, UiActionClass::Change, {},
+			[this, done, no](const Json&)
+			{
+#ifdef REDSQUIRREL_FAKE_APACE
+				const std::filesystem::path program = FromUtf8(REDSQUIRREL_FAKE_APACE);
+				settings.SetApaceProgram(ToUtf8(program));
+				return done("The APACE program is the stand-in " + ToUtf8(program.filename()));
+#else
+				return no("This build has no stand-in program");
+#endif
 			} });
 		// The local model, for the acceptance walk (tests/ui/localmodel.rsui): a stand-in server in the app, a crash, the model slot, an earlier AnswerEval result.
 		hub.Register({ "model.fake_server", "Use a stand-in model server", "Test hook: a stand-in for llama-server inside the app answers with canned, deterministic, streamed text "

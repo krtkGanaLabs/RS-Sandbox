@@ -280,6 +280,12 @@ if(WIN32)
 endif()
 
 add_executable(RedSquirrelApp WIN32 main.cpp RedSquirrel/Platform/RedSquirrelUiScript.cpp ${REDSQUIRREL_ICON} ${REDSQUIRREL_IMGUI_SOURCES})
+# Run APACE's click script (tests/ui/runapace.rsui) starts the stand-in APACE the test build already makes (fake_apace).
+if(TARGET fake_apace)
+    add_dependencies(RedSquirrelApp fake_apace)
+    set_source_files_properties(RedSquirrel/GUI/GUI_RedSquirrelMainWindowActions.cpp PROPERTIES
+        COMPILE_DEFINITIONS "REDSQUIRREL_FAKE_APACE=\"$<TARGET_FILE:fake_apace>\"")
+endif()
 # --script: ImGui's test-engine hooks report every item while it is drawn (RedSquirrelUiScript.cpp). The app only; the
 # host stub and the tests build ImGui without them.
 target_compile_definitions(RedSquirrelApp PRIVATE IMGUI_ENABLE_TEST_ENGINE)

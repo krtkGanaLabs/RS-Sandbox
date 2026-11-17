@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 
@@ -13,6 +14,7 @@
 
 #include "GUI_RedSquirrelWidgets.h"
 #include "RedSquirrelBridge.h"
+#include "RedSquirrelApaceRunner.h"
 
 namespace redsquirrel
 {
@@ -71,12 +73,13 @@ namespace redsquirrel
 		static constexpr int kPerformanceSection = 7;
 		static constexpr int kDataSection = 8;
 		static constexpr int kAgentsSection = 9;
+		static constexpr int kRunApaceSection = 10;
 		void Open() { isOpen = true; }
 		bool IsOpen() const { return isOpen; }
 		void Close() { isOpen = false; }
 		// The dock node it opens in: the reader's place, so Settings is a page like the Atlas, not a window on top.
 		void SetDockTarget(unsigned int dockId) { dockTarget = dockId; }
-		void OpenAt(int page) { section = (page >= 0 && page < 10) ? page : kModeSection; isOpen = true; }   // 10 pages; never index past the names
+		void OpenAt(int page) { section = (page >= 0 && page < 11) ? page : kModeSection; isOpen = true; }   // 11 pages; never index past the names
 		void SetUiCall(UiCall call) { uiCall = std::move(call); }
 		int Section() const { return section; }
 		std::string ExportSettings(const std::filesystem::path& file);   // the notice (also shown on the page)
@@ -93,6 +96,28 @@ namespace redsquirrel
 		UiCall uiCall;   // the section list runs settings.open through it
 		void DrawMode(const RedSquirrelTheme& theme);
 		void DrawAgents(const RedSquirrelTheme& theme);
+		// Run APACE: the one APACE program (an .exe), Run and Stop, its log; and Allow scripts. The runner works on its own thread;
+		// Run and Stop are posted to UiBackground, and the page only draws what the runner reports.
+		void DrawRunApace(const RedSquirrelTheme& theme);
+		struct ApaceNotice
+		{
+			std::mutex mutex;
+			std::string text;               // why Run was refused, shown under the buttons
+			std::atomic<bool> requested{ false };   // Run was clicked and has not been answered yet
+		};
+		std::shared_ptr<ApaceRunner> apaceRunner = std::make_shared<ApaceRunner>();
+		std::shared_ptr<ApaceNotice> apaceNotice = std::make_shared<ApaceNotice>();
+		std::array<char, 512> apaceProgram{};
+		bool apaceLoaded = false;
+		unsigned long long apaceShownRevision = ~0ull;
+		ApaceRunner::Snapshot apaceShown;
+		bool apaceStickToEnd = true;
+	public:
+		// For the ui state and the click scripts (apace_status, apace_exit, scripts_allowed ...).
+		Json ApaceStateJson() const;
+		// Test hook (apace.use_test_program): sets the APACE program as if it was typed.
+		void SetApaceProgram(const std::string& path);
+	private:
 		std::function<std::string()> repositoryFolder;
 		void DrawModels(const RedSquirrelTheme& theme);
 		void SaveModels();
