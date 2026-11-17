@@ -246,6 +246,7 @@ add_library(RSCore STATIC
     Search/RedSquirrelCodeSearch.cpp
     Search/RedSquirrelTrigramIndex.cpp
     Search/RedSquirrelCodeGrepTool.cpp
+    Search/RedSquirrelCodeSearchNode.cpp
     Git/RedSquirrelGitService.cpp
     Index/RedSquirrelCppParser.cpp
     Index/RedSquirrelDocumentSplitter.cpp

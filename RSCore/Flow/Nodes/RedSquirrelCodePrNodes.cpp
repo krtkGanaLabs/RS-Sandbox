@@ -10,6 +10,7 @@
 #include "RedSquirrelAnalysisProviders.h"
 #include "RedSquirrelAnalysisRunner.h"
 #include "RedSquirrelAnalysisSetup.h"
+#include "RedSquirrelCodeSearchNode.h"
 #include "RedSquirrelCompileDb.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelStaticChecks.h"
@@ -528,6 +529,7 @@ namespace redsquirrel
 	void RegisterCodePrNodes(FlowRegistry& registry)
 	{
 		registry.Register<NodeCodeFind>("Code/Find");
+		RegisterCodeSearchNode(registry);
 		registry.Register<NodeCodeCallers>("Code/Callers");
 		registry.Register<NodeCodeCallees>("Code/Callees");
 		registry.Register<NodeCodeExplain>("Code/Explain");
@@ -584,6 +586,7 @@ namespace redsquirrel
 
 	void RegisterCodePrSpecs(NodeSpecRegistry& specs)
 	{
+		RegisterCodeSearchSpec(specs);
 		specs.Register(CodeSpec<NodeCodeFind>("Code/Find",
 			{ CodePort("query", "Query", PortType::Text, "from", false, "Names or words; else the Query setting is used") },
 			{ CodePort("hits", "Hits", PortType::List, "into", false, "One line per hit: kind name path:line") }));
