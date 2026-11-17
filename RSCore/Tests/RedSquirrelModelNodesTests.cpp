@@ -8,6 +8,9 @@
 #include "RedSquirrelModelNodes.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelRecordedTransport.h"
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+#include "TestBench/Support.h"
+#endif
 
 using namespace redsquirrel;
 
@@ -192,4 +195,67 @@ TEST_F(ModelNodesTest, ScriptRunsOnlyInsideTheRepositoryAfterAnApproval)
 		GTEST_SKIP() << "this PC's script policy (AllSigned) blocks the unsigned test script, as it should";
 	EXPECT_EQ(result.outputPin, kPin1) << result.message;
 	EXPECT_NE(context.values["scriptOutput"].find("checked X"), std::string::npos);
+}
+
+namespace
+{
+	// Scripts are off or on for one test; the process-wide switch is put back after.
+	class ScriptsSwitch
+	{
+	public:
+		explicit ScriptsSwitch(bool allowed) : before(ScriptsAllowed()) { SetScriptsAllowed(allowed); }
+		~ScriptsSwitch() { SetScriptsAllowed(before); }
+	private:
+		bool before;
+	};
+}
+
+TEST_F(ModelNodesTest, ScriptStepIsRefusedWhileScriptsAreOffAndAllowedWhenOn)
+{
+	const std::filesystem::path root = std::filesystem::temp_directory_path() / "redsquirrel_script_off";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root / "tools");
+	std::ofstream(root / "tools" / "check.ps1") << "exit 0\n";
+	services.root = root;
+	context.values[kApprovedValue] = "yes";
+	FlowNode* script = Make("NodeScript", { { "path", "tools/check.ps1" } });
+	{
+		const ScriptsSwitch off(false);
+		const NodeResult refused = script->Execute(context);
+		EXPECT_EQ(refused.state, NodeState::Error);
+		EXPECT_NE(refused.message.find("Scripts are off"), std::string::npos) << "even approved, with a good script";
+		const std::vector<std::string> problems = script->Problems();
+		ASSERT_FALSE(problems.empty());
+		EXPECT_EQ(problems.front(), ScriptsOffReason()) << "the inspector shows why the step is greyed";
+		const ProcessResult shell = RunProcess("powershell", { "-NoProfile", "-Command", "exit 0" }, root, {}, std::chrono::seconds(5));
+		EXPECT_FALSE(shell.Succeeded());
+		EXPECT_NE(shell.errors.find("Scripts are off"), std::string::npos);
+		EXPECT_FALSE(RunProcess("cmd.exe", { "/c", "exit 0" }, root, {}, std::chrono::seconds(5)).Succeeded());
+		ChildProcess child;
+		std::string error;
+		EXPECT_FALSE(child.Start((root / "tools" / "check.ps1").string(), {}, root, error));
+		EXPECT_NE(error.find("Scripts are off"), std::string::npos);
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+		const testbench::ProcessOutput suiteScript = testbench::RunProgram({ "powershell.exe", "-NoProfile", "-File", "x.ps1" }, root, std::chrono::seconds(5));
+		EXPECT_FALSE(suiteScript.started) << "a TestBench suite's script step is refused too";
+		EXPECT_NE(suiteScript.output.find("Scripts are off"), std::string::npos);
+#endif
+	}
+	{
+		const ScriptsSwitch on(true);
+		EXPECT_TRUE(script->Problems().empty());
+		std::filesystem::remove(root / "tools" / "check.ps1");
+		const NodeResult allowed = script->Execute(context);   // past the switch: it now stops at the missing file, as before
+		EXPECT_NE(allowed.message.find("No script at"), std::string::npos) << allowed.message;
+		context.values.erase(kApprovedValue);
+		EXPECT_NE(script->Execute(context).message.find("approved"), std::string::npos) << "approval is still needed when scripts are on";
+	}
+}
+
+TEST(ScriptPolicy, NamesTheInterpretersAndScriptFilesButNotPrograms)
+{
+	for (const char* script : { "powershell", "PowerShell.exe", "pwsh", "cmd.exe", "C:\\Windows\\System32\\cmd.exe", "wscript.exe", "bash", "sh", "run.ps1", "build.CMD", "x.bat" })
+		EXPECT_TRUE(IsScriptProgram(script)) << script;
+	for (const char* program : { "git", "APACE.exe", "C:\\APACE\\APACE.exe", "rs", "fake_apace", "shell32.exe" })
+		EXPECT_FALSE(IsScriptProgram(program)) << program;
 }

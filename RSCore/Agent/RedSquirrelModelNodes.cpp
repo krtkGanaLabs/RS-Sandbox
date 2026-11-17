@@ -336,8 +336,15 @@ namespace redsquirrel
 		AddProperty({ "output", "Writes", PropertyKind::Text, "scriptOutput", {}, "The value that gets what it printed" });
 	}
 
+	std::string ScriptsOffReason()
+	{
+		return "Scripts are off. Turn on Allow scripts in Settings > Run APACE to use the Run script step.";
+	}
+
 	NodeResult NodeScript::Execute(FlowContext& context)
 	{
+		if (!ScriptsAllowed())
+			return NodeResult(ScriptsOffReason());
 		const AgentServices* services = context.services;
 		if (services == nullptr || services->root.empty())
 			return "This flow needs the repository's folder; start it from the app or rs";
@@ -375,9 +382,12 @@ namespace redsquirrel
 
 	std::vector<std::string> NodeScript::Problems() const
 	{
+		std::vector<std::string> problems;
+		if (!ScriptsAllowed())
+			problems.push_back(ScriptsOffReason());
 		const std::string path = Text("path");
 		if (path.size() < 5 || path.substr(path.size() - 4) != ".ps1")
-			return { "the script must be a .ps1 file" };
-		return {};
+			problems.push_back("the script must be a .ps1 file");
+		return problems;
 	}
 }

@@ -17,6 +17,8 @@
 #include "imgui_internal.h"   // BringWindowToDisplayFront, for Flows over the chat and the reader
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelAgentLoopNode.h"
+#include "RedSquirrelModelNodes.h"
+#include "RedSquirrelProcess.h"
 #include "IconsFontAwesome7.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 
@@ -2118,12 +2120,18 @@ namespace redsquirrel
 				ImGui::TextDisabled("%s", CategoryTitle(heading).c_str());
 			}
 			const std::string label = std::string(SpecIcon(*spec)) + "  " + spec->title;
+			// Run script is greyed while Allow scripts is off, with the reason on hover.
+			const bool scriptsOff = (spec->type == "NodeScript" && !ScriptsAllowed());
+			ImGui::BeginDisabled(scriptsOff);
 			if (ImGui::Selectable(label.c_str()))
 				AddFromSpec(*spec, at);
-			if (ImGui::IsItemHovered())
+			ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(scriptsOff ? ImGuiHoveredFlags_AllowWhenDisabled : ImGuiHoveredFlags_None))
 			{
-				about = spec->summary;
-				if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+				about = scriptsOff ? ScriptsOffReason() : spec->summary;
+				if (scriptsOff)
+					ImGui::SetTooltip("%s", ScriptsOffReason().c_str());
+				else if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
 					SpecCard(*spec);
 			}
 		}
@@ -2281,7 +2289,10 @@ namespace redsquirrel
 			TextDisabledWrapped("%s", matches[static_cast<size_t>(quickIndex)]->summary.c_str());
 		if (chosen != nullptr)
 		{
-			QuickAddChosen(*chosen);
+			if (chosen->type == "NodeScript" && !ScriptsAllowed())
+				Note(ScriptsOffReason());   // greyed in the palette: not added while Allow scripts is off
+			else
+				QuickAddChosen(*chosen);
 			ImGui::CloseCurrentPopup();
 		}
 		ImGui::EndPopup();

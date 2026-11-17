@@ -88,6 +88,9 @@ namespace redsquirrel
 		std::vector<std::string> Problems() const override;
 	};
 
+	// Why the Run script step cannot run while Allow scripts (Settings > Run APACE) is off; shown in the palette, the inspector and the run.
+	std::string ScriptsOffReason();
+
 	class NodeScript : public FlowNode
 	{
 	public:
