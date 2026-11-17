@@ -8,6 +8,7 @@
 #include "RSCore.h"
 #include "RedSquirrelAppSettings.h"
 #include "RedSquirrelMigrations.h"
+#include "RedSquirrelProcess.h"
 
 using namespace redsquirrel;
 
@@ -200,4 +201,22 @@ TEST_F(StorageTest, PerformanceSettingsShapeTheIndexSettings)
 	EXPECT_EQ(fromHost.parseThreads, 2);
 	EXPECT_FALSE(fromHost.watch);
 	EXPECT_FALSE(WriteSetting(config, "index_threads", "9").empty());
+}
+
+TEST_F(StorageTest, AllowScriptsIsOffByDefaultAndFollowsTheSetting)
+{
+	AppConfigStore& config = RSCore::Instance().AppConfig();
+	const bool before = ScriptsAllowed();
+	EXPECT_EQ(ReadSetting(config, "allow_scripts"), "no");
+	ApplyScriptSettings(config);
+	EXPECT_FALSE(ScriptsAllowed());
+	EXPECT_TRUE(WriteSetting(config, "allow_scripts", "yes").empty());
+	EXPECT_TRUE(ScriptsAllowed());
+	EXPECT_TRUE(WriteSetting(config, "allow_scripts", "no").empty());
+	EXPECT_FALSE(ScriptsAllowed());
+	EXPECT_FALSE(WriteSetting(config, "allow_scripts", "maybe").empty());
+	EXPECT_TRUE(IsSecretSettingKey("allow_scripts")) << "kept out of exports and imports, so a settings file cannot turn scripts on";
+	EXPECT_TRUE(WriteSetting(config, "apace_program", "C:\\APACE\\APACE.exe").empty());
+	EXPECT_EQ(ReadSetting(config, "apace_program"), "C:\\APACE\\APACE.exe");
+	SetScriptsAllowed(before);
 }

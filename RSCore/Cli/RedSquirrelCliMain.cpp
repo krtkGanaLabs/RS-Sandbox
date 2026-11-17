@@ -503,6 +503,7 @@ int main(int argc, char** argv)
 		LogToFile(dataFolder / "redsquirrel-mcp.log");   // stdout is the protocol: the log goes to a file only
 	RSCore& core = RSCore::Instance();
 	core.Start(settings);
+	ApplyScriptSettings(core.AppConfig());   // Allow scripts is off unless a person turned it on
 
 	if (options.command == "log")
 		return ShowLog(options, dataFolder / "Activity", core.AppConfig());

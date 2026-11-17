@@ -34,6 +34,10 @@ namespace redsquirrel
 	// and when changed files are picked up. Read once at start. cores 0 asks the machine.
 	void ApplyPerformanceSettings(AppConfigStore& config, IndexSettings& index, unsigned int cores = 0);
 
+	// allow_scripts (default off) into the process layer: while it is off, no PowerShell, cmd or shell script starts. The app and rs
+	// call it once after the core starts; WriteSetting keeps it current. Tests that never call it keep scripts allowed.
+	void ApplyScriptSettings(AppConfigStore& config);
+
 	// Settings › Ask: ask_use_grep into the retrieval settings the host passes. Read at start and after a change.
 	void ApplyRetrievalSettings(AppConfigStore& config, RetrievalSettings& retrieval);
 

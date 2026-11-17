@@ -149,6 +149,8 @@ RedSquirrelBridge::RedSquirrelBridge(const CoreSettings& settings) {
     try {
         if (!RSCore::Instance().IsRunning())
             RSCore::Instance().Start(settings);
+        if (RSCore::Instance().IsRunning())
+            ApplyScriptSettings(RSCore::Instance().AppConfig());   // Allow scripts is off unless a person turned it on
     } catch (const std::exception& problem) {
         startup_error_ = std::string("RedSquirrel's core could not start: ") + problem.what();
     }

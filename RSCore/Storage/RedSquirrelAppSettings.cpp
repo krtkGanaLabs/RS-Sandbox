@@ -6,6 +6,7 @@
 #include <sstream>
 #include <thread>
 
+#include "RedSquirrelProcess.h"
 #include "RedSquirrelSchemas.h"
 #include "RedSquirrelUserData.h"
 
@@ -99,6 +100,9 @@ namespace redsquirrel
 			{ "mcp_enabled", "Let an outside agent (Claude Code, Copilot) work through RedSquirrel's MCP server (rs mcp-agent over stdio): it gets the packet, starts jobs, uses the job's tools inside the job's worktree and hands in a result. Off: the server answers initialize and refuses every tool", { "on", "off" }, "off" },
 			{ "agent_task_mode_default", "How a new Task job runs: step (a confirm card between steps, the default) or auto (all steps, then one review of the commits; it still stops and asks on a failing check, a budget, an approve-class tool and before your branch moves)", { "step", "auto" }, "step" },
 			{ "merge_resolver", "Who resolves the conflicts of Merge agent branch: rules (whitespace, identical change, include order; anything else stops with Needs you). v1 has no other resolver", { "rules" }, "rules" },
+			{ "apace_program", "The APACE program (an .exe) that Run APACE in Settings starts; empty for none. It is started as it is, with no arguments and no shell", {}, "" },
+			{ "allow_scripts", "Let flows and tools run PowerShell, cmd or shell scripts. Off by default; only a person in Settings turns it on (not rs set_setting, not an imported settings file)",
+				{ "yes", "no" }, "no" },
 			{ "workspace_folder", "The folder whose repositories the side bar lists; empty for the default", {}, "" },
 		};
 		return definitions;
@@ -137,6 +141,8 @@ namespace redsquirrel
 		if (value.find_first_of("\r\n") != std::string::npos || value.size() > 200)
 			return (key + " takes one short line");
 		config.Set(key, value);
+		if (key == "allow_scripts")
+			SetScriptsAllowed(value == "yes");
 		// The app keeps every setting in UserData/settings.json too, so a lost database loses none of them.
 		if (UserDataStore& data = UserDataStore::Instance(); data.IsOpen())
 			MirrorSetting(data, key, value);
@@ -160,6 +166,11 @@ namespace redsquirrel
 			index.watchIntervalSeconds = std::stod(ReadSetting(config, "atlas_refresh_minutes")) * 60.0;
 	}
 
+	void ApplyScriptSettings(AppConfigStore& config)
+	{
+		SetScriptsAllowed(ReadSetting(config, "allow_scripts") == "yes");
+	}
+
 	void ApplyRetrievalSettings(AppConfigStore& config, RetrievalSettings& retrieval)
 	{
 		retrieval.askUseGrep = (ReadSetting(config, "ask_use_grep") != "off");
@@ -179,6 +190,8 @@ namespace redsquirrel
 	{
 		std::string lower = key;
 		std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+		if (lower == "allow_scripts")
+			return true;   // a switch for what may run on this PC: kept out of exports, imports and the mirror like a secret
 		for (const char* word : { "token", "password", "secret", "apikey", "api_key", "credential" })
 			if (lower.find(word) != std::string::npos)
 				return true;
