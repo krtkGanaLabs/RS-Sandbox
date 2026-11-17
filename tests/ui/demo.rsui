@@ -81,8 +81,9 @@ do "pr.review_branch" branch=story/2110-soft-limit
 do "pr.view" view=reviews page=merge
 wait 2
 expect state view=reviews
-scroll down 40
-expect text "Comments"
+hover "Draft PR description"
+scroll down 60
+expect text "1 active"
 expect text "Should the refusal also log the requested target?"
 expect text "1 resolved"
 screenshot "10-pr-threads"
