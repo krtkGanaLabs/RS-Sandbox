@@ -161,7 +161,7 @@ RedSquirrelBridge::RedSquirrelBridge(const CoreSettings& settings) {
             SetThreadRoleName("settings warm-up");
             static const char* const keys[] = { "model_mode", "model_slot", "layout_built_for", "show_model_flows", "show_labs", "chat_layout", "companion",
                 "ask_at_start", "ask_context_panel", "index_at_start", "git_auto_fetch", "local_model", "log_detail", "apply_mode", "providers",
-                "quick_model", "strong_model", "mcp_enabled", "review_on_switch", "review_source", "screenshot_copy", "atlas_refresh",
+                "quick_model", "strong_model", "mcp_enabled", "allow_scripts", "apace_program", "review_on_switch", "review_source", "screenshot_copy", "atlas_refresh",
                 "ado_sync", "ado_team", "ado_organisation", "ado_project", "ado_replay_folder", "github_repository", "workspace_folder",
                 "wiki_folder", "wiki_guidelines", "activity_history", "agent_api", "agent_build_timeout_seconds", "agent_task_mode_default",
                 "agent_test_timeout_seconds", "brief_asks_page", "nightly_enabled", "nightly_repo", "nightly_time", "nightly_days",
