@@ -9,6 +9,7 @@
 #include "RedSquirrelAgentMergeFlow.h"
 #include "RedSquirrelAgentNodes.h"
 #include "RedSquirrelAgentTools.h"
+#include "RedSquirrelFixtureCache.h"
 #include "RedSquirrelFlowLint.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelPresetLibrary.h"
@@ -39,16 +40,20 @@ namespace
 			std::filesystem::remove_all(folder);
 			repo = folder / "repo";
 			data = folder / "data";
-			std::filesystem::create_directories(repo);
-			std::filesystem::create_directories(data);
-			Git(repo, { "init", "-q", "-b", "main" });
-			Git(repo, { "config", "user.name", "Test Person" });
-			Git(repo, { "config", "user.email", "person@example.com" });
-			Git(repo, { "config", "core.autocrlf", "false" });
-			Write(repo, "README.txt", "start\n");
-			Write(repo, "src/Shared.cpp", "#include <alpha>\n#include <delta>\n\nint Shared()\n{\n\treturn 1;\n}\n");
-			Git(repo, { "add", "." });
-			Git(repo, { "commit", "-q", "-m", "chore: start" });
+			testing_support::FixtureCopy("agentmerge-start", [this](const std::filesystem::path& template_)
+				{
+					const std::filesystem::path templateRepo = template_ / "repo";
+					std::filesystem::create_directories(templateRepo);
+					std::filesystem::create_directories(template_ / "data");
+					Git(templateRepo, { "init", "-q", "-b", "main" });
+					Git(templateRepo, { "config", "user.name", "Test Person" });
+					Git(templateRepo, { "config", "user.email", "person@example.com" });
+					Git(templateRepo, { "config", "core.autocrlf", "false" });
+					Write(templateRepo, "README.txt", "start\n");
+					Write(templateRepo, "src/Shared.cpp", "#include <alpha>\n#include <delta>\n\nint Shared()\n{\n\treturn 1;\n}\n");
+					Git(templateRepo, { "add", "." });
+					Git(templateRepo, { "commit", "-q", "-m", "chore: start" });
+				}, folder);
 		}
 
 		void TearDown() override

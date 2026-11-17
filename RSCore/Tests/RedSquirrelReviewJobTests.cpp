@@ -5,6 +5,7 @@
 #include <set>
 
 #include "RedSquirrelAgentBranch.h"
+#include "RedSquirrelFixtureCache.h"
 #include "RedSquirrelReviewEval.h"
 #include "RedSquirrelReviewJob.h"
 
@@ -22,9 +23,7 @@ namespace
 				GTEST_SKIP() << "no bash here";
 			folder = std::filesystem::temp_directory_path() / ("redsquirrel_reviewjob_" + std::to_string(counter++));
 			std::filesystem::remove_all(folder);
-			std::filesystem::create_directories(folder);
-			const std::string command = std::string("bash \"") + REDSQUIRREL_FOCUS_REPO_SCRIPT + "\" \"" + folder.string() + "\" > /dev/null 2>&1";
-			ASSERT_EQ(std::system(command.c_str()), 0);
+			ASSERT_TRUE(testing_support::FixtureFromBashScript(REDSQUIRREL_FOCUS_REPO_SCRIPT, folder));
 			repo = folder / "focus-demo";
 			std::string error;
 			cases = ReadReviewCases(REDSQUIRREL_REVIEWS, error);

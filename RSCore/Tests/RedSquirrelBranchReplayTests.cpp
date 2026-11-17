@@ -8,6 +8,7 @@
 #include "RedSquirrelBranchReplay.h"
 #include "RedSquirrelCommandRegistry.h"
 #include "RedSquirrelDefaultFlows.h"
+#include "RedSquirrelFixtureCache.h"
 #include "RedSquirrelFlowRun.h"
 #include "RedSquirrelGitPlace.h"
 #include "RedSquirrelProcess.h"
@@ -29,19 +30,30 @@ namespace
 	protected:
 		void SetUp() override
 		{
-			folder = std::filesystem::temp_directory_path() / ("redsquirrel_replay_" + std::string(::testing::UnitTest::GetInstance()->current_test_info()->name()));
-			std::filesystem::remove_all(folder);
-			std::filesystem::create_directories(folder / "origin");
-			GitIn("origin", { "init", "-q", "-b", "master" });
-			Identity("origin");
-			WriteIn("origin", "a.txt", "one\ntwo\nthree\n");
-			WriteIn("origin", "b.txt", "b\n");
-			WriteIn("origin", "c.txt", "c\n");
-			GitIn("origin", { "add", "." });
-			GitIn("origin", { "commit", "-q", "-m", "chore: start" });
-			RunProcess("git", { "clone", "-q", "-c", "core.autocrlf=false", "origin", "work" }, folder);   // bytes as written, whatever the machine's autocrlf says
-			Identity("work");
-			GitIn("work", { "checkout", "-q", "-b", "feature" });
+			const std::filesystem::path testFolder = TestFolder();
+			std::filesystem::remove_all(testFolder);
+			// The server repository and the clone are built once; the clone's remote is pointed at this test's own origin folder.
+			testing_support::FixtureCopy("branchreplay-start", [this](const std::filesystem::path& template_)
+				{
+					folder = template_;
+					std::filesystem::create_directories(folder / "origin");
+					GitIn("origin", { "init", "-q", "-b", "master" });
+					Identity("origin");
+					WriteIn("origin", "a.txt", "one\ntwo\nthree\n");
+					WriteIn("origin", "b.txt", "b\n");
+					WriteIn("origin", "c.txt", "c\n");
+					GitIn("origin", { "add", "." });
+					GitIn("origin", { "commit", "-q", "-m", "chore: start" });
+					RunProcess("git", { "clone", "-q", "-c", "core.autocrlf=false", "origin", "work" }, folder);   // bytes as written, whatever the machine's autocrlf says
+					Identity("work");
+					GitIn("work", { "checkout", "-q", "-b", "feature" });
+				}, testFolder);
+			folder = testFolder;
+		}
+
+		static std::filesystem::path TestFolder()
+		{
+			return (std::filesystem::temp_directory_path() / ("redsquirrel_replay_" + std::string(::testing::UnitTest::GetInstance()->current_test_info()->name())));
 		}
 
 		void TearDown() override { std::filesystem::remove_all(folder); }

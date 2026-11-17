@@ -4,6 +4,7 @@
 #include <fstream>
 
 #include "RedSquirrelAgentBranch.h"
+#include "RedSquirrelFixtureCache.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProcess.h"
 
@@ -21,15 +22,19 @@ namespace
 			std::filesystem::remove_all(folder);
 			repo = folder / "repo";
 			data = folder / "data";
-			std::filesystem::create_directories(repo);
-			std::filesystem::create_directories(data);
-			Git({ "init", "-q", "-b", "main" });
-			Git({ "config", "user.name", "Test Person" });
-			Git({ "config", "user.email", "person@example.com" });
-			Git({ "config", "core.autocrlf", "false" });
-			Write("README.txt", "start\n");
-			Git({ "add", "." });
-			Git({ "commit", "-q", "-m", "chore: start" });
+			testing_support::FixtureCopy("agentbranch-start", [this](const std::filesystem::path& template_)
+				{
+					const std::filesystem::path templateRepo = template_ / "repo";
+					std::filesystem::create_directories(templateRepo);
+					std::filesystem::create_directories(template_ / "data");
+					Git({ "init", "-q", "-b", "main" }, templateRepo);
+					Git({ "config", "user.name", "Test Person" }, templateRepo);
+					Git({ "config", "user.email", "person@example.com" }, templateRepo);
+					Git({ "config", "core.autocrlf", "false" }, templateRepo);
+					std::ofstream(templateRepo / "README.txt", std::ios::binary) << "start\n";
+					Git({ "add", "." }, templateRepo);
+					Git({ "commit", "-q", "-m", "chore: start" }, templateRepo);
+				}, folder);
 		}
 
 		void TearDown() override

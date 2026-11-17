@@ -5,6 +5,7 @@
 
 #include "RedSquirrelAgentBranch.h"
 #include "RedSquirrelBisectJob.h"
+#include "RedSquirrelFixtureCache.h"
 
 using namespace redsquirrel;
 
@@ -23,17 +24,54 @@ namespace
 		std::filesystem::path path;
 	};
 
-	// A repository with one commit; false when git is not there.
-	bool MakeRepo(const std::filesystem::path& repo)
+	const char* const kNoGit = "git is not available";
+
+	// A repository with one commit and the stub range of 10 commits on "stub/bisect-range" in it, built once per process and copied
+	// (the range needs a git process per commit); kNoGit as the error when git is not there. The shas of the range stay the same in every copy.
+	BisectSeed SeededRepository(const Folder& folder)
 	{
-		if (!AgentGit(repo, { "init", "-q" }).ok)
-			return false;
+		testing_support::FixtureCopy("bisectjob-stub-range-10", [](const std::filesystem::path& template_)
+			{
+				const std::filesystem::path repo = template_ / "repo";
+				std::filesystem::create_directories(repo);
+				std::ofstream seedFile(template_ / "seed.txt", std::ios::binary);
+				if (!AgentGit(repo, { "init", "-q" }).ok)
+				{
+					seedFile << "error\n" << kNoGit << "\n";
+					return;
+				}
+				{
+					std::ofstream file(repo / "README.md");
+					file << "base\n";
+				}
+				AgentGit(repo, { "add", "--", "README.md" });
+				if (!AgentGit(repo, { "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "chore: base" }).ok)
+				{
+					seedFile << "error\n" << kNoGit << "\n";
+					return;
+				}
+				const BisectSeed made = BisectSeedStubRange(template_ / "data", repo, "HEAD", "stub/bisect-range", 10);
+				seedFile << (made.error.empty() ? "ok" : "error") << "\n" << (made.error.empty() ? made.base : made.error) << "\n";
+				for (const std::string& sha : made.shas)
+					seedFile << sha << "\n";
+			}, folder.path);
+		std::ifstream seedFile(folder.path / "seed.txt", std::ios::binary);
+		BisectSeed seed;
+		seed.branch = "stub/bisect-range";
+		std::string state;
+		std::string line;
+		std::getline(seedFile, state);
+		std::getline(seedFile, line);
+		if (state != "ok")
 		{
-			std::ofstream file(repo / "README.md");
-			file << "base\n";
+			seed.error = line;
+			return seed;
 		}
-		AgentGit(repo, { "add", "--", "README.md" });
-		return AgentGit(repo, { "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "chore: base" }).ok;
+		seed.base = line;
+		while (std::getline(seedFile, line))
+			if (!line.empty())
+				seed.shas.push_back(line);
+		return seed;
 	}
 
 	BisectJobHandle RunJob(const Folder& folder, const BisectScript& script, const std::string& good, const std::string& bad, const std::string& test = "Axis.Retrigger")
@@ -54,8 +92,8 @@ namespace
 }
 
 #define REQUIRE_GIT_SEED(folder, seed) \
-	if (!MakeRepo((folder).path / "repo")) GTEST_SKIP() << "git is not available"; \
-	const BisectSeed seed = BisectSeedStubRange((folder).path / "data", (folder).path / "repo", "HEAD", "stub/bisect-range", 10); \
+	const BisectSeed seed = SeededRepository(folder); \
+	if (seed.error == kNoGit) GTEST_SKIP() << kNoGit; \
 	ASSERT_EQ(seed.error, "");
 
 TEST(BisectJob, FindsTheFirstBadCommitSkippingTheOneThatDoesNotBuild)

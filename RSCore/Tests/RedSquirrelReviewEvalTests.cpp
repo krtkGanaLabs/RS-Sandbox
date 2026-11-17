@@ -5,6 +5,7 @@
 #include <fstream>
 #include <thread>
 
+#include "RedSquirrelFixtureCache.h"
 #include "RedSquirrelReviewEval.h"
 
 using namespace redsquirrel;
@@ -240,9 +241,7 @@ TEST(ReviewEval, TheExpectedLinesAreInTheFixtureBranches)
 	if (std::system("bash --version > /dev/null 2>&1") != 0)
 		GTEST_SKIP() << "no bash here";
 	Folder folder;
-	std::filesystem::create_directories(folder.path);
-	const std::string command = std::string("bash \"") + REDSQUIRREL_FOCUS_REPO_SCRIPT + "\" \"" + folder.path.string() + "\" > /dev/null 2>&1";
-	ASSERT_EQ(std::system(command.c_str()), 0);
+	ASSERT_TRUE(testing_support::FixtureFromBashScript(REDSQUIRREL_FOCUS_REPO_SCRIPT, folder.path));
 	const std::filesystem::path repo = folder.path / "focus-demo";
 	std::string error;
 	for (const ReviewCase& reviewCase : ReadReviewCases(REDSQUIRREL_REVIEWS, error))
