@@ -117,20 +117,10 @@ namespace redsquirrel
 		if (snapshot.uncommitted > 0)
 			TextColoredWrapped(muted, "%d changed %s, not committed", snapshot.uncommitted, snapshot.uncommitted == 1 ? "file" : "files");
 
-		if (IconButton(theme, "fetch", git.Fetching() ? ICON_FA_SPINNER : ICON_FA_ROTATE, "Fetch now: updates the remote branches only. Your files and your branch are not touched.",
-				!git.Fetching()))
-			git.FetchNow();
-		ImGui::SameLine();
+		// Fetching has one control and one status, in the Git place (top row); here the disabled pull and push stay, and a failure shows.
 		IconButton(theme, "pull", ICON_FA_ARROW_DOWN, "Pull in your own tool: you may be in the middle of something here.", false);
 		ImGui::SameLine();
 		IconButton(theme, "push", ICON_FA_LOCK, "Push is off in this phase; review branches stay on this PC.", false);
-		ImGui::SameLine();
-		ImGui::AlignTextToFramePadding();
-		const long long every = git.AutoFetchEvery().count();
-		std::string fetchNote = snapshot.lastFetch.empty() ? std::string("never fetched") : "fetched " + snapshot.lastFetch;
-		if (every > 0)
-			fetchNote = "auto " + std::to_string(every / 60) + " min · " + fetchNote;
-		TextColoredWrapped(muted, "%s", fetchNote.c_str());
 		if (const std::string error = git.LastError(); !error.empty())
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", error.c_str());
 
@@ -189,7 +179,7 @@ namespace redsquirrel
 		if (!counts.empty())
 			counts = "   " + counts;
 		// The branch's name cut to the chip with an ellipsis, its counts always whole (the full name is in the tooltip).
-		const float buttonWidth = (std::max)(1.0f, ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() * 1.3f);
+		const float buttonWidth = (std::max)(1.0f, ImGui::GetContentRegionAvail().x);
 		const float room = buttonWidth - ImGui::GetStyle().FramePadding.x * 2.0f - ImGui::CalcTextSize(counts.c_str()).x;
 		label = FitToWidth(label, room) + counts;
 		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface1)));
@@ -200,12 +190,12 @@ namespace redsquirrel
 		if (ImGui::IsItemHovered())
 		{
 			const std::string story = BranchStory(snapshot.branch);
-			ImGui::SetTooltip("Branches: %s against %s%s. Click for the list.", snapshot.branch.c_str(), snapshot.base.c_str(),
-				story.empty() ? "" : ("\nStory " + story).c_str());
+			const std::string error = git.LastError();
+			const std::string fetchState = git.Fetching() ? "Fetching..." : !error.empty() ? "Fetch failed: " + error
+				: snapshot.lastFetch.empty() ? std::string("Never fetched") : "Fetched " + snapshot.lastFetch;
+			ImGui::SetTooltip("Branches: %s against %s%s.\n%s (fetch in the Git place). Click for the list.", snapshot.branch.c_str(), snapshot.base.c_str(),
+				story.empty() ? "" : ("\nStory " + story).c_str(), fetchState.c_str());
 		}
-		ImGui::SameLine();
-		if (IconButton(theme, "chipFetch", git.Fetching() ? ICON_FA_SPINNER : ICON_FA_ROTATE, "Fetch now", !git.Fetching()))
-			git.FetchNow();
 		if (open)
 			ImGui::OpenPopup("##branchPicker");
 		std::string picked;

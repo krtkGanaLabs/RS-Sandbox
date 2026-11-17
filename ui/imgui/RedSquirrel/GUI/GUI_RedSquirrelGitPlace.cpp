@@ -468,22 +468,7 @@ namespace redsquirrel
 			ImGui::SameLine();
 			KeyValue(theme, remote.name.c_str(), remote.url, codeFont);
 		}
-		if (data.fetching)
-		{
-			ImGui::TextDisabled(ICON_FA_SPINNER "  Fetching...");
-			ImGui::SameLine();
-			if (SecondaryButton(theme, ICON_FA_STOP "  Stop##gitFetch"))
-				StopFetch();
-		}
-		else
-		{
-			if (!data.overview.remotes.empty() && SecondaryButton(theme, ICON_FA_ROTATE "  Fetch##gitFetch"))
-				ChooseVia(uiCall, "git.fetch", nlohmann::json::object(), [&] { Fetch(); });
-			ImGui::SameLine();
-			const bool fetched = !data.overview.lastFetch.empty();
-			StateChip(theme, fetched ? ("fetched " + data.overview.lastFetch).c_str() : "never fetched", fetched ? ChipState::Ok : ChipState::Neutral, icons::Sync);
-		}
-		TextDisabledWrapped("Fetch only brings the server's branches; it signs in through your own git and credential manager.");
+		TextDisabledWrapped("Fetch (at the top) brings only the server's branches; it signs in through your own git and credential manager.");
 		GroupSeparator(theme);
 		// Azure DevOps: as Settings > Connections has it; the token is never shown.
 		SectionLabel(theme, "Azure DevOps");
@@ -1131,9 +1116,35 @@ namespace redsquirrel
 				const int pickedPage = pageOfTab[(std::clamp)(pickedTab, 0, 3)];
 				ChooseVia(uiCall, "git.page", { { "page", PageNames()[static_cast<std::size_t>(pickedPage)] } }, [&] { page = pickedPage; });
 			}
+			// The one fetch control of the app, with its status on the same line: last fetched, running, or failed. Without a remote
+			// there is nothing to fetch, so the button only reads the repository again.
 			ImGui::SameLine();
-			if (SecondaryButton(theme, ICON_FA_ROTATE "  Refresh##git"))
-				Refresh();
+			if (data.fetching)
+			{
+				if (SecondaryButton(theme, ICON_FA_STOP "  Stop##gitFetch"))
+					StopFetch();
+				ImGui::SameLine();
+				StateChip(theme, "fetching...", ChipState::Info, icons::Sync);
+			}
+			else
+			{
+				const bool hasRemote = !data.overview.remotes.empty();
+				if (SecondaryButton(theme, hasRemote ? ICON_FA_ROTATE "  Fetch##gitFetch" : ICON_FA_ROTATE "  Refresh##gitFetch"))
+				{
+					if (hasRemote)
+						ChooseVia(uiCall, "git.fetch", nlohmann::json::object(), [&] { Fetch(); });
+					else
+						Refresh();
+				}
+				if (hasRemote)
+				{
+					ImGui::SameLine();
+					const bool failed = !data.noticeOk && data.notice.rfind("Fetch: ", 0) == 0;
+					const bool fetched = !data.overview.lastFetch.empty();
+					StateChip(theme, failed ? "fetch failed" : fetched ? ("fetched " + data.overview.lastFetch).c_str() : "never fetched",
+						failed ? ChipState::Warn : fetched ? ChipState::Ok : ChipState::Neutral, icons::Sync);
+				}
+			}
 			if (!data.busy.empty())
 			{
 				ImGui::SameLine();
