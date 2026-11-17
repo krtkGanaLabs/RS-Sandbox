@@ -8,6 +8,8 @@
 #include <filesystem>
 #include <mutex>
 #include <thread>
+#include <array>
+#include <cstdio>
 
 #include "RSCore.h"
 #include "RedSquirrelAdoSync.h"
@@ -215,4 +217,211 @@ TEST_F(AdoSyncStubTest, AOneOffReadWhileOffIsNotStoppedByTheOffSwitch)
 	ASSERT_TRUE(WaitFor([&] { return sync.Snapshot()->triedAt > 0 && !sync.Status().syncing; }));
 	EXPECT_EQ(sync.Snapshot()->error, "ADO answered 500") << "it ran to the end, not 'stopped'";
 	EXPECT_TRUE(store->Load(repository.id).has_value()) << "a finished pass is saved";
+}
+
+// Timing of a whole replay sync of the recorded world (threading slice B5). Prints, asserts only that it worked.
+#ifdef REDSQUIRREL_WORLD_ADO
+#include "RedSquirrelAdoDemo.h"
+
+TEST_F(AdoSyncStubTest, BenchFullReplaySyncOfTheWorld)
+{
+	using Clock = std::chrono::steady_clock;
+	const auto milliseconds = [](Clock::duration span) { return std::chrono::duration<double, std::milli>(span).count(); };
+	std::mutex gate;
+	Clock::time_point lastCallEnd = Clock::now();
+	double longestGap = 0.0;
+	int fetches = 0;
+	const AdoFetch recorded = RecordedFetch(REDSQUIRREL_WORLD_ADO);
+	const AdoFetch timed = [&](const std::string& url)
+	{
+		std::lock_guard lock(gate);
+		longestGap = std::max(longestGap, milliseconds(Clock::now() - lastCallEnd));   // work between two reads: parsing, building
+		++fetches;
+		FetchReply reply = recorded(url);
+		lastCallEnd = Clock::now();
+		return reply;
+	};
+	const AdoTarget target = DemoTarget();
+	const auto started = Clock::now();
+	lastCallEnd = started;
+	const AdoSnapshot direct = SyncOnce(target, {}, timed, {});
+	const double directMs = milliseconds(Clock::now() - started);
+	ASSERT_TRUE(direct.error.empty()) << direct.error;
+
+	AdoSyncSetup setup = Setup(timed);
+	setup.target = target;
+	fetches = 0;
+	longestGap = 0.0;
+	const auto syncStarted = Clock::now();
+	lastCallEnd = syncStarted;
+	AdoSync sync(*store, setup, AdoSyncMode::Manual);
+	sync.RefreshNow();
+	ASSERT_TRUE(WaitFor([&] { return sync.Snapshot()->fetchedAt > 0 && !sync.Status().syncing; }));
+	const double syncMs = milliseconds(Clock::now() - syncStarted);
+	std::printf("[bench] SyncOnce %.1f ms; AdoSync full pass %.1f ms; fetches %d; longest gap between reads on the network thread %.2f ms; tail after last read %.2f ms\n",
+		directMs, syncMs, fetches, longestGap, milliseconds(Clock::now() - lastCallEnd));
+}
+#endif
+
+#ifdef REDSQUIRREL_WORLD_ADO
+namespace
+{
+	// The pass without its clocks, to compare two runs of the same replies.
+	std::string WithoutTimes(AdoSnapshot snapshot)
+	{
+		snapshot.fetchedAt = 0;
+		snapshot.triedAt = 0;
+		return SnapshotToJson(snapshot);
+	}
+
+	// Runs jobs on one helper thread, remembering which thread parsed.
+	struct ParseThread
+	{
+		std::atomic<int> jobs{ 0 };
+		std::atomic<std::thread::id> lastThread{};
+
+		std::function<std::future<void>(std::function<void()>)> Hook()
+		{
+			return [this](std::function<void()> work)
+			{
+				return std::async(std::launch::async, [this, work = std::move(work)]
+				{
+					lastThread = std::this_thread::get_id();
+					++jobs;
+					work();
+				});
+			};
+		}
+	};
+}
+
+TEST(AdoPass, SamePullRequestsAndStoriesAsTheOneThreadedPassAndParsingLeavesTheNetworkThread)
+{
+	const AdoTarget target = DemoTarget();
+	const AdoFetch recorded = RecordedFetch(REDSQUIRREL_WORLD_ADO);
+	std::atomic<std::thread::id> fetchThread{};
+	const AdoFetch fetch = [&](const std::string& url) { fetchThread = std::this_thread::get_id(); return recorded(url); };
+	const AdoSnapshot inline_ = SyncOnce(target, {}, recorded, {});
+	ASSERT_TRUE(inline_.error.empty()) << inline_.error;
+
+	ParseThread parser;
+	AdoPassStats stats;
+	int steps = 0;
+	AdoSyncHooks hooks;
+	hooks.parseAsync = parser.Hook();
+	hooks.step = [&steps](const AdoSnapshot&) { ++steps; };
+	hooks.stats = &stats;
+	const AdoSnapshot pooled = SyncPass(target, {}, fetch, {}, hooks);
+	ASSERT_TRUE(pooled.error.empty()) << pooled.error;
+	EXPECT_EQ(WithoutTimes(pooled), WithoutTimes(inline_));
+	EXPECT_GT(parser.jobs.load(), 0);
+	EXPECT_NE(parser.lastThread.load(), fetchThread.load()) << "parsing ran off the thread that reads";
+	EXPECT_EQ(steps, 1);
+	EXPECT_EQ(stats.stepsPublished, 1);
+}
+
+TEST(AdoPass, OnlyPullRequestsWhoseListEntryChangedAreReadAgain)
+{
+	const AdoTarget target = DemoTarget();
+	const AdoFetch recorded = RecordedFetch(REDSQUIRREL_WORLD_ADO);
+	const std::string listUrl = ActivePullRequestsUrl(target);
+	std::string commit = "aaa";
+	std::atomic<int> reads{ 0 };
+	const AdoFetch fetch = [&](const std::string& url)
+	{
+		++reads;
+		FetchReply reply = recorded(url);
+		if (url == listUrl)   // this reply now carries change info, as ADO's does
+		{
+			const std::string key = "\"pullRequestId\"";
+			for (std::size_t at = reply.body.find(key); at != std::string::npos; at = reply.body.find(key, at + 60))
+				reply.body.insert(at, "\"lastMergeSourceCommit\":{\"commitId\":\"" + commit + "\"},");
+		}
+		return reply;
+	};
+	AdoSyncHooks hooks;
+	hooks.incremental = true;
+	AdoPassStats first;
+	hooks.stats = &first;
+	const AdoSnapshot full = SyncPass(target, {}, fetch, {}, hooks);
+	ASSERT_TRUE(full.error.empty()) << full.error;
+	const int pullRequests = static_cast<int>(full.pullRequests.size());
+	ASSERT_GT(pullRequests, 0);
+	EXPECT_EQ(first.pullRequestsFetched, pullRequests);
+	const int fullReads = reads.load();
+
+	reads = 0;
+	AdoPassStats second;
+	hooks.stats = &second;
+	const AdoSnapshot again = SyncPass(target, {}, fetch, full, hooks);
+	ASSERT_TRUE(again.error.empty()) << again.error;
+	EXPECT_EQ(second.pullRequestsReused, pullRequests);
+	EXPECT_EQ(second.pullRequestsFetched, 0);
+	EXPECT_EQ(reads.load(), fullReads - 3 * pullRequests) << "three reads saved per unchanged pull request";
+	EXPECT_EQ(WithoutTimes(again), WithoutTimes(full));
+
+	commit = "bbb";   // every entry changed: all read again
+	AdoPassStats third;
+	hooks.stats = &third;
+	ASSERT_TRUE(SyncPass(target, {}, fetch, again, hooks).error.empty());
+	EXPECT_EQ(third.pullRequestsFetched, pullRequests);
+
+	AdoPassStats forced;   // not incremental (a person's Refresh): everything is read
+	hooks.incremental = false;
+	hooks.stats = &forced;
+	ASSERT_TRUE(SyncPass(target, {}, fetch, again, hooks).error.empty());
+	EXPECT_EQ(forced.pullRequestsFetched, pullRequests);
+}
+
+TEST_F(AdoSyncStubTest, EveryStageOfAPassPublishesANewVersionAndTheCopyIsSavedAtTheEnd)
+{
+	AdoSyncSetup setup = Setup(RecordedFetch(REDSQUIRREL_WORLD_ADO));
+	setup.target = DemoTarget();
+	AdoSync sync(*store, setup, AdoSyncMode::Manual);
+	const std::uint64_t before = sync.Version();
+	sync.RefreshNow();
+	ASSERT_TRUE(WaitFor([&] { return sync.Snapshot()->fetchedAt > 0 && !sync.Status().syncing; }));
+	EXPECT_GE(sync.Version(), before + 2) << "the pull requests stage, then the finished pass";
+	EXPECT_EQ(sync.LastPassStats().stepsPublished, 1);
+	const std::optional<AdoSnapshot> saved = store->Load(repository.id);
+	ASSERT_TRUE(saved.has_value());
+	EXPECT_EQ(saved->pullRequests.size(), sync.Snapshot()->pullRequests.size());
+	EXPECT_EQ(saved->workItems.size(), sync.Snapshot()->workItems.size());
+}
+#endif
+
+double ElapsedMs(std::chrono::steady_clock::time_point since)
+{
+	return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - since).count();
+}
+
+TEST_F(AdoSyncStubTest, LeavingStopsAReadInFlightQuicklyInsteadOfWaitingForIt)
+{
+	using Clock = std::chrono::steady_clock;
+	std::atomic<int> waiting{ 0 };
+	const AdoFetch slow = [&waiting](const std::string&)
+	{
+		++waiting;
+		for (int slice = 0; slice < 2000 && !FetchCancelled(); ++slice)   // a reader that waits like the WebView2 one: 10 s
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		return FetchReply{ 0, {}, FetchCancelled() ? "stopped" : "late" };
+	};
+	{
+		AdoSync sync(*store, Setup(slow), AdoSyncMode::Manual);
+		sync.RefreshNow();
+		ASSERT_TRUE(WaitFor([&] { return waiting.load() == 1; }));
+		const auto started = Clock::now();
+		sync.SetMode(AdoSyncMode::Off);
+		ASSERT_TRUE(WaitFor([&] { return !sync.Status().syncing; }));
+		EXPECT_LT(ElapsedMs(started), 200.0) << "switching off";
+	}
+	waiting = 0;
+	{
+		auto sync = std::make_unique<AdoSync>(*store, Setup(slow), AdoSyncMode::Manual);
+		sync->RefreshNow();
+		ASSERT_TRUE(WaitFor([&] { return waiting.load() == 1; }));
+		const auto started = Clock::now();
+		sync.reset();   // closing joins the network thread
+		EXPECT_LT(ElapsedMs(started), 200.0) << "closing";
+	}
 }
