@@ -241,6 +241,7 @@ add_library(RSCore STATIC
     Git/RedSquirrelFocus.cpp
     GuideMe/RedSquirrelGuideMe.cpp
     Git/RedSquirrelProcess.cpp
+    Git/RedSquirrelGitService.cpp
     Index/RedSquirrelCppParser.cpp
     Index/RedSquirrelDocumentSplitter.cpp
     Index/RedSquirrelFactsCodec.cpp
