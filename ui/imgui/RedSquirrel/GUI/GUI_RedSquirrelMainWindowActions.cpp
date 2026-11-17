@@ -766,7 +766,7 @@ namespace redsquirrel
 		// the agent_context command and lands on the clipboard when it arrives (ui_wait_for or a short wait in a script).
 		hub.Register({ "agent.copy", "Copy to agent", "Copy only the relevant context as Markdown for an external agent: a symbol or file, a code selection, a finding, the Tests report, "
 			"an Update branch conflict or a pull request, Small or Large. The same text the agent_context tool gives.",
-			{ argument("kind", "choice", true, { "symbol", "selection", "finding", "tests_report", "conflict", "pr" }), argument("depth", "choice", false, { "small", "large" }),
+			{ argument("kind", "choice", true, { "symbol", "selection", "finding", "tests_report", "conflict", "pr", "commit" }), argument("depth", "choice", false, { "small", "large" }),
 				argument("target", "text", false), argument("path", "text", false), argument("first_line", "int", false), argument("last_line", "int", false),
 				argument("check", "text", false), argument("line", "int", false), argument("message", "text", false) },
 			UiActionClass::Navigate, {},

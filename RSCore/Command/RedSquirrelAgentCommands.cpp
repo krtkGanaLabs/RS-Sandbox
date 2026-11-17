@@ -203,6 +203,15 @@ namespace redsquirrel
 				}
 			return found;
 		};
+		agent.commit = [root](const std::string& hash) -> std::optional<AgentCommit>
+		{
+			if (hash.size() < 4 || hash.size() > 64 || !std::all_of(hash.begin(), hash.end(), [](char letter) { return std::isxdigit(static_cast<unsigned char>(letter)) != 0; }))
+				return std::nullopt;   // a commit is asked for by its hash only: never an option or a ref name
+			const AgentCommit commit = ParseGitShow(GitOut(root, { "show", "--no-color", "-M", "--format=%H%x1f%an%x1f%aI%x1f%s%x1f%b%x1e", "--patch", hash }));
+			if (commit.hash.empty())
+				return std::nullopt;
+			return commit;
+		};
 		agent.conflicts = [root, userDataFolder](const std::string& path) { return ConflictsOf(root, userDataFolder, path); };
 		agent.prInput = [sources, root, userDataFolder](const std::string& branchArgument, const std::string& notes) -> std::optional<AgentPrInput>
 		{
@@ -321,11 +330,11 @@ namespace redsquirrel
 		registry.Add({ "view", "agent_context",
 			"The context to paste into an external agent (Copilot, Claude) while RedSquirrel is offline, as Markdown: only what the thing needs. kind: symbol "
 			"(key symbol:Name or file:path), selection (path, first_line, last_line), finding (check, path, line, message; report adds similar findings), "
-			"tests_report (report, new_findings), conflict (path; the Update branch conflict) or pr (key: the branch). depth small or large. A table of "
+			"tests_report (report, new_findings), conflict (path; the Update branch conflict), pr (key: the branch) or commit (key: the hash). depth small or large. A table of "
 			"contents comes first, then the list of what the budget left out; never a key or a token. No model.",
-			{ { "kind", ParameterKind::Choice, "What to copy", true, Json(), { "symbol", "selection", "finding", "tests_report", "conflict", "pr" }, {}, {} },
+			{ { "kind", ParameterKind::Choice, "What to copy", true, Json(), { "symbol", "selection", "finding", "tests_report", "conflict", "pr", "commit" }, {}, {} },
 				{ "depth", ParameterKind::Choice, "small: the essentials. large: adds callers' code, callee bodies, types, tests, commits, whole functions or files", false, "small", { "small", "large" }, {}, {} },
-				{ "key", ParameterKind::Text, "symbol:Name or file:path (symbol); the branch (pr)", false, "", {}, {}, {} },
+				{ "key", ParameterKind::Text, "symbol:Name or file:path (symbol); the branch (pr); the hash (commit)", false, "", {}, {}, {} },
 				{ "path", ParameterKind::Text, "A file of the repository (selection, finding, conflict)", false, "", {}, {}, {} },
 				{ "first_line", ParameterKind::Integer, "First line of the selection", false, 0, {}, 0.0, {} },
 				{ "last_line", ParameterKind::Integer, "Last line of the selection", false, 0, {}, 0.0, {} },

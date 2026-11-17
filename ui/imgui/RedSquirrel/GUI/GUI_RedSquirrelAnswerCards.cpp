@@ -1,5 +1,6 @@
 #include "GUI_RedSquirrelChat.h"
 #include "GUI_RedSquirrelAgentCopy.h"
+#include "RedSquirrelAgentCopyTargets.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -218,7 +219,8 @@ namespace redsquirrel
 				{
 					// Small: signature, place, purpose, top callers and callees. Large adds the code around them.
 					ImGui::SameLine();
-					CopyToAgentButton(theme, ("##cardAgent" + std::to_string(index)).c_str(), "card|" + card.key, [key = card.key] { return Json{ { "kind", "symbol" }, { "key", key } }; });
+					const AgentCopyRequest request = AgentCopyForCard(card.key);
+					CopyToAgentButton(theme, ("##cardAgent" + std::to_string(index)).c_str(), request.cacheId, [request] { return request.arguments; });
 				}
 				if (!card.relPath.empty())
 				{
@@ -270,7 +272,8 @@ namespace redsquirrel
 				if (SecondaryButton(theme, ICON_FA_BOOK_OPEN "  Open in Atlas##miniAtlas") && openKey)
 					openKey(card.key);
 				ImGui::SameLine();
-				CopyToAgentButton(theme, "##miniAgent", "card|" + card.key, [key = card.key] { return Json{ { "kind", "symbol" }, { "key", key } }; });
+				const AgentCopyRequest request = AgentCopyForCard(card.key);
+				CopyToAgentButton(theme, "##miniAgent", request.cacheId, [request] { return request.arguments; });
 			}
 			EndFlatCard();
 			ImGui::PopID();

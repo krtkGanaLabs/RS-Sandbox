@@ -16,10 +16,10 @@ namespace redsquirrel
 	// Claude) while RedSquirrel is offline. One entry point for every button and for MCP; it reuses the pull request
 	// context items (GatherContext, the same budget and cut order) and the answer card. The data comes through small
 	// functions, so the unit tests need no database. Never a key, a token or anything from UserData.
-	enum class AgentKind { Symbol, Selection, Finding, TestsReport, Conflict, Pr };
+	enum class AgentKind { Symbol, Selection, Finding, TestsReport, Conflict, Pr, Commit };
 	enum class AgentDepth { Small, Large };
 
-	const char* AgentKindName(AgentKind kind);     // symbol, selection, finding, tests_report, conflict, pr
+	const char* AgentKindName(AgentKind kind);     // symbol, selection, finding, tests_report, conflict, pr, commit
 	bool AgentKindFromName(const std::string& name, AgentKind& kind);
 	const char* AgentDepthName(AgentDepth depth);  // small, large
 
@@ -92,10 +92,34 @@ namespace redsquirrel
 		std::function<std::string(const std::string& relPath)> readFile;   // a file of the branch's own tree; empty: the sources' index
 	};
 
+	// One commit as the Git place has it: its message and the patch of each file.
+	struct AgentCommitFile
+	{
+		std::string path;
+		std::string patch;   // the unified diff of this file, from its "diff --git" line
+		int added = 0;
+		int removed = 0;
+	};
+
+	struct AgentCommit
+	{
+		std::string hash;      // full
+		std::string author;
+		std::string date;
+		std::string subject;
+		std::string body;
+		std::vector<AgentCommitFile> files;
+	};
+
+	// Reads the output of `git show --format=%H%x1f%an%x1f%aI%x1f%s%x1f%b%x1e --patch <hash>` (the header, a 0x1e, then the patch).
+	// Empty hash in the result: nothing could be read.
+	AgentCommit ParseGitShow(const std::string& output);
+
 	struct AgentSources
 	{
 		AgentOrigin origin;
 		ContextIndex index;   // readFile, callers, callees, locate, testsReaching, recentCommits
+		std::function<std::optional<AgentCommit>(const std::string& hash)> commit;                                  // a commit with its patches
 		std::function<std::optional<ContextFunction>(const std::string& name)> findFunction;                       // by symbol name, with its lines
 		std::function<std::optional<ContextFunction>(const std::string& relPath, int line)> enclosing;             // the function a line is in
 		std::function<AnswerCard(const std::string& key)> card;                                                    // "symbol:x", "file:y"
@@ -108,7 +132,7 @@ namespace redsquirrel
 	struct AgentTarget
 	{
 		std::string notes;         // pr: the person's own notes on the branch
-		std::string key;           // symbol: "symbol:Axis::Home" or "file:motion/Axis.cpp"
+		std::string key;           // symbol: "symbol:Axis::Home" or "file:motion/Axis.cpp"; commit: the hash
 		std::string relPath;       // selection and finding
 		int firstLine = 0;
 		int lastLine = 0;

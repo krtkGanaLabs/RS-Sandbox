@@ -442,6 +442,45 @@ namespace redsquirrel
 					AddAround(*function, { ContextGroup::Signature, ContextGroup::CallSite, ContextGroup::TypeDeclaration, ContextGroup::TypeBody, ContextGroup::Test }, true, 8);
 			}
 
+			// A commit: its message, then the patch of each file (Small cuts a long patch to its first lines, Large keeps more).
+			void Commit(const AgentTarget& target)
+			{
+				const std::optional<AgentCommit> commit = sources.commit ? sources.commit(target.key) : std::nullopt;
+				if (!commit || commit->hash.empty())
+				{
+					error = "Cannot read the commit " + target.key;
+					return;
+				}
+				const std::string shortHash = commit->hash.substr(0, 7);
+				subject = shortHash;
+				what = "commit " + shortHash + " " + commit->subject;
+				Add(ContextGroup::Signature, "commit message " + shortHash, std::string(), 0,
+					commit->subject + "\n\n" + (commit->body.empty() ? std::string() : commit->body + "\n\n") + "Author: " + commit->author + "\nDate: " + commit->date + "\n");
+				int shown = 0;
+				for (const AgentCommitFile& file : commit->files)
+				{
+					if (LooksLikeSecretFile(file.path))
+					{
+						extraNotIncluded.push_back(file.path + " (secret file left out)");
+						continue;
+					}
+					if (++shown > (Large() ? 60 : 30))
+					{
+						extraNotIncluded.push_back(file.path + " (more files than fit)");
+						continue;
+					}
+					const std::vector<std::string> patchLines = SplitLines(file.patch);
+					const int most = Large() ? 600 : 120;
+					std::string text;
+					for (std::size_t at = 0; at < patchLines.size() && static_cast<int>(at) < most; ++at)
+						text += patchLines[at] + "\n";
+					if (static_cast<int>(patchLines.size()) > most)
+						extraNotIncluded.push_back(std::to_string(patchLines.size() - static_cast<std::size_t>(most)) + " more patch lines of " + file.path);
+					Add(ContextGroup::Changed, "patch of " + file.path + " (+" + std::to_string(file.added) + " -" + std::to_string(file.removed) + ")", file.path, 1,
+						"```diff\n" + text + "```\n");
+				}
+			}
+
 			std::string LineText(const std::string& relPath, int line, int around = 0) const
 			{
 				const std::vector<std::string>& lines = LinesOf(relPath);
@@ -623,6 +662,7 @@ namespace redsquirrel
 			case AgentKind::TestsReport: return "the unchanged findings and the code line of each";
 			case AgentKind::Conflict: return "both whole files and what master changed in them";
 			case AgentKind::Pr: return "call sites, callee bodies, tests, class family, commits and small files";
+			case AgentKind::Commit: return "the long patches of the files, cut to their first lines";
 			}
 			return "";
 		}
@@ -637,6 +677,7 @@ namespace redsquirrel
 			case AgentKind::TestsReport: return "a static checks report";
 			case AgentKind::Conflict: return "a conflict of Update branch";
 			case AgentKind::Pr: return "a pull request";
+			case AgentKind::Commit: return "a commit";
 			}
 			return "";
 		}
@@ -709,6 +750,56 @@ namespace redsquirrel
 		}
 	}
 
+	AgentCommit ParseGitShow(const std::string& output)
+	{
+		AgentCommit commit;
+		const std::size_t headerEnd = output.find('\x1e');
+		if (headerEnd == std::string::npos)
+			return commit;
+		std::vector<std::string> fields;
+		std::size_t start = 0;
+		const std::string header = output.substr(0, headerEnd);
+		for (std::size_t at = 0; at <= header.size(); ++at)
+			if (at == header.size() || header[at] == '\x1f')
+			{
+				fields.push_back(header.substr(start, at - start));
+				start = at + 1;
+			}
+		if (fields.size() < 4 || fields[0].empty())
+			return commit;
+		commit.hash = fields[0];
+		commit.author = fields[1];
+		commit.date = fields[2];
+		commit.subject = fields[3];
+		commit.body = fields.size() > 4 ? fields[4] : std::string();
+		while (!commit.body.empty() && std::isspace(static_cast<unsigned char>(commit.body.back())))
+			commit.body.pop_back();
+		const std::string patch = output.substr(headerEnd + 1);
+		std::size_t at = 0;
+		const std::string marker = "diff --git ";
+		while ((at = patch.find(marker, at)) != std::string::npos)
+		{
+			std::size_t next = patch.find("\n" + marker, at);
+			next = next == std::string::npos ? patch.size() : next + 1;
+			AgentCommitFile file;
+			file.patch = patch.substr(at, next - at);
+			const std::size_t lineEnd = file.patch.find('\n');
+			const std::string first = file.patch.substr(0, lineEnd);
+			const std::size_t split = first.rfind(" b/");
+			file.path = split == std::string::npos ? first.substr(marker.size()) : first.substr(split + 3);
+			for (const std::string& line : SplitLines(file.patch))
+			{
+				if (line.size() > 1 && line[0] == '+' && !StartsWith(line, "+++"))
+					++file.added;
+				else if (line.size() > 1 && line[0] == '-' && !StartsWith(line, "---"))
+					++file.removed;
+			}
+			commit.files.push_back(std::move(file));
+			at = next;
+		}
+		return commit;
+	}
+
 	const char* AgentKindName(AgentKind kind)
 	{
 		switch (kind)
@@ -719,13 +810,14 @@ namespace redsquirrel
 		case AgentKind::TestsReport: return "tests_report";
 		case AgentKind::Conflict: return "conflict";
 		case AgentKind::Pr: return "pr";
+		case AgentKind::Commit: return "commit";
 		}
 		return "symbol";
 	}
 
 	bool AgentKindFromName(const std::string& name, AgentKind& kind)
 	{
-		for (const AgentKind candidate : { AgentKind::Symbol, AgentKind::Selection, AgentKind::Finding, AgentKind::TestsReport, AgentKind::Conflict, AgentKind::Pr })
+		for (const AgentKind candidate : { AgentKind::Symbol, AgentKind::Selection, AgentKind::Finding, AgentKind::TestsReport, AgentKind::Conflict, AgentKind::Pr, AgentKind::Commit })
 			if (name == AgentKindName(candidate))
 			{
 				kind = candidate;
@@ -900,6 +992,7 @@ namespace redsquirrel
 		case AgentKind::Finding: builder.Finding(target); break;
 		case AgentKind::TestsReport: builder.TestsReport(target); break;
 		case AgentKind::Conflict: builder.Conflict(target); break;
+		case AgentKind::Commit: builder.Commit(target); break;
 		case AgentKind::Pr: break;
 		}
 		if (!builder.error.empty())
