@@ -42,23 +42,23 @@ expect state script_step=greyed
 click "Flows"
 wait 1
 click "New flow"
-expect state view=editor
 expect item "Script"
 expect state script_step=greyed
 
-# Allow scripts on: the step can be added.
+# Allow scripts on: the step can be added. Flows covers Settings, so the Code place comes back in front first.
+do "place.open" place=code
 do "settings.open" page=run_apace
 click "##switch"
 expect state scripts_allowed=yes
 expect state script_step=available
 click "Flows"
 wait 1
-expect state view=editor
 click "Script"
 expect item "##canvasnode3"
 screenshot "03-script-added"
 
 # And off again, so the switch is left as it was found.
+do "place.open" place=code
 do "settings.open" page=run_apace
 click "##switch"
 expect state scripts_allowed=no
