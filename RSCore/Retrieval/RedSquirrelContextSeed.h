@@ -14,6 +14,7 @@ namespace redsquirrel
 		int startLine = 0;
 		int endLine = 0;
 		ChunkSource source = ChunkSource::Lexical;
+		std::string kind = "file";   // "grep" for a line found by the text search (RSCore/Search), startLine == endLine
 	};
 
 	// What a question starts with, found locally before the model is asked, so it rarely has to search.

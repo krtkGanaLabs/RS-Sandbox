@@ -2,7 +2,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 
+#include <map>
+
+#include "RedSquirrelCodeSearch.h"
 #include "RedSquirrelExplainView.h"
 #include "RedSquirrelTokens.h"
 
@@ -110,6 +114,115 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		constexpr int kGrepQuoted = 2;
+		constexpr int kGrepNames = 2;
+		constexpr std::size_t kGrepHitsPerPattern = 3;
+		constexpr std::size_t kGrepHitsTotal = 6;
+		constexpr auto kGrepTime = std::chrono::milliseconds(700);
+
+		// "log text", `key` or 'text' in the question; an apostrophe inside a word is no quote.
+		std::vector<std::string> QuotedTexts(const std::string& question)
+		{
+			std::vector<std::string> found;
+			for (std::size_t at = 0; at < question.size(); ++at)
+			{
+				const char quote = question[at];
+				if (quote != '"' && quote != '`' && quote != '\'')
+					continue;
+				if (at > 0 && std::isalnum(static_cast<unsigned char>(question[at - 1])) != 0)
+					continue;
+				const std::size_t close = question.find(quote, at + 1);
+				if (close == std::string::npos)
+					break;
+				const std::string text = question.substr(at + 1, close - at - 1);
+				if (text.size() >= 3 && text.size() <= 80 && std::find(found.begin(), found.end(), text) == found.end())
+					found.push_back(text);
+				at = close;
+			}
+			return found;
+		}
+
+		// Plain text matches for what the index cannot resolve: quoted texts and code-like names it does not know. Inside the tokens left.
+		std::string GrepSection(const SeedSources& sources, const SeedRequest& request, int tokensLeft, std::vector<SeedFile>& files)
+		{
+			if (!sources.settings.askUseGrep || tokensLeft < 60 || request.root.empty())
+				return std::string();
+			std::vector<std::pair<std::string, bool>> patterns;   // text, a name (whole word, case matters)
+			for (const std::string& text : QuotedTexts(request.question))
+				if (static_cast<int>(patterns.size()) < kGrepQuoted)
+					patterns.emplace_back(text, false);
+			int names = 0;
+			for (const std::string& name : CodeNames(request.question))
+			{
+				if (names >= kGrepNames)
+					break;
+				if (sources.graph.Locate(request.repositoryId, name) || !sources.symbols.ByQualifiedName(request.repositoryId, name).empty())
+					continue;
+				patterns.emplace_back(name, true);
+				++names;
+			}
+			if (patterns.empty())
+				return std::string();
+			std::map<std::string, std::vector<SymbolRecord>> symbolsByPath;
+			const auto enclosing = [&](const std::string& path, int line) -> std::string
+			{
+				auto found = symbolsByPath.find(path);
+				if (found == symbolsByPath.end())
+				{
+					std::vector<SymbolRecord> symbols;
+					if (const std::optional<FileRecord> file = sources.files.GetByPath(request.repositoryId, path))
+						symbols = sources.symbols.ForFile(file->id);
+					found = symbolsByPath.emplace(path, std::move(symbols)).first;
+				}
+				const SymbolRecord* best = nullptr;
+				for (const SymbolRecord& symbol : found->second)
+					if (symbol.startLine <= line && line <= symbol.endLine && (best == nullptr || symbol.endLine - symbol.startLine < best->endLine - best->startLine))
+						best = &symbol;
+				return (best != nullptr ? best->qualifiedName : std::string());
+			};
+			grep::CodeSearch& search = grep::CodeSearchFor(request.root);
+			grep::SearchResult merged;
+			for (const auto& [text, isName] : patterns)
+			{
+				if (merged.hits.size() >= kGrepHitsTotal)
+					break;
+				grep::SearchQuery query;
+				query.pattern = text;
+				query.caseSensitive = isName;
+				query.wholeWord = isName;
+				query.maxHits = kGrepHitsPerPattern;
+				query.contextLines = 0;
+				query.timeout = kGrepTime;
+				query.resolveSymbol = enclosing;
+				grep::SearchResult found = search.SearchAndWait(query);
+				for (grep::SearchHit& hit : found.hits)
+					if (merged.hits.size() < kGrepHitsTotal)
+						merged.hits.push_back(std::move(hit));
+			}
+			if (merged.hits.empty())
+				return std::string();
+			const std::string header = "Text matches (a plain text search of the files, not the index; check them):\n";
+			std::size_t bytes = static_cast<std::size_t>(tokensLeft) * 3;
+			std::string body;
+			for (int attempt = 0; attempt < 6; ++attempt)
+			{
+				body = grep::RenderSearchResult(merged, bytes, false);
+				if (EstimateTokens(header + body) <= tokensLeft)
+					break;
+				bytes /= 2;
+				body.clear();
+			}
+			if (body.empty())
+				return std::string();
+			for (const grep::SearchHit& hit : merged.hits)
+				if (body.find(hit.path + ":" + std::to_string(hit.line) + ":") != std::string::npos)
+					files.push_back({ hit.path, hit.line, hit.line, ChunkSource::Lexical, "grep" });
+			return header + body;
+		}
+	}
+
 	ContextSeed BuildContextSeed(const SeedSources& sources, const SeedRequest& request)
 	{
 		RetrievalInput input;
@@ -158,6 +271,9 @@ namespace redsquirrel
 			seed.text += (index ? "\n\n" : "") + parts[index];
 		for (const CodeChunk& chunk : bundle.chunks)
 			seed.files.push_back({ chunk.relPath, chunk.startLine, chunk.endLine, chunk.source });
+		// Text the index does not know (a log text, a setting key, a new name): a few lines of plain search, inside the seed budget.
+		if (const std::string grepped = GrepSection(sources, request, sources.settings.seedTokenBudget - EstimateTokens(seed.text), seed.files); !grepped.empty())
+			seed.text += (seed.text.empty() ? "" : "\n\n") + grepped;
 		seed.tokens = EstimateTokens(seed.text);
 		return seed;
 	}

@@ -34,6 +34,9 @@ namespace redsquirrel
 	// and when changed files are picked up. Read once at start. cores 0 asks the machine.
 	void ApplyPerformanceSettings(AppConfigStore& config, IndexSettings& index, unsigned int cores = 0);
 
+	// Settings › Ask: ask_use_grep into the retrieval settings the host passes. Read at start and after a change.
+	void ApplyRetrievalSettings(AppConfigStore& config, RetrievalSettings& retrieval);
+
 	// Settings › Performance for the shared background pool: background_threads, background_priority, activity_history and
 	// pause_when_apace_busy. Read once at start; the host may call TaskHub::Configure again after a change.
 	TaskHubSettings ReadTaskHubSettings(AppConfigStore& config);

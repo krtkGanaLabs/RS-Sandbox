@@ -52,6 +52,7 @@ namespace redsquirrel
 		int contextTokenBudget = 5000;   // all excerpts and graph facts together
 		int pinnedTokenBudget = 1200;    // pinned files, so a large pin cannot crowd out the search
 		int seedTokenBudget = 1500;      // the starting context of a question
+		bool askUseGrep = true;          // setting ask_use_grep: a quoted string or a name the index does not know is searched as text (RSCore/Search)
 		int maxChunks = 12;
 		int maxGraphFacts = 40;
 		int chunkContextLines = 4;       // lines around a symbol, never into the next symbol

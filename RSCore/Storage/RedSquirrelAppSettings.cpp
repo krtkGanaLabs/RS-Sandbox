@@ -38,6 +38,7 @@ namespace redsquirrel
 			{ "ado_team", "The Azure DevOps team whose board the PR panel shows; empty is \"<project> Team\"", {}, "" },
 			{ "wiki_folder", "The folder of Markdown pages the Code place's Wiki lists: absolute, or inside the repository; empty for none", {}, "" },
 			{ "wiki_guidelines", "The team guidelines page, a Markdown file in the wiki folder, pinned on top of the Wiki", {}, "" },
+			{ "ask_use_grep", "Ask also searches the files as plain text for a quoted string or a name the index does not know, and adds a few hits", { "on", "off" }, "on" },
 			{ "ask_context_panel", "Show what the conversation uses (session, pinned and cited places, tokens) beside the Ask view", { "on", "off" }, "on" },
 			{ "index_threads", "Threads that parse files while indexing: auto (half the processor cores, 1 to 8) or 1 to 8. From the next start",
 				{ "auto", "1", "2", "3", "4", "5", "6", "7", "8" }, "auto" },
@@ -157,6 +158,11 @@ namespace redsquirrel
 			index.watch = false;
 		else if (refresh == "every" && index.watch)
 			index.watchIntervalSeconds = std::stod(ReadSetting(config, "atlas_refresh_minutes")) * 60.0;
+	}
+
+	void ApplyRetrievalSettings(AppConfigStore& config, RetrievalSettings& retrieval)
+	{
+		retrieval.askUseGrep = (ReadSetting(config, "ask_use_grep") != "off");
 	}
 
 	TaskHubSettings ReadTaskHubSettings(AppConfigStore& config)
