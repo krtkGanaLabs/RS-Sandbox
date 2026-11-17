@@ -3585,7 +3585,7 @@ namespace redsquirrel
 
 	std::string GUI_RedSquirrelFlowEditor::OpenPreset(const std::string& id, int runKind)
 	{
-		FlowPresetLibrary* presets = library.Library();
+		FlowPresetLibrary* presets = library.LibraryNow();
 		const std::optional<PresetEntry> entry = presets != nullptr ? presets->Find(id) : std::nullopt;
 		if (!entry)
 			return ("No preset " + id);

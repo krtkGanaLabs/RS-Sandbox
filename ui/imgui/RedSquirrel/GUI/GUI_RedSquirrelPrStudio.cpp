@@ -362,20 +362,12 @@ namespace redsquirrel
 
 	FlowPresetLibrary* GUI_RedSquirrelPrStudio::Presets()
 	{
-		RedSquirrelCoreSession& session = bridge.Session();
-		if (!session.IsOpen())
-			return nullptr;
-		if (!presets || presetsFor != session.Root())
-		{
-			presetsFor = session.Root();
-			presets = std::make_unique<FlowPresetLibrary>(session.FlowFiles().Registry(), PresetFolders(session.Root()), FeedbackFile(UserDataFolder()));
-		}
-		return presets.get();
+		return presetLoader.Library(bridge.Session());   // read on a worker: null until it is done
 	}
 
 	std::string GUI_RedSquirrelPrStudio::PickPreset(const std::string& id)
 	{
-		FlowPresetLibrary* library = Presets();
+		FlowPresetLibrary* library = presetLoader.LibraryNow(bridge.Session());   // a pick waits for the presets
 		const std::optional<PresetEntry> entry = library != nullptr ? library->Find(id) : std::nullopt;
 		if (!entry)
 			return ("No preset " + id);

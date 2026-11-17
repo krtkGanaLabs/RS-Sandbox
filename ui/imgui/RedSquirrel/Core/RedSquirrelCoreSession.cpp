@@ -1,4 +1,6 @@
 #include "RedSquirrelCoreSession.h"
+
+#include <chrono>
 #include "RedSquirrelFlowCommands.h"
 #include "RedSquirrelIds.h"
 #include "RedSquirrelGearWalk.h"
@@ -41,6 +43,22 @@ namespace redsquirrel
 			RSCore::Instance().Stop();
 	}
 
+	std::vector<FlowEntry> RedSquirrelCoreSession::Flows() const
+	{
+		if (flows == nullptr)
+			return {};
+		const long long now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		long long asked = flowListAskedAt.load();
+		if (now - asked >= 500 && flowListAskedAt.compare_exchange_strong(asked, now))
+			flowList.Request([files = flows, files_registry = registry]
+			{
+				(void)files_registry;   // keeps the node types the flows point into alive while listing
+				return std::make_shared<const std::vector<FlowEntry>>(files->List());
+			});
+		const std::shared_ptr<const std::vector<FlowEntry>> listed = flowList.Get();
+		return (listed != nullptr ? *listed : std::vector<FlowEntry>());
+	}
+
 	void RedSquirrelCoreSession::Close()
 	{
 		adoSync.reset();          // its worker stops before the reader and the store go
@@ -48,6 +66,8 @@ namespace redsquirrel
 		adoStore.reset();
 		chat.reset();   // first: stops the runs while their tools and models still exist
 		providers.clear();
+		flowList.Wait();   // a listing in flight still reads the old flows
+		flowList.Publish(std::make_shared<const std::vector<FlowEntry>>());
 		flows.reset();
 		registry.reset();
 		actions.reset();
@@ -172,9 +192,12 @@ namespace redsquirrel
 		actions = std::make_shared<ToolRegistry>();
 		AddCommandTools(*actions, *commands, flowTools, { "flow", CommandTier::Approve, {}, {} });
 
-		registry = std::make_unique<FlowRegistry>();
+		registry = std::make_shared<FlowRegistry>();
 		RegisterAgentNodes(*registry);
-		flows = std::make_unique<FlowLibrary>(*registry, root / active.index.sharedIndexFolder / "flows", dataFolder / "Flows");
+		flows = std::make_shared<FlowLibrary>(*registry, root / active.index.sharedIndexFolder / "flows", dataFolder / "Flows");
+		flowList.Wait();
+		flowList.Publish(std::make_shared<const std::vector<FlowEntry>>(flows->List()));   // once, at open: the first frame has them
+		flowListAskedAt.store(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
 
 		providersLoaded = false;   // the saved list belongs to this core's database
 		BuildProviders();

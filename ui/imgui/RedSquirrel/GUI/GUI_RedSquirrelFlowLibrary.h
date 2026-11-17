@@ -3,11 +3,15 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
+#include "RedSquirrelAsyncSnapshot.h"
 #include "RedSquirrelCoreSession.h"
+#include "RedSquirrelPresetLoader.h"
 #include "RedSquirrelPresetLibrary.h"
 #include "RedSquirrelTheme.h"
 
@@ -37,6 +41,7 @@ namespace redsquirrel
 	int FlowCardGrid(const RedSquirrelTheme& theme, const char* id, const std::vector<FlowCardInfo>& cards, float minWidth, const std::string& selectedKey);
 
 	// The last run of each flow and preset, kept in UserData/flow-runs.json so the cards can say how it went. UI thread.
+	// The file is read and written on a worker: the cards show what is known and gain the saved runs when they arrive.
 	class FlowRunLog
 	{
 	public:
@@ -55,6 +60,10 @@ namespace redsquirrel
 		void Load();
 		bool loaded = false;
 		std::map<std::string, Entry> entries;
+		std::set<std::string> noted;                       // keys noted here: the file's older copy never replaces them
+		AsyncSnapshot<std::map<std::string, Entry>> read;  // the file, read once
+		std::uint64_t readSeen = 0;
+		AsyncSnapshot<int> write;                          // saves of the whole log, latest wins
 	};
 
 	// The Flows place's left side: every flow as a card, stacked by section (PR, Ask & Atlas, Tests, Code analysis,
@@ -75,7 +84,13 @@ namespace redsquirrel
 		enum class Request { None, Open, DryRun, Run, New };
 		// What was asked for since the last call: a card's key ("preset:<id>", "flow:<name>") and the input to run with.
 		bool TakeRequest(Request& what, std::string& key, std::string& input);
-		FlowPresetLibrary* Library();   // for the open repository, made on first use; null without a repository
+		// For the open repository; null without one, and null for the moment while the presets are read on a worker
+		// (started on the first call; the cards appear when it is done). LibraryNow waits for it: for what a person or
+		// a script just asked for (open, run, rate), never for drawing.
+		FlowPresetLibrary* Library();
+		FlowPresetLibrary* LibraryNow();
+		// True while the open repository's presets are still being read.
+		bool LibraryLoading() const { return presetLoader.Loading(session); }
 
 		// The library's sections as shown: the shipped ones, then "Flow pack" for every section the pack brought.
 		static std::string ShownSection(const std::string& section);
@@ -114,10 +129,26 @@ namespace redsquirrel
 		bool Matches(const FlowCardInfo& card) const;
 		void DrawSheet(const RedSquirrelTheme& theme, const FlowCardInfo& card);
 		std::unique_ptr<FlowGraph> LoadCard(const std::string& key);
+		std::optional<PresetFeedback> FeedbackOf(const std::string& id) const;
+		void PumpLoads();                    // adopts what the workers finished: the library, the feedback, the flows
+		void StartFeedbackLoad();            // reads flow-feedback.json on a worker
+		void SaveFeedbackLater(const std::string& id, int rating, const std::string& note);
+
+		using FeedbackMap = std::map<std::string, PresetFeedback>;
 
 		RedSquirrelCoreSession& session;
-		std::unique_ptr<FlowPresetLibrary> library;
-		std::filesystem::path libraryFor;   // the repository root the library was made for
+		// The queue first: the workers below use it, and members are destroyed in reverse order (a worker is waited for first).
+		std::mutex feedbackQueueMutex;
+		struct QueuedFeedback { std::string id; int rating = 0; std::string note; };
+		std::vector<QueuedFeedback> feedbackQueue;
+		std::vector<std::string> feedbackErrors;            // why a save failed, shown as the notice
+		PresetLoader presetLoader;                          // the presets, read on a worker
+		std::filesystem::path libraryFor;                   // the repository root the cards are for
+		AsyncSnapshot<FeedbackMap> feedbackLoad;            // flow-feedback.json, read on a worker
+		std::uint64_t feedbackSeen = 0;
+		FeedbackMap feedbackShown;                          // what the cards and the sheet show
+		std::set<std::string> feedbackLocal;                // ids rated here: the file's copy never replaces them
+		AsyncSnapshot<int> feedbackSave;                    // writes the queued ratings, in order
 		FlowRunLog runs;
 		std::string section;                // "" all, else a shown section
 		std::string tag;                    // "" any

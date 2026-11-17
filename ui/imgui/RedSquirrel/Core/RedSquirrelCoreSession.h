@@ -1,11 +1,13 @@
 #pragma once
 
+#include <atomic>
 #include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "RedSquirrelActivityLog.h"
+#include "RedSquirrelAsyncSnapshot.h"
 #include "RedSquirrelAdoSync.h"
 #include "RedSquirrelAdoWebView2.h"
 #include "RSCore.h"
@@ -51,8 +53,13 @@ namespace redsquirrel
 		// What commands asked the window to show since the last frame. UI thread.
 		std::vector<UiRequest> TakeUiRequests() { return uiRequests->TakeAll(); }
 		UiActionHub& UiActions() { return *uiActions; }   // every important button as an action, by id
-		std::vector<FlowEntry> Flows() const { return flows->List(); }
+		// The flows (built in, the team's, the person's). Listed from disk on a worker, at most twice a second: this is
+		// called while drawing, and returns the last listing at once (a saved flow shows within half a second).
+		std::vector<FlowEntry> Flows() const;
 		const FlowLibrary& FlowFiles() const { return *flows; }   // load, save and the node types, for the flow editor
+		// For a worker that outlives a call: keeps the flows and their node types alive when the session moves on.
+		std::shared_ptr<const FlowLibrary> SharedFlows() const { return flows; }
+		std::shared_ptr<const FlowRegistry> SharedRegistry() const { return registry; }
 
 		// The models: saved in RSCore's config, or the defaults until something is saved. Saving
 		// checks the list, keeps it, and gives it to the chat for runs started from then on.
@@ -113,8 +120,10 @@ namespace redsquirrel
 		std::shared_ptr<UiRequestQueue> uiRequests = std::make_shared<UiRequestQueue>();
 		std::shared_ptr<UiActionHub> uiActions = std::make_shared<UiActionHub>();
 		std::shared_ptr<QuickModelHolder> quickModel = std::make_shared<QuickModelHolder>();   // read by flows too
-		std::unique_ptr<FlowRegistry> registry;
-		std::unique_ptr<FlowLibrary> flows;
+		std::shared_ptr<FlowRegistry> registry;
+		std::shared_ptr<FlowLibrary> flows;
+		mutable AsyncSnapshot<std::vector<FlowEntry>> flowList;   // Flows(): the last listing
+		mutable std::atomic<long long> flowListAskedAt{ 0 };      // steady clock, milliseconds
 		std::vector<std::shared_ptr<const ChatProvider>> providers;
 		std::unique_ptr<ChatService> chat;
 		std::unique_ptr<ado::AdoStore> adoStore;

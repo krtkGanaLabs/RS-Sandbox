@@ -4,6 +4,7 @@
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelJobs.h"
 #include "RedSquirrelSlowScope.h"
+#include "RedSquirrelThreads.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelFocusHub.h"
 
@@ -839,6 +840,7 @@ namespace redsquirrel
 		const auto timed = [](const char* panel, const auto& draw)
 		{
 			static std::map<std::string, double> lastReported;
+			const ScopedUiArea uiArea(panel);   // thread-check violations name the panel that asked for the IO
 			const auto started = std::chrono::steady_clock::now();
 			{
 				const std::string scopeName = std::string("draw ") + panel;
@@ -1008,7 +1010,7 @@ namespace redsquirrel
 			else if (const ImGuiWindow* place = ImGui::FindWindowByID(ImHashStr("###RedSquirrel/Atlas")); place != nullptr)
 				flowEditor.SetDockTarget(place->DockId);
 			plainPanel(0.2f, withChat ? 0.55f : 1.0f);
-			{ const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Flows, placeColours); const PlaceColours placeScope(placeTheme); flowEditor.Draw(placeTheme, &showFlows); }
+			{ const ScopedUiArea uiArea("Flows"); const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Flows, placeColours); const PlaceColours placeScope(placeTheme); flowEditor.Draw(placeTheme, &showFlows); }
 			if (!showFlows)
 			{
 				flowsInCentre = false;
@@ -1060,6 +1062,7 @@ namespace redsquirrel
 			if (const RepositoryRow* repository = navigator.CurrentRepository(); repository != nullptr)
 				testsPlace.SetRepository(repository->name, FromUtf8(repository->rootPath));
 			testsPlace.SetBranch(branch, [this] { return reviewPanel.ChangedFiles(branch); });
+			const ScopedUiArea uiArea("Tests");
 			const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Tests, placeColours);
 			const PlaceColours placeScope(placeTheme);
 			testsPlace.Draw(placeTheme, pageDock);
@@ -1074,6 +1077,7 @@ namespace redsquirrel
 			}
 			gitPlace.SetBranch(branch);
 			testsPlace.SetBranch(branch, [this] { return reviewPanel.ChangedFiles(branch); });
+			const ScopedUiArea uiArea("Git");
 			const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Git, placeColours);
 			const PlaceColours placeScope(placeTheme);
 			gitPlace.Draw(placeTheme);
@@ -1081,6 +1085,7 @@ namespace redsquirrel
 		if (standalone && frontPanel == 8 && !homeActive)
 		{
 			// The Jobs place: Running and Past agent jobs, one job's budgets, journal and cards, over the work area right of the rail.
+			const ScopedUiArea uiArea("Jobs");
 			const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Jobs, placeColours);
 			const PlaceColours placeScope(placeTheme);
 			JobsDraw(placeTheme);
@@ -1107,13 +1112,20 @@ namespace redsquirrel
 		if (pageDock != 0)
 			settings.SetDockTarget(pageDock);
 		if (!standalone || frontPanel == 3)
-			{ const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Settings, placeColours); const PlaceColours placeScope(placeTheme); settings.Draw(placeTheme); }
+			{ const ScopedUiArea uiArea("Settings"); const RedSquirrelTheme placeTheme = PlaceTheme(current, Place::Settings, placeColours); const PlaceColours placeScope(placeTheme); settings.Draw(placeTheme); }
 			if (showTests)
+			{
+				const ScopedUiArea uiArea("TestPanel");
 				testPanel.Draw(current, &showTests);
-			htmlCards.Draw(current);
+			}
+			{
+				const ScopedUiArea uiArea("HtmlCards");
+				htmlCards.Draw(current);
+			}
 		if (showHome && homeActive)
 		{
 			// The start page: on every launch and from the Home button. The Atlas, PR and Memory keep their own first views.
+			const ScopedUiArea uiArea("Home");
 			HomeData data;
 			const IndexStatusView& index = navigator.Index();
 			for (const RepositoryRow& row : navigator.Repositories())
@@ -1208,6 +1220,7 @@ namespace redsquirrel
 				homeScreen.Draw(current, data, actions, &showHome);
 			}
 		}
+		const ScopedUiArea setupArea("StartSetup");
 		startSetup.Draw(current, bridge.Git(), [this] { bridge.ApplyModelMode(); });
 	}
 

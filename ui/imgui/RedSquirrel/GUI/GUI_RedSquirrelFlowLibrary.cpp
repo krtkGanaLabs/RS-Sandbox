@@ -179,28 +179,59 @@ namespace redsquirrel
 		return clicked;
 	}
 
+	namespace
+	{
+		using RunEntries = std::map<std::string, FlowRunLog::Entry>;
+
+		RunEntries ReadRunEntries()
+		{
+			RunEntries found;
+			const std::optional<nlohmann::json> saved = ReadJsonWithBackup(UserDataFolder() / "flow-runs.json");
+			if (!saved || !saved->is_object())
+				return found;
+			for (const auto& [key, value] : saved->value("runs", nlohmann::json::object()).items())
+				if (value.is_object())
+					found[key] = { value.value("result", ""), value.value("at", ""), value.value("failed", false) };
+			return found;
+		}
+	}
+
 	void FlowRunLog::Load()
 	{
-		if (loaded)
-			return;
-		loaded = true;
-		const std::optional<nlohmann::json> saved = ReadJsonWithBackup(UserDataFolder() / "flow-runs.json");
-		if (!saved || !saved->is_object())
-			return;
-		for (const auto& [key, value] : saved->value("runs", nlohmann::json::object()).items())
-			if (value.is_object())
-				entries[key] = { value.value("result", ""), value.value("at", ""), value.value("failed", false) };
+		if (!loaded)
+		{
+			loaded = true;
+			read.Request([] { return std::make_shared<const RunEntries>(ReadRunEntries()); });   // the file is read on a worker
+		}
+		if (read.Version() != readSeen)
+		{
+			readSeen = read.Version();
+			if (const std::shared_ptr<const RunEntries> fromFile = read.Get())
+				for (const auto& [key, entry] : *fromFile)
+					if (noted.count(key) == 0)
+						entries[key] = entry;   // a run noted meanwhile is newer than the file
+		}
 	}
 
 	void FlowRunLog::Note(const std::string& key, const std::string& result, bool failed)
 	{
 		Load();
 		entries[key] = { result, LocalNow(), failed };
-		nlohmann::json runs = nlohmann::json::object();
-		for (const auto& [name, entry] : entries)
-			runs[name] = { { "result", entry.result }, { "at", entry.at }, { "failed", entry.failed } };
-		std::string error;
-		WriteFileAtomic(UserDataFolder() / "flow-runs.json", nlohmann::json{ { "version", 1 }, { "runs", runs } }.dump(1), error);
+		noted.insert(key);
+		// The whole log is saved on a worker; a note made before the file was read is merged into what the file holds.
+		write.Request([ours = entries, mine = noted]
+		{
+			RunEntries all = ReadRunEntries();
+			for (const std::string& name : mine)
+				if (const auto found = ours.find(name); found != ours.end())
+					all[name] = found->second;
+			nlohmann::json runs = nlohmann::json::object();
+			for (const auto& [name, entry] : all)
+				runs[name] = { { "result", entry.result }, { "at", entry.at }, { "failed", entry.failed } };
+			std::string error;
+			WriteFileAtomic(UserDataFolder() / "flow-runs.json", nlohmann::json{ { "version", 1 }, { "runs", runs } }.dump(1), error);
+			return std::make_shared<const int>(1);
+		});
 	}
 
 	std::optional<FlowRunLog::Entry> FlowRunLog::Find(const std::string& key)
@@ -225,17 +256,104 @@ namespace redsquirrel
 
 	FlowPresetLibrary* GUI_RedSquirrelFlowLibrary::Library()
 	{
-		if (!session.IsOpen())
-			return nullptr;
-		if (!library || libraryFor != session.Root())
+		bool switched = false;
+		FlowPresetLibrary* library = presetLoader.Library(session, &switched);
+		if (switched)
 		{
-			// Shipped presets (next to the program, else the source tree), then the team's in the repository.
+			// Shipped presets (next to the program, else the source tree), then the team's in the repository: read on a worker.
 			libraryFor = session.Root();
-			library = std::make_unique<FlowPresetLibrary>(session.FlowFiles().Registry(), PresetFolders(session.Root()), FeedbackFile(UserDataFolder()));
+			feedbackShown.clear();
+			feedbackLocal.clear();
 			sheetKey.clear();
 			sheetFor.clear();
+			StartFeedbackLoad();
 		}
-		return library.get();
+		if (!session.IsOpen())
+			return nullptr;
+		PumpLoads();
+		return library;
+	}
+
+	FlowPresetLibrary* GUI_RedSquirrelFlowLibrary::LibraryNow()
+	{
+		Library();
+		FlowPresetLibrary* library = presetLoader.LibraryNow(session);
+		if (session.IsOpen())
+		{
+			feedbackLoad.Wait();   // what a script asks for next must find the ratings
+			PumpLoads();
+		}
+		return library;
+	}
+
+	void GUI_RedSquirrelFlowLibrary::StartFeedbackLoad()
+	{
+		feedbackLoad.Request([]
+		{
+			auto found = std::make_shared<FeedbackMap>();
+			const std::optional<nlohmann::json> document = ReadJsonWithBackup(FeedbackFile(UserDataFolder()));
+			if (document && document->is_object() && document->contains("presets") && (*document)["presets"].is_object())
+				for (const auto& [id, item] : (*document)["presets"].items())
+					if (item.is_object())
+						(*found)[id] = PresetFeedback{ (std::clamp)(item.value("rating", 0), 0, 5), item.value("note", std::string()), item.value("updated", std::string()) };
+			return std::shared_ptr<const FeedbackMap>(found);
+		});
+	}
+
+	void GUI_RedSquirrelFlowLibrary::PumpLoads()
+	{
+		if (feedbackLoad.Version() != feedbackSeen)
+		{
+			feedbackSeen = feedbackLoad.Version();
+			if (const std::shared_ptr<const FeedbackMap> fromFile = feedbackLoad.Get())
+			{
+				for (const auto& [id, item] : *fromFile)
+					if (feedbackLocal.count(id) == 0)
+						feedbackShown[id] = item;
+			}
+		}
+		{
+			std::lock_guard<std::mutex> lock(feedbackQueueMutex);
+			if (!feedbackErrors.empty())
+			{
+				notice = feedbackErrors.back();
+				noticeWarns = true;
+				feedbackErrors.clear();
+			}
+		}
+	}
+
+	std::optional<PresetFeedback> GUI_RedSquirrelFlowLibrary::FeedbackOf(const std::string& id) const
+	{
+		const auto found = feedbackShown.find(id);
+		return (found == feedbackShown.end() ? std::nullopt : std::optional<PresetFeedback>(found->second));
+	}
+
+	void GUI_RedSquirrelFlowLibrary::SaveFeedbackLater(const std::string& id, int rating, const std::string& note)
+	{
+		{
+			std::lock_guard<std::mutex> lock(feedbackQueueMutex);
+			feedbackQueue.push_back({ id, rating, note });
+		}
+		std::shared_ptr<FlowPresetLibrary> library = presetLoader.Shared();
+		feedbackSave.Request([this, library]
+		{
+			std::vector<QueuedFeedback> queued;
+			{
+				std::lock_guard<std::mutex> lock(feedbackQueueMutex);
+				queued.swap(feedbackQueue);
+			}
+			for (const QueuedFeedback& item : queued)
+			{
+				std::string error;
+				if (!library->SetFeedback(item.id, item.rating, item.note, error))
+				{
+					std::lock_guard<std::mutex> lock(feedbackQueueMutex);
+					feedbackErrors.push_back(error);
+				}
+			}
+			return std::make_shared<const int>(static_cast<int>(queued.size()));
+		});
 	}
 
 	std::string GUI_RedSquirrelFlowLibrary::ShownSection(const std::string& section)
@@ -298,7 +416,7 @@ namespace redsquirrel
 				card.needs = NeedsOf(entry);
 				card.needsModel = entry.needsModel;
 				card.tags = entry.tags;
-				if (const std::optional<PresetFeedback> feedback = presets->Feedback(entry.id))
+				if (const std::optional<PresetFeedback> feedback = FeedbackOf(entry.id))
 					card.rating = feedback->rating;
 				withRun(card);
 				cards.push_back(std::move(card));
@@ -404,7 +522,7 @@ namespace redsquirrel
 		const bool connected = RedSquirrelCapabilities::Mode() == ModelMode::Connected;
 		if (IsPresetKey(key))
 		{
-			FlowPresetLibrary* presets = Library();
+			FlowPresetLibrary* presets = LibraryNow();
 			const std::optional<PresetEntry> entry = presets != nullptr ? presets->Find(key.substr(7)) : std::nullopt;
 			if (!entry)
 				return ("No preset " + key.substr(7));
@@ -430,14 +548,19 @@ namespace redsquirrel
 
 	std::string GUI_RedSquirrelFlowLibrary::Rate(const std::string& id, int rating, const std::string& note)
 	{
-		FlowPresetLibrary* presets = Library();
+		FlowPresetLibrary* presets = LibraryNow();
 		if (presets == nullptr)
 			return "Open a repository first";
 		if (!presets->Find(id))
 			return ("No preset " + id);
-		std::string error;
-		if (!presets->SetFeedback(id, (std::clamp)(rating, 0, 5), note, error))
-			return error;
+		// The same checks as the library's, so the answer is the same; the file is written on a worker.
+		if (rating < 0 || rating > 5)
+			return "A rating is 1 to 5 (0 for none)";
+		if (note.size() > 4000)
+			return "The note is longer than 4000 characters";
+		feedbackShown[id] = PresetFeedback{ rating, note, feedbackShown.count(id) != 0 ? feedbackShown[id].updated : std::string() };
+		feedbackLocal.insert(id);
+		SaveFeedbackLater(id, rating, note);
 		editingNote = false;
 		return {};
 	}
@@ -449,6 +572,7 @@ namespace redsquirrel
 			sheetKey.clear();
 			return {};
 		}
+		LibraryNow();   // asked for by a click or a script: the cards must be there
 		const std::vector<FlowCardInfo> all = Cards();
 		if (std::none_of(all.begin(), all.end(), [&](const FlowCardInfo& card) { return (card.key == key); }))
 			return ("No flow or preset " + key);
@@ -594,11 +718,11 @@ namespace redsquirrel
 			TextColoredWrapped(ToVec4(theme.Get(noticeWarns ? Token::Warning : Token::Success)), "%s", notice.c_str());
 
 		// Feedback on a preset: a rating of 1 to 5 and a note, for the team (Settings > Your data > Export).
-		if (IsPresetKey(card.key) && library)
+		if (IsPresetKey(card.key) && !LibraryLoading())
 		{
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 			const std::string id = card.key.substr(7);
-			const std::optional<PresetFeedback> feedback = library->Feedback(id);
+			const std::optional<PresetFeedback> feedback = FeedbackOf(id);
 			const int rating = feedback ? feedback->rating : 0;
 			if (BeginSectionCard(theme, "##sheetRate", "Rate"))
 			{
@@ -678,7 +802,7 @@ namespace redsquirrel
 		FlowPresetLibrary* presets = Library();
 		if (presets == nullptr)
 		{
-			EmptyState(theme, ICON_FA_FOLDER_OPEN, "Open a repository first: the flows come with it.");
+			EmptyState(theme, ICON_FA_FOLDER_OPEN, LibraryLoading() ? "Reading the flows..." : "Open a repository first: the flows come with it.");
 			return;
 		}
 		const std::vector<FlowCardInfo> all = Cards();
@@ -719,7 +843,10 @@ namespace redsquirrel
 		}
 		ImGui::SameLine();
 		if (ChipButton(theme, ICON_FA_ROTATE "##libraryReload"))
-			presets->Reload();
+		{
+			presetLoader.Reload(session);
+			StartFeedbackLoad();
+		}
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Read the presets again");
 		ImGui::AlignTextToFramePadding();

@@ -13,6 +13,7 @@
 #include "GUI_RedSquirrelCitation.h"
 #include "RedSquirrelRules.h"
 #include "RedSquirrelPresetLibrary.h"
+#include "RedSquirrelPresetLoader.h"
 #include "RedSquirrelTheme.h"
 
 struct ImFont;
@@ -64,8 +65,7 @@ namespace redsquirrel
 		RulesFileWatch guideWatch;   // the rules are read again only when a rules file changed
 		void DrawPresetPicker(const RedSquirrelTheme& theme);
 		FlowPresetLibrary* Presets();
-		std::unique_ptr<FlowPresetLibrary> presets;
-		std::filesystem::path presetsFor;
+		PresetLoader presetLoader;   // the presets of the open repository, read on a worker
 		std::vector<PrFlow> presetFlows;   // presets taken as packet flows this session, kept across LoadFlows
 		std::string presetPicked;          // the preset id the picker shows
 		std::function<void(const std::string&)> openPreset;
