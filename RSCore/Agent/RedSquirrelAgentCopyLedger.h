@@ -60,6 +60,14 @@ namespace redsquirrel
 				Fail(found->second, reason.empty() ? std::string("the clipboard stayed busy") : reason);
 		}
 
+		// A newer copy was asked before this one was written: this one is over without touching the clipboard or the last result.
+		void Superseded(const std::string& key)
+		{
+			const auto found = entries_.find(key);
+			if (found != entries_.end() && (found->second.stage == Stage::Asked || found->second.stage == Stage::Writing))
+				found->second.stage = Stage::Done;
+		}
+
 		// Copies that wait for their answer longer than `seconds`; they are failed and their keys returned (for the log).
 		std::vector<std::string> Expire(double now, double seconds)
 		{

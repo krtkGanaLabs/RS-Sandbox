@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -80,8 +81,17 @@ namespace redsquirrel
 			std::string lastKind;
 			AgentCopyLedger ledger;                            // how each agent.copy ended: ok, or why not
 			std::string clipboardKey;                          // the agent.copy key whose clipboard write is being retried
+			std::map<std::string, std::uint64_t> tagSequence;  // tag -> the ask's sequence number: only the newest ask may write the clipboard
+			std::string latestKey;                             // the key of the newest ask
+			std::uint64_t askSequence = 0;                     // the newest agent.copy ask
+			std::uint64_t writeSequence = 0;                   // the newest clipboard write, of any caller
+			std::string watchText;                             // what the newest write put there; checked for a short while after
+			int watchFrames = 0;
+			int watchRewrites = 0;
 		};
 
+		constexpr int kWatchFrames = 180;                      // about three seconds after a write, the text is checked again now and then
+		constexpr int kWatchEvery = 20;                        // frames between two checks (reading opens the system clipboard)
 		constexpr double kAnswerSeconds = 25.0;                // the script waits 30 s for the clipboard; say why before that
 
 		double WallSeconds()
@@ -110,6 +120,7 @@ namespace redsquirrel
 			{
 				const std::string tag = "agentcopy:" + std::to_string(++state.serial);
 				state.tags[tag] = key;
+				state.tagSequence[tag] = state.askSequence;   // AgentCopyStart counted it just before
 				slot.waiting = true;
 				slot.asked = now;
 				state.bridge->RunCommand("agent_context", arguments, tag, true);
@@ -155,6 +166,11 @@ namespace redsquirrel
 			// Valid UTF-8 only: Windows turns a stray byte into U+FFFD, the read-back then never equals the text, and the copy would be
 			// "retried" (the whole clipboard rewritten every frame) for ten seconds or more.
 			const std::string text = ToValidUtf8(raw);
+			State& state = Shared();
+			++state.writeSequence;   // a newer write replaces a retry or a check of an older one: only the latest text may be on the clipboard
+			state.watchText = text;
+			state.watchFrames = kWatchFrames;
+			state.watchRewrites = 0;
 			PendingClipboard().clear();
 			for (int attempt = 0; attempt < 8; ++attempt)
 			{
@@ -193,7 +209,8 @@ namespace redsquirrel
 			const bool taken = SetClipboard(text);
 			if (!actionKey.empty())
 			{
-				Log(LogLevel::Info, "agent.copy: clipboard " + std::string(taken ? "written" : "busy, retrying") + " (" + std::to_string(text.size()) + " bytes) for " + ShortKey(actionKey));
+				Log(taken ? LogLevel::Info : LogLevel::Warning, "agent.copy: clipboard " + std::string(taken ? "written, clipboard verified" : "busy, not verified, retrying")
+					+ " (" + std::to_string(text.size()) + " bytes) for " + ShortKey(actionKey));
 				if (taken)
 					state.ledger.Written(actionKey, true);
 				else
@@ -237,6 +254,43 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		// After a write took: some other program (clipboard history, a sync tool) can put older text back a moment later. The text the
+		// newest write set is read again every few frames for about three seconds; when an older RedSquirrel packet replaced it, it is
+		// written once more and the reason is logged; anything else on the clipboard is left alone. A newer write (any caller) restarts this with its own text.
+		void WatchClipboard(State& state)
+		{
+			if (state.watchFrames <= 0 || state.watchText.empty())
+				return;
+			--state.watchFrames;
+			if (state.watchFrames % kWatchEvery != 0)
+				return;
+			const char* now = ImGui::GetClipboardText();
+			if (now != nullptr && state.watchText == now)
+				return;
+			const std::string found = (now == nullptr) ? std::string("could not be read") : "held " + std::to_string(std::strlen(now)) + " bytes of other text";
+			// Only our own older packet (or an unreadable clipboard) is replaced: text the person or another program copied stays.
+			const bool ourOlderText = (now == nullptr) || (std::string(now).find("# Context from RedSquirrel") != std::string::npos);
+			if (!ourOlderText)
+			{
+				Log(LogLevel::Info, "agent.copy: clipboard " + found + " after the write; left alone (copied by someone else)");
+				state.watchFrames = 0;
+				return;
+			}
+			if (state.watchRewrites >= 1)
+			{
+				Log(LogLevel::Warning, "agent.copy: clipboard " + found + " again after the rewrite; given up");
+				state.watchFrames = 0;
+				return;
+			}
+			++state.watchRewrites;
+			const bool back = TryClipboard(state.watchText);
+			Log(LogLevel::Warning, "agent.copy: clipboard " + found + " after the write (" + std::to_string(state.watchText.size()) + " bytes were set); "
+				+ (back ? "written again, verified" : "written again, not verified"));
+		}
+	}
+
 	void AgentCopyPump()
 	{
 		if (Shared().putting.job != nullptr && Shared().putting.job->done.load())
@@ -249,7 +303,10 @@ namespace redsquirrel
 		}
 		std::string& pending = PendingClipboard();
 		if (pending.empty())
+		{
+			WatchClipboard(state);
 			return;
+		}
 		// Read first: when the text is already there, nothing is written again.
 		const char* now = ImGui::GetClipboardText();
 		const bool taken = (now != nullptr && std::strcmp(now, pending.c_str()) == 0) || TryClipboard(pending);
@@ -283,6 +340,21 @@ namespace redsquirrel
 		}
 		const std::string key = tag->second;
 		state.tags.erase(tag);
+		const auto sequenceOfAsk = state.tagSequence.find(event.ctxStr);
+		const std::uint64_t askedAs = (sequenceOfAsk == state.tagSequence.end()) ? state.askSequence : sequenceOfAsk->second;
+		if (sequenceOfAsk != state.tagSequence.end())
+			state.tagSequence.erase(sequenceOfAsk);
+		if (askedAs < state.askSequence && state.copyWhenReady.count(key) != 0)
+		{
+			// A newer agent.copy was asked while this one was on its way: its answer must not write over the newer text.
+			Log(LogLevel::Info, "agent.copy: answer " + event.ctxStr + " is older than the newest ask; not written, for " + ShortKey(key));
+			if (key != state.latestKey)
+			{
+				state.copyWhenReady.erase(key);
+				state.ledger.Superseded(key);
+			}
+			return;   // the same arguments asked again: the newer answer writes
+		}
 		if (state.copyWhenReady.count(key) != 0)
 		{
 			Log(event.ok ? LogLevel::Info : LogLevel::Warning, "agent.copy: answer " + event.ctxStr + " ok=" + (event.ok ? "yes" : "no") + (event.ok ? "" : " error=" + event.error) + " for " + ShortKey(key));
@@ -332,6 +404,8 @@ namespace redsquirrel
 		slot.asked = -1000.0;   // always fresh for an action
 		slot.waiting = false;   // an answer still on its way is replaced by this ask
 		state.copyWhenReady.insert(key);
+		++state.askSequence;
+		state.latestKey = key;
 		state.ledger.Begin(key, WallSeconds());
 		Log(LogLevel::Info, "agent.copy: ask " + ShortKey(key));
 		Ask(key, asked);

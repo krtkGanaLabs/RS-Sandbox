@@ -68,3 +68,19 @@ TEST(AgentCopyLedger, NewBeginReplacesAnOldFailure)
 	EXPECT_EQ(ledger.Last(), "waiting");
 	EXPECT_EQ(ledger.Find("k")->stage, AgentCopyLedger::Stage::Asked);
 }
+
+TEST(AgentCopyLedger, SupersededCopyEndsWithoutChangingTheLastResult)
+{
+	AgentCopyLedger ledger;
+	ledger.Begin("old", 0.0);
+	ledger.Begin("new", 1.0);
+	ledger.Superseded("old");
+	EXPECT_EQ(ledger.Find("old")->stage, AgentCopyLedger::Stage::Done);
+	EXPECT_EQ(ledger.Last(), "waiting");   // the newer copy still decides
+	ledger.Arrived("new", true, "", 2.0);
+	ledger.Written("new", true);
+	EXPECT_EQ(ledger.Last(), "ok");
+	ledger.Superseded("new");   // a finished copy stays finished
+	EXPECT_EQ(ledger.Find("new")->stage, AgentCopyLedger::Stage::Done);
+	EXPECT_TRUE(ledger.Expire(100.0, 25.0).empty());
+}
