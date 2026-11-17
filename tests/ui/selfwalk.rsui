@@ -1,6 +1,6 @@
 # The self walk: RedSquirrel on its own repository (a local clone at a fixed commit, real history), one screenshot per beat, for the deck.
-# No Azure DevOps for this repository, so there is no PR page. The injected Atlas page of RSCore/Search/RedSquirrelCodeSearch.cpp is a
-# Markdown file under .redsquirrel/atlas/ (written by the helpers, committed later); here it is opened in the Code view.
+# No Azure DevOps for this repository, so there is no PR page. The agent page of RSCore/Search/RedSquirrelCodeSearch.cpp is a Markdown
+# file under .redsquirrel/atlas/ in the repository; the Atlas file page shows it as the "Agent page" card.
 # Each beat's caption is the "# caption:" line right before its screenshot.
 #   RedSquirrelApp.exe --script tests\ui\selfwalk.rsui --shots out\ui-shots-selfwalk
 # maker: self
@@ -17,18 +17,22 @@ screenshot "01-home"
 do "place.open" place=code
 do "code.section" section=atlas
 expect item "##atlasFind"
+expect text "Module map"
+wait 2
+hover "##atlasFind"
 screenshot "02-atlas"
 
-# caption: The Atlas page of one file: what it does, who uses it, how it works.
+# caption: The Atlas page of one file, with the page an agent wrote for it (kept in the repository) as a card: it says whether it matches the code.
 do "atlas.open" name=RSCore/Search/RedSquirrelCodeSearch.cpp
 wait 2
-expect text "RedSquirrelCodeSearch.cpp"
+expect text "Agent page"
+expect text "matches this code"
 screenshot "03-atlas-file"
 
-# caption: The page a helper model wrote for that file, kept in the repository under .redsquirrel/atlas.
-do "code.open" path=.redsquirrel/atlas/RSCore/Search/RedSquirrelCodeSearch.cpp.md
+# caption: The Atlas page of a function: who calls it and what it calls.
+do "atlas.open" name=SearchAndWait
 wait 2
-screenshot "04-injected-page"
+screenshot "04-atlas-function"
 
 # caption: Ask answers offline from the index: who calls a function, as cards for the code.
 do "place.open" place=ask
