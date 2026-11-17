@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelAgentCopy.h"
+#include "RedSquirrelClipboard.h"
 #include "RedSquirrelSlowScope.h"
 
 #include <algorithm>
@@ -80,12 +81,14 @@ namespace redsquirrel
 			std::map<ImGuiID, double> copiedAt;                // per button, for its short confirmation
 			std::string lastKind;
 			AgentCopyLedger ledger;                            // how each agent.copy ended: ok, or why not
-			std::string clipboardKey;                          // the agent.copy key whose clipboard write is being retried
+			std::map<std::uint64_t, std::string> keyedWrites;  // clipboard write sequence -> the agent.copy key waiting for its result
 			std::map<std::string, std::uint64_t> tagSequence;  // tag -> the ask's sequence number: only the newest ask may write the clipboard
 			std::string latestKey;                             // the key of the newest ask
 			std::uint64_t askSequence = 0;                     // the newest agent.copy ask
 			std::uint64_t writeSequence = 0;                   // the newest clipboard write, of any caller
-			std::string watchText;                             // what the newest write put there; checked for a short while after
+			std::uint64_t rewriteSequence = 0;                 // the write that put the text back after an older packet replaced it
+			std::string rewriteReason;                         // what was found then, for the log line when the write reports back
+			std::string watchText;                             // what the newest write put there; checked for a short while after it was verified
 			int watchFrames = 0;
 			int watchRewrites = 0;
 		};
@@ -137,50 +140,59 @@ namespace redsquirrel
 			return text;
 		}
 
-		// Windows refuses the clipboard while another program has it open (clipboard history, remote desktop): ImGui drops the
-		// text without a word. Set it and read it back; when it did not take, keep the text and try again every frame (see
-		// AgentCopyPump) for a while, so the copy is not lost and the old clipboard does not stay.
-		std::string& PendingClipboard()
-		{
-			static std::string pending;
-			return pending;
-		}
+		// Windows refuses the clipboard while another program has it open (clipboard history, remote desktop). The write therefore never
+		// happens on the UI thread: the clipboard writer (RedSquirrelClipboard) retries on a thread of its own, reads the text back and
+		// reports; HandleClipboardResults, on the UI thread, only looks at those reports.
+		std::uint64_t SetClipboard(const std::string& raw);
+		void HandleClipboardResults(State& state);
 
-		bool TryClipboard(const std::string& text)
+		// Queues the text. Valid UTF-8 only: Windows turns a stray byte into U+FFFD, the read-back then never equals the text, and the copy would be
+		// "retried" for ten seconds or more. Returns the write's sequence number; where the platform writes at once, the result is taken before returning.
+		std::uint64_t SetClipboard(const std::string& raw)
 		{
-			const SlowScope slow("clipboard write", SlowKind::Wait);   // the clipboard owner can answer slowly; a freeze names it
-			ImGui::SetClipboardText(text.c_str());
-			const char* now = ImGui::GetClipboardText();
-			return (now != nullptr && std::strcmp(now, text.c_str()) == 0);
-		}
-
-		int& PendingFrames()
-		{
-			static int frames = 0;
-			return frames;
-		}
-
-		// True when the text is on the clipboard now; false when it is kept to be retried by AgentCopyPump.
-		bool SetClipboard(const std::string& raw)
-		{
-			// Valid UTF-8 only: Windows turns a stray byte into U+FFFD, the read-back then never equals the text, and the copy would be
-			// "retried" (the whole clipboard rewritten every frame) for ten seconds or more.
 			const std::string text = ToValidUtf8(raw);
 			State& state = Shared();
-			++state.writeSequence;   // a newer write replaces a retry or a check of an older one: only the latest text may be on the clipboard
-			state.watchText = text;
-			state.watchFrames = kWatchFrames;
+			state.watchText = text;   // a newer write replaces a retry or a check of an older one: only the latest text may be on the clipboard
+			state.watchFrames = 0;    // the check starts when the write reports that it took
 			state.watchRewrites = 0;
-			PendingClipboard().clear();
-			for (int attempt = 0; attempt < 8; ++attempt)
+			state.writeSequence = ClipboardWrite(text);
+			HandleClipboardResults(state);
+			return state.writeSequence;
+		}
+
+		void HandleClipboardResults(State& state)
+		{
+			ClipboardWriteResult result;
+			while (ClipboardTakeResult(result))
 			{
-				if (TryClipboard(text))
-					return true;
-				std::this_thread::sleep_for(std::chrono::milliseconds(25));
+				const bool verified = (result.outcome.verified && !result.superseded);
+				if (result.sequence == state.writeSequence && result.outcome.verified)
+					state.watchFrames = kWatchFrames;
+				const auto keyed = state.keyedWrites.find(result.sequence);
+				if (keyed != state.keyedWrites.end())
+				{
+					const std::string key = keyed->second;
+					state.keyedWrites.erase(keyed);
+					const std::string size = " (" + std::to_string(result.bytes) + " bytes) for " + ShortKey(key);
+					if (result.superseded)
+					{
+						Log(LogLevel::Info, "agent.copy: clipboard write replaced by a newer one" + size);
+						state.ledger.Superseded(key);
+					}
+					else
+					{
+						Log(verified ? LogLevel::Info : LogLevel::Warning, std::string("agent.copy: clipboard ")
+							+ (verified ? "written, clipboard verified" : "not written, " + result.outcome.note + ", gave up after " + std::to_string(result.outcome.attempts) + " tries") + size);
+						state.ledger.Written(key, verified, "the clipboard stayed busy for 10 s (another program holds it)");
+					}
+				}
+				if (result.sequence == state.rewriteSequence && result.sequence != 0)
+				{
+					state.rewriteSequence = 0;
+					Log(LogLevel::Warning, "agent.copy: clipboard " + state.rewriteReason + " after the write (" + std::to_string(result.bytes) + " bytes were set); "
+						+ (verified ? "written again, verified" : "written again, not verified"));
+				}
 			}
-			PendingClipboard() = text;
-			PendingFrames() = 600;   // about ten seconds of frames
-			return false;
 		}
 
 		// The text that goes to the clipboard: the prompt contexts' headers and footers around the packet, the page request (when
@@ -191,7 +203,7 @@ namespace redsquirrel
 			return AgentClipboardText(markdown, pageRequest, [](const std::string& body) { return WrapBrief(body); });
 		}
 
-		// Starts the copy of a slot. The clipboard is written here, at once (it is cheap, and an action or a script must find the text there);
+		// Starts the copy of a slot. The clipboard write is queued here, at once (a script waits for the text to be there);
 		// only the packet for Send to is built by a job, and adopted by AgentCopyPump when it is done.
 		void Put(const Slot& slot, const std::string& kind, ImGuiID button, const std::string& pageRequest = std::string(), const std::string& actionKey = std::string())
 		{
@@ -206,15 +218,12 @@ namespace redsquirrel
 			copy.notes = slot.notes;
 			State& state = Shared();
 			const std::string text = ClipboardText(slot.markdown, pageRequest);
-			const bool taken = SetClipboard(text);
+			const std::uint64_t written = SetClipboard(text);
 			if (!actionKey.empty())
 			{
-				Log(taken ? LogLevel::Info : LogLevel::Warning, "agent.copy: clipboard " + std::string(taken ? "written, clipboard verified" : "busy, not verified, retrying")
-					+ " (" + std::to_string(text.size()) + " bytes) for " + ShortKey(actionKey));
-				if (taken)
-					state.ledger.Written(actionKey, true);
-				else
-					state.clipboardKey = actionKey;
+				Log(LogLevel::Info, "agent.copy: clipboard write queued (" + std::to_string(text.size()) + " bytes) for " + ShortKey(actionKey));
+				state.keyedWrites[written] = actionKey;
+				HandleClipboardResults(state);   // a platform that writes at once has its result already
 			}
 			{
 				const SlowScope slow("remember prompt", SlowKind::Wait);
@@ -285,9 +294,11 @@ namespace redsquirrel
 				return;
 			}
 			++state.watchRewrites;
-			const bool back = TryClipboard(state.watchText);
-			Log(LogLevel::Warning, "agent.copy: clipboard " + found + " after the write (" + std::to_string(state.watchText.size()) + " bytes were set); "
-				+ (back ? "written again, verified" : "written again, not verified"));
+			state.watchFrames = 0;   // the check starts again when the rewrite is verified
+			state.rewriteReason = found;
+			state.rewriteSequence = ClipboardWrite(state.watchText);
+			state.writeSequence = state.rewriteSequence;
+			HandleClipboardResults(state);
 		}
 	}
 
@@ -296,30 +307,13 @@ namespace redsquirrel
 		if (Shared().putting.job != nullptr && Shared().putting.job->done.load())
 			FinishPut();
 		State& state = Shared();
+		HandleClipboardResults(state);   // before the ledger expires a copy whose clipboard write just reported
 		for (const std::string& key : state.ledger.Expire(WallSeconds(), kAnswerSeconds))
 		{
 			state.copyWhenReady.erase(key);
 			Log(LogLevel::Warning, "agent.copy: no answer from agent_context after " + std::to_string(static_cast<int>(kAnswerSeconds)) + " s for " + ShortKey(key));
 		}
-		std::string& pending = PendingClipboard();
-		if (pending.empty())
-		{
-			WatchClipboard(state);
-			return;
-		}
-		// Read first: when the text is already there, nothing is written again.
-		const char* now = ImGui::GetClipboardText();
-		const bool taken = (now != nullptr && std::strcmp(now, pending.c_str()) == 0) || TryClipboard(pending);
-		if (taken || --PendingFrames() <= 0)
-		{
-			pending.clear();
-			if (!state.clipboardKey.empty())
-			{
-				Log(taken ? LogLevel::Info : LogLevel::Warning, std::string("agent.copy: clipboard ") + (taken ? "written on a retry" : "stayed busy, given up") + " for " + ShortKey(state.clipboardKey));
-				state.ledger.Written(state.clipboardKey, taken, "the clipboard stayed busy for 10 s (another program holds it)");
-				state.clipboardKey.clear();
-			}
-		}
+		WatchClipboard(state);
 	}
 
 	void AttachAgentCopy(RedSquirrelBridge& bridge)

@@ -157,7 +157,7 @@ add_library(RedSquirrelTheme STATIC RedSquirrel/Theme/RedSquirrelColor.cpp RedSq
 target_include_directories(RedSquirrelTheme PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Theme")
 
 # What the panels show and the bridge to RSCore, kept apart from drawing so it is unit-tested.
-add_library(RedSquirrelChat STATIC RedSquirrel/Chat/RedSquirrelChatTimeline.cpp RedSquirrel/Chat/RedSquirrelChatFeed.cpp RedSquirrel/Core/RedSquirrelCoreSession.cpp RedSquirrel/Core/RedSquirrelCapabilities.cpp RedSquirrel/Core/RedSquirrelWorkState.cpp RedSquirrel/Core/RedSquirrelFocusHub.cpp RedSquirrel/Core/RedSquirrelUiCommands.cpp RedSquirrel/Core/RedSquirrelUiActions.cpp RedSquirrel/Core/RedSquirrelSyntaxSpans.cpp RedSquirrel/Chat/RedSquirrelDiffModel.cpp RedSquirrel/Chat/RedSquirrelMarkdown.cpp RedSquirrel/Chat/RedSquirrelHtmlBlocks.cpp RedSquirrel/Explorer/RedSquirrelExplorerTree.cpp RedSquirrelBridge.cpp RedSquirrel/Platform/RedSquirrelShare.cpp)
+add_library(RedSquirrelChat STATIC RedSquirrel/Chat/RedSquirrelChatTimeline.cpp RedSquirrel/Chat/RedSquirrelChatFeed.cpp RedSquirrel/Core/RedSquirrelCoreSession.cpp RedSquirrel/Core/RedSquirrelCapabilities.cpp RedSquirrel/Core/RedSquirrelWorkState.cpp RedSquirrel/Core/RedSquirrelFocusHub.cpp RedSquirrel/Core/RedSquirrelUiCommands.cpp RedSquirrel/Core/RedSquirrelUiActions.cpp RedSquirrel/Core/RedSquirrelSyntaxSpans.cpp RedSquirrel/Chat/RedSquirrelDiffModel.cpp RedSquirrel/Chat/RedSquirrelMarkdown.cpp RedSquirrel/Chat/RedSquirrelHtmlBlocks.cpp RedSquirrel/Explorer/RedSquirrelExplorerTree.cpp RedSquirrelBridge.cpp RedSquirrel/Platform/RedSquirrelShare.cpp RedSquirrel/Platform/RedSquirrelClipboardQueue.cpp)
 target_include_directories(RedSquirrelChat PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Platform" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Chat" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Core" "${CMAKE_CURRENT_SOURCE_DIR}/RedSquirrel/Explorer")
 target_link_libraries(RedSquirrelChat PUBLIC RedSquirrelTheme RSCore)
 if(WIN32)
@@ -226,6 +226,7 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelTestPanel.cpp
     RedSquirrel/GUI/GUI_RedSquirrelHtmlCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMarkdown.cpp
+    RedSquirrel/Platform/RedSquirrelClipboard.cpp
     RedSquirrel/Platform/RedSquirrelCredentials.cpp
     RedSquirrel/Platform/RedSquirrelSecretStore.cpp
     RedSquirrel/Platform/RedSquirrelFolderPicker.cpp
@@ -349,7 +350,7 @@ if(REDSQUIRREL_BUILD_TESTS OR TARGET GTest::gtest_main)
         find_package(GTest REQUIRED)
         set(REDSQUIRREL_GTEST_LIBS GTest::gtest_main)
     endif()
-    add_executable(RedSquirrelTests RedSquirrel/Tests/RedSquirrelChatFeedTests.cpp RedSquirrel/Tests/RedSquirrelCoreSessionTests.cpp RedSquirrel/Tests/RedSquirrelBridgeTests.cpp RedSquirrel/Tests/RedSquirrelGearLogTests.cpp RedSquirrel/Tests/RedSquirrelThemeTests.cpp RedSquirrel/Tests/RedSquirrelChatTimelineTests.cpp RedSquirrel/Tests/RedSquirrelDiffModelTests.cpp RedSquirrel/Tests/RedSquirrelMarkdownTests.cpp RedSquirrel/Tests/RedSquirrelHtmlBlocksTests.cpp RedSquirrel/Tests/RedSquirrelExplorerTreeTests.cpp RedSquirrel/Tests/RedSquirrelUiActionsTests.cpp
+    add_executable(RedSquirrelTests RedSquirrel/Tests/RedSquirrelChatFeedTests.cpp RedSquirrel/Tests/RedSquirrelCoreSessionTests.cpp RedSquirrel/Tests/RedSquirrelBridgeTests.cpp RedSquirrel/Tests/RedSquirrelGearLogTests.cpp RedSquirrel/Tests/RedSquirrelThemeTests.cpp RedSquirrel/Tests/RedSquirrelChatTimelineTests.cpp RedSquirrel/Tests/RedSquirrelDiffModelTests.cpp RedSquirrel/Tests/RedSquirrelMarkdownTests.cpp RedSquirrel/Tests/RedSquirrelHtmlBlocksTests.cpp RedSquirrel/Tests/RedSquirrelExplorerTreeTests.cpp RedSquirrel/Tests/RedSquirrelUiActionsTests.cpp RedSquirrel/Tests/RedSquirrelClipboardQueueTests.cpp
         RedSquirrel/Tests/RedSquirrelUiScriptsLoadTests.cpp RedSquirrel/Tests/RedSquirrelUiSuiteTests.cpp RedSquirrel/Platform/RedSquirrelUiScript.cpp
         RedSquirrel/Tests/RedSquirrelGoldenTests.cpp RedSquirrel/Platform/RedSquirrelGolden.cpp RedSquirrel/Platform/RedSquirrelPng.cpp RedSquirrel/GUI/GUI_RedSquirrelPictureFile.cpp
         "${IMGUI_DIR}/imgui.cpp" "${IMGUI_DIR}/imgui_draw.cpp" "${IMGUI_DIR}/imgui_tables.cpp" "${IMGUI_DIR}/imgui_widgets.cpp")

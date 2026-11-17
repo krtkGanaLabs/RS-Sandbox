@@ -16,6 +16,7 @@
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
+#include "RedSquirrelClipboard.h"
 #include "imgui_impl_opengl3.h"
 #include "RedSquirrelPng.h"
 #include "RedSquirrelSlowScope.h"
@@ -68,6 +69,7 @@ namespace redsquirrel
 		IMGUI_CHECKVERSION();
 		ImGui::CreateContext();
 		ImGui_ImplGlfw_InitForOpenGL(window, true);
+		ClipboardInstall();   // after the backend: replaces its blocking clipboard functions (Windows)
 		ImGui_ImplOpenGL3_Init("#version 150");
 		backendsReady = true;
 		return true;
