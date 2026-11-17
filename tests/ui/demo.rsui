@@ -81,7 +81,12 @@ do "pr.review_branch" branch=story/2110-soft-limit
 do "pr.view" view=reviews page=merge
 wait 2
 expect state view=reviews
+hover "Story check"
+scroll down 40
+expect text "Comments"
+click "##showResolved"
 expect text "Should the refusal also log the requested target?"
+expect text "Good catch on the backlash offset"
 screenshot "10-pr-threads"
 
 # caption: A symbol the branch did not touch opens as the global page, marked with the grey Global chip.
