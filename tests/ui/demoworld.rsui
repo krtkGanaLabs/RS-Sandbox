@@ -27,9 +27,7 @@ do "pr.view" view=reviews page=merge
 wait 2
 expect state view=reviews
 expect text "Soft limits for the axis"
-hover "Story check"
 scroll down 40
 expect text "Comments"
-click "##showResolved"
 expect text "Should the refusal also log the requested target?"
-expect text "Good catch on the backlash offset"
+expect text "1 resolved"

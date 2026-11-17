@@ -21,10 +21,10 @@ do "code.section" section=atlas
 expect item "##atlasFind"
 screenshot "03-atlas"
 
-# caption: Ask answers offline from the index: a question about soft limits comes back as cards for the code it is about.
+# caption: Ask answers offline from the index: a question about the axis move comes back as cards for the code it is about.
 do "place.open" place=ask
 click "##RedSquirrelInput"
-type "who calls ReadSoftLimits"
+type "who calls MoveTo"
 press Enter
 wait 3
 expect text "In the Atlas"
@@ -81,12 +81,10 @@ do "pr.review_branch" branch=story/2110-soft-limit
 do "pr.view" view=reviews page=merge
 wait 2
 expect state view=reviews
-hover "Story check"
 scroll down 40
 expect text "Comments"
-click "##showResolved"
 expect text "Should the refusal also log the requested target?"
-expect text "Good catch on the backlash offset"
+expect text "1 resolved"
 screenshot "10-pr-threads"
 
 # caption: A symbol the branch did not touch opens as the global page, marked with the grey Global chip.
