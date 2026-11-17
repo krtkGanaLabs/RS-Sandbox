@@ -807,11 +807,7 @@ namespace redsquirrel
 			}
 			if (merge != nullptr && merge->nestedCap > 0)
 				ImGui::Text("Nested %d of %d", merge->nestedSteps, merge->nestedCap);   // the nested flow's steps against its own cap
-			// The table is never narrower than its columns need: in a narrow Jobs panel the stretch columns (Step, Tool, Reason, Result) would shrink
-			// to nothing, the Tool cells would be clipped away and the rows would read as empty. Narrower than that, the table scrolls sideways.
-			const float tableWidth = (std::max)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(1040.0f));
-			if (!ImGui::BeginTable("##jobJournal", 11, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp
-				| ImGuiTableFlags_ScrollX, ImVec2(0.0f, 0.0f), tableWidth))
+			if (!ImGui::BeginTable("##jobJournal", 11, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp))
 				return;
 			ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(32.0f));
 			ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(76.0f));
@@ -2887,8 +2883,9 @@ namespace redsquirrel
 						ImGui::PopStyleColor();
 					ImGui::SameLine();
 				}
-				ImGui::NewLine();
-				TextDisabledWrapped("Auto never skips the questions: a failing check, a budget, an approve tool and the move of your branch still ask.");
+				ImGui::TextDisabled("(?)");
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Auto never skips the questions: a failing check, a budget, an approve tool and the move of your branch still ask.");
 			}
 			std::string openId;
 			{
