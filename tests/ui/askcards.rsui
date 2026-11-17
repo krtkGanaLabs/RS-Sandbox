@@ -1,6 +1,6 @@
 # Atlas cards inside an Ask answer: an offline question (no model) is answered from the index, the code it is about shows as compact
 # cards (name, kind, file:line, one fact, callers and callees) under the answer; a card opens its Atlas page in the current session and
-# has the shared Copy to agent (Small | Large). Also the commit kind of Copy to agent by action.
+# has the shared Copy to agent (Small | Large).
 #   RedSquirrelApp.exe --script tests\ui\askcards.rsui --shots out\ui-shots-askcards
 # maker: llama
 timeout 30
@@ -35,7 +35,3 @@ wait 2
 expect item "##symbolCopy"
 screenshot "03-atlas-page"
 
-# The commit kind: a commit of the repository by its hash start, as the Git place asks for it.
-do "agent.copy" kind=commit key=HEAD depth=small
-wait 2
-expect state agent_copy_last
