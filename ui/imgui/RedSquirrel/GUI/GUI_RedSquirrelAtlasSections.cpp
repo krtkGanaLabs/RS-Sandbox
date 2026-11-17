@@ -555,6 +555,81 @@ namespace redsquirrel
 		});
 	}
 
+	void GUI_RedSquirrelAtlas::DrawSurvey(const RedSquirrelTheme& theme)
+	{
+		ReadSurvey();
+		if (!survey.found)
+		{
+			if (BeginSectionCard(theme, "##surveyEmpty", "No survey yet"))
+			{
+				EmptyState(theme, ICON_FA_CHART_COLUMN, "The survey sums up the newest static checks run over the whole repository: findings by category, "
+					"by severity and the files with the most. Runs are made in the Tests place and kept with its reports; "
+					"nothing leaves this PC.");
+				ImGui::Spacing();
+				if (PrimaryButton(theme, ICON_FA_PLAY "  Run in Tests") && openTests)
+					openTests(true);
+			}
+			EndSectionCard();
+			return;
+		}
+		if (ImGui::BeginChild("##surveyBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
+		{
+			char facts[256];
+			std::snprintf(facts, sizeof(facts), "%s · run %s · %d files · %d lines · %.1f s", survey.scope.c_str(), survey.started.c_str(),
+				survey.files, survey.lines, survey.seconds);
+			if (BeginSectionCard(theme, "##surveyRun", "Survey",
+				{ HeaderChip{ std::to_string(survey.findings) + (survey.findings == 1 ? " finding" : " findings"), survey.findings == 0 ? ChipState::Ok : ChipState::Warn } }))
+			{
+				TextDisabledWrapped("%s", facts);
+				ImGui::Spacing();
+				if (SecondaryButton(theme, ICON_FA_FLASK "  Open in Tests") && openTests)
+					openTests(false);
+				ImGui::SameLine();
+				if (SecondaryButton(theme, ICON_FA_ROTATE "  Run again") && openTests)
+					openTests(true);
+			}
+			EndSectionCard();
+
+			const float labelWidth = theme.metrics.Scaled(190.0f);
+			BeginCardColumns(theme, "##surveyCards");
+			NextCardCell();
+			std::vector<HeaderChip> severityChips;
+			for (const auto& [severity, count] : survey.severities)
+				severityChips.push_back({ std::to_string(count) + " " + severity, severity == "error" ? ChipState::Bad : severity == "warning" ? ChipState::Warn : ChipState::Info });
+			if (BeginSectionCard(theme, "##surveyCategories", "By category", severityChips))
+			{
+				if (survey.categories.empty())
+					EmptyState(theme, ICON_FA_CHECK, "No findings: every check passed.");
+				const int largest = survey.categories.empty() ? 0 : survey.categories.front().second;
+				for (const auto& [category, count] : survey.categories)
+					CountBar(theme, category, count, largest, Token::Accent, labelWidth);
+			}
+			EndSectionCard();
+			NextCardCell();
+			if (BeginSectionCard(theme, "##surveyFiles", "Files with the most findings"))
+			{
+				if (survey.topFiles.empty())
+					EmptyState(theme, ICON_FA_FILE_CODE, "None.");
+				for (std::size_t index = 0; index < survey.topFiles.size(); ++index)
+				{
+					const auto& [path, count] = survey.topFiles[index];
+					ImGui::PushID(static_cast<int>(index));
+					const std::string label = std::to_string(count) + "  " + path + "##surveyFile" + std::to_string(index);
+					if (ImGui::Selectable(label.c_str()))
+						OpenFile(path, 0);
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("Open %s", path.c_str());
+					ImGui::PopID();
+				}
+			}
+			EndSectionCard();
+			EndCardColumns();
+			ImGui::Spacing();
+			TextDisabledWrapped("From the newest whole-repository run in the Tests place's reports. Branch and folder runs are left out.");
+		}
+		ImGui::EndChild();
+	}
+
 	// Wiki: the Markdown pages of a folder (a setting), as a tree, with the guidelines page pinned.
 
 	std::filesystem::path GUI_RedSquirrelAtlas::WikiRoot() const
