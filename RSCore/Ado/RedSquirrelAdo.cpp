@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <array>
+#include <future>
+#include <memory>
 #include <set>
 #include <nlohmann/json.hpp>
 
@@ -486,6 +489,8 @@ namespace redsquirrel::ado
 			pullRequest.sourceBranch = StripHeads(Text(*item, "sourceRefName"));
 			pullRequest.targetBranch = StripHeads(Text(*item, "targetRefName"));
 			pullRequest.mergeStatus = Text(*item, "mergeStatus");
+			if (Member(*item, "lastMergeSourceCommit").is_object())
+				pullRequest.changeKey = item->dump();   // the whole entry: commit, votes, merge status, auto-complete
 			pullRequest.draft = Flag(*item, "isDraft");
 			pullRequest.autoCompleteBy = Text(Member(*item, "autoCompleteSetBy"), "displayName");
 			const Json& repository = Member(*item, "repository");
@@ -1070,12 +1075,104 @@ namespace redsquirrel::ado
 		return (std::to_string(seconds / 86400) + " days ago");
 	}
 
-	AdoSnapshot SyncOnce(const AdoTarget& target, const std::string& team, const AdoFetch& rawFetch, const AdoSnapshot& previous,
+	namespace
+	{
+		thread_local const std::atomic<bool>* fetchCancel = nullptr;
+
+		// What the parse stage of one pull request hands back.
+		struct PullRequestParts
+		{
+			std::vector<Thread> threads;
+			std::vector<Policy> policies;
+			std::vector<int> workItemIds;
+			std::string error;
+		};
+
+		// Runs work through the hooks' pool, or inline; a future that is ready after inline.
+		std::future<void> StartParse(const AdoSyncHooks& hooks, std::function<void()> work)
+		{
+			if (hooks.parseAsync)
+				return hooks.parseAsync(std::move(work));
+			std::promise<void> done;
+			work();
+			done.set_value();
+			return done.get_future();
+		}
+
+		// Waits for a parse in slices so a stop lands at once. False: stopped (or the pool dropped the job).
+		bool WaitParse(std::future<void>& pending, const std::function<bool()>& halted)
+		{
+			if (!pending.valid())
+				return true;
+			while (pending.wait_for(std::chrono::milliseconds(5)) != std::future_status::ready)
+				if (halted())
+					return false;
+			try
+			{
+				pending.get();
+			}
+			catch (...)
+			{
+				return false;
+			}
+			return true;
+		}
+	}
+
+	namespace
+	{
+		// Parses one reply in the pool and waits for it, the job owning its data so a stop can leave it behind.
+		// False only when stopped; a parse problem comes back in error.
+		template <class Result, class Parser>
+		bool ParseStep(const AdoSyncHooks& hooks, const std::function<bool()>& halted, std::string body, Parser parser, Result& result, std::string& error)
+		{
+			struct State
+			{
+				std::string body;
+				Result result{};
+				std::string error;
+			};
+			const auto state = std::make_shared<State>();
+			state->body = std::move(body);
+			std::future<void> pending = StartParse(hooks, [state, parser] { state->result = parser(state->body, state->error); });
+			if (!WaitParse(pending, halted))
+			{
+				error = "stopped";
+				return false;
+			}
+			result = std::move(state->result);
+			error = state->error;
+			return true;
+		}
+	}
+
+	void SetFetchCancel(const std::atomic<bool>* flag)
+	{
+		fetchCancel = flag;
+	}
+
+	bool FetchCancelled()
+	{
+		return (fetchCancel != nullptr && fetchCancel->load());
+	}
+
+	AdoSnapshot SyncOnce(const AdoTarget& target, const std::string& team, const AdoFetch& fetch, const AdoSnapshot& previous,
 	                     const std::function<bool()>& stopped)
 	{
+		AdoSyncHooks hooks;
+		hooks.stopped = stopped;
+		return SyncPass(target, team, fetch, previous, hooks);
+	}
+
+	AdoSnapshot SyncPass(const AdoTarget& target, const std::string& team, const AdoFetch& rawFetch, const AdoSnapshot& previous,
+	                     const AdoSyncHooks& hooks)
+	{
+		AdoPassStats localStats;
+		AdoPassStats& stats = hooks.stats != nullptr ? *hooks.stats : localStats;
+		const std::function<bool()>& stopped = hooks.stopped;
 		// Every call asks first, so a stop lands before the next call whatever step the pass is in
 		// (a slow reader on Windows made the steps between the old checkpoints add up to seconds).
-		const AdoFetch fetch = !rawFetch ? rawFetch : AdoFetch([&rawFetch, &stopped](const std::string& url)
+		const AdoFetch fetch = !rawFetch ? rawFetch : AdoFetch([&rawFetch, &stopped, &stats](const std::string& url)
 		{
 			if (stopped && stopped())
 			{
@@ -1083,6 +1180,7 @@ namespace redsquirrel::ado
 				reply.error = "stopped";
 				return reply;
 			}
+			++stats.reads;
 			return rawFetch(url);
 		});
 		AdoSnapshot next;
@@ -1102,36 +1200,141 @@ namespace redsquirrel::ado
 		if (!fetch)
 			return fail("the ADO reader is not built into this RedSquirrel");
 
+		// A copy to show between stages: the last complete one with what this pass has read so far.
+		const auto show = [&](const AdoSnapshot& partial)
+		{
+			if (hooks.step)
+			{
+				hooks.step(partial);
+				++stats.stepsPublished;
+			}
+		};
+
 		std::string body;
 		std::string error;
 		if (!Get(target, fetch, ConnectionDataUrl(target), body, error))
 			return fail(error);
-		next.signedInAs = ParseSignedInName(body, error);
+		if (!ParseStep(hooks, halted, body, ParseSignedInName, next.signedInAs, error))
+			return fail("stopped");
 		if (!error.empty())
 			return fail(error);
 
 		if (!Get(target, fetch, ActivePullRequestsUrl(target), body, error))
 			return fail(error);
-		const std::vector<PullRequest> active = ParsePullRequests(body, error);
+		std::vector<PullRequest> active;
+		if (!ParseStep(hooks, halted, body, ParsePullRequests, active, error))
+			return fail("stopped");
 		if (!error.empty())
 			return fail(error);
-		std::vector<std::vector<int>> linked;
-		for (const PullRequest& pullRequest : active)
+
+		// Each pull request: its three reads here, its parsing in the pool while the next one is read.
+		struct Slot
+		{
+			std::shared_ptr<PullRequestParts> parts = std::make_shared<PullRequestParts>();
+			std::future<void> parsing;
+			bool reused = false;
+			std::vector<int> reusedIds;
+		};
+		std::vector<Slot> slots(active.size());
+		const auto firstParseError = [&](std::size_t upTo) -> std::string
+		{
+			for (std::size_t index = 0; index < upTo; ++index)
+			{
+				if (slots[index].reused)
+					continue;
+				if (!WaitParse(slots[index].parsing, halted))
+					return "stopped";
+				if (!slots[index].parts->error.empty())
+					return slots[index].parts->error;
+			}
+			return {};
+		};
+		for (std::size_t index = 0; index < active.size(); ++index)
 		{
 			if (halted())
 				return fail("stopped");
+			const PullRequest& pullRequest = active[index];
+			const MergeView* before = previous.FindPullRequest(pullRequest.id);
+			if (hooks.incremental && !pullRequest.changeKey.empty() && before != nullptr && before->error.empty() &&
+			    before->pullRequest.changeKey == pullRequest.changeKey && next.triedAt - before->detailsAt < hooks.reuseForSeconds)
+			{
+				slots[index].reused = true;
+				for (const WorkItem& workItem : before->workItems)
+					slots[index].reusedIds.push_back(workItem.id);
+				++stats.pullRequestsReused;
+				continue;
+			}
+			++stats.pullRequestsFetched;
+			auto bodies = std::make_shared<std::array<std::string, 3>>();
+			std::string readError;
+			if (!Get(target, fetch, ThreadsUrl(target, pullRequest.id), (*bodies)[0], readError) ||
+			    !Get(target, fetch, PolicyEvaluationsUrl(target, pullRequest.projectId, pullRequest.id), (*bodies)[1], readError) ||
+			    !Get(target, fetch, PullRequestWorkItemsUrl(target, pullRequest.id), (*bodies)[2], readError))
+			{
+				const std::string earlier = firstParseError(index);   // an earlier pull request's problem came first
+				return fail(earlier.empty() ? readError : earlier);
+			}
+			const std::shared_ptr<PullRequestParts> parts = slots[index].parts;
+			slots[index].parsing = StartParse(hooks, [bodies, parts]
+			{
+				parts->threads = ParseThreads((*bodies)[0], parts->error);
+				if (!parts->error.empty())
+					return;
+				parts->policies = ParsePolicies((*bodies)[1], parts->error);
+				if (!parts->error.empty())
+					return;
+				parts->workItemIds = ParseWorkItemIds((*bodies)[2], parts->error);
+			});
+		}
+		if (const std::string problem = firstParseError(slots.size()); !problem.empty())
+			return fail(problem);
+
+		std::vector<std::vector<int>> linked;
+		for (std::size_t index = 0; index < active.size(); ++index)
+		{
 			MergeView view;
-			view.pullRequest = pullRequest;
-			std::vector<int> ids;
-			if (!FillPullRequest(view, ids, target, fetch))
-				return fail(view.error);
-			linked.push_back(std::move(ids));
+			if (slots[index].reused)
+			{
+				view = *previous.FindPullRequest(active[index].id);
+				view.pullRequest = active[index];
+				linked.push_back(slots[index].reusedIds);
+				view.workItems.clear();
+			}
+			else
+			{
+				view.pullRequest = active[index];
+				view.threads = std::move(slots[index].parts->threads);
+				view.policies = std::move(slots[index].parts->policies);
+				view.detailsAt = next.triedAt;
+				linked.push_back(std::move(slots[index].parts->workItemIds));
+			}
 			next.pullRequests.push_back(std::move(view));
+		}
+		const auto link = [&](AdoSnapshot& into, const AdoSnapshot& stories)
+		{
+			for (std::size_t index = 0; index < into.pullRequests.size(); ++index)
+			{
+				MergeView& view = into.pullRequests[index];
+				view.workItems.clear();
+				for (const int id : linked[index])
+					if (const WorkItem* workItem = stories.FindWorkItem(id))
+						view.workItems.push_back(*workItem);
+				view.readiness = MergeReadiness(view.pullRequest, view.threads, view.policies);
+			}
+		};
+		{
+			AdoSnapshot partial = previous;   // pull requests are new, the rest is still the last complete copy
+			partial.triedAt = next.triedAt;
+			partial.signedInAs = next.signedInAs;
+			partial.pullRequests = next.pullRequests;
+			link(partial, previous);
+			show(partial);
 		}
 
 		if (!Get(target, fetch, CompletedPullRequestsUrl(target, 20), body, error))
 			return fail(error);
-		next.completed = ParsePullRequests(body, error);
+		if (!ParseStep(hooks, halted, body, ParsePullRequests, next.completed, error))
+			return fail("stopped");
 		if (!error.empty())
 			return fail(error);
 
@@ -1139,9 +1342,11 @@ namespace redsquirrel::ado
 		std::vector<int> backlog;
 		std::string boardError;
 		if (Get(target, fetch, BoardUrl(target, next.team), body, boardError))
-			next.boardColumns = ParseBoardColumns(body, boardError);
+			if (!ParseStep(hooks, halted, body, ParseBoardColumns, next.boardColumns, boardError))
+				return fail("stopped");
 		if (boardError.empty() && Get(target, fetch, BacklogItemsUrl(target, next.team), body, boardError))
-			backlog = ParseBacklogIds(body, boardError);
+			if (!ParseStep(hooks, halted, body, ParseBacklogIds, backlog, boardError))
+				return fail("stopped");
 		if (!boardError.empty())
 			next.boardError = "board of " + next.team + ": " + boardError;
 
@@ -1150,17 +1355,35 @@ namespace redsquirrel::ado
 			wanted.insert(ids.begin(), ids.end());
 		if (halted())
 			return fail("stopped");
-		if (!FetchWorkItems(std::vector<int>(wanted.begin(), wanted.end()), next.workItems, target, fetch, error))
-			return fail(error);
-
-		for (std::size_t index = 0; index < next.pullRequests.size(); ++index)
 		{
-			MergeView& view = next.pullRequests[index];
-			for (const int id : linked[index])
-				if (const WorkItem* workItem = next.FindWorkItem(id))
-					view.workItems.push_back(*workItem);
-			view.readiness = MergeReadiness(view.pullRequest, view.threads, view.policies);
+			const std::vector<int> ids(wanted.begin(), wanted.end());
+			std::vector<std::future<void>> parsings;
+			std::vector<std::shared_ptr<std::vector<WorkItem>>> parsed;
+			std::vector<std::shared_ptr<std::string>> parseErrors;
+			for (std::size_t first = 0; first < ids.size(); first += 200)
+			{
+				const std::vector<int> batch(ids.begin() + static_cast<std::ptrdiff_t>(first),
+				                             ids.begin() + static_cast<std::ptrdiff_t>(std::min(ids.size(), first + 200)));
+				auto text = std::make_shared<std::string>();
+				if (!Get(target, fetch, WorkItemsUrl(target, batch), *text, error))
+					return fail(error);
+				parsed.push_back(std::make_shared<std::vector<WorkItem>>());
+				parseErrors.push_back(std::make_shared<std::string>());
+				const auto items = parsed.back();
+				const auto problem = parseErrors.back();
+				parsings.push_back(StartParse(hooks, [text, items, problem] { *items = ParseWorkItems(*text, *problem); }));
+			}
+			for (std::size_t index = 0; index < parsings.size(); ++index)
+			{
+				if (!WaitParse(parsings[index], halted))
+					return fail("stopped");
+				if (!parseErrors[index]->empty())
+					return fail(*parseErrors[index]);
+				next.workItems.insert(next.workItems.end(), std::make_move_iterator(parsed[index]->begin()), std::make_move_iterator(parsed[index]->end()));
+			}
 		}
+
+		link(next, next);
 		next.fetchedAt = next.triedAt;
 		return next;
 	}

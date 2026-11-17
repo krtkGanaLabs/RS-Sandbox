@@ -5,8 +5,10 @@
 // The network is one function handed in (AdoFetch), so the same code runs on recorded replies in
 // tests and demos and on the signed-in WebView2 fetcher on Windows.
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <string>
 #include <vector>
 
@@ -81,6 +83,7 @@ namespace redsquirrel::ado
 		std::string projectId;
 		std::string repositoryId;
 		std::vector<Reviewer> reviewers;
+		std::string changeKey;     // the list reply's own change info (last merge source commit, votes, merge status); empty when it carried none. Not stored.
 	};
 
 	struct ThreadComment
@@ -174,6 +177,7 @@ namespace redsquirrel::ado
 		std::vector<WorkItem> workItems;
 		std::vector<ReadinessItem> readiness;
 		std::string error;         // empty = complete
+		std::int64_t detailsAt = 0;   // when threads and policies were last fetched (not stored)
 	};
 
 	// Fetches a PR (by id, or the active one for a branch when pullRequestId is 0), its threads,
@@ -217,6 +221,33 @@ namespace redsquirrel::ado
 	// API. When a step fails the previous copy is kept and error says why. stopped is asked between calls.
 	AdoSnapshot SyncOnce(const AdoTarget& target, const std::string& team, const AdoFetch& fetch, const AdoSnapshot& previous,
 	                     const std::function<bool()>& stopped = nullptr);
+
+	// The network thread of a sync sets the flag its readers must watch: a reader that waits (WebView2) looks at
+	// FetchCancelled() every few milliseconds and gives up with the error "stopped". Thread-local, so one network
+	// owner thread per sync cancels without touching the others. Null clears it.
+	void SetFetchCancel(const std::atomic<bool>* flag);
+	bool FetchCancelled();
+
+	// SyncOnce split by thread: reads stay on the calling (network) thread, parsing goes through parseAsync
+	// (the CPU pool; null parses inline), step is told after each stage with a complete-looking copy to show.
+	struct AdoPassStats
+	{
+		int reads = 0;
+		int pullRequestsFetched = 0;
+		int pullRequestsReused = 0;
+		int stepsPublished = 0;
+	};
+	struct AdoSyncHooks
+	{
+		std::function<bool()> stopped;
+		std::function<std::future<void>(std::function<void()>)> parseAsync;
+		std::function<void(const AdoSnapshot&)> step;
+		bool incremental = false;                 // reuse the details of a pull request whose list entry did not change
+		std::int64_t reuseForSeconds = 900;       // ... but not older than this
+		AdoPassStats* stats = nullptr;
+	};
+	AdoSnapshot SyncPass(const AdoTarget& target, const std::string& team, const AdoFetch& fetch, const AdoSnapshot& previous,
+	                     const AdoSyncHooks& hooks);
 
 	// The board as Markdown: a section per column, a line per story ("mine" keeps only the signed-in person's).
 	std::string BoardToMarkdown(const AdoSnapshot& snapshot, bool mineOnly);
