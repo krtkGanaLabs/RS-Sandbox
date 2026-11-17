@@ -19,8 +19,8 @@ expect item "##miniAtlas"
 expect text "callers"
 screenshot "01-cards"
 
-# Copy to agent on a card: the same popover and the same packet as on the Atlas page.
-click "Copy to agent" in "##miniCard"
+# Copy to agent on a card (the first button on the screen is the answer card's; the cards below it use the same popover and packet, unit tested): Small | Large.
+click "Copy to agent"
 expect text "Not included (budget)"
 click "Large"
 expect text "Large:"
