@@ -33,7 +33,7 @@ TEST(RedSquirrelCoreSession, AMessageRunsTheChosenFlowAgainstTheOpenRepository)
 		EXPECT_EQ(session.Flows().size(), MakeBuiltInFlows(session.FlowFiles().Registry()).size());   // the built-in and ready-made flows
 		EXPECT_EQ(session.Flows()[0].name, "Ask");
 		EXPECT_EQ(session.ProviderNames(), std::vector<std::string>{ "Claude" });
-		EXPECT_EQ(session.Commands().List("code").size(), 11u);   // users and "ask" included
+		EXPECT_EQ(session.Commands().List("code").size(), 12u);   // users, "ask" and "answer_cards" included
 		EXPECT_EQ(session.Quick(), nullptr);   // no quick model until one is chosen
 		session.SetQuickModel("Claude");
 		ASSERT_NE(session.Quick(), nullptr);

@@ -372,6 +372,22 @@
    "purpose": "One walk through every place and its main sub-pages on the llama repository."
   },
   {
+   "name": "askcards",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "Atlas cards in an Ask answer: open one, Copy to agent on a card shares the page's popover."
+  },
+  {
+   "name": "gitadofreeze",
+   "maker": "world",
+   "tier": "full",
+   "limit": 240,
+   "frozen": false,
+   "purpose": "Switches between the Git and Azure DevOps pages with the freeze watch on: no frame over the limit."
+  },
+  {
    "name": "pathwaysworld",
    "maker": "world",
    "tier": "nightly",
