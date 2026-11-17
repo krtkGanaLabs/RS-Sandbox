@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdlib>
+#include <algorithm>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -140,7 +141,10 @@ namespace
 		std::ifstream stream(path, std::ios::binary);
 		std::ostringstream text;
 		text << stream.rdbuf();
-		return text.str();
+		std::string content = text.str();
+		// A Windows checkout may turn the golden's line ends into CRLF; the prompt itself always uses LF.
+		content.erase(std::remove(content.begin(), content.end(), '\r'), content.end());
+		return content;
 	}
 }
 
