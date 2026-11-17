@@ -388,6 +388,14 @@
    "purpose": "Offline Ask with no model set answers from the index (callers, find, explain) and never says no default model."
   },
   {
+   "name": "demo",
+   "maker": "world",
+   "tier": "full",
+   "limit": 600,
+   "frozen": false,
+   "purpose": "The 15-beat demo walk on the demo world (story 2110): one screenshot and caption per beat, for the walkthrough page and the video."
+  },
+  {
    "name": "gitadofreeze",
    "maker": "world",
    "tier": "full",

@@ -1,0 +1,126 @@
+# The demo walk: 15 beats on the demo world (story 2110 "Soft limits for the axis", branch story/2110-soft-limit, PR 2110), one screenshot per beat.
+# The runner's `scene` step cannot show a caption (the app wires no scene handler), so each beat's caption is the "# caption:" line right before its
+# screenshot; tools/demo/make_walkthrough.py and make_video.sh read those lines. Offline (recorded Azure DevOps replies), generated content only.
+#   RedSquirrelApp.exe --script tests\ui\demo.rsui --shots out\ui-shots-demo
+# maker: world
+timeout 30
+wait 3
+
+# caption: The app opens the repository and reads it; the banner shows the index being built.
+screenshot "01-start"
+wait ready index
+
+# caption: Home lists the repositories and what needs attention, the starting point for every day.
+do "place.open" place=home
+expect text "Repositories"
+screenshot "02-home"
+
+# caption: The Atlas maps the code by module and ranks the hotspots, so you see where the risk is before reading a line.
+do "place.open" place=code
+do "code.section" section=atlas
+expect item "##atlasFind"
+screenshot "03-atlas"
+
+# caption: Ask answers offline from the index: a question about soft limits comes back as cards for the code it is about.
+do "place.open" place=ask
+click "##RedSquirrelInput"
+type "where are the soft limits of the axis checked"
+press Enter
+wait 3
+expect text "In the Atlas"
+expect item "##miniOpen"
+screenshot "04-ask"
+
+# caption: Copy to agent turns a card into a ready packet for a coding agent, small or large, with the budget shown.
+click "Copy to agent"
+expect text "Not included (budget)"
+click "Large"
+expect text "Large:"
+click "Copy now"
+expect clipboard "Content id:"
+screenshot "05-copy-agent"
+
+# caption: Git history shows the four commits of story 2110, each in the team format.
+do "place.open" place=git
+do "git.ado.sync"
+wait 5
+do "git.page" page=branches
+click "story/2110-soft-limit"
+expect text "Focus: story/2110-soft-limit"
+do "git.page" page=history
+expect state page=history
+expect text "soft limit"
+screenshot "06-git-history"
+
+# caption: The branch compared with master: only what the story changed, file by file.
+do "git.page" page=commits
+expect state page=commits
+expect text "demo/"
+screenshot "07-branch-compare"
+
+# caption: My PRs opens PR 2110 as a packet: the story, the files and the commits in one place.
+do "pr.view" view=mine
+expect state view=mine
+expect text "Soft limits"
+click "Soft limits for the axis"
+expect text "Soft limits for the axis"
+do "pr.view" view=mine page=packet
+expect text "Deliver"
+screenshot "08-pr-mine"
+
+# caption: The checks run on the branch and flag the short variable name left in the new code.
+do "pr.view" view=mine page=checks
+expect state page=checks
+do "pr.run_checks"
+wait 5
+expect text "naming"
+screenshot "09-pr-checks"
+
+# caption: The Azure DevOps threads of PR 2110: one still active, one resolved after the backlash fix.
+do "pr.review_branch" branch=story/2110-soft-limit
+do "pr.view" view=reviews page=review
+wait 2
+expect state view=reviews
+expect text "log the requested target"
+screenshot "10-pr-threads"
+
+# caption: A symbol the branch did not touch opens as the global page, marked with the grey Global chip.
+do "session.switch" session=global
+do "atlas.open" name=demo/Path.cpp
+wait 2
+expect state page_scope=global
+screenshot "11-session-global"
+
+# caption: Tests > Static runs the built-in checks over the branch and lists the findings with their files.
+do "place.open" place=tests
+do "tests.tab" tab=static
+expect item "Run the checks"
+do "tests.static.run" scope=branch level=1
+wait 5
+expect text "Findings"
+screenshot "12-tests-static"
+
+# caption: Bench builds and tests in parallel lanes and shows one board: lanes, totals, failed and slowest tests.
+do "tests.tab" tab=bench
+do "bench.stub"
+click "Run all"
+wait 5
+expect text "Totals"
+expect text "Shard 1"
+screenshot "13-bench"
+
+# caption: Flows is where the steps become reusable: a flow with a Code search node, here looking for "soft limit".
+do "place.open" place=flows
+do "flowlib.view" view=library
+expect item "New flow"
+click "New flow"
+do "flowlib.view" view=editor
+expect item "Undo"
+do "flows.quick_add" query="Code search"
+wait 2
+screenshot "14-flows-search"
+
+# caption: Back on Home: one tool for the code, the branch, the PR and the checks, all offline on the machine.
+do "place.open" place=home
+expect text "Repositories"
+screenshot "15-end"
