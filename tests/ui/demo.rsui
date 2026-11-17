@@ -24,7 +24,7 @@ screenshot "03-atlas"
 # caption: Ask answers offline from the index: a question about soft limits comes back as cards for the code it is about.
 do "place.open" place=ask
 click "##RedSquirrelInput"
-type "where are the soft limits of the axis checked"
+type "who calls ReadSoftLimits"
 press Enter
 wait 3
 expect text "In the Atlas"
@@ -53,17 +53,17 @@ expect text "soft limit"
 screenshot "06-git-history"
 
 # caption: The branch compared with master: only what the story changed, file by file.
-do "git.page" page=commits
-expect state page=commits
-expect text "demo/"
+do "git.page" page=overview
+expect state page=overview
+expect text "Base and range"
+expect text "Pull request rules"
 screenshot "07-branch-compare"
 
 # caption: My PRs opens PR 2110 as a packet: the story, the files and the commits in one place.
 do "pr.view" view=mine
 expect state view=mine
-expect text "Soft limits"
-click "Soft limits for the axis"
-expect text "Soft limits for the axis"
+click "story/2110-soft-limit"
+expect text "Files touched"
 do "pr.view" view=mine page=packet
 expect text "Deliver"
 screenshot "08-pr-mine"
@@ -73,7 +73,7 @@ do "pr.view" view=mine page=checks
 expect state page=checks
 do "pr.run_checks"
 wait 5
-expect text "naming"
+expect text "story/2110-soft-limit changed"
 screenshot "09-pr-checks"
 
 # caption: The Azure DevOps threads of PR 2110: one still active, one resolved after the backlash fix.
@@ -91,7 +91,13 @@ screenshot "10-pr-threads"
 
 # caption: A symbol the branch did not touch opens as the global page, marked with the grey Global chip.
 do "session.switch" session=global
-do "atlas.open" name=demo/Path.cpp
+do "atlas.open" name=src/motion/AxisController.cpp
+wait 2
+expect state changed_in=branch=story/2110-soft-limit
+click "Open in story/2110-soft-limit"
+wait 1
+expect state page_scope=session
+do "atlas.open" name=src/planning/PathPlanner.cpp
 wait 2
 expect state page_scope=global
 screenshot "11-session-global"
