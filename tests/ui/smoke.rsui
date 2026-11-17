@@ -42,12 +42,10 @@ press Enter
 expect text "Functions"
 screenshot 04-atlas-find
 
-# The Atlas home: Copy to agent opens its choices and Copy fills the clipboard; Export opens its choices.
+# The Atlas home: Copy to agent fills the clipboard at once (its choices sit behind the icon beside it); Export opens its choices.
 click "##home" in "Code & Atlas"
 click "Copy to agent" in "Code & Atlas"
-click "Copy now"
 expect clipboard ""
-press Escape
 click "Export" in "Code & Atlas"
 expect item "Home, notes and reviews"
 screenshot 05-export

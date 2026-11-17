@@ -471,7 +471,7 @@ namespace redsquirrel
 		return "Importing " + ToUtf8(source.filename()) + " in the background";
 	}
 
-	std::uint64_t GUI_RedSquirrelTestsPlace::SubmitReportJob(const std::string& title, std::function<ReportDone(TaskContext&)> work)
+	std::uint64_t GUI_RedSquirrelTestsPlace::SubmitReportJob(const std::string& title, std::function<ReportDone(TaskContext&)> work, TaskLane lane)
 	{
 		const std::shared_ptr<ReportJobs> jobs = reportJobs;
 		const TaskId id = TaskHub::Instance().Submit(title, TaskKind::Export,
@@ -486,7 +486,7 @@ namespace redsquirrel
 					jobs->done.push_back(std::move(finish));
 				}
 			},
-			SubmitOptions{ TaskLane::Normal, std::string(), 0.0 });
+			SubmitOptions{ lane, std::string(), 0.0 });
 		reportTasks.erase(std::remove_if(reportTasks.begin(), reportTasks.end(), [](TaskId old) { return !TaskStillActive(old); }), reportTasks.end());
 		reportTasks.push_back(id);
 		return id;

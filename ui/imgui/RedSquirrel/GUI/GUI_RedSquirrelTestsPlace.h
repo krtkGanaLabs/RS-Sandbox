@@ -232,7 +232,7 @@ namespace redsquirrel
 		std::uint64_t reportRefreshTask = 0;
 		std::string reportsListingAsked;   // the folder listing the running refresh task was started for
 		std::vector<std::uint64_t> reportTasks;   // exports, imports and opens in flight
-		std::uint64_t SubmitReportJob(const std::string& title, std::function<ReportDone(TaskContext&)> work);
+		std::uint64_t SubmitReportJob(const std::string& title, std::function<ReportDone(TaskContext&)> work, TaskLane lane = TaskLane::Interactive);   // import, open and save are clicks
 		void DrainReportJobs();
 		bool ReportJobsBusy();
 		void OpenReport(const std::string& name, const std::string& kind);
