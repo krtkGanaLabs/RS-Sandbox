@@ -19,7 +19,7 @@ using namespace redsquirrel;
 // Needs ImGui built with IMGUI_ENABLE_TEST_ENGINE (the runner's item hooks), so this is its own test program.
 namespace
 {
-	enum class Block { Lines, Card, ButtonCard, Rows, AgentCards, NarrowCell, Hides };
+	enum class Block { Lines, Card, ButtonCard, Rows, AgentCards, NarrowCell, Hides, JournalTable };
 
 	struct Page
 	{
@@ -43,6 +43,7 @@ namespace
 	Extra extra = Extra::None;
 	int saveHit = 0;      // 1: the button of the page, 2: the one of the other window / popup
 
+	int openedRow = -1;   // which journal row's "Open step" button was pressed last
 	int hideHit = -1;     // which same-label "Hide" button was pressed last (numbered over the whole page, top to bottom)
 	int pageNumber = 0;   // each run draws its own window, so no scroll position is left over from an earlier test
 
@@ -127,6 +128,40 @@ namespace
 						ImGui::Text("Journal row %d", row);
 						ImGui::TableNextColumn();
 						ImGui::Text("done");
+					}
+					ImGui::EndTable();
+				}
+			}
+			else if (block == Block::JournalTable)
+			{
+				// Like the job journal: many columns (fixed and stretching), resizable, row backgrounds, a header row, and a button in the last cell.
+				if (ImGui::BeginTable("##jobJournal", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp))
+				{
+					ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 32.0f);
+					ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, 76.0f);
+					ImGui::TableSetupColumn("Step");
+					ImGui::TableSetupColumn("Tool");
+					ImGui::TableSetupColumn("Outcome", ImGuiTableColumnFlags_WidthFixed, 76.0f);
+					ImGui::TableSetupColumn("Result");
+					ImGui::TableHeadersRow();
+					for (int row = 0; row < count; ++row)
+					{
+						ImGui::TableNextRow();
+						ImGui::TableNextColumn();
+						ImGui::Text("%d", row);
+						ImGui::TableNextColumn();
+						ImGui::TextUnformatted("12:00:00");
+						ImGui::TableNextColumn();
+						ImGui::TextUnformatted("read the diff");
+						ImGui::TableNextColumn();
+						ImGui::Text("git.diff.%d", row);
+						ImGui::TableNextColumn();
+						ImGui::TextUnformatted("allowed");
+						ImGui::TableNextColumn();
+						char openLabel[32];
+						std::snprintf(openLabel, sizeof(openLabel), "Open step %d", row);
+						if (ImGui::SmallButton(openLabel))
+							openedRow = row;
 					}
 					ImGui::EndTable();
 				}
@@ -538,4 +573,48 @@ TEST(UiScriptSeek, SwitchingBetweenTwoFullSizePlacesLeavesTheCurrentOneUncovered
 	extra = Extra::None;
 	ExpectAllPassed(result, 2);
 	EXPECT_EQ(saveHit, 2) << Describe(result);
+}
+
+TEST(UiScriptSeek, TableCellTextBelowTheFoldOfAChildIsFound)
+{
+	for (const bool inView : { false, true })
+	{
+		SCOPED_TRACE(inView ? "in a scrolling view" : "page window scrolls");
+		Page page{ { { Block::Lines, 40 }, { Block::JournalTable, 80 } } };
+		page.inView = inView;
+		bool clicked = false;
+		const Result result = Play(page, "timeout 20\nexpect text \"git.diff.79\"\nexpect text \"git.diff.0\"\n", &clicked);
+		ExpectAllPassed(result, 2);
+		EXPECT_GT(result.scrollMost, 100.0f);   // it scrolled down to read the cell
+		EXPECT_FLOAT_EQ(result.scrollEnd, 0.0f);   // and the expect put the page back
+	}
+}
+
+TEST(UiScriptSeek, TableButtonInALowerRowOfAChildIsClicked)
+{
+	for (const bool inView : { false, true })
+	{
+		SCOPED_TRACE(inView ? "in a scrolling view" : "page window scrolls");
+		Page page{ { { Block::Lines, 40 }, { Block::JournalTable, 80 } } };
+		page.inView = inView;
+		bool clicked = false;
+		openedRow = -1;
+		const Result result = Play(page, "timeout 20\nclick \"Open step 77\"\n", &clicked);
+		ExpectAllPassed(result, 1);
+		EXPECT_EQ(openedRow, 77) << Describe(result);
+	}
+}
+
+TEST(UiScriptSeek, TableCellTextInAnUnscrolledRegionIsFound)
+{
+	for (const bool inView : { false, true })
+	{
+		SCOPED_TRACE(inView ? "in a view" : "page window");
+		Page page{ { { Block::Lines, 2 }, { Block::JournalTable, 6 } } };
+		page.inView = inView;
+		bool clicked = false;
+		const Result result = Play(page, "timeout 20\nexpect text \"git.diff.5\"\nexpect item \"Open step 5\"\n", &clicked);
+		ExpectAllPassed(result, 2);
+		EXPECT_FLOAT_EQ(result.scrollMost, 0.0f);   // in view already: nothing scrolls
+	}
 }

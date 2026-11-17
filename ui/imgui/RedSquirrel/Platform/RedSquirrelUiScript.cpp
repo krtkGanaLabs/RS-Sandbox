@@ -216,7 +216,10 @@ namespace redsquirrel
 
 		// Gives the log text written since the last mark to the window it was drawn in.
 		// `nextStart`: the screen row where the text that follows this call starts, as far as the cursor knows (FLT_MAX: unknown).
-		void AttributeText(ImGuiContext& context, ImGuiID nextWindow, ImGuiID nextInner, float nextStart)
+		// `itemRow`: the top of the item that ends this stretch of text (FLT_MAX: none). A table cell starts with ImGui forgetting the row
+		// it logged (LogLinePosY), so text followed by an item in a later cell of the row (a button in the last column) would otherwise
+		// keep the row of an earlier stretch: every row of the table then reads as the first one and a lower row is never scrolled to.
+		void AttributeText(ImGuiContext& context, ImGuiID nextWindow, ImGuiID nextInner, float nextStart, float itemRow = FLT_MAX)
 		{
 			Capture& capture = Seen();
 			bool attributed = false;
@@ -229,7 +232,9 @@ namespace redsquirrel
 					if (entry == capture.windowText.end())
 						entry = capture.windowText.insert(capture.windowText.end(), { capture.textWindow, std::string() });
 					entry->second.append(context.LogBuffer.c_str() + capture.textMark, size - capture.textMark);
-					const float row = context.LogLinePosY < FLT_MAX * 0.5f ? context.LogLinePosY : capture.textRow;
+					float row = context.LogLinePosY < FLT_MAX * 0.5f ? context.LogLinePosY : capture.textRow;
+					if (context.LogLinePosY >= FLT_MAX * 0.5f && itemRow < FLT_MAX * 0.5f)
+						row = itemRow;
 					TextSegment segment;
 					segment.root = capture.textWindow;
 					segment.inner = capture.textInner;
@@ -365,7 +370,7 @@ namespace redsquirrel
 }
 
 // ImGui's test-engine hooks (IMGUI_ENABLE_TEST_ENGINE): every labelled item reports itself while it is drawn.
-void ImGuiTestEngineHook_ItemAdd(ImGuiContext* context, ImGuiID id, const ImRect&, const ImGuiLastItemData*)
+void ImGuiTestEngineHook_ItemAdd(ImGuiContext* context, ImGuiID id, const ImRect& itemRect, const ImGuiLastItemData*)
 {
 	// The text logged since the last item belongs to that item's window; from here on it is this item's.
 	// Where that text starts: for a window registering itself the top of its content (its cursor is not set yet at that point, and a
@@ -374,7 +379,7 @@ void ImGuiTestEngineHook_ItemAdd(ImGuiContext* context, ImGuiID id, const ImRect
 	float start = FLT_MAX;
 	if (window != nullptr)
 		start = id == window->ID ? window->Pos.y + window->TitleBarHeight + window->WindowPadding.y - window->Scroll.y : window->DC.CursorPos.y;
-	redsquirrel::AttributeText(*context, window != nullptr && window->RootWindow != nullptr ? window->RootWindow->ID : 0, window != nullptr ? window->ID : 0, start);
+	redsquirrel::AttributeText(*context, window != nullptr && window->RootWindow != nullptr ? window->RootWindow->ID : 0, window != nullptr ? window->ID : 0, start, id == (window != nullptr ? window->ID : 0) ? FLT_MAX : itemRect.Min.y);
 }
 
 void ImGuiTestEngineHook_ItemInfo(ImGuiContext* context, ImGuiID id, const char* label, ImGuiItemStatusFlags)
