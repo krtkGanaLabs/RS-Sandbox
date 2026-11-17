@@ -164,7 +164,7 @@ namespace redsquirrel
 
 	NodeResult AgentMergeRun::RunStep(const std::string& step, FlowContext& context)
 	{
-		NodeResult result = NodeResult("The Merge agent branch flow has no step called " + step);
+		NodeResult result = NodeResult("The Merge agent branch chain has no step called " + step);
 		NoteNested(context.stepsDone + 1, context.stepCap);   // "Nested 8 of 12" while the eighth step works or waits
 		if (step == "check")
 			result = Check(context);
@@ -665,7 +665,7 @@ namespace redsquirrel
 	NodeResult NodeMergeStep::Execute(FlowContext& context)
 	{
 		if (context.services == nullptr || !context.services->merge)
-			return "The Merge agent branch flow runs inside a Task job (Run flow); there is no job here";
+			return "The Merge agent branch chain runs inside a Task job (Run chain); there is no job here";
 		return context.services->merge->RunStep(Text("step"), context);
 	}
 

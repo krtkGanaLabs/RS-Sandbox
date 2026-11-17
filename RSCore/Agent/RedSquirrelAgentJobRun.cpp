@@ -759,7 +759,7 @@ namespace redsquirrel
 			AgentJobEntry entry;
 			entry.n = static_cast<int>(journal.size()) + 1;
 			entry.time = NowUtc();
-			entry.step = "Run flow: " + flowName;
+			entry.step = "Run chain: " + flowName;
 			entry.tool = "run_flow";
 			entry.inputs = AgentJobClip(inputs);
 			entry.result = "running";

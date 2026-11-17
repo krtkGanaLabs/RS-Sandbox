@@ -174,8 +174,8 @@ namespace redsquirrel
 	class NodeNote : public FlowNode
 	{
 	public:
-		static constexpr std::string_view typeDescription = "A note on the canvas for people reading the flow. It is not linked and never runs.";
-		static constexpr std::string_view typeSummary = "Adds a note to the flow";
+		static constexpr std::string_view typeDescription = "A note on the canvas for people reading the chain. It is not linked and never runs.";
+		static constexpr std::string_view typeSummary = "Adds a note to the chain";
 		NodeNote();
 		NodeResult Execute(FlowContext&) override { return NodeState::Done; }
 		std::vector<PinInfo> InputPins() const override { return {}; }

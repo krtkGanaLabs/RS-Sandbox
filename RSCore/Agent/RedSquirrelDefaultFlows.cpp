@@ -15,7 +15,7 @@ namespace redsquirrel
 		{
 			const std::string problem = flow.Connect(source, outputPin, target, kPin1);
 			if (!problem.empty())
-				Log(LogLevel::Error, "Default flow '" + flow.name + "': " + problem);
+				Log(LogLevel::Error, "Default chain '" + flow.name + "': " + problem);
 		}
 
 		FlowNode* AddAgent(FlowGraph& flow, const std::string& name, Position position, const std::string& instructions,
@@ -178,7 +178,7 @@ namespace redsquirrel
 				FlowNode* node = flow->Add(step.type, step.name);
 				if (node == nullptr)
 				{
-					Log(LogLevel::Error, "Built-in flow '" + name + "': no node type " + step.type);
+					Log(LogLevel::Error, "Built-in chain '" + name + "': no node type " + step.type);
 					continue;
 				}
 				for (const auto& [key, value] : step.settings)
@@ -379,7 +379,7 @@ namespace redsquirrel
 					+ "\n\n## Left from last time\n\n" + Block("handoffs")) }), kSetUp);
 
 		// Checks.
-		add(Chain(registry, kChecks, "Check the flows", "Checks every flow: steps that exist, links that lead somewhere, approvals before changes.",
+		add(Chain(registry, kChecks, "Check the chains", "Checks every chain: steps that exist, links that lead somewhere, approvals before changes.",
 			"question", { Tool("Check", "flow_check", "{}", "checked"), Show("checked") }), kChecks);
 		return flows;
 	}

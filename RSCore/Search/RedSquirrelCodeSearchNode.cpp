@@ -72,7 +72,7 @@ namespace redsquirrel
 		if (context.Cancelled())
 			return "Cancelled";
 		if (context.services == nullptr || context.services->root.empty())
-			return "This flow needs a repository folder to search; start it from the app or rs";
+			return "This chain needs a repository folder to search; start it from the app or rs";
 		const std::string scope = ReadInput(*this, context, "scopeFrom", "scope");
 		Json arguments = { { "pattern", pattern }, { "regex", Toggle("regex") }, { "case", Toggle("case") }, { "word", Toggle("word") },
 			{ "include", Text("include") }, { "exclude", Text("exclude") }, { "max_hits", (std::clamp)(Number("maxHits", 50), 1, 200) },

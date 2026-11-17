@@ -33,8 +33,8 @@ namespace redsquirrel
 	public:
 		static constexpr std::string_view typeDescription =
 			"One step of the Nightly check: build, suites (unit tests, click-through tests, TestBench suites), static analysis, scale or "
-			"report. The steps of one flow run share one check, the same as Run now in Tests > Nightly. A step that fails does not stop "
-			"the flow: the Morning report still runs, also after Cancel. Everything stays on this PC.";
+			"report. The steps of one chain run share one check, the same as Run now in Tests > Nightly. A step that fails does not stop "
+			"the chain: the Morning report still runs, also after Cancel. Everything stays on this PC.";
 		static constexpr std::string_view typeSummary = "Runs one step of the Nightly check";
 		NodeNightlyStep();
 		NodeResult Execute(FlowContext& context) override;

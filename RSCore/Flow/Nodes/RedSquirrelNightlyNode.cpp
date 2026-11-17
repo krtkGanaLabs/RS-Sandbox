@@ -125,7 +125,7 @@ namespace redsquirrel
 			return ("The Nightly check is a person's to start; this run was started by " + context.services->caller.client);
 		const NightlyFlowHost host = CurrentHost();
 		if (!host.makePlan)
-			return "The Nightly check runs inside the app (Tests > Nightly); start this flow from there";
+			return "The Nightly check runs inside the app (Tests > Nightly); start this chain from there";
 
 		std::shared_ptr<Live> check;
 		bool create = false;

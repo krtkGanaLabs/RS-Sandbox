@@ -259,7 +259,7 @@ namespace redsquirrel
 				result.data = { { "name", suite->name }, { "file", ToUtf8(sources.testData / "suites" / (name + ".json")) }, { "tests", suite->tests.size() },
 					{ "usesApace", suite->usesApace }, { "trust", "draft" }, { "flow", flowFile } };
 				result.text = "Saved " + suite->name + " as a draft (" + std::to_string(suite->tests.size()) + " tests)" +
-					(flowFile.empty() ? "" : ", with its flow \"" + TestFlowName(suite->name) + "\" in the flow editor") +
+					(flowFile.empty() ? "" : ", with its chain \"" + TestFlowName(suite->name) + "\" in the chain editor") +
 					". A person approves it in the Tests panel before it can run.";
 				return result;
 			} });
@@ -356,7 +356,7 @@ namespace redsquirrel
 			} });
 
 		registry.Add({ "test", "test_samples", "Add the sample suites to your suites, for every repository: shared C++ checks (index, googletest) and "
-			"RedSquirrel's own tests, plus this repository's starter suites. Existing files are kept; each comes as a draft with its flow.",
+			"RedSquirrel's own tests, plus this repository's starter suites. Existing files are kept; each comes as a draft with its chain.",
 			{}, CommandTier::Change, [sources](const Json&)
 			{
 				std::vector<std::pair<std::string, std::string>> samples = SampleSuites();
@@ -382,7 +382,7 @@ namespace redsquirrel
 				return result;
 			} });
 
-		registry.Add({ "test", "test_from_flow", "Make a suite again from its flow (\"Test · <suite>\") after its test nodes were edited in the flow editor; "
+		registry.Add({ "test", "test_from_flow", "Make a suite again from its chain (\"Test · <suite>\") after its test nodes were edited in the chain editor; "
 			"saved as a draft, so a person approves it again.",
 			{ { "suite", ParameterKind::Text, "The suite's name", true, {}, {}, {}, {} } },
 			CommandTier::Change, [sources](const Json& arguments)
@@ -397,7 +397,7 @@ namespace redsquirrel
 				RegisterAgentNodes(registry);
 				const LoadedFlow loaded = LoadFlow(registry, sources.flows / ("test-" + fileName + ".xml"));
 				if (!loaded.flow)
-					return CommandResult::Failed("No flow for " + name + (loaded.warnings.empty() ? "" : ": " + loaded.warnings.front()));
+					return CommandResult::Failed("No chain for " + name + (loaded.warnings.empty() ? "" : ": " + loaded.warnings.front()));
 				std::string problem;
 				const Json suite = FlowToSuite(*loaded.flow, Json::parse(found->suite.sourceText, nullptr, false), problem);
 				if (!problem.empty())
@@ -409,7 +409,7 @@ namespace redsquirrel
 					return CommandResult::Failed("Could not write the suite");
 				CommandResult result;
 				result.data = suite;
-				result.text = "Saved " + name + " from its flow as a draft (" + std::to_string(suite["tests"].size()) + " tests); approve it again to run it.";
+				result.text = "Saved " + name + " from its chain as a draft (" + std::to_string(suite["tests"].size()) + " tests); approve it again to run it.";
 				return result;
 			} });
 

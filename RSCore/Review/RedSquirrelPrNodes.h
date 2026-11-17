@@ -26,7 +26,7 @@ namespace redsquirrel
 	public:
 		static constexpr std::string_view typeDescription =
 			"Builds the pull request packet for a branch or a pull request number: the story, the pull request, the diff, the "
-			"Gather Context, the checks and the guidelines, wrapped in the prompts of the named PR flow. No model. Follows Done, "
+			"Gather Context, the checks and the guidelines, wrapped in the prompts of the named PR chain. No model. Follows Done, "
 			"or Failed with the reason.";
 		static constexpr std::string_view typeSummary = "Gathers the context of a pull request";
 		NodeGatherContext();

@@ -186,16 +186,16 @@ namespace redsquirrel
 		registry.Add({ "review", "pr_context",
 			"The packet of a pull request or branch in one answer, so you do not search for it: the story, the pull request, the diff, a Gather Context "
 			"(changed functions before and after, callers and callees with a confidence label, types, and in depth full the call sites, callee bodies, tests, "
-			"class family, last commits and small files), the checks on the changed lines and the team guidelines, wrapped in the prompts of a flow. "
+			"class family, last commits and small files), the checks on the changed lines and the team guidelines, wrapped in the prompts of a chain. "
 			"A table of contents with path:line comes first and a list names what the token budget cut. No model.",
 			{ { "branch", ParameterKind::Text, "The branch; empty is the checked-out one (or the pull request's source)", false, "", {}, {}, {} },
 				{ "pr", ParameterKind::Integer, "A pull request number of the Azure DevOps copy; 0 uses the branch", false, 0, {}, 0.0, {} },
-				{ "flow", ParameterKind::Text, "Review, Self-review, Describe, Test plan, Risk check, or a flow saved under .redsquirrel/flows/pr", false, "Review", {}, {}, {} },
+				{ "flow", ParameterKind::Text, "Review, Self-review, Describe, Test plan, Risk check, or a chain saved under .redsquirrel/flows/pr", false, "Review", {}, {}, {} },
 				{ "depth", ParameterKind::Choice, "small: changed code, signatures, types. full: adds call sites, callee bodies, tests, class family, commits, small files", false, "small", { "small", "full" }, {}, {} },
 				{ "budget", ParameterKind::Integer, "Token budget of the Gather Context; 0 is 6000 for small and 24000 for full", false, 0, {}, 0.0, {} },
 				{ "checks_level", ParameterKind::Integer, "Level of the checks card, 0 Essentials to 3 All", false, 1, {}, 0.0, 3.0 },
 				{ "with_cards", ParameterKind::Toggle, "Add every card's text to the data (the app's preview switches them)", false, false, {}, {}, {} },
-				{ "guideline_tags", ParameterKind::List, "The tags whose guideline cards (rules.json) the Guidelines card takes; empty: the flow's, else every card", false,
+				{ "guideline_tags", ParameterKind::List, "The tags whose guideline cards (rules.json) the Guidelines card takes; empty: the chain's, else every card", false,
 					Json::array(), {}, {}, {} } },
 			CommandTier::Navigate, [sources](const Json& arguments)
 			{
@@ -226,7 +226,7 @@ namespace redsquirrel
 					std::string names;
 					for (const PrFlow& flow : flows)
 						names += (names.empty() ? "" : ", ") + flow.name;
-					return CommandResult::Failed("No flow " + flowName + "; flows: " + names);
+					return CommandResult::Failed("No chain " + flowName + "; chains: " + names);
 				}
 				const ContextDepth depth = arguments["depth"].get<std::string>() == "full" ? ContextDepth::Full : ContextDepth::Small;
 

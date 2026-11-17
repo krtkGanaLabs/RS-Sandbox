@@ -97,7 +97,7 @@ namespace redsquirrel
 			"1. `# <a short title>`\n"
 			"2. `## Summary`: three to five sentences on what the change does and whether it is ready.\n"
 			"3. `## What changed and why`\n"
-			"4. `## Diagrams`: Mermaid `flowchart` blocks for the call flow before and after; a `sequenceDiagram` when threads hand work over. "
+			"4. `## Diagrams`: Mermaid `flowchart` blocks for the call chain before and after; a `sequenceDiagram` when threads hand work over. "
 			+ std::string(diagramAbove ? "Start from the diagram above and correct it.\n" : "Draw them from the facts above only; do not add a call that is not given.\n") +
 			"5. `## Findings`: a table `| Severity | Where | Finding |` with severity high, medium or low, and `file:line` under Where.\n"
 			"6. `## Risks`\n"

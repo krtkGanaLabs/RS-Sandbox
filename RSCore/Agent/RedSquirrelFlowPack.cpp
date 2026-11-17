@@ -542,9 +542,9 @@ namespace redsquirrel
 		for (const std::string& what : pack.missing)
 			pack.flow->tags.push_back("future:" + what);
 		pack.flow->stage = pack.status == "ready" ? "beta" : pack.status;
-		pack.flow->description = pack.status == "ready" ? "From the flow pack (" + pack.sourceId + "); runs offline now"
-			: pack.status == "future" ? "From the flow pack (" + pack.sourceId + "); waits for " + Join(pack.missing, ", ")
-			: "From the flow pack (" + pack.sourceId + "); rejected: " + pack.reason;
+		pack.flow->description = pack.status == "ready" ? "From the chain pack (" + pack.sourceId + "); runs offline now"
+			: pack.status == "future" ? "From the chain pack (" + pack.sourceId + "); waits for " + Join(pack.missing, ", ")
+			: "From the chain pack (" + pack.sourceId + "); rejected: " + pack.reason;
 		return pack;
 	}
 
@@ -563,15 +563,15 @@ namespace redsquirrel
 		}
 		std::string text = "# Flow pack status\n\nThe flow pack's flows and tests mapped onto RedSquirrel's nodes and commands. ready: lints clean and passes an "
 			"offline dry run now; future: waits for the pieces named (kept in the library as placeholders, skipped by lint and dry run); "
-			"reject: breaks a rule.\n\n| Status | Flows |\n|---|---|\n";
+			"reject: breaks a rule.\n\n| Status | Chains |\n|---|---|\n";
 		for (const char* status : { "ready", "future", "reject" })
 			text += std::string("| ") + status + " | " + std::to_string(counts[status]) + " |\n";
 		std::vector<std::pair<std::string, int>> ranked(blocks.begin(), blocks.end());
 		std::stable_sort(ranked.begin(), ranked.end(), [](const auto& left, const auto& right) { return left.second > right.second; });
-		text += "\n## What unblocks the most\n\n| Missing piece | Flows waiting | Flows it alone unblocks |\n|---|---|---|\n";
+		text += "\n## What unblocks the most\n\n| Missing piece | Chains waiting | Chains it alone unblocks |\n|---|---|---|\n";
 		for (const auto& [what, count] : ranked)
 			text += "| " + what + " | " + std::to_string(count) + " | " + std::to_string(alone[what]) + " |\n";
-		text += "\n## Flows\n\n| Id | Name | Section | Status | Missing / reason |\n|---|---|---|---|---|\n";
+		text += "\n## Chains\n\n| Id | Name | Section | Status | Missing / reason |\n|---|---|---|---|---|\n";
 		for (const PackFlow& flow : flows)
 		{
 			std::string detail = Join(flow.missing, ", ");

@@ -111,7 +111,7 @@ namespace redsquirrel
 		}
 		if (tests.empty())
 		{
-			problem = "The flow has no test nodes";
+			problem = "The chain has no test nodes";
 			return Json();
 		}
 		Json suite = original.is_object() ? original : Json{ { "format", "rs-testsuite/1" } };

@@ -119,7 +119,7 @@ namespace redsquirrel
 	{
 	public:
 		static constexpr std::string_view typeDescription =
-			"Stands for a step an imported flow named but RedSquirrel does not know. It never runs: map the name in the flow "
+			"Stands for a step an imported chain named but RedSquirrel does not know. It never runs: map the name in the chain "
 			"catalog or replace this node.";
 		static constexpr std::string_view typeSummary = "Holds the place of an unknown step";
 		NodePlaceholder();

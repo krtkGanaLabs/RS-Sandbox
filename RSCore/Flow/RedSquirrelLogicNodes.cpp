@@ -550,6 +550,6 @@ namespace redsquirrel
 
 	NodeNote::NodeNote()
 	{
-		AddProperty({ "text", "Note", PropertyKind::MultilineText, "", {}, "For people reading the flow" });
+		AddProperty({ "text", "Note", PropertyKind::MultilineText, "", {}, "For people reading the chain" });
 	}
 }

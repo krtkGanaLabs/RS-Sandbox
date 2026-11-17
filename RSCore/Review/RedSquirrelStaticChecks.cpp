@@ -947,7 +947,7 @@ namespace redsquirrel
 						Add("empty-catch", node, symbol, "The catch block is empty: the error is swallowed without a trace.");
 				}
 				else if (type == "goto_statement")
-					Add("goto", node, symbol, "goto makes the flow hard to follow and to test.");
+					Add("goto", node, symbol, "goto makes the chain hard to follow and to test.");
 				else if (type == "switch_statement")
 				{
 					const TSNode body = Field(node, "body");
@@ -1105,7 +1105,7 @@ namespace redsquirrel
 			{ "catch-all", "catch (...)", "Risky constructs", 0, "warning", "Every exception is caught, including ones that should stop the program." },
 			{ "switch-no-default", "switch without default", "Risky constructs", 1, "warning", "A new enum value or a bad input passes through silently." },
 			{ "float-equality", "Floating-point ==", "Risky constructs", 0, "warning", "Rounding makes exact comparison of floating-point values unreliable." },
-			{ "goto", "goto", "Risky constructs", 1, "warning", "Jumps make the flow hard to follow and to test." },
+			{ "goto", "goto", "Risky constructs", 1, "warning", "Jumps make the chain hard to follow and to test." },
 			{ "detached-thread", "Detached thread", "Concurrency", 0, "error", "Nobody joins it, stops it or sees it fail; it can outlive what it uses." },
 			{ "naming-class", "Class or struct name not PascalCase", "Naming", 1, "warning", "Team convention: types are PascalCase, so a name tells a type from a variable at a glance." },
 			{ "naming-method", "Method name not PascalCase", "Naming", 1, "warning", "Team convention: methods are PascalCase, so calls read the same across the code base." },

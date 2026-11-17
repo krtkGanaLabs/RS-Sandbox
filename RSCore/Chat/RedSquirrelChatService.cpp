@@ -138,9 +138,9 @@ namespace redsquirrel
 		if (!dryRun)
 		{
 			// Saved like a chat run, in the same store, marked by its title.
-			const ConversationRecord record = setup.conversations.Create(setup.repositoryId, "Flow run: " + editorRun->flow->name);
+			const ConversationRecord record = setup.conversations.Create(setup.repositoryId, "Chain run: " + editorRun->flow->name);
 			editorRun->conversationId = record.id;
-			setup.conversations.AddMessage(record.id, "user", input.empty() ? "Run the flow " + editorRun->flow->name : input);
+			setup.conversations.AddMessage(record.id, "user", input.empty() ? "Run the chain " + editorRun->flow->name : input);
 		}
 		return editorRun;
 	}

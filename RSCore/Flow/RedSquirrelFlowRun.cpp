@@ -283,7 +283,7 @@ namespace redsquirrel
 			std::optional<ScopedTask> task;
 			if (std::holds_alternative<FlowCmd::Start>(command) || std::holds_alternative<FlowCmd::Decide>(command) ||
 				std::holds_alternative<FlowCmd::Continue>(command))
-				task.emplace(TaskHub::Instance(), "Flow " + flow.name, TaskKind::Flow, [this] { cancel.store(true, std::memory_order_release); });
+				task.emplace(TaskHub::Instance(), "Chain " + flow.name, TaskKind::Flow, [this] { cancel.store(true, std::memory_order_release); });
 			std::visit([this](const auto& next) { Handle(next); }, command);   // no lock held while nodes run
 			if (task)
 			{
@@ -482,7 +482,7 @@ namespace redsquirrel
 			const int allowed = flow.VisitLimit(nodeId);   // more inside a loop's body
 			if (visits >= allowed && working.states[nodeId] != NodeState::Ready)
 			{
-				SetNodeState(nodeId, NodeState::Error, "Ran " + std::to_string(visits) + " times; the flow allows " + std::to_string(allowed));
+				SetNodeState(nodeId, NodeState::Error, "Ran " + std::to_string(visits) + " times; the chain allows " + std::to_string(allowed));
 				Finish(RunStatus::Paused, working.message);
 				return;
 			}

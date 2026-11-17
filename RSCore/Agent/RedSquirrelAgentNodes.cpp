@@ -76,7 +76,7 @@ namespace redsquirrel
 	{
 		const AgentServices* services = context.services;
 		if (services == nullptr)
-			return "This flow needs models and tools; start it from the chat";
+			return "This chain needs models and tools; start it from the chat";
 		// The node's own model, else the one chosen in the chat for this run, else the default.
 		std::string providerName = Text("provider");
 		if (const auto chosen = context.values.find("provider"); providerName.empty() && chosen != context.values.end())
@@ -161,7 +161,7 @@ namespace redsquirrel
 	{
 		const AgentServices* services = context.services;
 		if (services == nullptr || (services->tools == nullptr && services->actions == nullptr))
-			return "This flow needs tools; start it from the chat";
+			return "This chain needs tools; start it from the chat";
 		const Json arguments = Json::parse(FillPlaceholders(Text("arguments"), context.values), nullptr, false);
 		if (arguments.is_discarded())
 			return "The arguments are not valid JSON";
@@ -216,21 +216,21 @@ namespace redsquirrel
 
 	NodeSubflow::NodeSubflow()
 	{
-		AddProperty({ "flow", "Flow", PropertyKind::Text, "", {}, "The flow to run, by its name" });
+		AddProperty({ "flow", "Chain", PropertyKind::Text, "", {}, "The chain to run, by its name" });
 		AddProperty({ "inputs", "Reads", PropertyKind::List, "", {}, "Values handed in by name; list them (an old node with none hands in all)" });
-		AddProperty({ "outputs", "Hands back", PropertyKind::List, "", {}, "Values handed back by name; a name the nested flow did not write comes back empty" });
+		AddProperty({ "outputs", "Hands back", PropertyKind::List, "", {}, "Values handed back by name; a name the nested chain did not write comes back empty" });
 	}
 
 	NodeResult NodeSubflow::Execute(FlowContext& context)
 	{
 		const std::string flowName = Text("flow");
 		if (context.services == nullptr || !context.services->loadFlow)
-			return "Run flow needs the flow library; run this flow from the chat or the Flows page";
+			return "Run chain needs the chain library; run this chain from the chat or the Chains page";
 		if (context.depth >= 4)
-			return ("Run flow nests more than 4 deep at " + flowName + "; does a flow run itself?");
+			return ("Run chain nests more than 4 deep at " + flowName + "; does a chain run itself?");
 		std::unique_ptr<FlowGraph> inner = context.services->loadFlow(flowName);
 		if (!inner)
-			return ("No flow named " + flowName);
+			return ("No chain named " + flowName);
 		FlowContext innerContext;
 		innerContext.cancel = context.cancel;
 		innerContext.steering = context.steering;
@@ -293,7 +293,7 @@ namespace redsquirrel
 
 	std::vector<std::string> NodeSubflow::Problems() const
 	{
-		return (Text("flow").empty() ? std::vector<std::string>{ name + ": no flow chosen" } : std::vector<std::string>{});
+		return (Text("flow").empty() ? std::vector<std::string>{ name + ": no chain chosen" } : std::vector<std::string>{});
 	}
 
 	NodeResult RunFlowInline(FlowGraph& flow, FlowContext& context)
@@ -309,10 +309,10 @@ namespace redsquirrel
 			if (node == nullptr)
 				continue;
 			if (++visits[node->id] > flow.VisitLimit(node->id))
-				return (node->name + " ran " + std::to_string(flow.VisitLimit(node->id)) + " times; the flow allows no more");
+				return (node->name + " ran " + std::to_string(flow.VisitLimit(node->id)) + " times; the chain allows no more");
 			const bool counted = (context.depth > 0 && node->id != kStartNodeId && node->id != kEndNodeId);
 			if (counted && context.stepCap > 0 && context.stepsDone >= context.stepCap)
-				return ("The nested flow " + flow.name + " ran more than its " + std::to_string(context.stepCap) + " steps");
+				return ("The nested chain " + flow.name + " ran more than its " + std::to_string(context.stepCap) + " steps");
 			const auto began = std::chrono::steady_clock::now();
 			NodeResult result = NodeState::Error;
 			try
@@ -345,7 +345,7 @@ namespace redsquirrel
 				}
 			}
 			if (result.state == NodeState::Ready)
-				return (node->name + " waits for a person; put approvals in the outer flow");
+				return (node->name + " waits for a person; put approvals in the outer chain");
 			if (result.state != NodeState::Done && result.state != NodeState::DoneAlt)
 			{
 				const std::string message = result.message.empty() ? std::string("failed") : result.message;

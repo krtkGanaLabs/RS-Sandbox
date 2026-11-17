@@ -208,7 +208,7 @@ namespace redsquirrel
 		for (const std::string& problem : flow.Problems())
 			report.errors.push_back(problem);
 		if (flow.name.empty())
-			report.errors.push_back("the flow has no name");
+			report.errors.push_back("the chain has no name");
 
 		// Typed values: each value read has a writer before it (or the reader itself, when it adds to what it wrote).
 		const std::map<NodeId, std::set<NodeId>> reach = Reachable(flow);
@@ -290,7 +290,7 @@ namespace redsquirrel
 			const std::string inner = node->Text("flow");
 			if (!options.loadFlow)
 			{
-				report.warnings.push_back(Quoted(*node) + " runs the flow " + inner + ", which was not checked");
+				report.warnings.push_back(Quoted(*node) + " runs the chain " + inner + ", which was not checked");
 				continue;
 			}
 			std::vector<std::string> path = { flow.name };
@@ -298,20 +298,20 @@ namespace redsquirrel
 			{
 				if (std::find(path.begin(), path.end(), name) != path.end() || path.size() > 4)
 				{
-					report.errors.push_back(Quoted(*node) + " leads back to " + name + ": sub-flows may not run themselves");
+					report.errors.push_back(Quoted(*node) + " leads back to " + name + ": sub-chains may not run themselves");
 					return;
 				}
 				const std::unique_ptr<FlowGraph> loaded = options.loadFlow(name);
 				if (!loaded)
 				{
-					report.errors.push_back(Quoted(*node) + " runs the flow " + name + ", which does not exist");
+					report.errors.push_back(Quoted(*node) + " runs the chain " + name + ", which does not exist");
 					return;
 				}
 				path.push_back(name);
 				for (const auto& step : loaded->Nodes())
 				{
 					if (step->Type() == "NodeApproval" || step->Type() == "NodeAsk")
-						report.errors.push_back(Quoted(*node) + " runs " + name + ", which waits for a person; put the approval in this flow");
+						report.errors.push_back(Quoted(*node) + " runs " + name + ", which waits for a person; put the approval in this chain");
 					if (ChangesOrPosts(*step))
 						changingSubflows.insert(node->id);
 					if (step->NeedsModel())
@@ -415,7 +415,7 @@ namespace redsquirrel
 		{
 			if (!item.is_object() || !item.contains("dsl") || !item["dsl"].is_string())
 			{
-				error = "A flow without \"dsl\" (the one-line flow) was left out";
+				error = "A chain without \"dsl\" (the one-line chain) was left out";
 				continue;
 			}
 			std::vector<std::string> tags;
@@ -447,7 +447,7 @@ namespace redsquirrel
 			LoadedFlow loaded = FlowFromXml(registry, text);
 			if (!loaded.flow)
 			{
-				error = loaded.warnings.empty() ? "Not a flow file" : loaded.warnings.front();
+				error = loaded.warnings.empty() ? "Not a chain file" : loaded.warnings.front();
 				return flows;
 			}
 			ImportedFlow imported;

@@ -41,8 +41,8 @@ namespace redsquirrel
 		AddProperty({ "branch", "Branch", PropertyKind::Text, "{{question}}", {}, "The branch to gather for; empty is the checked-out one. {{name}} is replaced by that value" });
 		AddProperty({ "pr", "Pull request", PropertyKind::Number, "0", {}, "A pull request number of the Azure DevOps copy; 0 uses the branch" });
 		AddProperty({ "depth", "Depth", PropertyKind::Choice, "small", { "small", "full" }, "small: changed code, signatures, types. full: adds call sites, callee bodies, tests, class family, commits" });
-		AddProperty({ "flow", "PR flow", PropertyKind::Text, "Review", {}, "Whose prompts wrap the packet: Review, Self-review, Describe, Test plan, Risk check or a flow of .redsquirrel/flows/pr" });
-		AddProperty({ "guidelineTags", "Guideline tags", PropertyKind::Text, "", {}, "The tags whose guideline cards (rules.json) the Guidelines card takes, \"naming, threading\"; empty: the flow's, else every card" });
+		AddProperty({ "flow", "PR chain", PropertyKind::Text, "Review", {}, "Whose prompts wrap the packet: Review, Self-review, Describe, Test plan, Risk check or a chain of .redsquirrel/flows/pr" });
+		AddProperty({ "guidelineTags", "Guideline tags", PropertyKind::Text, "", {}, "The tags whose guideline cards (rules.json) the Guidelines card takes, \"naming, threading\"; empty: the chain's, else every card" });
 		AddProperty({ "output", "Writes", PropertyKind::Text, "packet", {}, "The packet text; <name>.id, .tokens and .card.<id> get the rest" });
 	}
 
@@ -50,7 +50,7 @@ namespace redsquirrel
 	{
 		const AgentServices* services = context.services;
 		if (services == nullptr || services->commands == nullptr)
-			return "This step needs RedSquirrel's commands; start the flow from the app or rs";
+			return "This step needs RedSquirrel's commands; start the chain from the app or rs";
 		if (services->commands->Find("pr_context") == nullptr)
 			return "The pr_context command is not available in this build";
 		Json arguments = { { "branch", FillValues(Text("branch"), context.values) }, { "pr", Number("pr", 0) }, { "flow", Text("flow") },
@@ -81,7 +81,7 @@ namespace redsquirrel
 		if (Text("output").empty())
 			problems.push_back("the packet goes nowhere (set Writes)");
 		if (Text("flow").empty())
-			problems.push_back("no PR flow named");
+			problems.push_back("no PR chain named");
 		return problems;
 	}
 

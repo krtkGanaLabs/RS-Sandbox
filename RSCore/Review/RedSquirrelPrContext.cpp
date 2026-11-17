@@ -757,7 +757,7 @@ namespace redsquirrel
 		const tinyxml2::XMLElement* element = root ? root->FirstChildElement("flow") : nullptr;
 		if (!root || !element || std::string(root->Attribute("FileType") ? root->Attribute("FileType") : "") != "RedSquirrelPrFlow")
 		{
-			error = "Not a pull request flow (FileType RedSquirrelPrFlow)";
+			error = "Not a pull request chain (FileType RedSquirrelPrFlow)";
 			return std::nullopt;
 		}
 		const auto read = [&](const char* name)
@@ -772,7 +772,7 @@ namespace redsquirrel
 		flow.extra = read("extra");
 		if (flow.name.empty())
 		{
-			error = "The flow has no name";
+			error = "The chain has no name";
 			return std::nullopt;
 		}
 		if (const tinyxml2::XMLElement* cards = element->FirstChildElement("cards"))
@@ -1063,7 +1063,7 @@ namespace redsquirrel
 		const std::string file = PrFlowFileName(flow.name);
 		if (file.empty())
 		{
-			error = "The flow has no name";
+			error = "The chain has no name";
 			return false;
 		}
 		std::error_code code;
@@ -1071,7 +1071,7 @@ namespace redsquirrel
 		const std::unique_ptr<FlowGraph> graph = PrFlowToGraph(PrFlowRegistry(), flow);
 		if (!graph || !SaveFlow(*graph, PrFlowsFolder(repoRoot) / (file + ".xml")))
 		{
-			error = "The flow file could not be written";
+			error = "The chain file could not be written";
 			return false;
 		}
 		return true;

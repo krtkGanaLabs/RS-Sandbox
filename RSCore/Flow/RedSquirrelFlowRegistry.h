@@ -57,7 +57,7 @@ namespace redsquirrel
 	{
 	public:
 		static constexpr std::string_view typeDescription = "The run starts here with the question.";
-		static constexpr std::string_view typeSummary = "Starts the flow";
+		static constexpr std::string_view typeSummary = "Starts the chain";
 		NodeStart()
 		{
 			AddProperty({ "asks", "Asks for", PropertyKind::Choice, "question", { "question", "branch", "file" },
@@ -73,7 +73,7 @@ namespace redsquirrel
 	{
 	public:
 		static constexpr std::string_view typeDescription = "The run is finished when it gets here.";
-		static constexpr std::string_view typeSummary = "Ends the flow";
+		static constexpr std::string_view typeSummary = "Ends the chain";
 		NodeResult Execute(FlowContext&) override { return NodeState::Done; }
 		std::vector<PinInfo> OutputPins() const override { return {}; }
 		bool NeedsSuccessor() const override { return false; }

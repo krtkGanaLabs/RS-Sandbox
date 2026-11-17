@@ -91,12 +91,12 @@ namespace redsquirrel
 	std::string FlowLibrary::Save(const FlowGraph& flow, FlowOrigin where, std::filesystem::path* savedTo) const
 	{
 		if (where == FlowOrigin::BuiltIn)
-			return "Built-in flows are saved as a personal or team copy";
+			return "Built-in chains are saved as a personal or team copy";
 		std::string stem;
 		for (const char character : flow.name)
 			stem += std::isalnum(static_cast<unsigned char>(character)) || character == '-' || character == '_' ? character : '_';
 		if (stem.empty() || stem.find_first_not_of('_') == std::string::npos)
-			return "Give the flow a name first";
+			return "Give the chain a name first";
 		const std::filesystem::path folder = where == FlowOrigin::Team ? teamFolder : personalFolder;
 		std::error_code error;
 		std::filesystem::create_directories(folder, error);
@@ -154,7 +154,7 @@ namespace redsquirrel
 			const std::string inner = node->Text("flow");
 			if (known.count(inner) == 0)
 			{
-				problems.push_back("\"" + node->name + "\" runs the flow " + inner + ", which does not exist");
+				problems.push_back("\"" + node->name + "\" runs the chain " + inner + ", which does not exist");
 				continue;
 			}
 			std::vector<std::string> path = { flow.name };
@@ -163,9 +163,9 @@ namespace redsquirrel
 			std::string loop;
 			InnerSteps(library, inner, changes, path, changing, waits, loop);
 			if (!loop.empty())
-				problems.push_back("\"" + node->name + "\" leads back to " + loop + ": sub-flows may not run themselves");
+				problems.push_back("\"" + node->name + "\" leads back to " + loop + ": sub-chains may not run themselves");
 			if (waits)
-				problems.push_back("\"" + node->name + "\" runs " + inner + ", which waits for a person; put the approval in this flow");
+				problems.push_back("\"" + node->name + "\" runs " + inner + ", which waits for a person; put the approval in this chain");
 			if (changing)
 				changingSteps.insert(node->id);
 		}

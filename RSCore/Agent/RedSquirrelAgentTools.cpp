@@ -88,7 +88,7 @@ namespace redsquirrel
 					Param("case", ParameterKind::Toggle, "match case", false), Param("word", ParameterKind::Toggle, "whole words only", false),
 					Param("include", ParameterKind::List, "only files matching these globs, e.g. *.cpp, src/**", false), Param("exclude", ParameterKind::List, "skip files matching these globs", false),
 					Param("max_hits", integer, "at most this many hits (default 50, up to 200)", false), Param("context", integer, "lines around a hit (default 1, up to 5)", false) },
-				"path:line: text grouped by file, with the enclosing symbol when known", 6000, true, {}, "RSCore/Search CodeSearch (the same service as the Code/Grep flow node)"));
+				"path:line: text grouped by file, with the enclosing symbol when known", 6000, true, {}, "RSCore/Search CodeSearch (the same service as the Code/Grep chain node)"));
 			specs.push_back(Spec("symbol.callers", AgentToolClass::Read, "List the functions that call a function.", { Param("symbol", text, "qualified or short name", true) },
 				"callers: path, line, caller", 5000, true, {}, "callers"));
 			specs.push_back(Spec("file.read", AgentToolClass::Read, "Read numbered lines of a file inside the job's tree.",
