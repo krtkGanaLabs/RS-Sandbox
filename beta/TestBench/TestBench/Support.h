@@ -18,6 +18,12 @@ namespace redsquirrel::testbench
         std::string output;   // stdout and stderr together, as a console shows them
     };
 
+    // While scripts are off, RunProgram and StartedProgram::Start refuse a script interpreter (powershell, pwsh, cmd, wscript,
+    // cscript, mshta, bash, sh, wsl) or a .ps1, .cmd, .bat, .vbs, .vbe, .wsf file, and say so. Allowed until the host turns them
+    // off (RedSquirrel sets this from its Allow scripts setting). Any thread.
+    bool ScriptsAllowed();
+    void SetScriptsAllowed(bool allowed);
+
     // Starts arguments[0] with the arguments as given (no shell, so nothing in them becomes a second command).
     // Stopped after the timeout.
     ProcessOutput RunProgram(const std::vector<std::string>& arguments, const std::filesystem::path& workingFolder,

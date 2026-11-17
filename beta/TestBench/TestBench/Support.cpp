@@ -2,7 +2,10 @@
 
 #include "Png.h"
 
+#include <algorithm>
 #include <array>
+#include <atomic>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
@@ -29,6 +32,51 @@ extern char** environ;
 
 namespace redsquirrel::testbench
 {
+    namespace
+    {
+        std::atomic<bool> g_scriptsAllowed{ true };
+
+        std::string LoweredText(std::string text)
+        {
+            std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+            return text;
+        }
+
+        // A script interpreter or a script file, by name; both path separators, whatever the platform.
+        bool NamesAScript(const std::string& program)
+        {
+            const std::size_t separator = program.find_last_of("/\\");
+            std::string name = LoweredText(separator == std::string::npos ? program : program.substr(separator + 1));
+            const std::size_t dot = name.rfind('.');
+            const std::string extension = dot == std::string::npos ? std::string() : name.substr(dot);
+            if (extension == ".ps1" || extension == ".cmd" || extension == ".bat" || extension == ".vbs" || extension == ".vbe" || extension == ".wsf")
+                return true;
+            if (extension == ".exe")
+                name = name.substr(0, dot);
+            for (const char* interpreter : { "powershell", "pwsh", "cmd", "wscript", "cscript", "mshta", "bash", "sh", "wsl" })
+                if (name == interpreter)
+                    return true;
+            return false;
+        }
+
+        bool RefusedAsScript(const std::vector<std::string>& arguments, std::string& why)
+        {
+            if (g_scriptsAllowed.load() || arguments.empty() || !NamesAScript(arguments.front()))
+                return false;
+            why = "Scripts are off, so " + arguments.front() + " was not started (Settings > Run APACE > Allow scripts)";
+            return true;
+        }
+    }
+
+    bool ScriptsAllowed()
+    {
+        return g_scriptsAllowed.load();
+    }
+
+    void SetScriptsAllowed(bool allowed)
+    {
+        g_scriptsAllowed.store(allowed);
+    }
     // ---- programs -----------------------------------------------------------------------------------
 
 #ifdef _WIN32
@@ -78,6 +126,8 @@ namespace redsquirrel::testbench
     {
         ProcessOutput result;
         if (arguments.empty())
+            return result;
+        if (RefusedAsScript(arguments, result.output))
             return result;
         std::wstring commandLine;
         for (std::size_t index = 0; index < arguments.size(); ++index)
@@ -139,6 +189,8 @@ namespace redsquirrel::testbench
     {
         ProcessOutput result;
         if (arguments.empty())
+            return result;
+        if (RefusedAsScript(arguments, result.output))
             return result;
         int pipeEnds[2];
         if (pipe(pipeEnds) != 0)
@@ -398,6 +450,8 @@ namespace redsquirrel::testbench
             why = arguments.empty() ? "no program" : "already started";
             return false;
         }
+        if (RefusedAsScript(arguments, why))
+            return false;
         std::wstring commandLine;
         for (std::size_t index = 0; index < arguments.size(); ++index)
         {
@@ -481,6 +535,8 @@ namespace redsquirrel::testbench
             why = arguments.empty() ? "no program" : "already started";
             return false;
         }
+        if (RefusedAsScript(arguments, why))
+            return false;
         posix_spawn_file_actions_t actions;
         posix_spawn_file_actions_init(&actions);
         const std::string output = outputFile.string();

@@ -592,6 +592,10 @@ namespace redsquirrel
 		{
 			return captured;
 		}
+		if (!ScriptsAllowed())
+		{
+			return MsvcFallbackEnvironment(msvc);   // vcvars is a .bat run through cmd: with scripts off the compiler's folders are set without it
+		}
 		const std::chrono::milliseconds timeout = std::chrono::seconds(60);
 		const ProcessResult before = RunProcess("cmd.exe", { "/c", "set" }, fs::current_path(), {}, timeout, {}, cancel);
 		// The call goes through a small .cmd file: a quoted path inside a cmd /c argument gets its quotes escaped by the

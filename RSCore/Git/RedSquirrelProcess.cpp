@@ -1,6 +1,8 @@
 #include "RedSquirrelProcess.h"
 
 #include <algorithm>
+#include <atomic>
+#include <cctype>
 #include <cwchar>
 #include <cwctype>
 #include <thread>
@@ -19,9 +21,60 @@
 #endif
 
 #include "RedSquirrelThreads.h"
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+#include "TestBench/Support.h"
+#endif
 
 namespace redsquirrel
 {
+	namespace
+	{
+		std::atomic<bool> scriptsAllowed{ true };
+
+		std::string Lowered(std::string text)
+		{
+			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			return text;
+		}
+
+		// A program that is refused while scripts are off: sets error and returns true.
+		bool RefusedAsScript(const std::string& program, std::string& error)
+		{
+			if (ScriptsAllowed() || !IsScriptProgram(program))
+				return false;
+			error = "Scripts are off, so " + program + " was not started (Settings > Run APACE > Allow scripts)";
+			return true;
+		}
+	}
+
+	bool ScriptsAllowed()
+	{
+		return scriptsAllowed.load();
+	}
+
+	void SetScriptsAllowed(bool allowed)
+	{
+		scriptsAllowed.store(allowed);
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+		testbench::SetScriptsAllowed(allowed);   // TestBench starts its own programs, among them a suite's PowerShell steps
+#endif
+	}
+
+	bool IsScriptProgram(const std::string& program)
+	{
+		// Both separators, whatever the platform: a Windows path is checked the same on any machine.
+		const std::size_t lastSeparator = program.find_last_of("/\\");
+		const std::filesystem::path path(lastSeparator == std::string::npos ? program : program.substr(lastSeparator + 1));
+		const std::string extension = Lowered(path.extension().string());
+		if (extension == ".ps1" || extension == ".cmd" || extension == ".bat" || extension == ".vbs" || extension == ".vbe" || extension == ".wsf")
+			return true;
+		const std::string name = Lowered(extension == ".exe" ? path.stem().string() : path.filename().string());
+		for (const char* interpreter : { "powershell", "pwsh", "cmd", "wscript", "cscript", "mshta", "bash", "sh", "wsl" })
+			if (name == interpreter)
+				return true;
+		return false;
+	}
+
 #ifdef _WIN32
 	namespace
 	{
@@ -151,6 +204,11 @@ namespace redsquirrel
 				}
 				return true;
 			}
+			if (!ScriptsAllowed())
+			{
+				error = "Scripts are off, so " + program + " was not started (Settings > Run APACE > Allow scripts)";
+				return false;
+			}
 			for (const std::string& argument : arguments)
 				if (argument.find_first_of("&|<>^%!\"\r\n") != std::string::npos)
 				{
@@ -183,6 +241,8 @@ namespace redsquirrel
 	{
 		AssertNotUiThread("process");
 		ProcessResult result;
+		if (RefusedAsScript(program, result.errors))
+			return result;
 		SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
 		HANDLE inRead = nullptr, inWrite = nullptr, outRead = nullptr, outWrite = nullptr, errRead = nullptr, errWrite = nullptr;
 		if (!CreatePipe(&inRead, &inWrite, &inherit, 0) || !CreatePipe(&outRead, &outWrite, &inherit, 0)
@@ -287,6 +347,8 @@ namespace redsquirrel
 	{
 		AssertNotUiThread("process");
 		ProcessResult result;
+		if (RefusedAsScript(program, result.errors))
+			return result;
 		int inPipe[2], outPipe[2], errPipe[2];
 		if (pipe(inPipe) != 0 || pipe(outPipe) != 0 || pipe(errPipe) != 0)
 		{
@@ -455,6 +517,8 @@ namespace redsquirrel
 		std::string& error, bool mergeErrors, const ProcessEnvironment& environment)
 	{
 		Stop();
+		if (RefusedAsScript(program, error))
+			return false;
 		SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
 		HANDLE inRead = nullptr, inWrite = nullptr, outRead = nullptr, outWrite = nullptr;
 		if (!CreatePipe(&inRead, &inWrite, &inherit, 0) || !CreatePipe(&outRead, &outWrite, &inherit, 0))
@@ -544,6 +608,8 @@ namespace redsquirrel
 		std::string& error, bool mergeErrors, const ProcessEnvironment& environment)
 	{
 		Stop();
+		if (RefusedAsScript(program, error))
+			return false;
 		int inPipe[2], outPipe[2];
 		if (pipe(inPipe) != 0 || pipe(outPipe) != 0)
 		{

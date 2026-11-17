@@ -24,6 +24,14 @@ namespace redsquirrel
 		bool Succeeded() const { return exitCode == 0 && !timedOut; }
 	};
 
+	// Scripts policy. While scripts are off, RunProcess and ChildProcess::Start refuse a script interpreter (powershell, pwsh,
+	// cmd, wscript, cscript, mshta, bash, sh, wsl) and a .ps1, .cmd, .bat, .vbs, .vbe or .wsf file, and a .cmd or .bat found on
+	// the PATH. Programs (.exe) are not scripts. A process starts with scripts allowed so tools and tests that call a shell keep
+	// working; the app and rs set it from the Allow scripts setting (default off) when RSCore starts. Any thread.
+	bool ScriptsAllowed();
+	void SetScriptsAllowed(bool allowed);
+	bool IsScriptProgram(const std::string& program);
+
 	// Runs a program found on the PATH with these arguments in a folder, hands it the input on
 	// stdin and waits for it, at most the timeout (then it is stopped). No shell, no window.
 	// Safe on any thread.
