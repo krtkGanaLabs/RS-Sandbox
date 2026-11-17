@@ -45,7 +45,10 @@ namespace redsquirrel
 		std::string date;      // YYYY-MM-DD
 		std::string subject;
 		bool merge = false;
+		long long when = 0;    // the author time in seconds since 1970; 0 when unknown
 	};
+	// A short age for a list: "just now", "5 min ago", "3 h ago", "4 d ago", "2 w ago", "5 mo ago", "2 y ago"; empty when the time is unknown.
+	std::string ShortAge(long long then, long long now);
 	struct GitHistoryFilter
 	{
 		std::string text;            // in the subject, the author or the hash, any case

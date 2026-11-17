@@ -458,3 +458,17 @@ TEST(GitServiceBatch, ReadOnlyCommandsAreTold)
 	EXPECT_TRUE(GitCommandIsCacheable({ "diff", "--name-only", "a...b" }));
 	EXPECT_TRUE(GitCommandIsCacheable({ "for-each-ref" }));
 }
+
+TEST(GitHistoryAge, ShortAgeIsCompactAndEmptyWhenUnknown)
+{
+	const long long now = 1000000000;
+	EXPECT_EQ(ShortAge(0, now), "");
+	EXPECT_EQ(ShortAge(now - 5, now), "just now");
+	EXPECT_EQ(ShortAge(now - 5 * 60, now), "5 min ago");
+	EXPECT_EQ(ShortAge(now - 3 * 3600, now), "3 h ago");
+	EXPECT_EQ(ShortAge(now - 4 * 86400, now), "4 d ago");
+	EXPECT_EQ(ShortAge(now - 21 * 86400, now), "3 w ago");
+	EXPECT_EQ(ShortAge(now - 150 * 86400, now), "5 mo ago");
+	EXPECT_EQ(ShortAge(now - 900 * 86400, now), "2 y ago");
+	EXPECT_EQ(ShortAge(now + 100, now), "just now") << "a clock a little ahead never shows a negative age";
+}

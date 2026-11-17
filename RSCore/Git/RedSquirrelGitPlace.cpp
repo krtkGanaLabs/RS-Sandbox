@@ -238,7 +238,7 @@ namespace redsquirrel
 			error = "Not a branch name: " + base;
 			return entries;
 		}
-		std::vector<std::string> arguments = { "log", "--date=short", "--format=%H%x1f%h%x1f%an%x1f%ad%x1f%P%x1f%s", "--max-count=" + std::to_string((std::clamp)(filter.most, 1, 5000)) };
+		std::vector<std::string> arguments = { "log", "--date=short", "--format=%H%x1f%h%x1f%an%x1f%ad%x1f%P%x1f%at%x1f%s", "--max-count=" + std::to_string((std::clamp)(filter.most, 1, 5000)) };
 		if (filter.firstParent)
 			arguments.push_back("--first-parent");
 		if (filter.noMerges)
@@ -255,15 +255,37 @@ namespace redsquirrel
 		for (const std::string& line : Lines(log.text))
 		{
 			const std::vector<std::string> fields = Fields(line);
-			if (fields.size() < 6)
+			if (fields.size() < 7)
 				continue;
-			GitLogEntry entry{ fields[0], fields[1], fields[2], fields[3], fields[5], fields[4].find(' ') != std::string::npos };
+			GitLogEntry entry{ fields[0], fields[1], fields[2], fields[3], fields[6], fields[4].find(' ') != std::string::npos };
+			entry.when = std::atoll(fields[5].c_str());
 			if (!wanted.empty() && Lower(entry.subject).find(wanted) == std::string::npos && Lower(entry.author).find(wanted) == std::string::npos
 				&& entry.hash.rfind(wanted, 0) != 0)
 				continue;
 			entries.push_back(entry);
 		}
 		return entries;
+	}
+
+	std::string ShortAge(long long then, long long now)
+	{
+		if (then <= 0)
+			return {};
+		const long long seconds = (std::max)(0LL, now - then);
+		if (seconds < 60)
+			return "just now";
+		if (seconds < 3600)
+			return (std::to_string(seconds / 60) + " min ago");
+		if (seconds < 86400)
+			return (std::to_string(seconds / 3600) + " h ago");
+		const long long days = seconds / 86400;
+		if (days < 14)
+			return (std::to_string(days) + " d ago");
+		if (days < 60)
+			return (std::to_string(days / 7) + " w ago");
+		if (days < 730)
+			return (std::to_string(days / 30) + " mo ago");
+		return (std::to_string(days / 365) + " y ago");
 	}
 
 	std::string ReadGitCommit(const std::filesystem::path& root, const std::string& hash, std::string& error, GitPriority priority)
