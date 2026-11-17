@@ -453,8 +453,8 @@ namespace redsquirrel
 
 	std::vector<FlowCardInfo> GUI_RedSquirrelFlowLibrary::SuggestedCards(std::size_t most)
 	{
-		// Beta presets that run here as they are (offline: no model step) and were not run yet, ready ones first.
-		const bool connected = RedSquirrelCapabilities::Mode() == ModelMode::Connected;
+		// Beta presets not run yet, ready ones first (model flows are shown too; they say so when run offline).
+		const bool connected = RedSquirrelCapabilities::ModelFlows();
 		std::vector<FlowCardInfo> suggested;
 		for (int pass = 0; pass < 2; ++pass)
 			for (const FlowCardInfo& card : Cards())

@@ -20,8 +20,8 @@ namespace redsquirrel
 
 	void RedSquirrelCapabilities::Load()
 	{
-		const std::string saved = RSCore::Instance().IsRunning() ? ReadSetting(RSCore::Instance().AppConfig(), "model_mode") : std::string();
-		currentMode.store(saved == "connected" ? ModelMode::Connected : ModelMode::Offline, std::memory_order_release);
+		// For now RedSquirrel always starts offline, whatever was saved (owner, 2026-11-17); tests and stand-ins may still switch.
+		currentMode.store(ModelMode::Offline, std::memory_order_release);
 	}
 
 	void RedSquirrelCapabilities::SetMode(ModelMode mode)
@@ -38,7 +38,7 @@ namespace redsquirrel
 
 	bool RedSquirrelCapabilities::Chat()
 	{
-		return (Mode() == ModelMode::Connected);
+		return true;   // everything is shown; a step that needs a model says so when it runs
 	}
 
 	bool RedSquirrelCapabilities::Flows()
@@ -48,12 +48,12 @@ namespace redsquirrel
 
 	bool RedSquirrelCapabilities::ModelFlows()
 	{
-		return (Mode() == ModelMode::Connected || Setting("show_model_flows") == "on");
+		return true;   // everything is shown; a step that needs a model says so when it runs
 	}
 
 	bool RedSquirrelCapabilities::ModelSettings()
 	{
-		return (Mode() == ModelMode::Connected);
+		return true;   // everything is shown; a step that needs a model says so when it runs
 	}
 
 	bool RedSquirrelCapabilities::Handoff()

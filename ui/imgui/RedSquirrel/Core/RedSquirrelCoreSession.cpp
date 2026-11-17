@@ -564,7 +564,7 @@ namespace redsquirrel
 
 	bool RedSquirrelCoreSession::AdoHeldOffline() const
 	{
-		return (RedSquirrelCapabilities::Mode() == ModelMode::Offline);
+		return false;   // offline means no model: the ADO copy still syncs (owner, 2026-11-17)
 	}
 
 	ado::AdoSyncMode RedSquirrelCoreSession::ChosenAdoMode() const

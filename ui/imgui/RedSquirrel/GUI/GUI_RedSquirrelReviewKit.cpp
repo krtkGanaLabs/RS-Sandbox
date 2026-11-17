@@ -435,7 +435,10 @@ namespace redsquirrel
 			const float switchWidth = ImGui::GetFrameHeight() * switchSize * 1.65f;
 			ImGui::SetCursorScreenPos(ImVec2(cardMin.x + (width - switchWidth) * 0.5f, cardMin.y + theme.metrics.Scaled(20.0f)));
 			bool useModels = connected;
-			if (Switch(theme, "##useModels", &useModels, true, switchSize, Token::Accent, useModels ? ICON_FA_PLUG : ICON_FA_PLUG_CIRCLE_XMARK, true))
+			ImGui::BeginDisabled(true);   // RedSquirrel stays offline for now; Connected comes later
+			const bool switched = Switch(theme, "##useModels", &useModels, true, switchSize, Token::Accent, useModels ? ICON_FA_PLUG : ICON_FA_PLUG_CIRCLE_XMARK, true);
+			ImGui::EndDisabled();
+			if (switched)
 			{
 				RedSquirrelCapabilities::SetMode(useModels ? ModelMode::Connected : ModelMode::Offline);
 				if (modeChanged)

@@ -300,15 +300,17 @@ namespace redsquirrel
 	{
 		const ImVec4 secondary = ToVec4(theme.Get(Token::TextSecondary));
 LeadIcon(theme, icons::Note, Token::TextMuted);
-		TextColoredWrapped(secondary, "Whether RedSquirrel may use models. Offline shows only what works without one; the rest is hidden.");
+		TextColoredWrapped(secondary, "RedSquirrel runs offline for now: everything is shown, Git and Azure DevOps work, and a step that needs a model says so when it runs.");
 		ImGui::Spacing();
 		static const char* const kModes[] = { "Offline", "Connected" };
 		int mode = RedSquirrelCapabilities::Mode() == ModelMode::Connected ? 1 : 0;
+		ImGui::BeginDisabled(true);   // Connected comes later
 		if (SegmentedControl(theme, "##modelMode", kModes, 2, &mode))
 		{
 			RedSquirrelCapabilities::SetMode(mode == 1 ? ModelMode::Connected : ModelMode::Offline);
 			bridge.ApplyModelMode();
 		}
+		ImGui::EndDisabled();
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
 		const auto list = [&](const char* title, Token tone, std::initializer_list<const char*> lines)
 		{
