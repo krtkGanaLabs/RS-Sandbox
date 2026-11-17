@@ -3,6 +3,8 @@
 #include <chrono>
 
 #include <algorithm>
+#include <condition_variable>
+#include <deque>
 #include <fstream>
 #include <map>
 #include <mutex>
@@ -15,6 +17,7 @@
 #include "RedSquirrelDocumentSplitter.h"
 #include "RedSquirrelFactsCodec.h"
 #include "RedSquirrelIds.h"
+#include "RedSquirrelIndexParallel.h"
 #include "RedSquirrelIndexVersion.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
@@ -79,6 +82,37 @@ namespace redsquirrel
 			for (const SymbolRecord& symbol : symbols)
 				shapes[symbol.kind + "|" + symbol.qualifiedName].push_back(SymbolShape(symbol.signature, symbol.startLine, symbol.endLine, symbol.isDefinition));
 			return shapes;
+		}
+
+		// Writes `items` in pieces that each take about kChunkMilliseconds, so the writer and the other readers get a turn
+		// between them (threading model, rule 4). The piece size follows the time the last piece took. Items are moved out
+		// of the list. A cancel between pieces ends the run; what is written stays consistent because a file's parse status
+		// is set last, and a file not marked Ok is parsed again by the next run. Returns the sum of what `write` returns.
+		constexpr double kChunkMilliseconds = 200.0;
+
+		template <class Item, class Write>
+		int WriteInChunks(std::vector<Item>& items, const std::atomic<bool>* cancel, Write write)
+		{
+			int total = 0;
+			std::size_t pieceSize = 64;
+			std::size_t at = 0;
+			while (at < items.size())
+			{
+				if (cancel != nullptr && cancel->load())
+					throw RunCancelled{};
+				const std::size_t end = (std::min)(items.size(), at + pieceSize);
+				std::vector<Item> piece(std::make_move_iterator(items.begin() + static_cast<std::ptrdiff_t>(at)),
+					std::make_move_iterator(items.begin() + static_cast<std::ptrdiff_t>(end)));
+				const auto began = std::chrono::steady_clock::now();
+				total += write(piece);
+				const double milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+				if (milliseconds > kChunkMilliseconds)
+					pieceSize = (std::max<std::size_t>)(1, pieceSize / 2);
+				else if (milliseconds < kChunkMilliseconds / 2.0)
+					pieceSize = (std::min<std::size_t>)(2048, pieceSize * 2);
+				at = end;
+			}
+			return total;
 		}
 
 		bool ContentChanged(const ScannedFile& file, const std::unordered_map<std::string, StoredFileState>& stored)
@@ -239,11 +273,11 @@ namespace redsquirrel
 				previousFacts = stores.facts.ForFiles(repository.id, parsedIds);
 				linkPartly = (previousFacts.size() == parsedIds.size());
 			}
-			run.symbolsWritten = SaveSymbols(repository.id, outcome.parsed, fileIdByPath);
-			SaveFacts(repository.id, outcome.parsed, fileIdByPath);
+			run.symbolsWritten = SaveSymbols(repository.id, outcome.parsed, fileIdByPath, cancel);
+			SaveFacts(repository.id, outcome.parsed, fileIdByPath, cancel);
 			if (graphChanged)
 				stores.graph.ForgetResolverVersion(repository.id);   // the links no longer match the facts until they are written
-			stores.files.SetStatuses(outcome.statuses);
+			WriteInChunks(outcome.statuses, cancel, [this](std::vector<FileStatusUpdate>& piece) { stores.files.SetStatuses(piece); return 0; });
 
 			report("documents", 0, static_cast<int>(documentTargets.size()));
 			IndexDocuments(repository.id, root, documentTargets);
@@ -343,39 +377,124 @@ namespace redsquirrel
 		return taken;
 	}
 
+	TaskHub& IndexPipeline::HubToUse() const
+	{
+		return (hub != nullptr ? *hub : TaskHub::Instance());
+	}
+
+	int IndexPipeline::WorkerCount() const
+	{
+		// The pool decides how many cores background work may use; parse_threads in the settings still caps or sets it.
+		const int poolThreads = (std::max)(1, HubToUse().Settings().backgroundThreads);
+		return (settings.parseThreads > 0 ? settings.parseThreads : poolThreads);
+	}
+
+	// Two stages. A reader thread (IO) reads the files in order into a bounded queue; the caller and helper jobs on the
+	// TaskHub pool take files from it and parse them (CPU). Results land in the slot of their file, so the order of the
+	// outcome never depends on which thread was quicker. No store lock is held here at all.
 	IndexPipeline::ParseOutcome IndexPipeline::ParseAll(const std::filesystem::path& root,
 		const std::vector<const ScannedFile*>& targets, const IndexProgressCallback& progress,
 		const std::atomic<bool>* cancel) const
 	{
-		const unsigned cores = (std::max)(1u, std::thread::hardware_concurrency());
-		const std::size_t threadCount = (std::min)(targets.size(),
-			static_cast<std::size_t>(settings.parseThreads > 0 ? static_cast<unsigned>(settings.parseThreads) : cores));
+		struct Loaded
+		{
+			std::size_t index = 0;
+			std::string content;
+			bool readable = false;
+		};
+		struct Feed
+		{
+			std::mutex mutex;
+			std::condition_variable hasItems;
+			std::condition_variable hasRoom;
+			std::deque<Loaded> items;
+			std::size_t bytes = 0;
+			bool finished = false;   // the reader has nothing more to add
+			bool abandoned = false;  // the parsing side is gone: the reader stops
+		};
+		constexpr std::size_t kMaxQueuedFiles = 64;
+		constexpr std::size_t kMaxQueuedBytes = 32u * 1024u * 1024u;
+
 		std::vector<ParsedFile> parsedByTarget(targets.size());
 		std::vector<FileStatusUpdate> statusByTarget(targets.size());
-		std::atomic<std::size_t> next{ 0 };
 		std::atomic<int> done{ 0 };
 		std::mutex progressMutex;
+		Feed feed;
+		feed.finished = targets.empty();   // nothing will be read
 
-		const bool lowerPriority = settings.belowNormalPriority;
-		const auto work = [&]
+		std::jthread reader;
+		struct Abandon
 		{
-			if (lowerPriority)
-				LowerCurrentThreadPriority();   // parsing is the heavy part; the UI and APACE come first
-			CppParser parser;   // tree-sitter parsers are not shared between threads
-			std::string content;
-			for (std::size_t index = next++; index < targets.size(); index = next++)
+			Feed& feed;
+			~Abandon()
 			{
+				{
+					std::lock_guard<std::mutex> lock(feed.mutex);
+					feed.abandoned = true;
+				}
+				feed.hasRoom.notify_all();
+			}
+		} abandonOnExit{ feed };   // declared after the reader, so it runs first and the reader can end before it is joined
+		if (!targets.empty())
+			reader = std::jthread([&]
+			{
+				for (std::size_t index = 0; index < targets.size(); ++index)
+				{
+					if (cancel && cancel->load())
+						break;
+					Loaded loaded;
+					loaded.index = index;
+					loaded.readable = ReadWholeFile(root / FromUtf8(targets[index]->relPath), loaded.content);
+					std::unique_lock<std::mutex> lock(feed.mutex);
+					feed.hasRoom.wait(lock, [&] { return (feed.abandoned || feed.items.empty() || (feed.items.size() < kMaxQueuedFiles && feed.bytes < kMaxQueuedBytes)); });
+					if (feed.abandoned)
+						break;
+					feed.bytes += loaded.content.size();
+					feed.items.push_back(std::move(loaded));
+					lock.unlock();
+					feed.hasItems.notify_one();
+				}
+				{
+					std::lock_guard<std::mutex> lock(feed.mutex);
+					feed.finished = true;
+				}
+				feed.hasItems.notify_all();
+			});
+
+		const auto parseLoop = [&](std::size_t)
+		{
+			CppParser parser;   // tree-sitter parsers are not shared between threads
+			for (;;)
+			{
+				Loaded loaded;
+				{
+					std::unique_lock<std::mutex> lock(feed.mutex);
+					feed.hasItems.wait(lock, [&] { return (!feed.items.empty() || feed.finished); });
+					if (feed.items.empty())
+						return;
+					loaded = std::move(feed.items.front());
+					feed.items.pop_front();
+					feed.bytes -= loaded.content.size();
+				}
+				feed.hasRoom.notify_one();
 				if (cancel && cancel->load())
 					return;
-				const ScannedFile& file = *targets[index];
-				if (!ReadWholeFile(root / FromUtf8(file.relPath), content))
-					statusByTarget[index] = { file.id, ParseStatus::Failed, "cannot read the file" };
+				const ScannedFile& file = *targets[loaded.index];
+				if (!loaded.readable)
+					statusByTarget[loaded.index] = { file.id, ParseStatus::Failed, "cannot read the file" };
 				else
 				{
-					parsedByTarget[index] = parser.Parse(file.relPath, content, file.language);
-					const ParsedFile& parsed = parsedByTarget[index];
-					statusByTarget[index] = { file.id, parsed.HasErrors() ? ParseStatus::Partial : ParseStatus::Ok,
-						parsed.HasErrors() ? parsed.diagnostics.front().message : std::string() };
+					try
+					{
+						parsedByTarget[loaded.index] = parser.Parse(file.relPath, loaded.content, file.language);
+						const ParsedFile& parsed = parsedByTarget[loaded.index];
+						statusByTarget[loaded.index] = { file.id, parsed.HasErrors() ? ParseStatus::Partial : ParseStatus::Ok,
+							parsed.HasErrors() ? parsed.diagnostics.front().message : std::string() };
+					}
+					catch (const std::exception& error)
+					{
+						statusByTarget[loaded.index] = { file.id, ParseStatus::Failed, std::string("parser error: ") + error.what() };
+					}
 				}
 				const int finished = ++done;
 				if (progress && finished % 200 == 0)
@@ -385,12 +504,10 @@ namespace redsquirrel
 				}
 			}
 		};
-		std::vector<std::jthread> workers;
-		for (std::size_t worker = 1; worker < threadCount; ++worker)
-			workers.emplace_back(work);
-		if (threadCount > 0)
-			work();
-		workers.clear();   // joins
+		const int workers = (std::max)(1, (std::min)(WorkerCount(), static_cast<int>((std::min)(targets.size(), static_cast<std::size_t>(64)))));
+		// Every slot runs the same loop until the reader is done; the caller always takes one, so a busy pool only slows it down.
+		// If it throws, abandonOnExit and the reader's join run on the way out.
+		ParallelForOnHub(HubToUse(), static_cast<std::size_t>(workers), workers - 1, nullptr, parseLoop, "Parse files");
 
 		ParseOutcome outcome;
 		for (std::size_t index = 0; index < targets.size(); ++index)
@@ -407,7 +524,7 @@ namespace redsquirrel
 	}
 
 	int IndexPipeline::SaveSymbols(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
-		const std::unordered_map<std::string, std::string>& fileIdByPath)
+		const std::unordered_map<std::string, std::string>& fileIdByPath, const std::atomic<bool>* cancel)
 	{
 		std::vector<FileSymbols> batches;
 		batches.reserve(parsed.size());
@@ -423,17 +540,21 @@ namespace redsquirrel
 			}
 			batches.push_back(std::move(batch));
 		}
-		return stores.symbols.ReplaceForFiles(batches);
+		return WriteInChunks(batches, cancel, [this](std::vector<FileSymbols>& piece) { return stores.symbols.ReplaceForFiles(piece); });
 	}
 
 	void IndexPipeline::SaveFacts(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
-		const std::unordered_map<std::string, std::string>& fileIdByPath)
+		const std::unordered_map<std::string, std::string>& fileIdByPath, const std::atomic<bool>* cancel)
 	{
-		std::vector<FileFacts> facts;
-		facts.reserve(parsed.size());
-		for (const ParsedFile& file : parsed)
-			facts.push_back({ fileIdByPath.at(file.relPath), CppParser::kVersion, EncodeFacts(file) });
-		stores.facts.Save(repositoryId, facts);
+		// Encoding is per file and in memory: on the pool, no store lock held. Then written in pieces.
+		std::vector<FileFacts> facts(parsed.size());
+		ParallelForOnHub(HubToUse(), parsed.size(), WorkerCount() - 1, cancel, [&](std::size_t index)
+		{
+			facts[index] = { fileIdByPath.at(parsed[index].relPath), CppParser::kVersion, EncodeFacts(parsed[index]) };
+		}, "Encode facts");
+		if (cancel != nullptr && cancel->load())
+			throw RunCancelled{};
+		WriteInChunks(facts, cancel, [this, &repositoryId](std::vector<FileFacts>& piece) { stores.facts.Save(repositoryId, piece); return 0; });
 	}
 
 	// Headings become symbols, so symbol search, outlines and citations work on documents as they
@@ -495,18 +616,35 @@ namespace redsquirrel
 				codeById.emplace(file->id, file);
 		std::vector<ParsedFile> restored;
 		restored.reserve(codeById.size());
-		for (FileFacts& facts : stores.facts.ForRepository(repositoryId))
 		{
-			const auto file = codeById.find(facts.fileId);
-			if (file == codeById.end())
-				continue;
-			ParsedFile parsedFile;
-			parsedFile.relPath = file->second->relPath;
-			parsedFile.language = file->second->language;
-			if (DecodeFacts(facts.facts, parsedFile))
-				restored.push_back(std::move(parsedFile));
-			else
-				Log(LogLevel::Warning, "Saved facts of " + parsedFile.relPath + " are damaged; a full index run repairs them");
+			// The facts are read in one go (no lock is held afterwards); decoding is per file, so it runs on the pool.
+			std::vector<FileFacts> saved = stores.facts.ForRepository(repositoryId);
+			std::vector<const ScannedFile*> fileOf(saved.size(), nullptr);
+			for (std::size_t index = 0; index < saved.size(); ++index)
+			{
+				const auto file = codeById.find(saved[index].fileId);
+				if (file != codeById.end())
+					fileOf[index] = file->second;
+			}
+			std::vector<ParsedFile> decoded(saved.size());
+			std::vector<char> decodedOk(saved.size(), 0);
+			ParallelForOnHub(HubToUse(), saved.size(), WorkerCount() - 1, nullptr, [&](std::size_t index)
+			{
+				if (fileOf[index] == nullptr)
+					return;
+				decoded[index].relPath = fileOf[index]->relPath;
+				decoded[index].language = fileOf[index]->language;
+				decodedOk[index] = (DecodeFacts(saved[index].facts, decoded[index]) ? 1 : 0);
+			}, "Decode facts");
+			for (std::size_t index = 0; index < saved.size(); ++index)   // in the stored order, as before
+			{
+				if (fileOf[index] == nullptr)
+					continue;
+				if (decodedOk[index] != 0)
+					restored.push_back(std::move(decoded[index]));
+				else
+					Log(LogLevel::Warning, "Saved facts of " + fileOf[index]->relPath + " are damaged; a full index run repairs them");
+			}
 		}
 		std::vector<const ParsedFile*> all;
 		all.reserve(parsed.size() + restored.size());

@@ -491,3 +491,171 @@ TEST_F(IndexPipelineTest, LinkingOnlyWhatAChangeReachesGivesTheLinksOfAFullIndex
 	}
 	EXPECT_TRUE(anyPartial);   // the partial path ran at all
 }
+
+namespace
+{
+	// Symbols and saved facts of the repository, as sorted text, for comparing two runs.
+	std::vector<std::string> DumpSymbolsAndFacts(const std::string& repositoryId)
+	{
+		Connection& connection = RSCore::Instance().GetDatabase().ForThisThread();
+		std::vector<std::string> rows;
+		{
+			Statement symbols = connection.Prepare("SELECT id, file_id, kind, qualified_name, start_line, end_line, signature FROM symbols WHERE repo_id = ?");
+			symbols.Bind(1, repositoryId);
+			while (symbols.Step())
+			{
+				std::string row = "S|";
+				for (int column = 0; column < 7; ++column)
+					row += symbols.Text(column) + "|";
+				rows.push_back(row);
+			}
+		}
+		{
+			Statement facts = connection.Prepare("SELECT file_id, parser_version, facts FROM file_facts WHERE repo_id = ?");
+			facts.Bind(1, repositoryId);
+			while (facts.Step())
+				rows.push_back("F|" + facts.Text(0) + "|" + facts.Text(1) + "|" + facts.Text(2));
+		}
+		{
+			Statement files = connection.Prepare("SELECT id, parse_status FROM files WHERE repo_id = ?");
+			files.Bind(1, repositoryId);
+			while (files.Step())
+				rows.push_back("P|" + files.Text(0) + "|" + files.Text(1));
+		}
+		std::sort(rows.begin(), rows.end());
+		return rows;
+	}
+
+	void WriteManyFiles(const std::filesystem::path& repo, int count)
+	{
+		for (int index = 0; index < count; ++index)
+		{
+			const std::string name = "Part" + std::to_string(index);
+			const std::string next = "Part" + std::to_string((index + 1) % count);
+			std::ofstream(repo / "src" / (name + ".h"), std::ios::binary) << "class " << name << " {\npublic:\n\tvoid Run();\n\tstatic int Count();\n};\n";
+			std::ofstream(repo / "src" / (name + ".cpp"), std::ios::binary) << "#include \"" << name << ".h\"\n#include \"" << next << ".h\"\n"
+				"void " << name << "::Run() { " << next << "::Count(); Count(); }\nint " << name << "::Count() { return " << index << "; }\n";
+		}
+	}
+}
+
+TEST_F(IndexPipelineTest, AParallelIndexGivesTheResultsOfASerialOne)
+{
+	WriteManyFiles(folder / "repo", 40);
+	Write("README.md", "# Demo\n\n## Part\n");
+	RSCore& core = RSCore::Instance();
+	const auto run = [&](int threads, TaskHub& hub)
+	{
+		IndexSettings settings = core.Settings().index;
+		settings.parseThreads = threads;
+		IndexPipeline pipeline(core.IndexingStores(), settings);
+		pipeline.SetHub(hub);
+		return pipeline.Run(repository, { true, 0 }, nullptr);
+	};
+	TaskHubSettings hubSettings;
+	hubSettings.backgroundThreads = 3;
+	TaskHub hub(hubSettings);
+	const IndexRun serial = run(1, hub);
+	ASSERT_EQ(serial.status, IndexStatus::Completed);
+	const std::vector<std::string> serialRows = DumpSymbolsAndFacts(repository.id);
+	const std::vector<std::string> serialLinks = DumpLinks(repository.id);
+	ASSERT_GT(serialRows.size(), 100u);
+	ASSERT_FALSE(serialLinks.empty());
+
+	const IndexRun parallel = run(4, hub);
+	ASSERT_EQ(parallel.status, IndexStatus::Completed);
+	EXPECT_EQ(parallel.filesTotal, serial.filesTotal);
+	EXPECT_EQ(parallel.filesParsed, serial.filesParsed);
+	EXPECT_EQ(parallel.symbolsWritten, serial.symbolsWritten);
+	EXPECT_EQ(parallel.edgesWritten, serial.edgesWritten);
+	EXPECT_EQ(DumpSymbolsAndFacts(repository.id), serialRows);
+	EXPECT_EQ(DumpLinks(repository.id), serialLinks);
+	EXPECT_TRUE(hub.WaitForIdle(5.0));   // no helper job is left behind
+}
+
+TEST_F(IndexPipelineTest, AParallelIndexFinishesOnAPoolThatCannotStartHelpers)
+{
+	WriteManyFiles(folder / "repo", 12);
+	RSCore& core = RSCore::Instance();
+	TaskHubSettings hubSettings;
+	hubSettings.backgroundThreads = 1;
+	TaskHub hub(hubSettings);
+	hub.Pause();   // no helper can start: the caller does all of the work
+	IndexSettings settings = core.Settings().index;
+	settings.parseThreads = 4;
+	IndexPipeline pipeline(core.IndexingStores(), settings);
+	pipeline.SetHub(hub);
+	const IndexRun finished = pipeline.Run(repository, { true, 0 }, nullptr);
+	hub.Resume();
+	EXPECT_EQ(finished.status, IndexStatus::Completed);
+	EXPECT_EQ(finished.filesParsed, 24);
+	EXPECT_TRUE(hub.WaitForIdle(5.0));
+}
+
+TEST_F(IndexPipelineTest, ACancelAtAnyStageLeavesAConsistentStateThatTheNextRunRepairs)
+{
+	WriteManyFiles(folder / "repo", 60);
+	RSCore& core = RSCore::Instance();
+	Connection& connection = core.GetDatabase().ForThisThread();
+	for (const char* stage : { "scanning", "documents", "resolving", "graph" })
+	{
+		SCOPED_TRACE(stage);
+		std::atomic<bool> cancel{ false };
+		IndexPipeline pipeline(core.IndexingStores(), core.Settings().index);
+		const IndexRun cancelled = pipeline.Run(repository, { true, 0 }, [&](const IndexProgress& progress)
+		{
+			if (progress.stage == stage)
+				cancel = true;
+		}, &cancel);
+		EXPECT_EQ(cancelled.status, IndexStatus::Cancelled);
+		EXPECT_EQ(core.IndexRuns().Latest(repository.id)->status, IndexStatus::Cancelled);
+		// Whatever was written, no file claims to be parsed while its facts are missing.
+		Statement orphans = connection.Prepare(
+			"SELECT COUNT(*) FROM files f WHERE f.repo_id = ? AND f.parse_status IN ('ok', 'partial') AND (f.rel_path LIKE '%.cpp' OR f.rel_path LIKE '%.h') "
+			"AND NOT EXISTS (SELECT 1 FROM file_facts x WHERE x.file_id = f.id)");
+		orphans.Bind(1, repository.id);
+		ASSERT_TRUE(orphans.Step());
+		EXPECT_EQ(orphans.Int(0), 0);
+		ASSERT_EQ(Index().status, IndexStatus::Completed);   // the next run finishes what is missing
+		const std::vector<std::string> repaired = DumpSymbolsAndFacts(repository.id);
+		const std::vector<std::string> repairedLinks = DumpLinks(repository.id);
+		ASSERT_EQ(Index(true).status, IndexStatus::Completed);
+		EXPECT_EQ(DumpSymbolsAndFacts(repository.id), repaired);
+		EXPECT_EQ(DumpLinks(repository.id), repairedLinks);
+	}
+}
+
+TEST_F(IndexPipelineTest, TheStatusSnapshotAdvancesAndIsReadWithoutTheServiceLock)
+{
+	WriteManyFiles(folder / "repo", 30);
+	RSCore& core = RSCore::Instance();
+	const std::uint64_t before = core.Indexing().StatusVersion();
+	ASSERT_TRUE(core.Indexing().Start(repository.id));
+	std::uint64_t last = core.Indexing().StatusVersion();
+	bool sawRunning = false;
+	bool monotonic = true;
+	for (int wait = 0; wait < 4000; ++wait)
+	{
+		const IndexState state = core.Indexing().Snapshot(repository.id);   // lock-free read of the published board
+		const std::uint64_t version = core.Indexing().StatusVersion();
+		monotonic = monotonic && (version >= last);
+		last = version;
+		sawRunning = sawRunning || state.running;
+		if (!state.running && state.lastRun)
+			break;
+		std::this_thread::sleep_for(std::chrono::milliseconds(2));
+	}
+	EXPECT_TRUE(monotonic);
+	EXPECT_TRUE(sawRunning);
+	EXPECT_GT(last, before);
+	const std::shared_ptr<const IndexStatusBoard> board = core.Indexing().StatusBoard();
+	ASSERT_TRUE(board);
+	const auto found = board->byRepository.find(repository.id);
+	ASSERT_NE(found, board->byRepository.end());
+	EXPECT_FALSE(found->second.running);
+	ASSERT_TRUE(found->second.lastRun.has_value());
+	EXPECT_EQ(found->second.lastRun->status, IndexStatus::Completed);
+	EXPECT_EQ(found->second.lastRun->filesParsed, 60);
+	EXPECT_EQ(found->second.progress.stage, "completed");
+	EXPECT_EQ(core.Indexing().Snapshot(repository.id).progress.stage, "completed");   // the old API reads the same board
+}

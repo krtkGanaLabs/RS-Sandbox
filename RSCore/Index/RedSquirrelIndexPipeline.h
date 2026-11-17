@@ -17,6 +17,7 @@
 #include "RedSquirrelSharedIndex.h"
 #include "RedSquirrelSettings.h"
 #include "RedSquirrelSymbolStore.h"
+#include "RedSquirrelTaskHub.h"
 
 namespace redsquirrel
 {
@@ -89,6 +90,10 @@ namespace redsquirrel
 	public:
 		IndexPipeline(const IndexStores& stores, const IndexSettings& settings) : stores(stores), settings(settings) {}
 
+		// The pool the CPU stages (parsing, encoding and decoding facts) run on; the app's hub when never set. The caller of
+		// Run always works too, so a pool that is busy or has no free worker only makes the run slower, never stuck.
+		void SetHub(TaskHub& pool) { hub = &pool; }
+
 		// Called once at the end of a completed run that changed something, on the thread that ran it.
 		void SetChangeHandler(IndexChangeHandler handler) { onChange = std::move(handler); }
 
@@ -108,10 +113,12 @@ namespace redsquirrel
 			const std::unordered_map<std::string, SharedFacts>* seed) const;
 		ParseOutcome ParseAll(const std::filesystem::path& root, const std::vector<const ScannedFile*>& targets,
 			const IndexProgressCallback& progress, const std::atomic<bool>* cancel) const;
+		TaskHub& HubToUse() const;
+		int WorkerCount() const;   // the parse slots: the pool's size, or parse_threads when set
 		int SaveSymbols(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
-			const std::unordered_map<std::string, std::string>& fileIdByPath);
+			const std::unordered_map<std::string, std::string>& fileIdByPath, const std::atomic<bool>* cancel);
 		void SaveFacts(const std::string& repositoryId, const std::vector<ParsedFile>& parsed,
-			const std::unordered_map<std::string, std::string>& fileIdByPath);
+			const std::unordered_map<std::string, std::string>& fileIdByPath, const std::atomic<bool>* cancel);
 		int IndexDocuments(const std::string& repositoryId, const std::filesystem::path& root,
 			const std::vector<const ScannedFile*>& documents);
 		// saving: called between linking and writing the links, so the progress line says which of the two runs.
@@ -126,5 +133,6 @@ namespace redsquirrel
 		IndexStores stores;
 		const IndexSettings& settings;
 		IndexChangeHandler onChange;
+		TaskHub* hub = nullptr;
 	};
 }
