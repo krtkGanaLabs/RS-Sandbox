@@ -647,7 +647,7 @@ namespace redsquirrel
 		shared.Edit([&](BenchRun& run) { run.commit = settings.commit; });
 
 		// Where the children keep their temporary files: outside any git repository.
-		const fs::path tempRoot = BenchChooseTempRoot({ settings.tempRoot.empty() ? fs::temp_directory_path() / "redsquirrel-bench" : settings.tempRoot });
+		const fs::path tempRoot = BenchChooseTempRoot({ settings.tempRoot, fs::temp_directory_path() / "redsquirrel-bench" });   // the set folder first; the system temp when it lies inside a repository
 		std::string refusal;
 		if (tempRoot.empty())
 			refusal = "no temp folder outside a git repository: set one for Bench";
