@@ -11,9 +11,11 @@
 #include <map>
 #include <sstream>
 
+#include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "GUI_RedSquirrelMarkdown.h"
+#include "RedSquirrelAgentCopyTargets.h"
 #include "RedSquirrelCapabilities.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelPaths.h"
@@ -1802,6 +1804,30 @@ namespace redsquirrel
 		}
 		if (hasCard && !answer.cards.empty() && showResults)
 			ImGui::TreePop();
+		// A search or grep result (a slash command): every hit with a place gets the shared Copy to agent, the lines around it or its Atlas card.
+		if (answer.entry.rfind("tool:", 0) == 0 && answer.understood)
+		{
+			std::vector<std::size_t> hits;
+			for (std::size_t card = 0; card < answer.cards.size() && hits.size() < 30; ++card)
+				if (answer.cards[card].kind != "question" && (!answer.cards[card].relPath.empty() || answer.cards[card].key.rfind("symbol:", 0) == 0))
+					hits.push_back(card);
+			if (!hits.empty() && ImGui::TreeNodeEx(("Copy a hit to an agent  " + std::to_string(hits.size()) + "##copyHits").c_str(), ImGuiTreeNodeFlags_SpanAvailWidth))
+			{
+				for (const std::size_t card : hits)
+				{
+					const MeaningCard& found = answer.cards[card];
+					ImGui::PushID(static_cast<int>(card) + 80000);
+					const AgentCopyRequest request = found.key.rfind("symbol:", 0) == 0 || found.line <= 0 ? AgentCopyForCard(!found.key.empty() ? found.key : "file:" + found.relPath)
+						: AgentCopyForCodeHit(found.relPath, found.line);
+					CopyToAgentButton(theme, "##hitAgent", request.cacheId, [request] { return request.arguments; }, true);
+					ImGui::SameLine();
+					ImGui::TextUnformatted(FitToWidth(found.title + (found.relPath.empty() ? std::string() : "  " + found.relPath + (found.line > 0 ? ":" + std::to_string(found.line) : std::string())),
+						ImGui::GetContentRegionAvail().x, codeFont).c_str());
+					ImGui::PopID();
+				}
+				ImGui::TreePop();
+			}
+		}
 		if ((answer.cards.empty() || answer.entry == "code" || answer.entry == "fetch:function") && !answer.text.empty() && answer.understood
 			&& (!hasCard || answer.card.layer == "file" || answer.card.layer == "module"))
 		{
