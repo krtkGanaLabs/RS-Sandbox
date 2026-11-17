@@ -101,6 +101,8 @@ expect state page=update
 expect text "Check the repository"
 screenshot "12-git-update-branch"
 
+# The PR review above focused story/2104 and every Git page follows the focus: clear it so History lists the checked-out story/2101 commits.
+click "Clear focus"
 do "git.page" page=history
 expect state page=history
 expect text "Retrigger"
