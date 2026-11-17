@@ -1,7 +1,7 @@
 # Session link rules end to end: a Global page of a changed file offers "Open in" (a deliberate switch), inside the
 # session a file the branch did not touch opens as the global page in the same group (grey chip), and the context rail
 # is the same on the Code view and the PR diff. Offline.
-#   RedSquirrelApp.exe --script tests\ui\sessions_glue.rsui --shots out\ui-shots-sessions-glue
+#   RedSquirrelApp.exe --script tests\ui\sessionsglue.rsui --shots out\ui-shots-sessions-glue
 # Needs a repository with a checked-out branch ahead of its base (here feature/backend-timing-log).
 # maker: world
 timeout 30

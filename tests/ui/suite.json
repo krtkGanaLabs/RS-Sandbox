@@ -230,7 +230,7 @@
    "purpose": "Sessions and linked views: link rules, context rail, Ask chats by session and day."
   },
   {
-   "name": "sessions_glue",
+   "name": "sessionsglue",
    "maker": "world",
    "tier": "full",
    "limit": 120,
