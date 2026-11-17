@@ -137,20 +137,38 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelNavigator::RefreshConversations()
 	{
-		conversations.clear();
 		if (!session.IsOpen())
-			return;
-		const std::map<std::string, std::string> kept = GUI_RedSquirrelSessions::ChatSessions();   // read once, not per chat
-		for (const ConversationRecord& conversation : session.Conversations().List(session.RepositoryId()))
 		{
-			const auto found = kept.find(conversation.id);
-			conversations.push_back({ conversation.id, conversation.title, conversation.updatedAt, false, found == kept.end() ? "global" : found->second,
-				LocalTime(conversation.updatedAt) });
+			conversations.clear();
+			return;
 		}
+		// The list comes from the database on a worker; the old list shows until the new one arrives.
+		conversationsLoad.Request([kept = GUI_RedSquirrelSessions::ChatSessions(), repoId = session.RepositoryId(), &store = session.Conversations()]
+		{
+			auto list = std::make_shared<ConversationList>();
+			list->repoId = repoId;
+			for (const ConversationRecord& conversation : store.List(repoId))
+			{
+				const auto found = kept.find(conversation.id);
+				list->rows.push_back({ conversation.id, conversation.title, conversation.updatedAt, false, found == kept.end() ? "global" : found->second,
+					LocalTime(conversation.updatedAt) });
+			}
+			return std::shared_ptr<const ConversationList>(list);
+		});
+	}
+
+	void GUI_RedSquirrelNavigator::AdoptConversations() const
+	{
+		if (conversationsLoad.Version() == conversationsSeen)
+			return;
+		conversationsSeen = conversationsLoad.Version();
+		if (const std::shared_ptr<const ConversationList> list = conversationsLoad.Get(); list != nullptr && list->repoId == repoId)
+			conversations = list->rows;
 	}
 
 	std::string GUI_RedSquirrelNavigator::ChatIdFor(const std::string& idOrTitle) const
 	{
+		AdoptConversations();
 		for (const ConversationRow& row : conversations)
 			if (row.id == idOrTitle || row.title == idOrTitle)
 				return row.id;
@@ -162,6 +180,7 @@ namespace redsquirrel
 
 	std::vector<std::pair<std::string, std::size_t>> GUI_RedSquirrelNavigator::ChatsBySession() const
 	{
+		AdoptConversations();
 		std::vector<std::pair<std::string, std::size_t>> counts;
 		for (const ConversationRow& row : conversations)
 		{
@@ -402,6 +421,7 @@ namespace redsquirrel
 		ImGui::InputTextWithHint("##chatSearch", ICON_FA_MAGNIFYING_GLASS "  Search chats", chatQuery.data(), chatQuery.size());
 
 		// Each chat a small tablet. The open one sits on top; the rest by day, newest strongest, older ones fainter.
+		AdoptConversations();
 		const std::string today = LocalDate(0);
 		const std::string yesterday = LocalDate(1);
 		std::vector<const ConversationRow*> byAge;

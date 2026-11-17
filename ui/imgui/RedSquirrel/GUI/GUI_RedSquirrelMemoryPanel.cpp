@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelMemoryPanel.h"
+#include "RedSquirrelUiBackground.h"
 #include "GUI_RedSquirrelMarkdownEditor.h"
 #include "RedSquirrelHtmlPage.h"
 #include "GUI_RedSquirrelScreenshots.h"
@@ -120,6 +121,37 @@ namespace redsquirrel
 		repoId = repo;
 		kind = Kind::None;
 		selected.clear();
+		dbShown = std::make_shared<const MemoryDb>();
+		dbAskedAt = -100.0;
+		chatRecord.reset();
+		transcriptFor.clear();
+	}
+
+	void GUI_RedSquirrelMemoryPanel::RefreshDb()
+	{
+		dbAskedAt = ImGui::GetTime();
+		dbLoad.Request([repo = repoId]
+		{
+			auto data = std::make_shared<MemoryDb>();
+			data->repoId = repo;
+			data->chats = RSCore::Instance().Conversations().List(repo, 200);
+			MemoryStore memory(RSCore::Instance().GetDatabase());
+			data->facts = memory.Recall(repo, "", 200);
+			return std::shared_ptr<const MemoryDb>(data);
+		});
+	}
+
+	const GUI_RedSquirrelMemoryPanel::MemoryDb& GUI_RedSquirrelMemoryPanel::Db()
+	{
+		if (dbLoad.Version() != dbSeen)
+		{
+			dbSeen = dbLoad.Version();
+			if (const std::shared_ptr<const MemoryDb> loaded = dbLoad.Get(); loaded != nullptr && loaded->repoId == repoId)
+				dbShown = loaded;
+		}
+		if (ImGui::GetTime() - dbAskedAt >= 2.0 || ImGui::GetTime() < dbAskedAt)
+			RefreshDb();
+		return *dbShown;
 	}
 
 	PromptContextStore GUI_RedSquirrelMemoryPanel::Contexts() const
@@ -155,17 +187,28 @@ namespace redsquirrel
 		}
 		else if (what == Kind::Chat)
 		{
-			std::string transcript;
-			for (const MessageRecord& entry : RSCore::Instance().Conversations().Messages(id))
+			// The messages are read on a worker; the page says "Reading..." until they are there.
+			chatBlocks = ParseMarkdown("Reading the messages...");
+			chatRecord.reset();
+			transcriptFor = id;
+			transcriptLoad.Request([id]
 			{
-				if (entry.role == "user")
-					transcript += "**You:** " + entry.content + "\n\n";
-				else if (entry.role == "meaning")   // an answer from the index is stored as its cards' JSON: drawn as a list
-					transcript += "**RedSquirrel** (from the index)\n\n" + MeaningAsMarkdown(entry.content) + "\n\n";
-				else
-					transcript += "**RedSquirrel:** " + entry.content + "\n\n";
-			}
-			chatBlocks = ParseMarkdown(transcript.empty() ? std::string("No messages.") : transcript);
+				auto loaded = std::make_shared<Transcript>();
+				loaded->chatId = id;
+				std::string transcript;
+				for (const MessageRecord& entry : RSCore::Instance().Conversations().Messages(id))
+				{
+					if (entry.role == "user")
+						transcript += "**You:** " + entry.content + "\n\n";
+					else if (entry.role == "meaning")   // an answer from the index is stored as its cards' JSON: drawn as a list
+						transcript += "**RedSquirrel** (from the index)\n\n" + MeaningAsMarkdown(entry.content) + "\n\n";
+					else
+						transcript += "**RedSquirrel:** " + entry.content + "\n\n";
+				}
+				loaded->markdown = transcript.empty() ? std::string("No messages.") : transcript;
+				loaded->record = RSCore::Instance().Conversations().Get(id);
+				return std::shared_ptr<const Transcript>(loaded);
+			});
 		}
 	}
 
@@ -283,16 +326,20 @@ namespace redsquirrel
 			}
 			if (ImGui::TreeNodeEx("Remembered"))
 			{
-				MemoryStore memory(RSCore::Instance().GetDatabase());
-				for (const MemoryEntry& entry : memory.Recall(repoId, "", 50))
+				std::size_t factsShown = 0;
+				for (const MemoryEntry& entry : Db().facts)
+				{
+					if (factsShown++ >= 50)
+						break;
 					row(Kind::Fact, entry.id, ICON_FA_LIGHTBULB, entry.content.substr(0, 40), entry.kind);
+				}
 				ImGui::TreePop();
 			}
 			if (ImGui::TreeNodeEx("Chats, by day"))
 			{
 				// Sessions as folders: one per day, each chat a file in it.
 				std::map<std::string, std::vector<ConversationRecord>, std::greater<>> byDay;
-				for (const ConversationRecord& conversation : RSCore::Instance().Conversations().List(repoId, 200))
+				for (const ConversationRecord& conversation : Db().chats)
 					byDay[conversation.updatedAt.substr(0, 10)].push_back(conversation);
 				std::size_t dayIndex = 0;
 				for (const auto& [day, conversations] : byDay)
@@ -324,9 +371,8 @@ namespace redsquirrel
 			teamContexts += context.team ? 1 : 0;
 		const std::size_t notes = bridge.Notes(repoId).List().size();
 		const std::size_t shared = SharedNotes().List().size();
-		const std::size_t chats = RSCore::Instance().Conversations().List(repoId, 200).size();
-		MemoryStore memory(RSCore::Instance().GetDatabase());
-		const std::size_t facts = memory.Recall(repoId, "", 200).size();
+		const std::size_t chats = Db().chats.size();
+		const std::size_t facts = Db().facts.size();
 		std::vector<GridCard> cards = {
 			{ "Prompt contexts", std::to_string(contexts.size()), "Headers and footers added to every Copy to agent, and to model requests when connected. " +
 				std::to_string(teamContexts) + " shared with the team.", "", Token::Border, {} },
@@ -372,7 +418,7 @@ namespace redsquirrel
 			};
 			groupTitle("Chats");
 			std::size_t shown = 0;
-			for (const ConversationRecord& conversation : RSCore::Instance().Conversations().List(repoId, 200))
+			for (const ConversationRecord& conversation : Db().chats)
 			{
 				if (shown++ >= 25)
 					break;
@@ -395,8 +441,13 @@ namespace redsquirrel
 					[this, key] { if (!key.empty() && openKey) openKey(key); });
 			}
 			groupTitle("Remembered");
-			for (const MemoryEntry& entry : memory.Recall(repoId, "", 50))
+			std::size_t factsListed = 0;
+			for (const MemoryEntry& entry : Db().facts)
+			{
+				if (factsListed++ >= 50)
+					break;
 				itemRow(Kind::Fact, entry.id, ICON_FA_LIGHTBULB, entry.content.substr(0, 60), entry.kind);
+			}
 		}
 		EndSectionCard();
 
@@ -760,8 +811,9 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMemoryPanel::DrawFact(const RedSquirrelTheme& theme)
 	{
-		MemoryStore memory(RSCore::Instance().GetDatabase());
-		const std::optional<MemoryEntry> entry = memory.Get(selected);
+		const std::vector<MemoryEntry>& facts = Db().facts;
+		const auto found = std::find_if(facts.begin(), facts.end(), [this](const MemoryEntry& fact) { return (fact.id == selected); });
+		const std::optional<MemoryEntry> entry = (found != facts.end() ? std::optional<MemoryEntry>(*found) : std::nullopt);
 		if (!entry)
 		{
 			EmptyState(theme, icons::Warning, "Not found.");
@@ -774,14 +826,35 @@ namespace redsquirrel
 		ImGui::Spacing();
 		if (ImGui::Button(ICON_FA_TRASH "  Forget"))
 		{
-			memory.Forget(selected);
+			// Forgotten on a worker; the fact leaves the list when the next read comes back.
+			UiBackground::Instance().Post([id = selected]
+			{
+				MemoryStore memory(RSCore::Instance().GetDatabase());
+				memory.Forget(id);
+			});
+			dbShown = [&]
+			{
+				auto trimmed = std::make_shared<MemoryDb>(*dbShown);
+				trimmed->facts.erase(std::remove_if(trimmed->facts.begin(), trimmed->facts.end(), [this](const MemoryEntry& fact) { return (fact.id == selected); }), trimmed->facts.end());
+				return std::shared_ptr<const MemoryDb>(trimmed);
+			}();
+			UiBackground::Instance().Post([this] { UiBackground::Instance().ToUi([this] { dbAskedAt = -100.0; }); });   // read again once the delete ran
 			Select(Kind::None, "");
 		}
 	}
 
 	void GUI_RedSquirrelMemoryPanel::DrawChat(const RedSquirrelTheme& theme)
 	{
-		const std::optional<ConversationRecord> conversation = RSCore::Instance().Conversations().Get(selected);
+		if (transcriptLoad.Version() != transcriptSeen)
+		{
+			transcriptSeen = transcriptLoad.Version();
+			if (const std::shared_ptr<const Transcript> loaded = transcriptLoad.Get(); loaded != nullptr && loaded->chatId == selected)
+			{
+				chatBlocks = ParseMarkdown(loaded->markdown);
+				chatRecord = loaded->record;
+			}
+		}
+		const std::optional<ConversationRecord>& conversation = chatRecord;
 		TitleText(theme, conversation && !conversation->title.empty() ? conversation->title.c_str() : "Chat");
 		if (conversation)
 			TextDisabledWrapped("started %s · last %s", conversation->createdAt.c_str(), conversation->updatedAt.c_str());

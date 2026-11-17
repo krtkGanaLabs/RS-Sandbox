@@ -3,10 +3,14 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "RedSquirrelAsyncSnapshot.h"
 #include "RedSquirrelBridge.h"
+#include "RedSquirrelMemoryStore.h"
 #include "RedSquirrelMarkdown.h"
 #include "RedSquirrelPromptContexts.h"
 #include "RedSquirrelTheme.h"
@@ -41,6 +45,16 @@ namespace redsquirrel
 		void DrawChat(const RedSquirrelTheme& theme);
 		void DrawNotebook(const RedSquirrelTheme& theme);
 		void Select(Kind kind, const std::string& id);
+		// What the database holds for the open repository (chats, remembered facts): read on a worker, refreshed every two
+		// seconds while the panel is drawn and after a change. Drawing only reads the last one.
+		struct MemoryDb
+		{
+			std::string repoId;
+			std::vector<ConversationRecord> chats;   // newest first, at most 200
+			std::vector<MemoryEntry> facts;          // at most 200
+		};
+		void RefreshDb();
+		const MemoryDb& Db();
 
 		RedSquirrelBridge& bridge;
 		std::string repoId;
@@ -56,6 +70,20 @@ namespace redsquirrel
 		double copiedAt = -10.0;
 		std::vector<MarkdownBlock> noteBlocks;
 		std::vector<MarkdownBlock> chatBlocks;
+		AsyncSnapshot<MemoryDb> dbLoad;
+		std::shared_ptr<const MemoryDb> dbShown = std::make_shared<const MemoryDb>();
+		std::uint64_t dbSeen = 0;
+		double dbAskedAt = -100.0;
+		struct Transcript
+		{
+			std::string chatId;
+			std::string markdown;
+			std::optional<ConversationRecord> record;
+		};
+		AsyncSnapshot<Transcript> transcriptLoad;   // the chat selected: its record and messages
+		std::uint64_t transcriptSeen = 0;
+		std::string transcriptFor;
+		std::optional<ConversationRecord> chatRecord;
 		std::string message;
 		std::function<void(const std::string&)> openKey;
 		ImFont* codeFont = nullptr;

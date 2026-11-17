@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelTestsPlace.h"
+#include "RedSquirrelUiBackground.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -363,9 +364,13 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelTestsPlace::SaveGroups() const
 	{
-		std::string problem;
-		const Json document = { { "team", groupOn[0] }, { "myStyle", groupOn[1] }, { "more", groupOn[2] } };
-		WriteFileAtomic(UserDataFolder() / "static-groups.json", document.dump(2), problem, false);
+		const std::string text = Json{ { "team", groupOn[0] }, { "myStyle", groupOn[1] }, { "more", groupOn[2] } }.dump(2);
+		const std::filesystem::path file = UserDataFolder() / "static-groups.json";
+		UiBackground::Instance().Post([file, text]   // written off the UI thread, in order
+		{
+			std::string problem;
+			WriteFileAtomic(file, text, problem, false);
+		});
 	}
 
 	void GUI_RedSquirrelTestsPlace::ApplyGroups()
@@ -2210,8 +2215,14 @@ namespace redsquirrel
 		std::filesystem::path file = ReportsFolder() / ("prcheck-" + stamp + "." + extension);
 		for (int number = 2; std::filesystem::exists(file, error) && number < 1000; ++number)
 			file = ReportsFolder() / ("prcheck-" + stamp + "-" + std::to_string(number) + "." + extension);
-		std::string problem;
-		prNotice = WriteFileAtomic(file, text, problem, false) ? "Saved " + ToUtf8(file) : "Could not save the report: " + problem;
+		// Written off the UI thread; the notice says "Saved" at once and turns into the reason if the write fails.
+		UiBackground::Instance().Post([this, file, text]
+		{
+			std::string problem;
+			if (!WriteFileAtomic(file, text, problem, false))
+				UiBackground::Instance().ToUi([this, problem] { prNotice = "Could not save the report: " + problem; });
+		});
+		prNotice = "Saved " + ToUtf8(file);
 		return prNotice;
 	}
 

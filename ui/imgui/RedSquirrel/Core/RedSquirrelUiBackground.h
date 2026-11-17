@@ -1,0 +1,111 @@
+#pragma once
+
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <utility>
+
+#include "RedSquirrelThreads.h"
+
+namespace redsquirrel
+{
+	// Where the UI sends IO it does not wait for (threading model, rule 1): a click that saves a file or runs a query
+	// posts the work here and goes on drawing. One worker runs the jobs in the order they were posted, so two saves of
+	// the same file land in order. A job that has something to tell the screen (a save failed) calls ToUi; the window
+	// runs those at the start of each frame (PumpUi). The destructor finishes the queued jobs, so nothing posted is lost
+	// at exit. Header only: no build file to change.
+	class UiBackground
+	{
+	public:
+		static UiBackground& Instance()
+		{
+			static UiBackground instance;
+			return instance;
+		}
+
+		// Any thread. label: shown nowhere, for the log of a slow job.
+		void Post(std::function<void()> work)
+		{
+			{
+				std::lock_guard<std::mutex> lock(mutex);
+				jobs.push_back(std::move(work));
+				if (!worker.joinable())
+					worker = std::thread([this] { Run(); });
+			}
+			wake.notify_one();
+		}
+
+		// Any thread (usually from a job): runs on the UI thread at the next PumpUi.
+		void ToUi(std::function<void()> action)
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			results.push_back(std::move(action));
+		}
+
+		// UI thread, once a frame.
+		void PumpUi()
+		{
+			std::deque<std::function<void()>> ready;
+			{
+				std::lock_guard<std::mutex> lock(mutex);
+				ready.swap(results);
+			}
+			for (std::function<void()>& action : ready)
+				action();
+		}
+
+		// Blocks until the queue is empty. Tests and exit only, never from Draw.
+		void WaitIdle()
+		{
+			std::unique_lock<std::mutex> lock(mutex);
+			idle.wait(lock, [this] { return (jobs.empty() && !busy); });
+		}
+
+		~UiBackground()
+		{
+			{
+				std::lock_guard<std::mutex> lock(mutex);
+				stopping = true;
+			}
+			wake.notify_one();
+			if (worker.joinable())
+				worker.join();
+		}
+
+	private:
+		UiBackground() = default;
+
+		void Run()
+		{
+			SetThreadRoleName("ui background");
+			std::unique_lock<std::mutex> lock(mutex);
+			for (;;)
+			{
+				wake.wait(lock, [this] { return (!jobs.empty() || stopping); });
+				if (jobs.empty())
+					return;   // stopping, and everything posted has run
+				std::function<void()> work = std::move(jobs.front());
+				jobs.pop_front();
+				busy = true;
+				lock.unlock();
+				work();
+				lock.lock();
+				busy = false;
+				if (jobs.empty())
+					idle.notify_all();
+			}
+		}
+
+		std::mutex mutex;
+		std::condition_variable wake;
+		std::condition_variable idle;
+		std::deque<std::function<void()>> jobs;
+		std::deque<std::function<void()>> results;
+		std::thread worker;
+		bool busy = false;
+		bool stopping = false;
+	};
+}

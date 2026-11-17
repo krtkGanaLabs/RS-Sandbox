@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "GUI_RedSquirrelChat.h"
+#include "RedSquirrelAsyncSnapshot.h"
 #include "GUI_RedSquirrelCodeViewer.h"
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelExplorerTree.h"
@@ -157,7 +158,17 @@ namespace redsquirrel
 
 		std::string repoId;
 		std::vector<RepositoryRow> repositories;
-		std::vector<ConversationRow> conversations;
+		// The chat list is read from the database on a worker (RefreshConversations asks; the list shows the last one until
+		// the new one is there). Adopted before every use.
+		struct ConversationList
+		{
+			std::string repoId;
+			std::vector<ConversationRow> rows;
+		};
+		void AdoptConversations() const;
+		mutable AsyncSnapshot<ConversationList> conversationsLoad;
+		mutable std::uint64_t conversationsSeen = 0;
+		mutable std::vector<ConversationRow> conversations;
 		const GUI_RedSquirrelSessions* sessionList = nullptr;
 		std::set<std::string> foldedChatSessions;   // sessions whose chats are folded in the Ask side bar
 		std::vector<MemoryRow> memory;
