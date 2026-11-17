@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <string>
 
 #include "RedSquirrelLog.h"
 
@@ -31,16 +32,33 @@ namespace redsquirrel
 			return list;
 		}
 
+		// The environment variable's text, or empty (MSVC: _dupenv_s, getenv is C4996).
+		std::string ThreadChecksEnvironment()
+		{
+#ifdef _WIN32
+			char* value = nullptr;
+			std::size_t length = 0;
+			if (_dupenv_s(&value, &length, "REDSQUIRREL_THREAD_CHECKS") != 0 || value == nullptr)
+				return {};
+			std::string text(value);
+			std::free(value);
+			return text;
+#else
+			const char* value = std::getenv("REDSQUIRREL_THREAD_CHECKS");
+			return (value != nullptr ? std::string(value) : std::string());
+#endif
+		}
+
 		ThreadCheckMode ModeFromEnvironment()
 		{
-			const char* text = std::getenv("REDSQUIRREL_THREAD_CHECKS");
-			if (text != nullptr)
+			const std::string text = ThreadChecksEnvironment();
+			if (!text.empty())
 			{
-				if (std::strcmp(text, "off") == 0)
+				if (text == "off")
 					return ThreadCheckMode::Off;
-				if (std::strcmp(text, "log") == 0)
+				if (text == "log")
 					return ThreadCheckMode::Log;
-				if (std::strcmp(text, "fail") == 0)
+				if (text == "fail")
 					return ThreadCheckMode::Fail;
 			}
 #ifdef NDEBUG
@@ -52,8 +70,8 @@ namespace redsquirrel
 
 		bool EnvironmentNamesAMode()
 		{
-			const char* text = std::getenv("REDSQUIRREL_THREAD_CHECKS");
-			return (text != nullptr && (std::strcmp(text, "off") == 0 || std::strcmp(text, "log") == 0 || std::strcmp(text, "fail") == 0));
+			const std::string text = ThreadChecksEnvironment();
+			return (text == "off" || text == "log" || text == "fail");
 		}
 
 		bool CallerIsUiThread()
