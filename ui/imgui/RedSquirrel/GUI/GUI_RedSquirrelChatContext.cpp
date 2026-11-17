@@ -1,6 +1,8 @@
 #include "GUI_RedSquirrelChat.h"
 
 #include <algorithm>
+#include <chrono>
+#include <future>
 #include <cstdio>
 #include <set>
 #include <utility>
@@ -172,20 +174,42 @@ namespace redsquirrel
 			ImGui::EndChild();
 			return;
 		}
-		// Headers and footers live in files: read them now and then, not every frame.
-		if (ImGui::GetTime() - promptContextsReadAt > 3.0)
+		// Headers and footers live in files: a task reads them now and then, not every frame, and Draw only takes its result.
+		if (promptContextsRead.valid() && promptContextsRead.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+		{
+			const PromptContextCounts counts = promptContextsRead.get();
+			headerCount = counts.headers;
+			footerCount = counts.footers;
+			promptContextChars = counts.characters;
+		}
+		if (!promptContextsRead.valid() && ImGui::GetTime() - promptContextsReadAt > 3.0)
 		{
 			promptContextsReadAt = ImGui::GetTime();
-			headerCount = 0;
-			footerCount = 0;
-			promptContextChars = 0;
 			if (session.IsOpen())
-				for (const PromptContext& context : session.Contexts().List())
-					if (context.enabled)
+				promptContextsRead = std::async(std::launch::async, [store = session.Contexts()]
+				{
+					PromptContextCounts counts;
+					try
 					{
-						++(context.place == ContextPlace::Header ? headerCount : footerCount);
-						promptContextChars += static_cast<int>(context.text.size());
+						for (const PromptContext& context : store.List())
+							if (context.enabled)
+							{
+								++(context.place == ContextPlace::Header ? counts.headers : counts.footers);
+								counts.characters += static_cast<int>(context.text.size());
+							}
 					}
+					catch (const std::exception&)
+					{
+						// unreadable files count as none; the next read tries again
+					}
+					return counts;
+				});
+			else
+			{
+				headerCount = 0;
+				footerCount = 0;
+				promptContextChars = 0;
+			}
 		}
 
 		// What is sent to the agent or the local model, and nothing else: the context cards added from the answers (Add to

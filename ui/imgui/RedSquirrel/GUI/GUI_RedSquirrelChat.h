@@ -133,6 +133,14 @@ namespace redsquirrel
 		int headerCount = 0;
 		int footerCount = 0;
 		int promptContextChars = 0;
+		// The headers and footers are read from their files by a task, never in Draw: a slow disk or a virus scan must not freeze the window.
+		struct PromptContextCounts
+		{
+			int headers = 0;
+			int footers = 0;
+			int characters = 0;
+		};
+		std::future<PromptContextCounts> promptContextsRead;
 		void DrawUserBubble(const RedSquirrelTheme& theme, const ChatEntry& entry);
 		void DrawReply(const RedSquirrelTheme& theme, const ChatEntry& entry, size_t index);
 		void DrawDecision(const RedSquirrelTheme& theme, const PendingDecision& decision, size_t index);
