@@ -93,6 +93,10 @@ namespace redsquirrel
 		std::uint64_t SpawnCount() const { return spawns.load(); }
 		std::uint64_t CacheHitCount() const { return cacheHits.load(); }
 		std::uint64_t CatFileStartCount() const { return catStarts.load(); }
+		// Test hook: ends this service's own cat-file process (and nothing else) without marking it stale, as if it had died.
+		void KillCatFileForTest();
+		// Ends the persistent cat-file process (it restarts on the next object read).
+		void StopCatFile();
 		int PeakRunningCount() const { return peakRunning.load(); }
 
 		int RunningCount() const { return running.load(); }
@@ -112,7 +116,6 @@ namespace redsquirrel
 
 		void WorkerLoop();
 		bool DropIfRepositoryChanged();   // true while the repository changed a moment ago
-		void StopCatFile();
 
 		std::filesystem::path root;
 		int workerLimit;
@@ -148,6 +151,9 @@ namespace redsquirrel
 	// Does nothing when no service exists for the root yet. GitInvalidateAll for every known root.
 	void GitInvalidateRepository(const std::filesystem::path& root);
 	void GitInvalidateAll();
+	// Forget the service of this root and of every root below it and end their cat-file processes. Call before deleting a
+	// repository or worktree folder: on Windows a running process with that folder as its directory blocks the deletion.
+	void GitReleaseRepository(const std::filesystem::path& root);
 	// True for a command that only reads (status, log, rev-parse, for-each-ref, ...): its result may be cached.
 	bool GitCommandIsReadOnly(const std::vector<std::string>& args);
 	// A read-only command whose answer depends only on refs, objects and the index: kept until .git changes. Not status,

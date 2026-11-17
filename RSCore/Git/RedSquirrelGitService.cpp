@@ -224,6 +224,29 @@ namespace redsquirrel
 			service->Invalidate();
 	}
 
+	void GitReleaseRepository(const std::filesystem::path& root)
+	{
+		const std::string key = NormalizedKey(root);
+		const std::string below = (key.empty() || key.back() == '/' ? key : key + "/");
+		std::vector<std::shared_ptr<GitService>> released;
+		{
+			std::lock_guard<std::mutex> lock(registryMutex);
+			std::map<std::string, std::shared_ptr<GitService>>& services = Registry();
+			for (auto it = services.begin(); it != services.end();)
+			{
+				if (it->first == key || it->first.compare(0, below.size(), below) == 0)
+				{
+					released.push_back(it->second);
+					it = services.erase(it);
+				}
+				else
+					++it;
+			}
+		}
+		for (const std::shared_ptr<GitService>& service : released)
+			service->StopCatFile();
+	}
+
 	void GitInvalidateAll()
 	{
 		std::vector<std::shared_ptr<GitService>> services;
@@ -478,6 +501,13 @@ namespace redsquirrel
 		if (catFile)
 			catFile->Stop();
 		catFile.reset();
+	}
+
+	void GitService::KillCatFileForTest()
+	{
+		std::lock_guard<std::mutex> lock(catMutex);
+		if (catFile)
+			catFile->Stop();   // the object stays, no longer Running(): the next read restarts it
 	}
 
 	GitObject GitService::ReadObject(const std::string& spec)

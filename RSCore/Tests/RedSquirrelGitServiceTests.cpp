@@ -73,6 +73,8 @@ namespace
 		fs::remove_all(repo);
 		fs::create_directories(repo);
 		Git(repo, { "init", "-q", "-b", "master" });
+		Git(repo, { "config", "core.autocrlf", "false" });   // the tests compare exact bytes; git for Windows defaults to autocrlf
+		Git(repo, { "config", "core.safecrlf", "false" });
 		Git(repo, { "config", "user.name", "Test" });
 		Git(repo, { "config", "user.email", "test@example.com" });
 		Commit(repo, "src/Axis.cpp", "void Move(int target)\n{\n}\n", "chore: start");
@@ -355,9 +357,7 @@ TEST(GitServiceBatch, CatFileRestartsWhenItDied)
 	const fs::path repo = MakeRepo("catdied");
 	GitService service(repo);
 	ASSERT_TRUE(service.ReadObject("HEAD:src/Axis.cpp").found);
-	const ProcessResult killed = RunProcess("sh", { "-c", "pkill -f 'git cat-file --batch' || true" }, repo);
-	(void)killed;
-	std::this_thread::sleep_for(std::chrono::milliseconds(200));
+	service.KillCatFileForTest();   // only this service's own process
 	const GitObject again = service.ReadObject("HEAD:src/Axis.cpp");
 	EXPECT_TRUE(again.found);
 	EXPECT_EQ(service.CatFileStartCount(), 2u);
