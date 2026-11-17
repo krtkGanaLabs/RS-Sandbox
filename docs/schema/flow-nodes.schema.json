@@ -1073,6 +1073,99 @@
 			}
 		},
 		{
+			"title": "NodeGrep",
+			"description": "Searches the text of the repository's files for a word, a phrase or a regular expression (string literals, log texts, setting keys, comments, CMake, JSON, scripts, new code). Writes the hits one per line (path:line: text), as JSON with the enclosing symbol, a short summary for a packet and their count. No index and no model needed.",
+			"x-path": "Code/Grep",
+			"x-summary": "Searches the text of the code",
+			"x-forUser": true,
+			"x-inputs": [
+				"in"
+			],
+			"x-outputs": [
+				"out"
+			],
+			"properties": {
+				"nodeType": {
+					"const": "NodeGrep"
+				},
+				"pattern": {
+					"description": "Pattern: The text or regular expression; a wired text wins",
+					"x-kind": "text",
+					"default": ""
+				},
+				"from": {
+					"description": "Reads: The value holding the pattern (a wire sets it)",
+					"x-kind": "text",
+					"default": ""
+				},
+				"regex": {
+					"description": "Regular expression: The pattern is a regular expression",
+					"x-kind": "toggle (true or false)",
+					"default": "false"
+				},
+				"case": {
+					"description": "Match case: Upper and lower case differ",
+					"x-kind": "toggle (true or false)",
+					"default": "false"
+				},
+				"word": {
+					"description": "Whole words: Only whole words match",
+					"x-kind": "toggle (true or false)",
+					"default": "false"
+				},
+				"include": {
+					"description": "Only files: Globs separated by commas, e.g. *.cpp, src/**",
+					"x-kind": "text",
+					"default": ""
+				},
+				"exclude": {
+					"description": "Skip files: Globs separated by commas, e.g. *.json, tests/**",
+					"x-kind": "text",
+					"default": ""
+				},
+				"maxHits": {
+					"description": "At most: Up to 200 hits",
+					"x-kind": "number",
+					"default": "50"
+				},
+				"context": {
+					"description": "Context lines: Lines around a hit in the summary, 0 to 5",
+					"x-kind": "number",
+					"default": "1"
+				},
+				"scope": {
+					"description": "Folder: Only below this folder of the repository; empty is the whole repository",
+					"x-kind": "text",
+					"default": ""
+				},
+				"scopeFrom": {
+					"description": "Folder from: The value holding the folder (a wire sets it)",
+					"x-kind": "text",
+					"default": ""
+				},
+				"into": {
+					"description": "Writes hits: One line per hit: path:line: text",
+					"x-kind": "text",
+					"default": "grepHits"
+				},
+				"jsonTo": {
+					"description": "Writes JSON: The hits as JSON: path, line, column, text, symbol",
+					"x-kind": "text",
+					"default": "grepHitsJson"
+				},
+				"summaryTo": {
+					"description": "Writes summary: The hits grouped by file, for a packet",
+					"x-kind": "text",
+					"default": "grepSummary"
+				},
+				"countTo": {
+					"description": "Writes count: How many hits",
+					"x-kind": "text",
+					"default": "grepCount"
+				}
+			}
+		},
+		{
 			"title": "NodeCallers",
 			"description": "Lists the functions that call a function, from the call graph, one per line.",
 			"x-path": "Code/Callers",
