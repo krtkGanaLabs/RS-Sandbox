@@ -514,6 +514,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelPrCheckTests.cpp
         Tests/RedSquirrelGuidelinesTests.cpp
         Tests/RedSquirrelFailurePathTests.cpp
+        Tests/RedSquirrelThreadsTests.cpp
     )
     # The diff view model is plain C++ in the UI tree; the failure-path tests exercise it here when the UI sources are present.
     set(REDSQUIRREL_DIFF_MODEL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../ui/imgui/RedSquirrel/Chat")
