@@ -118,6 +118,14 @@
    ]
   },
   {
+   "name": "bench",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": true,
+   "purpose": "Bench: Tests > Bench builds and runs the unit tests as parallel shards (stub executor), shows one row per lane, totals, failed and slowest tests, saves a Nightly-format report that Triage reads; read-only, offline."
+  },
+  {
    "name": "bisect",
    "maker": "focus",
    "tier": "merge",

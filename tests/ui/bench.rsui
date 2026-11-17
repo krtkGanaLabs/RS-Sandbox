@@ -1,0 +1,106 @@
+# FROZEN acceptance script (Bench, parallel build and test): written before the code. Plan: docs/plans/bench.md.
+# The person opens Tests > Bench and presses "Run all". Bench builds (one lane), runs the unit tests as 3 parallel shards, and shows a board: one row per
+# lane with state, progress and elapsed; totals; the failed tests; the 10 slowest; links Open report, Triage failures, Summarize. The result is a Nightly-format
+# report (kind bench) with the tested commit, so the triage job works on it. Read-only on the code; offline; nothing pushed.
+# No real compiler runs here: do "bench.stub" arms a scripted executor.
+#   RedSquirrelApp.exe --script tests\ui\bench.rsui --shots out\ui-shots-bench
+#
+# Assumed by Bench (no such action or key exists yet; names may change, the walk must not lose a check):
+#   do "bench.stub"      arms the stub executor for the next Run all: a fake build, then 3 shards with fixed timings; 12 tests, 11 pass, 1 fails
+#                        (Axis.RetriggerKeepsTarget, tests/AxisTests.cpp:12), the slowest is Watcher.FullRescan at 4.8 s; no serial lane, no scripts
+#   Tests place tab "Bench": buttons "Run all", "Cancel" (while running); lane rows "Build", "Shard 1", "Shard 2", "Shard 3"; sections "Totals",
+#     "Failed tests", "Slowest tests"; links "Open report", "Triage failures", "Summarize"
+#   expect state: bench_state=Idle|Running|Done|Failed|Stopped by you, bench_lanes=<n rows>, bench_shards=<n>, bench_tests=<n>, bench_failed=<n>,
+#     bench_slowest_first=<test name>, bench_report_kind=bench, bench_network=no, bench_pushed=no, bench_source_changed=no, bench_lane=Background
+# maker: focus
+timeout 10
+wait 2
+wait ready
+do "agent.stub_speed" mode=fast
+expect state branch=story/1114-mine
+expect state bench_state=Idle
+expect state agent_user_head_unchanged=yes
+click "Tests"
+wait 1
+expect state place=tests
+click "Bench"
+wait 1
+expect text "Bench"
+expect text "Run all"
+expect text "Build"
+expect text "Never run"
+do "bench.stub"
+expect state bench_stub=yes
+screenshot "01-idle"
+
+# Run all: the lanes show while it works.
+click "Run all"
+wait 1
+expect state bench_state=Running
+expect state bench_lane=Background
+expect text "Cancel"
+expect text "Shard 1"
+
+# The stub finishes within seconds; one test failed, so the run is Failed.
+timeout 30
+expect state bench_state=Failed
+timeout 5
+expect state bench_lanes=4
+expect state bench_shards=3
+expect state bench_tests=12
+expect state bench_failed=1
+expect state bench_lane_build=Passed
+expect state bench_lane_shard1=Passed
+expect state bench_lane_shard2=Failed
+expect state bench_lane_shard3=Passed
+expect state bench_slowest_first=Watcher.FullRescan
+expect state bench_report_kind=bench
+expect state bench_network=no
+expect state bench_pushed=no
+expect state bench_source_changed=no
+expect state agent_user_head_unchanged=yes
+expect text "Build"
+expect text "Shard 1"
+expect text "Shard 2"
+expect text "Shard 3"
+expect text "Totals"
+expect text "11 passed"
+expect text "1 failed"
+expect text "Failed tests"
+expect text "Axis.RetriggerKeepsTarget"
+expect text "Slowest tests"
+expect text "Watcher.FullRescan"
+expect text "4.8 s"
+expect text "Open report"
+expect text "Triage failures"
+expect text "Summarize"
+screenshot "02-board"
+
+# Open report: the Nightly report page of the Bench report.
+click "Open report"
+wait 1
+expect text "Suites"
+expect text "Axis.RetriggerKeepsTarget"
+expect text "Failed"
+press Escape
+wait 1
+
+# Triage failures: the same triage job as for a Nightly report; one failed test is one card.
+click "Tests"
+wait 1
+click "Bench"
+wait 1
+expect item "Triage failures"
+click "Triage failures"
+wait 3
+expect state place=jobs
+expect state job_kind=Review
+expect state job_lane=Background
+expect state triage_failures=1
+expect state triage_groups=1
+expect state triage_g1_test=Axis.RetriggerKeepsTarget
+expect state triage_read_only=yes
+expect state triage_change_calls=0
+expect state bench_source_changed=no
+expect state agent_user_head_unchanged=yes
+screenshot "03-triage"
