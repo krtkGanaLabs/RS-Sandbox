@@ -439,7 +439,12 @@ namespace redsquirrel
 				drawRow(row.first, row.second, false);
 				any = true;
 			}
-		if (ready && !mineAutoOpened)
+		// A lone branch opens by itself, but only once the list has been on show for a moment: a click on its row (a
+		// person's or a script's) must find the row, not a page that already replaced the list.
+		const auto now = std::chrono::steady_clock::now();
+		if (ready && any && mineListShownSince == std::chrono::steady_clock::time_point())
+			mineListShownSince = now;
+		if (ready && !mineAutoOpened && any && now - mineListShownSince > std::chrono::milliseconds(2500))
 		{
 			mineAutoOpened = true;
 			std::vector<std::string> names;

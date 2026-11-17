@@ -239,6 +239,7 @@ namespace redsquirrel
 		openMine.clear();
 		reviewOpen = false;
 		mineAutoOpened = false;
+		mineListShownSince = {};
 		ownCommits.reset();
 	}
 

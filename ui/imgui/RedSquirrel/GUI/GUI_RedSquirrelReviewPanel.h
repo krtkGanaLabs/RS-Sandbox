@@ -165,6 +165,7 @@ namespace redsquirrel
 		std::string openMine;
 		bool reviewOpen = false;
 		bool mineAutoOpened = false;
+		std::chrono::steady_clock::time_point mineListShownSince;   // when the My PRs list first showed its rows (UI thread)
 		PageState CurrentPage() const { return PageState{ prView, myPrPage, openMine, reviewOpen, shown, view }; }
 		void OpenMine(const std::string& branch, int pullRequest = 0);   // pullRequest > 0: the focus is that PR ("pr:<id>")
 		std::string openDiffFile;   // the PR page's file card whose side-by-side diff is open
