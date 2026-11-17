@@ -248,7 +248,7 @@ namespace redsquirrel
 				flowIndex = static_cast<int>(at);
 				return {};
 			}
-		return "No flow called " + name;
+		return "No chain called " + name;
 	}
 
 	void GUI_RedSquirrelPrStudio::SetDepth(bool full)
@@ -295,12 +295,12 @@ namespace redsquirrel
 		if (!flowsLoaded)
 		{
 			StartLoadFlows();
-			EmptyState(theme, ICON_FA_SPINNER, "Reading the packet flows...");
+			EmptyState(theme, ICON_FA_SPINNER, "Reading the packet chains...");
 			return;
 		}
 		BeginCardColumns(theme, "##packetTop");
 		NextCardCell();
-		const bool flowCard = BeginSectionCard(theme, "##packetFlow", "Packet flow",
+		const bool flowCard = BeginSectionCard(theme, "##packetFlow", "Packet chain",
 			{ HeaderChip{ depth == 1 ? "Full depth" : "Small depth", ChipState::Info } }, icons::Parts);
 		if (flowCard)
 		{
@@ -412,7 +412,7 @@ namespace redsquirrel
 			}
 			ImGui::SameLine();
 		}
-		const char* hint = picked.empty() ? "none picked: every card" : "Export flow keeps them";
+		const char* hint = picked.empty() ? "none picked: every card" : "Export chain keeps them";
 		if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(hint).x)
 			ImGui::NewLine();   // no room beside the chips: the hint goes under them, whole
 		ImGui::AlignTextToFramePadding();
@@ -444,13 +444,13 @@ namespace redsquirrel
 				presetFlows.push_back(*packetFlow);
 			LoadFlows();
 			const std::string problem = SelectFlow(packetFlow->name);
-			notice = problem.empty() ? "Packet flow from the preset " + entry->name : problem;
+			notice = problem.empty() ? "Packet chain from the preset " + entry->name : problem;
 			return problem;
 		}
 		if (!openPreset)
-			return "This preset is not a packet flow; open it in Flows";
+			return "This preset is not a packet chain; open it in Chains";
 		openPreset(id);
-		notice = "Opened " + entry->name + " in Flows";
+		notice = "Opened " + entry->name + " in Chains";
 		return {};
 	}
 
@@ -495,7 +495,7 @@ namespace redsquirrel
 		if (picked != ready.end() && openPreset)
 		{
 			ImGui::SameLine();
-			if (SecondaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  Open in Flows##prPresetOpen"))
+			if (SecondaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  Open in Chains##prPresetOpen"))
 				openPreset(picked->id);
 		}
 	}
@@ -508,15 +508,15 @@ namespace redsquirrel
 		std::vector<const char*> labels;
 		for (const std::string& name : names)
 			labels.push_back(name.c_str());
-		KeyLabel(theme, "Flow");
+		KeyLabel(theme, "Chain");
 		SegmentedControl(theme, "##prFlow", labels.data(), static_cast<int>(labels.size()), &flowIndex);
 		KeyLabel(theme, "Depth");
 		static const char* const depths[] = { "Small", "Full" };
 		int pickedDepth = depth;
 		if (SegmentedControl(theme, "##prDepth", depths, 2, &pickedDepth, theme.metrics.Scaled(180.0f)))
 			SetDepth(pickedDepth == 1);
-		KeyLabel(theme, "Flow file");
-		if (SecondaryButton(theme, ICON_FA_FILE_EXPORT "  Export flow"))
+		KeyLabel(theme, "Chain file");
+		if (SecondaryButton(theme, ICON_FA_FILE_EXPORT "  Export chain"))
 		{
 			std::string problem;
 			if (SavePrFlow(root, edit.name.empty() ? flows[static_cast<std::size_t>(flowIndex)] : edit, problem))
@@ -532,12 +532,12 @@ namespace redsquirrel
 				notice = problem;
 		}
 		ImGui::SameLine();
-		if (SecondaryButton(theme, ICON_FA_FILE_IMPORT "  Import flow"))
+		if (SecondaryButton(theme, ICON_FA_FILE_IMPORT "  Import chain"))
 			importOpen = !importOpen;
 		if (importOpen)
 		{
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(420.0f));
-			ImGui::InputTextWithHint("##importFlowPath", "Path of a flow .xml file", importPath.data(), importPath.capacity() + 1, ImGuiInputTextFlags_CallbackResize, Resize, &importPath);
+			ImGui::InputTextWithHint("##importFlowPath", "Path of a chain .xml file", importPath.data(), importPath.capacity() + 1, ImGuiInputTextFlags_CallbackResize, Resize, &importPath);
 			ImGui::SameLine();
 			if (SecondaryButton(theme, "Import##flowfile"))
 			{
@@ -672,7 +672,7 @@ namespace redsquirrel
 					notice = "Copied the tool call.";
 				}
 				LeadIcon(theme, icons::Note, Token::TextMuted);
-				TextDisabledWrapped("It returns this packet with the prompts of the flow as saved in .redsquirrel/flows/pr (the card switches here are not sent).");
+				TextDisabledWrapped("It returns this packet with the prompts of the chain as saved in .redsquirrel/flows/pr (the card switches here are not sent).");
 			}
 			if (!notice.empty() && notice.rfind("Saved", 0) != 0 && notice.rfind("Imported", 0) != 0 && notice.rfind("Not a", 0) != 0)
 			{

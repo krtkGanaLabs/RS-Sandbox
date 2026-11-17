@@ -564,7 +564,7 @@ namespace redsquirrel
 			timeline.AddNotice("A plan or change waits for your decision, or the last step failed; decide or try again first.");
 			break;
 		case SendOutcome::UnknownFlow:
-			timeline.AddNotice("There is no flow called " + flow + ".");
+			timeline.AddNotice("There is no chain called " + flow + ".");
 			break;
 		}
 	}
@@ -2226,7 +2226,7 @@ namespace redsquirrel
 		{
 			// The flows by section, in a list of their own that scrolls; offline the ones without a model step still run.
 			ImGui::Separator();
-			ImGui::TextDisabled("Flows");
+			ImGui::TextDisabled("Chains");
 			ImGui::BeginChild("##modeFlows", ImVec2(0.0f, theme.metrics.Scaled(300.0f)));
 			std::string section;
 			for (const FlowEntry& flow : flows)
@@ -2239,7 +2239,7 @@ namespace redsquirrel
 					ImGui::TextDisabled("%s", section.c_str());
 				}
 				row(flow.name.c_str(), flow.needsModel ? ICON_FA_DIAGRAM_PROJECT : ICON_FA_BOLT, Token::SynType,
-					flow.description.empty() ? "a flow of steps" : flow.description.c_str(), connected || !flow.needsModel);
+					flow.description.empty() ? "a chain of steps" : flow.description.c_str(), connected || !flow.needsModel);
 			}
 			ImGui::EndChild();
 		}

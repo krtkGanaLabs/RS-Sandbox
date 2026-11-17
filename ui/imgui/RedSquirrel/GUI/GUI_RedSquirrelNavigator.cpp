@@ -1300,7 +1300,7 @@ namespace redsquirrel
 		ImGui::Separator();
 		if (NavRow(theme, "##footAtlas", ICON_FA_MAP, "Atlas") && openAtlas)
 			openAtlas();
-		if (RedSquirrelCapabilities::Flows() && NavRow(theme, "##footFlows", ICON_FA_DIAGRAM_PROJECT, "Flows") && openFlows)
+		if (RedSquirrelCapabilities::Flows() && NavRow(theme, "##footFlows", ICON_FA_DIAGRAM_PROJECT, "Chains") && openFlows)
 			openFlows();
 		if (NavRow(theme, "##footSettings", ICON_FA_GEAR, "Settings") && openSettings)
 			openSettings();

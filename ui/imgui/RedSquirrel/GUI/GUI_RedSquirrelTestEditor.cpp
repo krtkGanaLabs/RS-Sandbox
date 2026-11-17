@@ -540,7 +540,7 @@ namespace redsquirrel
 			auto flow = std::make_unique<FlowGraph>(registry);
 			flow->name = name;
 			flow->section = "Tests";
-			flow->description = std::string(suite.source == "sample" ? "(sample) " : "") + "The test " + test.name + " of " + suite.name + " as a flow. Runs in the editor are simulated.";
+			flow->description = std::string(suite.source == "sample" ? "(sample) " : "") + "The test " + test.name + " of " + suite.name + " as a chain. Runs in the editor are simulated.";
 			NodeId previous = kStartNodeId;
 			StubMachine machine;
 			for (const IntegrationNode& node : test.nodes)
@@ -871,7 +871,7 @@ namespace redsquirrel
 		hasRun = true;
 		for (const auto& [suiteAt, testAt] : tests)
 			suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)].status = "running";
-		notice = "Sim run #" + std::to_string(current.number) + " · " + label + ": run through the flow runner with the machine steps stubbed; no machine is touched.";
+		notice = "Sim run #" + std::to_string(current.number) + " · " + label + ": run through the chain runner with the machine steps stubbed; no machine is touched.";
 		noticeWarns = false;
 	}
 
@@ -1164,7 +1164,7 @@ namespace redsquirrel
 		const std::string problem = session->FlowFiles().Save(*graph, FlowOrigin::Personal);
 		testFlow->ClearDirty();
 		draftEditedAt = -1.0;
-		notice = problem.empty() ? "Saved the draft flow \"" + shownFlowKey + "\" (Flows > Tests)." : problem;
+		notice = problem.empty() ? "Saved the draft chain \"" + shownFlowKey + "\" (Chains > Tests)." : problem;
 		noticeWarns = !problem.empty();
 		const auto [suiteAt, testAt] = shownFlowTest;
 		if (problem.empty() && suiteAt >= 0 && suiteAt < static_cast<int>(suites.size()) && testAt >= 0 && testAt < static_cast<int>(suites[static_cast<std::size_t>(suiteAt)].tests.size()))
@@ -1199,7 +1199,7 @@ namespace redsquirrel
 		ShowTestFlow(test);
 		if (!testFlow || !testFlow->HasFlow())
 		{
-			EmptyState(theme, icons::Folder, "Open a repository to see the test as a flow.");
+			EmptyState(theme, icons::Folder, "Open a repository to see the test as a chain.");
 			return;
 		}
 		testFlow->DrawEmbedded(theme, ImGui::GetContentRegionAvail());
@@ -1362,7 +1362,7 @@ namespace redsquirrel
 		if (match == test.nodes.end())
 		{
 			ImGui::Spacing();
-			NoteWrapped(theme, icons::Note, "Changes are kept as a draft flow of yours (Flows > Tests). Undo all edits drops them.");
+			NoteWrapped(theme, icons::Note, "Changes are kept as a draft chain of yours (Chains > Tests). Undo all edits drops them.");
 			return;
 		}
 		nodeIndex = static_cast<int>(match - test.nodes.begin());
@@ -1431,7 +1431,7 @@ namespace redsquirrel
 			SetProperty(*pickedFlowNode, "line", line);
 		}
 		ImGui::Spacing();
-		NoteWrapped(theme, icons::Note, "Changes are kept as a draft flow of yours (Flows > Tests). Undo all edits drops them.");
+		NoteWrapped(theme, icons::Note, "Changes are kept as a draft chain of yours (Chains > Tests). Undo all edits drops them.");
 	}
 
 	void GUI_RedSquirrelTestEditor::DrawRunBar(const RedSquirrelTheme& theme)

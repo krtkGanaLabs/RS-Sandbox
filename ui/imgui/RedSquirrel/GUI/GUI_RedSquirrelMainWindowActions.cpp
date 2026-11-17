@@ -738,12 +738,12 @@ namespace redsquirrel
 			[this, done](const Json&) { reviewPanel.Checks().Ask("redo"); return done("Redo"); } });
 
 		const auto packetShown = [this] { return (CurrentPlace() == "pr" && reviewPanel.PacketVisible()); };
-		hub.Register({ "packet.flow", "Packet flow", "Pick the packet flow by name (Review, Self-review, Describe, Test plan, Risk check, ...).", { argument("name", "text", true) },
+		hub.Register({ "packet.flow", "Packet chain", "Pick the packet chain by name (Review, Self-review, Describe, Test plan, Risk check, ...).", { argument("name", "text", true) },
 			UiActionClass::Navigate, packetShown,
 			[this, done, no](const Json& arguments)
 			{
 				const std::string problem = reviewPanel.StudioInView().SelectFlow(Text(arguments, "name"));
-				return (problem.empty() ? done("Flow " + Text(arguments, "name")) : no(problem));
+				return (problem.empty() ? done("Chain " + Text(arguments, "name")) : no(problem));
 			} });
 		hub.Register({ "packet.guideline_tags", "Guideline tags", "Pick the guideline tags of the packet's Guidelines card (\"naming, threading\"); empty for every card.",
 			{ argument("tags", "text", false) }, UiActionClass::Navigate, packetShown,
@@ -810,7 +810,7 @@ namespace redsquirrel
 		hub.Register({ "agent.stub_task", "Scripted agent Task job", "Send the packet of the branch page as a Task job (preset Task (step by step)) to the scripted executor "
 			"of the Local slot, run on the Background lane: it works step by step (a confirm card between steps), each step changes src/Stub<n>.cpp and makes one real commit "
 			"\"feat(stub): change <n>\" in the job's own branch agent/<job>-<id> and worktree under the app data folder. It is a job of the Jobs place. name: the job's title "
-			"(a named job also waits for you after its last step); max_steps: the step budget; merge=yes: the job's flow ends with the Run flow node \"Merge agent branch\" (rule-only conflict resolution, scripted build and tests, then a Confirm card that fast-forwards your branch); fail_step, fail_times: the check of that step fails that many times in a row; "
+			"(a named job also waits for you after its last step); max_steps: the step budget; merge=yes: the job's chain ends with the Run chain node \"Merge agent branch\" (rule-only conflict resolution, scripted build and tests, then a Confirm card that fast-forwards your branch); fail_step, fail_times: the check of that step fails that many times in a row; "
 			"max_retries: more tries before it asks you; mode=auto|step: auto does all steps without a confirm between them and ends with one review card of all commits (preset Task (auto); it still asks on a failing check, a budget, an approve tool and before your branch moves), step is the default; without mode the Jobs place switch decides (setting agent_task_mode_default). A second Task job on the same repo is refused with a reason. Your branch and folder are never touched; nothing is merged or pushed.",
 			{ argument("name", "text", false), argument("commits", "int", false), argument("max_steps", "int", false), argument("fail_step", "int", false),
 				argument("fail_times", "int", false), argument("max_retries", "int", false), argument("merge", "text", false), argument("mode", "choice", false, { "step", "auto" }) }, UiActionClass::Change, {},
@@ -853,7 +853,7 @@ namespace redsquirrel
 			} });
 		// Phase 3 step 5b: the merge click walk's two fixtures. Both refuse outside the focus fixture repository (folder focus-demo).
 		hub.Register({ "agent.stub_conflict", "Scripted agent Task job with a merge conflict", "Like agent.stub_task commits=1 merge=yes, but the job's step changes src/StubConflict.cpp and, "
-			"just after the agent's commit exists, one more commit on your checked-out branch changes the same lines differently (a stand-in for you kept working): the merge flow "
+			"just after the agent's commit exists, one more commit on your checked-out branch changes the same lines differently (a stand-in for you kept working): the merge chain "
 			"then stops \"Needs you: conflict in src/StubConflict.cpp\". Only in the focus fixture repository (folder focus-demo); refused elsewhere.",
 			{ argument("name", "text", false) }, UiActionClass::Change, {},
 			[this, done, no](const Json& arguments)
@@ -1243,15 +1243,15 @@ namespace redsquirrel
 				return (notice.rfind("Importing", 0) == 0 || notice.rfind("Imported", 0) == 0 ? done(notice) : no(notice));
 			} });
 		// The Flows place's Library: the view, its filters, and a preset opened, dry run, run or rated.
-		hub.Register({ "flowlib.view", "Flows view", "Show the Library of presets or the flow editor in Flows.", { argument("view", "choice", true, { "library", "editor" }) },
+		hub.Register({ "flowlib.view", "Chains view", "Show the Library of presets or the chain editor in Chains.", { argument("view", "choice", true, { "library", "editor" }) },
 			UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)
 			{
 				OpenPlace("flows");
 				flowEditor.ShowView(Text(arguments, "view") == "library" ? GUI_RedSquirrelFlowEditor::View::Library : GUI_RedSquirrelFlowEditor::View::Editor);
-				return done("Flows shows the " + Text(arguments, "view"));
+				return done("Chains shows the " + Text(arguments, "view"));
 			} });
-		hub.Register({ "flowlib.filter", "Filter the library", "Filter the flow library by section (PR, Ask & Atlas, Tests, Code analysis, Process, Flow pack; empty for all), tag and search text.",
+		hub.Register({ "flowlib.filter", "Filter the library", "Filter the chain library by section (PR, Ask & Atlas, Tests, Code analysis, Process, Flow pack; empty for all), tag and search text.",
 			{ argument("section", "text", false), argument("tag", "text", false), argument("search", "text", false) }, UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)
 			{
@@ -1275,7 +1275,7 @@ namespace redsquirrel
 				return (problem.empty() ? done(std::string(what) + " " + Text(arguments, "preset")) : no(problem));
 			};
 		};
-		hub.Register({ "flowlib.preview", "Preview a flow", "Open the library's preview sheet on a preset (by id) or a flow (by name); empty closes it.",
+		hub.Register({ "flowlib.preview", "Preview a chain", "Open the library's preview sheet on a preset (by id) or a chain (by name); empty closes it.",
 			{ argument("preset", "text", false), argument("flow", "text", false) }, UiActionClass::Navigate, {},
 			[this, done, no](const Json& arguments)
 			{
@@ -1286,14 +1286,14 @@ namespace redsquirrel
 				const std::string problem = flowEditor.PresetLibrary().Preview(key);
 				return (problem.empty() ? done(key.empty() ? "Closed the preview" : "Previewing " + key) : no(problem));
 			} });
-		hub.Register({ "flowlib.new", "New flow", "Open an empty flow (Start and End) in the flow editor.", {}, UiActionClass::Navigate, {},
+		hub.Register({ "flowlib.new", "New chain", "Open an empty chain (Start and End) in the chain editor.", {}, UiActionClass::Navigate, {},
 			[this, done](const Json&)
 			{
 				OpenPlace("flows");
 				flowEditor.NewFlow();
-				return done("A new flow is open");
+				return done("A new chain is open");
 			} });
-		hub.Register({ "flowlib.panels", "Editor panels", "Show or fold the flow editor's palette and inspector panels.",
+		hub.Register({ "flowlib.panels", "Editor panels", "Show or fold the chain editor's palette and inspector panels.",
 			{ argument("palette", "choice", false, { "on", "off" }), argument("inspector", "choice", false, { "on", "off" }) }, UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)
 			{
@@ -1302,20 +1302,20 @@ namespace redsquirrel
 				flowEditor.SetPanels(palette, inspector);
 				return done("The editor's panels are set");
 			} });
-		hub.Register({ "flowlib.open", "Open a preset", "Open a flow preset in the editor (a copy; Save keeps it as yours).", { argument("preset", "text", true) },
+		hub.Register({ "flowlib.open", "Open a preset", "Open a chain preset in the editor (a copy; Save keeps it as yours).", { argument("preset", "text", true) },
 			UiActionClass::Navigate, {}, presetAction(0, "Opened") });
-		hub.Register({ "flowlib.dry_run", "Dry run a preset", "Open a flow preset and dry run it: model and changing steps are stubbed.", { argument("preset", "text", true) },
+		hub.Register({ "flowlib.dry_run", "Dry run a preset", "Open a chain preset and dry run it: model and changing steps are stubbed.", { argument("preset", "text", true) },
 			UiActionClass::Navigate, {}, presetAction(1, "Dry run of") });
-		hub.Register({ "flowlib.run", "Run a preset", "Open a flow preset and run it (offline only presets without a model step).", { argument("preset", "text", true) },
+		hub.Register({ "flowlib.run", "Run a preset", "Open a chain preset and run it (offline only presets without a model step).", { argument("preset", "text", true) },
 			UiActionClass::Change, {}, presetAction(2, "Running") });
-		hub.Register({ "flowlib.rate", "Rate a preset", "Save a tester's rating (1 to 5, 0 for none) and note for a flow preset.",
+		hub.Register({ "flowlib.rate", "Rate a preset", "Save a tester's rating (1 to 5, 0 for none) and note for a chain preset.",
 			{ argument("preset", "text", true), argument("rating", "text", true), argument("note", "text", false) }, UiActionClass::Change, {},
 			[this, done, no](const Json& arguments)
 			{
 				const std::string problem = flowEditor.PresetLibrary().Rate(Text(arguments, "preset"), std::atoi(Text(arguments, "rating").c_str()), Text(arguments, "note"));
 				return (problem.empty() ? done("Rated " + Text(arguments, "preset")) : no(problem));
 			} });
-		hub.Register({ "pr.preset", "Packet from a preset", "In the PR packet, take a flow preset: a PR prompt preset becomes the packet flow, any other opens in Flows.",
+		hub.Register({ "pr.preset", "Packet from a preset", "In the PR packet, take a chain preset: a PR prompt preset becomes the packet chain, any other opens in Chains.",
 			{ argument("preset", "text", true) }, UiActionClass::Navigate, {},
 			[this, done, no](const Json& arguments)
 			{
@@ -1329,8 +1329,8 @@ namespace redsquirrel
 				return testsPlace.Editor().FlowCanvas();
 			return (CurrentPlace() == "flows" ? &flowEditor : nullptr);
 		};
-		const char* const noCanvas = "Open a flow in Flows, or the Integration editor in Tests, first";
-		hub.Register({ "flow.run", "Run the open flow", "Run the open flow: in Flows a normal run (with its breakpoints), in the Integration editor a simulation with the machine steps stubbed.",
+		const char* const noCanvas = "Open a chain in Chains, or the Integration editor in Tests, first";
+		hub.Register({ "flow.run", "Run the open chain", "Run the open chain: in Chains a normal run (with its breakpoints), in the Integration editor a simulation with the machine steps stubbed.",
 			{}, UiActionClass::Change, {},
 			[activeCanvas, noCanvas, done, no](const Json&)
 			{
@@ -1338,9 +1338,9 @@ namespace redsquirrel
 				if (canvas == nullptr)
 					return no(noCanvas);
 				const std::string problem = canvas->RunNow(false);
-				return (problem.empty() ? done("The flow runs") : no(problem));
+				return (problem.empty() ? done("The chain runs") : no(problem));
 			} });
-		hub.Register({ "flow.dry_run", "Dry run the open flow", "Run only the logic of the open flow (Flow, Logic, Loop); tools, models and APACE steps are stubbed and marked.",
+		hub.Register({ "flow.dry_run", "Dry run the open chain", "Run only the logic of the open chain (Flow, Logic, Loop); tools, models and APACE steps are stubbed and marked.",
 			{}, UiActionClass::Navigate, {},
 			[activeCanvas, noCanvas, done, no](const Json&)
 			{
@@ -1350,7 +1350,7 @@ namespace redsquirrel
 				const std::string problem = canvas->RunNow(true);
 				return (problem.empty() ? done("The dry run started") : no(problem));
 			} });
-		hub.Register({ "flow.step", "Step the open flow once", "Run the next node of the open flow and pause (starts a run that pauses after Start when none is going).",
+		hub.Register({ "flow.step", "Step the open chain once", "Run the next node of the open chain and pause (starts a run that pauses after Start when none is going).",
 			{}, UiActionClass::Change, {},
 			[activeCanvas, noCanvas, done, no](const Json&)
 			{
@@ -1360,7 +1360,7 @@ namespace redsquirrel
 				const std::string problem = canvas->StepOnce();
 				return (problem.empty() ? done("Stepped once") : no(problem));
 			} });
-		hub.Register({ "flow.scroll", "Scroll the flow canvas", "Move the canvas in front by most of a page, as a click on its scroll bar does.",
+		hub.Register({ "flow.scroll", "Scroll the chain canvas", "Move the canvas in front by most of a page, as a click on its scroll bar does.",
 			{ argument("to", "choice", true, { "left", "right", "up", "down" }) }, UiActionClass::Navigate, {},
 			[activeCanvas, noCanvas, done, no](const Json& arguments)
 			{
@@ -1371,7 +1371,7 @@ namespace redsquirrel
 				canvas->ScrollCanvasPage(to == "right" ? 1.0f : to == "left" ? -1.0f : 0.0f, to == "down" ? 1.0f : to == "up" ? -1.0f : 0.0f);
 				return done("Scrolled the canvas " + to);
 			} });
-		hub.Register({ "flow.breakpoint", "Toggle a breakpoint", "Pause before a node of the open flow: the node by name, or the selected one.",
+		hub.Register({ "flow.breakpoint", "Toggle a breakpoint", "Pause before a node of the open chain: the node by name, or the selected one.",
 			{ argument("node", "text", false) }, UiActionClass::Navigate, {},
 			[activeCanvas, noCanvas, done, no](const Json& arguments)
 			{
@@ -1389,7 +1389,7 @@ namespace redsquirrel
 				const std::string problem = canvas->ToggleBreakpoint(target);
 				return (problem.empty() ? done("Toggled the breakpoint") : no(problem));
 			} });
-		hub.Register({ "flow.set", "Set a setting of a node", "Set one setting of a node of the open flow: the node by name or title, the setting by key or label (text: the node's main text field). A number, a toggle (on/off) or a choice is checked.",
+		hub.Register({ "flow.set", "Set a setting of a node", "Set one setting of a node of the open chain: the node by name or title, the setting by key or label (text: the node's main text field). A number, a toggle (on/off) or a choice is checked.",
 			{ argument("node", "text", true), argument("setting", "text", true), argument("value", "text", false) }, UiActionClass::Change, {},
 			[activeCanvas, noCanvas, done, no](const Json& arguments)
 			{
@@ -1411,7 +1411,7 @@ namespace redsquirrel
 				return (problem.empty() ? done(carryOn ? "The Agent loop goes on" : "The Agent loop was stopped") : no(problem));
 			} });
 		// Building a flow: the quick-add popup, a typed data wire, auto layout, a frame, the shortcuts card, the flow again from its file.
-		hub.Register({ "flows.quick_add", "Quick add a step", "Open the quick-add search popup in the open flow with the text typed; Enter adds the top match.",
+		hub.Register({ "flows.quick_add", "Quick add a step", "Open the quick-add search popup in the open chain with the text typed; Enter adds the top match.",
 			{ argument("query", "text", false) }, UiActionClass::Navigate, {},
 			[activeCanvas, noCanvas, done, no](const Json& arguments)
 			{
@@ -1421,7 +1421,7 @@ namespace redsquirrel
 				canvas->OpenQuickAdd(Text(arguments, "query"));
 				return done("The quick-add popup is open");
 			} });
-		hub.Register({ "flows.wire", "Wire two nodes", "Make a typed data wire in the open flow from a node's output port to another node's input port (nodes by name or title, ports by name or label). A wire the types do not allow is refused with the reason, shown on the canvas.",
+		hub.Register({ "flows.wire", "Wire two nodes", "Make a typed data wire in the open chain from a node's output port to another node's input port (nodes by name or title, ports by name or label). A wire the types do not allow is refused with the reason, shown on the canvas.",
 			{ argument("from", "text", true), argument("port", "text", true), argument("to", "text", true), argument("toPort", "text", true) }, UiActionClass::Change, {},
 			[activeCanvas, noCanvas, done, no](const Json& arguments)
 			{
@@ -1432,7 +1432,7 @@ namespace redsquirrel
 				return done(problem.empty() ? "Wired " + Text(arguments, "from") + "." + Text(arguments, "port") + " to " + Text(arguments, "to") + "." + Text(arguments, "toPort")
 					: "Not wired: " + problem);
 			} });
-		hub.Register({ "flows.layout", "Auto layout the flow", "Put the nodes of the open flow in columns from Start to End.",
+		hub.Register({ "flows.layout", "Auto layout the chain", "Put the nodes of the open chain in columns from Start to End.",
 			{}, UiActionClass::Change, {},
 			[activeCanvas, noCanvas, done, no](const Json&)
 			{
@@ -1440,9 +1440,9 @@ namespace redsquirrel
 				if (canvas == nullptr || !canvas->HasFlow())
 					return no(noCanvas);
 				canvas->AutoLayout();
-				return done("The flow is laid out");
+				return done("The chain is laid out");
 			} });
-		hub.Register({ "flows.frame", "Frame the selection", "Put a titled frame behind the selected nodes of the open flow.",
+		hub.Register({ "flows.frame", "Frame the selection", "Put a titled frame behind the selected nodes of the open chain.",
 			{ argument("title", "text", false) }, UiActionClass::Change, {},
 			[activeCanvas, noCanvas, done, no](const Json& arguments)
 			{
@@ -1452,7 +1452,7 @@ namespace redsquirrel
 				const std::string said = canvas->FrameSelection(Text(arguments, "title"));
 				return (said.rfind("Framed", 0) == 0 ? done(said) : no(said));
 			} });
-		hub.Register({ "flows.shortcuts", "Show the shortcuts", "Open the keyboard shortcuts card of the flow editor.",
+		hub.Register({ "flows.shortcuts", "Show the shortcuts", "Open the keyboard shortcuts card of the chain editor.",
 			{}, UiActionClass::Navigate, {},
 			[activeCanvas, noCanvas, done, no](const Json&)
 			{
@@ -1462,7 +1462,7 @@ namespace redsquirrel
 				canvas->ShowShortcuts();
 				return done("The shortcuts card is open");
 			} });
-		hub.Register({ "flows.reopen", "Open the saved flow again", "Read the open flow again from its saved file (save it first).",
+		hub.Register({ "flows.reopen", "Open the saved chain again", "Read the open chain again from its saved file (save it first).",
 			{}, UiActionClass::Navigate, {},
 			[activeCanvas, noCanvas, done, no](const Json&)
 			{
@@ -1470,7 +1470,7 @@ namespace redsquirrel
 				if (canvas == nullptr || !canvas->HasFlow())
 					return no(noCanvas);
 				const std::string problem = canvas->Reopen();
-				return (problem.empty() ? done("Opened the saved flow again") : no(problem));
+				return (problem.empty() ? done("Opened the saved chain again") : no(problem));
 			} });
 		hub.Register({ "tests.integration.run", "Run integration tests (Sim)", "Run the open suite of the Integration tab in the simulator. Real runs are refused.", {},
 			UiActionClass::Navigate, {},

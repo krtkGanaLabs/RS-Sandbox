@@ -435,7 +435,7 @@ namespace redsquirrel
 					modeChanged();
 			}
 			const char* name = useModels ? "Connected" : "Offline";
-			const char* meaning = useModels ? "Models answer in the chat, run flows and review. Only what you send leaves this PC."
+			const char* meaning = useModels ? "Models answer in the chat, run chains and review. Only what you send leaves this PC."
 				: "Nothing leaves this PC. The chat is a command line; reviews are built here and copied out.";
 			PushTextRole(theme, TextRole::Title);
 			const ImVec2 nameSize = ImGui::CalcTextSize(name);

@@ -18,7 +18,7 @@ namespace redsquirrel
 {
 	namespace
 	{
-		const char* const kPanels[] = { "Window", "Atlas", "Chat", "PR", "Memory", "Flows" };
+		const char* const kPanels[] = { "Window", "Atlas", "Chat", "PR", "Memory", "Chains" };
 
 		const char* WindowOf(const std::string& panel)
 		{
@@ -34,6 +34,13 @@ namespace redsquirrel
 		{
 			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
 			return text;
+		}
+
+		// The key of a panel as the code knows it: the Chains page is still "flows" inside.
+		std::string PanelKey(const char* shown)
+		{
+			const std::string key = Lower(shown);
+			return (key == "chains" ? std::string("flows") : key);
 		}
 
 		// The Markdown line that shows a shot anywhere: in a note, a chat, an exported page.
@@ -308,7 +315,7 @@ namespace redsquirrel
 			// The panel starts on the place in front, so Now takes what is being looked at.
 			if (ImGui::IsWindowAppearing())
 				for (int index = 0; index < 6; ++index)
-					if (Lower(kPanels[index]) == currentPanel)
+					if (PanelKey(kPanels[index]) == currentPanel)
 						panelChoice = index;
 			DrawPanel(theme, placeTheme);
 			EndHoverPanel();
@@ -322,13 +329,13 @@ namespace redsquirrel
 		ImGui::SameLine();
 		std::string shown = "the window";
 		for (const char* name : kPanels)
-			if (Lower(name) == currentPanel && currentPanel != "window")
+			if (PanelKey(name) == currentPanel && currentPanel != "window")
 				shown = std::string("the ") + name;
 		ImGui::TextDisabled("the lens takes %s  ·  Ctrl+Shift+S, with Alt the whole window", shown.c_str());
 		// The panel picker runs the full width; the row under it fills the same width, edge to edge.
 		const float width = ImGui::GetContentRegionAvail().x;
 		SegmentedControl(placeTheme, "##panel", kPanels, 6, &panelChoice, width);
-		const std::string panel = Lower(kPanels[panelChoice]);
+		const std::string panel = PanelKey(kPanels[panelChoice]);
 		const std::vector<float> widths = RowWidths(theme, { ICON_FA_CAMERA "  Now", "In 3 s", "When the answer is done", "When indexing ends" }, width);
 		const char* const whens[] = { "now", "delay:3", "event:answer_done", "event:index_done" };
 		const char* const labels[] = { ICON_FA_CAMERA "  Now", "In 3 s", "When the answer is done", "When indexing ends" };

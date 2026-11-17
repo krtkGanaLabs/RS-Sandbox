@@ -491,7 +491,7 @@ namespace redsquirrel
 		const bool focusReady = focus.kind != FocusKind::Repo && focus.branch == branch;
 		const auto found = reviews.find(branch);
 		const std::string agentNotes = [&] { const SlowScope slowNotes("pr my prs: notes"); return NotesMarkdown(branch); }();
-		PageHeader(theme, ICON_FA_BOX_OPEN, "My PRs", (branch + ": a curated packet about your change, built without a model. Pick a flow; its prompts wrap the packet when you copy it.").c_str());
+		PageHeader(theme, ICON_FA_BOX_OPEN, "My PRs", (branch + ": a curated packet about your change, built without a model. Pick a chain; its prompts wrap the packet when you copy it.").c_str());
 		// Copy to agent sits under the title, so it is in reach without scrolling past the packet.
 		if (found != reviews.end())
 		{
@@ -768,11 +768,11 @@ namespace redsquirrel
 		}
 		BeginCardColumns(theme, "##prWidgetCards");
 		NextCardCell();
-		if (BeginSectionCard(theme, "##prFlowChanges", "Flow files in this change",
+		if (BeginSectionCard(theme, "##prFlowChanges", "Chain files in this change",
 			{ flowFiles.empty() ? HeaderChip{ "None", ChipState::Neutral } : HeaderChip{ std::to_string(flowFiles.size()), ChipState::Info } }, icons::Folder))
 		{
 			if (flowFiles.empty())
-				EmptyState(theme, ICON_FA_DIAGRAM_PROJECT, "No flow XML file is changed.");
+				EmptyState(theme, ICON_FA_DIAGRAM_PROJECT, "No chain XML file is changed.");
 			for (const auto& [path, changes] : flowFiles)
 			{
 				int added = 0;

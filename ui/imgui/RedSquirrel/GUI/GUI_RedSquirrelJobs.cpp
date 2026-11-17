@@ -440,12 +440,12 @@ namespace redsquirrel
 			if (!loadFlow("Merge agent branch"))
 			{
 				finish.status = "Failed";
-				finish.reason = "The flow preset Merge agent branch was not found";
+				finish.reason = "The chain preset Merge agent branch was not found";
 				return finish;
 			}
 			FlowGraph outer(MergeNodes());
 			outer.name = title;
-			FlowNode* call = outer.Add("NodeSubflow", "Run flow: Merge agent branch");
+			FlowNode* call = outer.Add("NodeSubflow", "Run chain: Merge agent branch");
 			call->Property("flow")->value = "Merge agent branch";
 			call->Property("inputs")->value = "agent_branch";
 			call->Property("outputs")->value = "merge_status\nmerge_branch\nmerge_tip\nmerge_reason\nend_reason";
