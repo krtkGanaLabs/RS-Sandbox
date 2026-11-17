@@ -17,11 +17,13 @@
 #include <vector>
 
 #include "GUI_RedSquirrelAgentBranch.h"
+#include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelReviewEval.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelAgentBranch.h"
+#include "RedSquirrelAgentCopyTargets.h"
 #include "RedSquirrelAgentBuildTools.h"
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelAgentJobRun.h"
@@ -997,6 +999,11 @@ namespace redsquirrel
 				ImGui::SameLine();
 				if (ImGui::Button(("Hide " + std::to_string(number) + "##hide").c_str()))
 					entry->hidden.insert(findingId);
+				ImGui::SameLine();
+				{
+					const AgentCopyRequest request = AgentCopyForJobFinding(finding.check, finding.path, finding.line, finding.text);
+					CopyToAgentButton(theme, "##findingAgent", request.cacheId, [request] { return request.arguments; });
+				}
 				ImGui::Spacing();
 				ImGui::PopID();
 			}
