@@ -230,6 +230,14 @@
    "purpose": "Sessions and linked views: link rules, context rail, Ask chats by session and day."
   },
   {
+   "name": "sessions_glue",
+   "maker": "world",
+   "tier": "full",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "Session link rules end to end: Open in a session, the grey Global chip, the shared rail on Code and Diff."
+  },
+  {
    "name": "glue2",
    "maker": "llama",
    "tier": "full",
