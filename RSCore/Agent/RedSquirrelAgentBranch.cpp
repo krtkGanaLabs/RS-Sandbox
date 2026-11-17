@@ -383,6 +383,7 @@ namespace redsquirrel
 		const AgentGitRun add = AgentGit(repo, { "worktree", "add", "-b", branch, ToUtf8(path), head.output }, std::chrono::seconds(300));
 		if (!add.ok)
 		{
+			GitReleaseRepository(path);
 			std::filesystem::remove_all(path, error);
 			AgentGit(repo, { "worktree", "prune" });
 			return Fail("git could not make the worktree: " + add.Text());
@@ -731,6 +732,7 @@ namespace redsquirrel
 		std::error_code error;
 		if (std::filesystem::exists(worktree, error))
 		{
+			GitReleaseRepository(worktree);
 			const AgentGitRun removed = AgentGit(repo, { "worktree", "remove", "--force", ToUtf8(worktree) }, std::chrono::seconds(120));
 			if (!removed.ok && std::filesystem::exists(worktree, error))
 				return Fail("git could not remove the worktree: " + removed.Text());

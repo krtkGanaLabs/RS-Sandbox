@@ -8,6 +8,7 @@
 #include "RedSquirrelAgentBranch.h"
 #include "RedSquirrelAgentBuildTools.h"
 #include "RedSquirrelAgentPacket.h"
+#include "RedSquirrelGitService.h"
 #include "RedSquirrelIds.h"
 #include "RedSquirrelPaths.h"
 
@@ -215,6 +216,7 @@ namespace redsquirrel
 			const AgentGitRun add = AgentGit(repo, { "worktree", "add", "--detach", ToUtf8(wanted), sha }, std::chrono::seconds(300));
 			if (!add.ok)
 			{
+				GitReleaseRepository(wanted);
 				std::filesystem::remove_all(wanted, error);
 				AgentGit(repo, { "worktree", "prune" });
 				return "git could not make the worktree: " + add.Text();
@@ -227,6 +229,7 @@ namespace redsquirrel
 		{
 			if (path.empty())
 				return;
+			GitReleaseRepository(path);
 			AgentGit(repo, { "worktree", "remove", "--force", ToUtf8(path) }, std::chrono::seconds(120));
 			std::error_code error;
 			if (std::filesystem::exists(path, error))

@@ -8,6 +8,7 @@
 
 #include "RedSquirrelActivityLog.h"
 #include "RedSquirrelGitCommands.h"
+#include "RedSquirrelGitService.h"
 #include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelProcess.h"
 
@@ -31,7 +32,11 @@ namespace
 			Git({ "commit", "-q", "-m", "chore: start" });
 		}
 
-		void TearDown() override { std::filesystem::remove_all(folder); }
+		void TearDown() override
+		{
+			GitReleaseRepository(folder / "repo");   // a live cat-file process would block the deletion on Windows
+			std::filesystem::remove_all(folder);
+		}
 
 		std::string Git(const std::vector<std::string>& arguments)
 		{
