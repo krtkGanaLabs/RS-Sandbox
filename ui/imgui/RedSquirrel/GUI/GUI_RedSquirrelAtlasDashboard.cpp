@@ -261,7 +261,7 @@ namespace redsquirrel
 		ImGui::BeginGroup();
 		if (BeginSizedCard(theme, "##moduleMap", "Module map", leftWidth, "size: files" " \xC2\xB7 " "colour: changes lately"))
 		{
-			DrawModuleMap(theme, page, theme.metrics.Scaled(twoColumns ? 330.0f : 260.0f));
+			DrawModuleMap(theme, page, theme.metrics.Scaled(twoColumns ? 420.0f : 300.0f));
 		}
 		EndSizedCard();
 		ImGui::EndGroup();
@@ -348,8 +348,8 @@ namespace redsquirrel
 			TextDisabledWrapped("One part only: nothing to map.");
 			return;
 		}
-		// Every part gets its own tile (up to 48; beyond that the rest share one at the end).
-		constexpr std::size_t kTiles = 48;   // every part gets its box; a small one shows no text, its tooltip names it
+		// The biggest parts get their own tile (up to 24; beyond that the rest share one at the end).
+		constexpr std::size_t kTiles = 24;   // the biggest parts get a box with their name (cut to fit); the rest share one at the end
 		std::vector<const AtlasModuleTile*> sorted;
 		for (const AtlasModuleTile& tile : page.moduleMap)
 			sorted.push_back(&tile);
@@ -426,7 +426,8 @@ namespace redsquirrel
 			const int nameLines = tileHeight >= line * 3.0f + inset * 2.4f ? 2 : 1;
 			const float nameWidth = ImGui::CalcTextSize(name.c_str()).x * 1.1f;   // bold is a little wider
 			const bool nameFits = nameWidth <= (textMax.x - textMin.x) * (nameLines == 2 ? 1.8f : 1.0f);
-			const bool fitsName = nameFits && tileWidth >= theme.metrics.Scaled(34.0f) && tileHeight >= line + inset * 1.6f;
+			(void)nameFits;   // a name wider than its tile is cut to fit (the tooltip has it whole)
+			const bool fitsName = tileWidth >= theme.metrics.Scaled(34.0f) && tileHeight >= line + inset * 1.6f;
 			const bool fitsFacts = tileHeight >= line * 2.0f + inset * 2.4f;
 			if (fitsName)
 			{
