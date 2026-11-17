@@ -12,6 +12,7 @@
 #include <cmath>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <fstream>
@@ -209,6 +210,12 @@ namespace
 
 int main(int argc, char** argv)
 {
+    // A test can make it end at once with a chosen exit code (FAKE_APACE_EXIT=3), after a line on stderr; without it nothing changes.
+    if (const char* exitText = std::getenv("FAKE_APACE_EXIT"); exitText != nullptr && exitText[0] != '\0')
+    {
+        std::fprintf(stderr, "fake_apace: exiting with code %s\n", exitText);
+        return std::atoi(exitText);
+    }
     Fake fake;
     const int port = std::stoi(Option(argc, argv, "--port", "8790"));
     fake.logFile = Option(argc, argv, "--log", fake.logFile);

@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <thread>
@@ -22,6 +23,15 @@ namespace
 		fs::remove_all(folder);
 		fs::create_directories(folder);
 		return folder;
+	}
+
+	void SetEnvironment(const char* name, const char* value)
+	{
+#ifdef _WIN32
+		_putenv_s(name, value);
+#else
+		setenv(name, value, 1);
+#endif
 	}
 
 	bool WaitForLine(const ApaceRunner& runner, const std::string& text, std::chrono::milliseconds timeout)
@@ -96,6 +106,13 @@ TEST(ApaceRunner, StartsTheStandInShowsItsOutputAndStopEndsIt)
 	EXPECT_EQ(stopped.phase, ApaceRunner::Phase::Stopped);
 	EXPECT_FALSE(runner.Active());
 	EXPECT_FALSE(stopped.tail.empty()) << "the log stays after Stop";
+
+	// After it ended the runner starts again, with a fresh log.
+	ASSERT_TRUE(runner.Run(ToUtf8(program), error)) << error;
+	EXPECT_TRUE(WaitForLine(runner, "fake_apace listening", std::chrono::seconds(15)));
+	runner.Stop();
+	ASSERT_TRUE(runner.WaitUntilDone(std::chrono::seconds(15)));
+	EXPECT_EQ(runner.State().phase, ApaceRunner::Phase::Stopped);
 	fs::remove_all(folder);
 }
 
@@ -105,29 +122,20 @@ TEST(ApaceRunner, ReportsTheExitCodeAndWhatItWroteOnStderr)
 	const fs::path program = folder / "standin.exe";
 	fs::copy_file(REDSQUIRREL_FAKE_APACE, program);
 
-	// The stand-in listens on one port: a second copy cannot, writes that on stderr and ends with exit code 1.
-	ApaceRunner first;
-	ApaceRunner second;
+	// The stand-in ends at once with the exit code in FAKE_APACE_EXIT and says so on stderr. It listens on no port here, so this
+	// test never meets the one above when the test shards run side by side.
+	SetEnvironment("FAKE_APACE_EXIT", "3");
+	ApaceRunner runner;
 	std::string error;
-	ASSERT_TRUE(first.Run(ToUtf8(program), error)) << error;
-	ASSERT_TRUE(WaitForLine(first, "fake_apace listening", std::chrono::seconds(15)));
-	ASSERT_TRUE(second.Run(ToUtf8(program), error)) << error;
-	ASSERT_TRUE(second.WaitUntilDone(std::chrono::seconds(15)));
-	const ApaceRunner::Snapshot ended = second.State();
+	const bool started = runner.Run(ToUtf8(program), error);
+	ASSERT_TRUE(started) << error;
+	ASSERT_TRUE(runner.WaitUntilDone(std::chrono::seconds(15)));
+	SetEnvironment("FAKE_APACE_EXIT", "");
+	const ApaceRunner::Snapshot ended = runner.State();
 	EXPECT_EQ(ended.phase, ApaceRunner::Phase::Exited);
-	EXPECT_EQ(ended.exitCode, 1);
-	EXPECT_NE(ended.message.find("code 1"), std::string::npos);
-	EXPECT_TRUE(WaitForLine(second, "is taken", std::chrono::milliseconds(100))) << "stderr is in the log too";
-
-	first.Stop();
-	ASSERT_TRUE(first.WaitUntilDone(std::chrono::seconds(15)));
-	EXPECT_EQ(first.State().phase, ApaceRunner::Phase::Stopped);
-
-	// After it ended the runner can start again.
-	ASSERT_TRUE(second.Run(ToUtf8(program), error)) << error;
-	EXPECT_TRUE(WaitForLine(second, "fake_apace listening", std::chrono::seconds(15)));
-	second.Stop();
-	ASSERT_TRUE(second.WaitUntilDone(std::chrono::seconds(15)));
+	EXPECT_EQ(ended.exitCode, 3);
+	EXPECT_NE(ended.message.find("code 3"), std::string::npos);
+	EXPECT_TRUE(WaitForLine(runner, "exiting with code 3", std::chrono::milliseconds(100))) << "stderr is in the log too";
 	fs::remove_all(folder);
 }
 #endif
