@@ -16,6 +16,7 @@
 #include "RedSquirrelIndexPipeline.h"
 #include "RedSquirrelIndexWatcher.h"
 #include "RedSquirrelProfile.h"
+#include "RedSquirrelSnapshot.h"
 #include "RedSquirrelTaskHub.h"
 
 namespace redsquirrel
@@ -29,6 +30,12 @@ namespace redsquirrel
 		std::optional<IndexRun> lastRun;
 		int fileChanges = 0;      // counters the UI compares to know what to reload
 		int projectChanges = 0;
+	};
+
+	// What the UI reads without a lock: the state of every repository as of the last change. Immutable.
+	struct IndexStatusBoard
+	{
+		std::map<std::string, IndexState> byRepository;
 	};
 
 	// Runs index runs on the TaskHub, one repository at a time (the others wait in order), keeps the watcher and the
@@ -51,7 +58,11 @@ namespace redsquirrel
 		int StartAll(const std::vector<std::string>& repositoryIds, bool full = false);   // how many were queued
 		void Cancel(const std::string& repositoryId);
 		IndexState State(const std::string& repositoryId);      // may read the last run from the database
-		IndexState Snapshot(const std::string& repositoryId);   // memory only: for the UI, every frame
+		IndexState Snapshot(const std::string& repositoryId);   // memory only, no lock (reads the board): for the UI, every frame
+		// The published status of all repositories (counts, stage, progress); null before the first change. StatusVersion
+		// grows by one with every publish, so a reader fetches the board again only when it moved.
+		std::shared_ptr<const IndexStatusBoard> StatusBoard() const;
+		std::uint64_t StatusVersion() const;
 		// Reindex changes in the background from now on. Returns at once: the watcher's first look at the folder (seconds
 		// on a big tree) runs on the TaskHub, never on the caller's thread nor under this service's lock.
 		void Watch(const std::string& repositoryId);
@@ -83,6 +94,7 @@ namespace redsquirrel
 
 		Repository& Entry(const std::string& repositoryId);   // under the mutex
 		bool QueueLocked(const std::string& repositoryId, const std::string& name, bool full, SeedFacts seed = nullptr);   // under the mutex
+		void PublishStatusLocked();   // under the mutex, after any change to a state
 		void SubmitNext();   // without the mutex: the hub may drop a job (and end its turn) inside Submit
 		void TurnEnded(const std::string& repositoryId, bool ran);
 		void RunIndex(const std::string& repositoryId, bool full, SeedFacts seed, const TaskContext& context);
@@ -105,6 +117,7 @@ namespace redsquirrel
 		int nextSubscription = 1;
 		TaskHub& hub;
 		std::mutex mutex;
+		redsquirrel::Snapshot<IndexStatusBoard> statusBoard;   // qualified: the method Snapshot hides the template here
 		std::unordered_map<std::string, std::unique_ptr<Repository>> entries;
 		std::deque<std::string> waiting;   // queued repositories, in order
 		bool submitted = false;            // a run is on the hub (queued there or running)

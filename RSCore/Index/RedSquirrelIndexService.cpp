@@ -55,6 +55,7 @@ namespace redsquirrel
 		entry.name = name;
 		entry.cancelAsked = false;
 		waiting.push_back(repositoryId);
+		PublishStatusLocked();
 		return true;
 	}
 
@@ -126,6 +127,7 @@ namespace redsquirrel
 			seed = std::move(entry.seed);
 			submitted = true;
 			++outstanding;
+			PublishStatusLocked();
 		}
 		auto ticket = std::make_shared<Ticket>();
 		ticket->service = this;
@@ -163,6 +165,7 @@ namespace redsquirrel
 				entry.state.running = false;
 				entry.state.stopping = false;
 				entry.state.progress = { "cancelled", 0, 0 };
+				PublishStatusLocked();
 			}
 			submitted = false;
 		}
@@ -187,6 +190,7 @@ namespace redsquirrel
 		else
 		{
 			IndexPipeline pipeline(stores, settings);
+			pipeline.SetHub(hub);
 			pipeline.SetChangeHandler([&pending](const IndexChange& change) { pending = change; });
 			try
 			{
@@ -196,6 +200,7 @@ namespace redsquirrel
 					context.Progress(progress.done, progress.total, IndexStageLabel(progress.stage));
 					std::lock_guard<std::mutex> lock(mutex);
 					Entry(repositoryId).state.progress = progress;
+					PublishStatusLocked();
 				}, context.CancelFlag());
 			}
 			catch (const std::exception& error)
@@ -229,6 +234,7 @@ namespace redsquirrel
 			entry.state.progress = { run.status == IndexStatus::Completed ? "completed" : IndexStatusName(run.status), run.filesParsed, run.filesTotal };
 			entry.state.lastRun = run;
 			entry.atlas.reset();   // built again on the next request; until then readers keep the last one
+			PublishStatusLocked();
 		}
 		if (pending)
 			Publish(*pending);
@@ -290,21 +296,44 @@ namespace redsquirrel
 				entry.state.queued = false;
 				entry.state.running = false;
 				entry.state.progress = { "cancelled", 0, 0 };
+				PublishStatusLocked();
 				return;
 			}
 			entry.cancelAsked = true;
 			entry.state.stopping = entry.state.running;   // shown as "Stopping..." until the run has ended
 			task = entry.task;
+			PublishStatusLocked();
 		}
 		if (task != 0)
 			hub.Cancel(task);   // fire and forget: the hub's flag is the one the pipeline looks at
 	}
 
+	void IndexService::PublishStatusLocked()
+	{
+		auto board = std::make_shared<IndexStatusBoard>();
+		for (const auto& [id, entry] : entries)
+			board->byRepository.emplace(id, entry->state);
+		statusBoard.Publish(std::move(board));
+	}
+
+	std::shared_ptr<const IndexStatusBoard> IndexService::StatusBoard() const
+	{
+		return statusBoard.Get();
+	}
+
+	std::uint64_t IndexService::StatusVersion() const
+	{
+		return statusBoard.Version();
+	}
+
 	IndexState IndexService::Snapshot(const std::string& repositoryId)
 	{
-		std::lock_guard<std::mutex> lock(mutex);
-		const auto found = entries.find(repositoryId);
-		return (found == entries.end() ? IndexState() : found->second->state);
+		// No lock: the board is an immutable copy the service replaces whenever a state changes.
+		const std::shared_ptr<const IndexStatusBoard> board = statusBoard.Get();
+		if (!board)
+			return IndexState();
+		const auto found = board->byRepository.find(repositoryId);
+		return (found == board->byRepository.end() ? IndexState() : found->second);
 	}
 
 	IndexState IndexService::State(const std::string& repositoryId)
@@ -320,7 +349,10 @@ namespace redsquirrel
 		std::lock_guard<std::mutex> lock(mutex);
 		Repository& entry = Entry(repositoryId);
 		if (!entry.state.lastRun && !entry.state.running)
+		{
 			entry.state.lastRun = std::move(latest);
+			PublishStatusLocked();
+		}
 		return entry.state;
 	}
 
@@ -370,12 +402,14 @@ namespace redsquirrel
 					return false;   // busy: asked again on the next poll
 				std::lock_guard<std::mutex> lock(mutex);
 				++Entry(repositoryId).state.fileChanges;
+				PublishStatusLocked();
 				return true;
 			};
 			callbacks.projectsChanged = [this, repositoryId]
 			{
 				std::lock_guard<std::mutex> lock(mutex);
 				++Entry(repositoryId).state.projectChanges;
+				PublishStatusLocked();
 			};
 			// The first look at the whole tree happens here, without the lock: Snapshot is read every frame.
 			// The task's flag ends the walk early when StopAll cancels it, so a big tree never holds up the app's stop.
@@ -433,6 +467,7 @@ namespace redsquirrel
 				entry.state.running = false;
 			}
 			waiting.clear();
+			PublishStatusLocked();
 			for (auto& [id, entry] : entries)
 			{
 				entry->cancelAsked = true;
@@ -451,6 +486,7 @@ namespace redsquirrel
 			if (entry->watcher)
 				entry->watcher->Stop();
 		entries.clear();
+		PublishStatusLocked();
 		stopping = false;
 	}
 }
