@@ -35,6 +35,7 @@
 #endif
 #include "RedSquirrelCliArguments.h"
 #include "RedSquirrelVersion.h"
+#include "RedSquirrelBuildInfo.h"
 #include "RedSquirrelCliChat.h"
 #include "RedSquirrelCliFlows.h"
 #include "RedSquirrelPresetLibrary.h"
@@ -120,6 +121,7 @@ namespace
 			"  eval <cases.json> [seed=off]   score questions with known answers against this repository\n"
 			"  prcheck [base..head] [pr=N] [level=3] [format=md|html|sarif|junit|csv|json] [out=file]   the team's pull request rules\n"
 			"                   on those commits (pr_check); exits with 1 when a finding is an error\n"
+			"  about            the version and the build features (what this build can do, Allow scripts, listening ports); for IT checks\n"
 			"  schema list | get <kind> | write <folder>   the schemas of RedSquirrel's files (index, one kind, or all into a folder)\n"
 			"  flows list | catalog | dsl <file.xml|\"a>b\"> | import <file.json|.xml|.txt> [to=mine|team|<folder>] | lint [files|team]\n"
 			"        | index <folder> | feedback [<id> rating=1..5 note=...]\n"
@@ -520,6 +522,11 @@ int main(int argc, char** argv)
 	core.Start(settings);
 	ApplyScriptSettings(core.AppConfig());   // Allow scripts is off unless a person turned it on
 
+	if (options.command == "about")
+	{
+		std::cout << "rs " << kRedSquirrelVersion << "\n" << BuildFeaturesText("Offline", ScriptsAllowed()) << "\n";   // the CLI never connects to a model
+		return 0;
+	}
 	if (options.command == "log")
 		return ShowLog(options, dataFolder / "Activity", core.AppConfig());
 
