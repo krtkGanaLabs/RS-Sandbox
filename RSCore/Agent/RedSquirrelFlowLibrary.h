@@ -46,6 +46,16 @@ namespace redsquirrel
 		// Saves the flow as <name>.xml in the person's own folder (Personal) or the repository's (Team, to
 		// commit). Returns the problem, empty when it was saved; savedTo gets the file.
 		std::string Save(const FlowGraph& flow, FlowOrigin where, std::filesystem::path* savedTo = nullptr) const;
+		// Save in two halves, for a caller that must not write on its own thread: PlanSave only reads the flow (no IO) and
+		// builds the file text; WriteSave does the IO (any thread but the UI thread) and returns the problem, empty when saved.
+		struct SavePlan
+		{
+			std::string problem;   // not empty: nothing to write
+			std::filesystem::path file;
+			std::string xml;
+		};
+		SavePlan PlanSave(const FlowGraph& flow, FlowOrigin where) const;
+		static std::string WriteSave(const SavePlan& plan);
 		const FlowRegistry& Registry() const { return registry; }
 
 	private:

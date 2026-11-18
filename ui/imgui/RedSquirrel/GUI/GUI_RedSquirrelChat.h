@@ -20,6 +20,7 @@
 #include "RedSquirrelChatFeed.h"
 #include "RedSquirrelChatTimeline.h"
 #include "RedSquirrelCoreSession.h"
+#include "RedSquirrelOpenGuard.h"
 #include "RedSquirrelLocalModelManager.h"
 
 namespace redsquirrel
@@ -169,6 +170,7 @@ namespace redsquirrel
 			LocalAnswer answer;
 			std::atomic<bool> stop{ false };
 			std::string conversationId;
+		OpenGuard openGuard;   // the conversation whose history is being read off the UI thread
 			std::future<void> task;
 			~LocalRun() { stop = true; }   // the thread ends within a piece; the future then waits for it
 		};

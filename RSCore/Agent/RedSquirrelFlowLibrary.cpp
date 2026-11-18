@@ -9,6 +9,7 @@
 #include "RedSquirrelFlowIds.h"
 #include "RedSquirrelFlowXml.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelUserData.h"
 
 namespace redsquirrel
 {
@@ -90,21 +91,46 @@ namespace redsquirrel
 
 	std::string FlowLibrary::Save(const FlowGraph& flow, FlowOrigin where, std::filesystem::path* savedTo) const
 	{
+		const SavePlan plan = PlanSave(flow, where);
+		if (!plan.problem.empty())
+			return plan.problem;
+		if (const std::string problem = WriteSave(plan); !problem.empty())
+			return problem;
+		if (savedTo != nullptr)
+			*savedTo = plan.file;
+		return {};
+	}
+
+	FlowLibrary::SavePlan FlowLibrary::PlanSave(const FlowGraph& flow, FlowOrigin where) const
+	{
+		SavePlan plan;
 		if (where == FlowOrigin::BuiltIn)
-			return "Built-in chains are saved as a personal or team copy";
+		{
+			plan.problem = "Built-in chains are saved as a personal or team copy";
+			return plan;
+		}
 		std::string stem;
 		for (const char character : flow.name)
 			stem += std::isalnum(static_cast<unsigned char>(character)) || character == '-' || character == '_' ? character : '_';
 		if (stem.empty() || stem.find_first_not_of('_') == std::string::npos)
-			return "Give the chain a name first";
-		const std::filesystem::path folder = where == FlowOrigin::Team ? teamFolder : personalFolder;
+		{
+			plan.problem = "Give the chain a name first";
+			return plan;
+		}
+		plan.file = (where == FlowOrigin::Team ? teamFolder : personalFolder) / (stem + ".xml");
+		plan.xml = FlowToXml(flow);
+		return plan;
+	}
+
+	std::string FlowLibrary::WriteSave(const SavePlan& plan)
+	{
+		if (!plan.problem.empty())
+			return plan.problem;
 		std::error_code error;
-		std::filesystem::create_directories(folder, error);
-		const std::filesystem::path file = folder / (stem + ".xml");
-		if (!SaveFlow(flow, file))
-			return ("Could not write " + ToUtf8(file));
-		if (savedTo != nullptr)
-			*savedTo = file;
+		std::filesystem::create_directories(plan.file.parent_path(), error);
+		std::string problem;
+		if (!WriteFileAtomic(plan.file, plan.xml, problem, false))   // the old file stays whole when the new one cannot be written
+			return ("Could not write " + ToUtf8(plan.file));
 		return {};
 	}
 

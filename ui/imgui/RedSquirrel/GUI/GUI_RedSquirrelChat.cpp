@@ -2,6 +2,8 @@
 #include "GUI_RedSquirrelSessions.h"
 
 #include "RedSquirrelLog.h"
+#include "RedSquirrelOpenGuard.h"
+#include "RedSquirrelUiBackground.h"
 #include "RedSquirrelWorkState.h"
 
 #include <algorithm>
@@ -146,6 +148,7 @@ namespace redsquirrel
 	{
 		showRequested = true;
 		conversationId.clear();   // a run of the current one keeps going in the background
+		openGuard.Leave();
 		ResetView();
 	}
 
@@ -158,24 +161,38 @@ namespace redsquirrel
 		ResetView();
 		if (session.IsOpen())
 		{
-			for (const MessageRecord& message : session.Conversations().Messages(id))
+			// The messages and the run state come from the database: read on the background queue, shown when they are there.
+			// Until then the question box waits (openGuard), so nothing is asked above a history that is not drawn yet.
+			openGuard.Begin(id);
+			UiBackground::Instance().Post([this, id]
 			{
-				if (message.role == "user")
-					timeline.AddUserMessage(message.content);
-				else if (message.role == "meaning")
-					timeline.AddMeaning(MeaningAnswerFromJson(Json::parse(message.content, nullptr, false)));
-				else
-					timeline.AddFinishedReply(message.content, "");
-			}
-			// A run still open in this session shows where it is; one saved when the app closed carries on.
-			if (const std::optional<ChatEvent> state = session.Chat().CurrentState(id))
-			{
-				timeline.BeginReply(selectedFlow);
-				feed.Apply(*state);
-				canTryAgain = state->kind == ChatEventKind::Paused;
-			}
-			else if (session.Chat().Reopen(id))
-				timeline.BeginReply("");
+				std::vector<MessageRecord> messages = session.Conversations().Messages(id);
+				std::optional<ChatEvent> state = session.Chat().CurrentState(id);
+				const bool reopened = !state && session.Chat().Reopen(id);   // a run saved when the app closed carries on
+				UiBackground::Instance().ToUi([this, id, messages = std::move(messages), state = std::move(state), reopened]
+				{
+					if (!openGuard.Finish(id) || conversationId != id)
+						return;   // another conversation was opened meanwhile
+					for (const MessageRecord& message : messages)
+					{
+						if (message.role == "user")
+							timeline.AddUserMessage(message.content);
+						else if (message.role == "meaning")
+							timeline.AddMeaning(MeaningAnswerFromJson(Json::parse(message.content, nullptr, false)));
+						else
+							timeline.AddFinishedReply(message.content, "");
+					}
+					// A run still open in this session shows where it is; one saved when the app closed carries on.
+					if (state)
+					{
+						timeline.BeginReply(selectedFlow);
+						feed.Apply(*state);
+						canTryAgain = state->kind == ChatEventKind::Paused;
+					}
+					else if (reopened)
+						timeline.BeginReply("");
+				});
+			});
 		}
 		RefreshContext();
 	}
@@ -194,6 +211,7 @@ namespace redsquirrel
 			return;
 		repoId = newRepoId;
 		conversationId.clear();   // a conversation belongs to one repository
+		openGuard.Leave();
 		ResetView();
 		sessionError.clear();
 		session.BeginOpen(FromUtf8(rootPath));   // on the session's thread; TakeSessionOpened swaps it in
@@ -262,6 +280,11 @@ namespace redsquirrel
 		{
 			std::fill(input.begin(), input.end(), '\0');
 			RunExplainCommand(question);   // drawn from the index here; no model, no tokens
+			return;
+		}
+		if (openGuard.Loading() && openGuard.Wanted() == conversationId)
+		{
+			timeline.AddNotice("The conversation is still loading. Ask again in a moment; your question stays in the box.");
 			return;
 		}
 		if (!session.IsOpen())

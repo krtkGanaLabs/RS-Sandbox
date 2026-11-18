@@ -20,6 +20,7 @@
 #include "RedSquirrelCoreSession.h"
 #include "RedSquirrelFlowRun.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelUiBackground.h"
 #include "RedSquirrelUserData.h"
 #include "imgui.h"
 #include "nlohmann/json.hpp"
@@ -1161,19 +1162,28 @@ namespace redsquirrel
 			return;
 		graph->name = shownFlowKey;
 		graph->section = "Tests";
-		const std::string problem = session->FlowFiles().Save(*graph, FlowOrigin::Personal);
+		// The file text and the test's new nodes are made here (no IO); the file is written on the background queue, and the
+		// notice and the nodes follow when it is on disk.
+		FlowLibrary::SavePlan plan = session->FlowFiles().PlanSave(*graph, FlowOrigin::Personal);
 		testFlow->ClearDirty();
 		draftEditedAt = -1.0;
-		notice = problem.empty() ? "Saved the draft chain \"" + shownFlowKey + "\" (Chains > Tests)." : problem;
-		noticeWarns = !problem.empty();
-		const auto [suiteAt, testAt] = shownFlowTest;
-		if (problem.empty() && suiteAt >= 0 && suiteAt < static_cast<int>(suites.size()) && testAt >= 0 && testAt < static_cast<int>(suites[static_cast<std::size_t>(suiteAt)].tests.size()))
+		const int suiteAt = shownFlowTest.first;
+		const int testAt = shownFlowTest.second;
+		std::vector<IntegrationNode> nodes;
+		if (plan.problem.empty() && suiteAt >= 0 && suiteAt < static_cast<int>(suites.size()) && testAt >= 0 && testAt < static_cast<int>(suites[static_cast<std::size_t>(suiteAt)].tests.size()))
+			nodes = FlowToNodes(*graph, suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)].nodes);
+		const std::string key = shownFlowKey;
+		UiBackground::Instance().Post([this, plan = std::move(plan), nodes = std::move(nodes), key, suiteAt, testAt]() mutable
 		{
-			IntegrationTest& test = suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)];
-			std::vector<IntegrationNode> nodes = FlowToNodes(*graph, test.nodes);
-			if (!nodes.empty())
-				test.nodes = std::move(nodes);
-		}
+			const std::string problem = FlowLibrary::WriteSave(plan);
+			UiBackground::Instance().ToUi([this, problem, nodes = std::move(nodes), key, suiteAt, testAt]() mutable
+			{
+				notice = problem.empty() ? "Saved the draft chain \"" + key + "\" (Chains > Tests)." : problem;
+				noticeWarns = !problem.empty();
+				if (problem.empty() && !nodes.empty() && suiteAt >= 0 && suiteAt < static_cast<int>(suites.size()) && testAt >= 0 && testAt < static_cast<int>(suites[static_cast<std::size_t>(suiteAt)].tests.size()))
+					suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)].nodes = std::move(nodes);
+			});
+		});
 	}
 
 	// Undo all edits also drops the draft flows of these tests.

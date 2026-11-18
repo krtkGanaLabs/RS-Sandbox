@@ -1187,22 +1187,34 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		char stamp[32];
 		std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M", &local);
 		// The settings, and beside them the files a tester sends back with feedback (preset ratings and notes, the PR
-		// checklist) when they exist. Never a key or token.
-		std::string error;
-		std::vector<std::string> skipped;
+		// checklist) when they exist. Never a key or token. The document is made here (settings are in memory); the files are
+		// written on the background queue, and the notice says how it went.
 		const std::filesystem::path userData = UserDataStore::Instance().IsOpen() ? UserDataStore::Instance().Folder() : UserDataFolder();
-		const std::vector<std::string> written = ExportUserDataBundle(ExportSettingsDocument(RSCore::Instance().AppConfig(), stamp), userData, file, skipped, error);
-		if (written.empty())
-			dataNotice = error;
-		else
+		UiBackground::Instance().Post([this, document = ExportSettingsDocument(RSCore::Instance().AppConfig(), stamp), userData, file]
 		{
-			std::string names;
-			for (const std::string& name : written)
-				names += (names.empty() ? "" : ", ") + name;
-			dataNotice = "Exported the settings to " + ToUtf8(file) + (written.size() > 1 ? " (with " + names.substr(names.find(", ") + 2) + ")" : std::string())
-				+ (skipped.empty() ? std::string() : "; left out: " + skipped.front());
-		}
-		dataNoticeWarns = written.empty() || !skipped.empty();
+			std::string error;
+			std::vector<std::string> skipped;
+			const std::vector<std::string> written = ExportUserDataBundle(document, userData, file, skipped, error);
+			std::string notice;
+			if (written.empty())
+				notice = error;
+			else
+			{
+				std::string names;
+				for (const std::string& name : written)
+					names += (names.empty() ? "" : ", ") + name;
+				notice = "Exported the settings to " + ToUtf8(file) + (written.size() > 1 ? " (with " + names.substr(names.find(", ") + 2) + ")" : std::string())
+					+ (skipped.empty() ? std::string() : "; left out: " + skipped.front());
+			}
+			const bool warns = written.empty() || !skipped.empty();
+			UiBackground::Instance().ToUi([this, notice, warns]
+			{
+				dataNotice = notice;
+				dataNoticeWarns = warns;
+			});
+		});
+		dataNotice = "Exporting the settings to " + ToUtf8(file) + "...";
+		dataNoticeWarns = false;
 		return dataNotice;
 	}
 
@@ -1210,20 +1222,40 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 	{
 		if (!RSCore::Instance().IsRunning())
 			return "The core is not running";
-		const std::optional<Json> document = ReadJsonWithBackup(file);
-		if (!document)
+		// Read and applied on the background queue (the settings store takes a change from any thread); the page follows on the UI thread.
+		UiBackground::Instance().Post([this, file]
 		{
-			dataNotice = "Cannot read " + ToUtf8(file) + " as JSON.";
-			dataNoticeWarns = true;
-			return dataNotice;
-		}
-		int applied = 0;
-		const std::vector<std::string> problems = ImportSettingsDocument(RSCore::Instance().AppConfig(), *document, applied);
-		RedSquirrelCapabilities::Load();
-		bridge.ApplyModelMode();
-		dataNotice = "Imported " + std::to_string(applied) + " settings from " + ToUtf8(file.filename()) + (problems.empty() ? "." : "; not taken: " + problems.front()
-			+ (problems.size() > 1 ? " (and " + std::to_string(problems.size() - 1) + " more)" : ""));
-		dataNoticeWarns = !problems.empty();
+			const std::optional<Json> document = ReadJsonWithBackup(file);
+			std::string notice;
+			bool warns = false;
+			bool applySettings = false;
+			if (!document)
+			{
+				notice = "Cannot read " + ToUtf8(file) + " as JSON.";
+				warns = true;
+			}
+			else
+			{
+				int applied = 0;
+				const std::vector<std::string> problems = ImportSettingsDocument(RSCore::Instance().AppConfig(), *document, applied);
+				applySettings = true;
+				notice = "Imported " + std::to_string(applied) + " settings from " + ToUtf8(file.filename()) + (problems.empty() ? "." : "; not taken: " + problems.front()
+					+ (problems.size() > 1 ? " (and " + std::to_string(problems.size() - 1) + " more)" : ""));
+				warns = !problems.empty();
+			}
+			UiBackground::Instance().ToUi([this, notice, warns, applySettings]
+			{
+				if (applySettings)
+				{
+					RedSquirrelCapabilities::Load();
+					bridge.ApplyModelMode();
+				}
+				dataNotice = notice;
+				dataNoticeWarns = warns;
+			});
+		});
+		dataNotice = "Importing the settings from " + ToUtf8(file.filename()) + "...";
+		dataNoticeWarns = false;
 		return dataNotice;
 	}
 

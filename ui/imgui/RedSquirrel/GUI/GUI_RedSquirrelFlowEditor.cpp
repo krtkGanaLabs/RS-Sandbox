@@ -1,5 +1,6 @@
 #include "GUI_RedSquirrelFlowEditor.h"
 #include "GUI_RedSquirrelSessions.h"
+#include "RedSquirrelUiBackground.h"
 
 #include <algorithm>
 #include <vector>
@@ -475,16 +476,30 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelFlowEditor::Save(FlowOrigin where)
 	{
-		std::filesystem::path saved;
-		const std::string problem = session.FlowFiles().Save(*flow, where, &saved);
-		if (!problem.empty())
+		// The file text is made here (no IO); the file is written on the background queue and the status says how it went.
+		FlowLibrary::SavePlan plan = session.FlowFiles().PlanSave(*flow, where);
+		if (!plan.problem.empty())
 		{
-			status = problem;
+			status = plan.problem;
 			return;
 		}
 		dirty = false;
 		openName = flow->name;
-		status = "Saved " + ToUtf8(saved.filename()) + (where == FlowOrigin::Team ? " in the repository; commit it for the team" : " for you");
+		status = "Saving " + ToUtf8(plan.file.filename()) + "...";
+		UiBackground::Instance().Post([this, plan = std::move(plan), where]
+		{
+			const std::string problem = FlowLibrary::WriteSave(plan);
+			UiBackground::Instance().ToUi([this, problem, file = plan.file, where]
+			{
+				if (!problem.empty())
+				{
+					dirty = true;   // not on disk
+					status = problem;
+					return;
+				}
+				status = "Saved " + ToUtf8(file.filename()) + (where == FlowOrigin::Team ? " in the repository; commit it for the team" : " for you");
+			});
+		});
 	}
 
 	void GUI_RedSquirrelFlowEditor::Draw(const RedSquirrelTheme& theme, bool* open)
