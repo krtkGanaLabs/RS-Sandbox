@@ -1,0 +1,51 @@
+# The Log tab (Tests place): one timeline of what RedSquirrel did, filtered, exported, and My runs cards.
+#   bash tests/ui/fixtures/replay_repo.sh <folder>      makes <folder>/replay-demo on feature/replay-demo
+#   open <folder>/replay-demo as the repository, then
+#   RedSquirrelApp.exe --script tests\ui\actionlog.rsui --shots out\ui-shots-actionlog
+# The fixture remote is a local path, so a fetch logs a Git entry (the Outbound host entry is covered by unit tests).
+# maker: git
+timeout 30
+wait 2
+wait ready
+
+# Things to log: a git fetch, a Copy to agent, then the tab.
+click "Git"
+expect state place=git
+click "Fetch"
+expect text "Fetched origin"
+do "agent.copy" kind=tests_report depth=small
+wait 3
+
+click "Tests"
+do "tests.tab" tab=log
+wait 2
+expect text "Timeline"
+expect state actionlog_has_git=yes
+expect state actionlog_has_clipboard=yes
+expect state actionlog_writer_on_ui=no
+expect state actionlog_local_only=yes
+screenshot "01-timeline"
+
+# Filters: only git entries, then back.
+do "log.filter" kinds=git
+wait 1
+do "log.filter" kinds=all text=
+wait 1
+
+# Export: CSV and Markdown through the report export.
+do "log.export"
+wait 3
+expect state actionlog_export_done=yes
+expect state actionlog_has_file=yes
+
+# My runs: a card is added, runs, and the run shows in the timeline.
+do "log.add_run" name="Log smoke" kind=test_filter target=ActionLog*
+wait 1
+expect text "Log smoke"
+do "log.run" card="Log smoke"
+wait 5
+expect state actionlog_has_job=yes
+screenshot "02-myruns"
+do "log.remove_run" card="Log smoke"
+wait 1
+expect state actionlog_myruns=0

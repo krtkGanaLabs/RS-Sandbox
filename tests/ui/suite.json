@@ -32,6 +32,14 @@
    "purpose": "Agent branch: a Task job's own branch and worktree, step-by-step confirm, commit review (Accept, Skip, Edit), Home waiting card, Discard keeps the branch."
   },
   {
+   "name": "actionlog",
+   "maker": "git",
+   "tier": "fast",
+   "limit": 60,
+   "frozen": false,
+   "purpose": "The Log tab: timeline of actions, filters, export to the Reports folder, My runs cards."
+  },
+  {
    "name": "agentcopy",
    "maker": "llama",
    "tier": "full",
