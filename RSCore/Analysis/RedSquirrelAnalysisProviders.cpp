@@ -142,6 +142,13 @@ namespace redsquirrel
 					why = "MSVC Code Analysis needs a cl.exe command; this file is built with " + command.compiler;
 					return std::nullopt;
 				}
+				if (!ScriptsAllowed())
+				{
+					// cl.exe finds the standard library only through the environment that vcvars (a batch file) sets; with scripts off that
+					// environment is only a guess, and every file fails in the library's own headers. Skipped with the reason, the run still finishes.
+					why = "MSVC Code Analysis needs the Visual Studio environment, which vcvars (a batch file) sets; Allow scripts is off (Settings > Run APACE)";
+					return std::nullopt;
+				}
 				const std::string vsInstall = VsInstallOf(tool.path);
 				if (vsInstall.empty())
 				{

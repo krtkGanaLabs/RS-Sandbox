@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include "RedSquirrelAnalysisProviders.h"
+#include "RedSquirrelProcess.h"
 
 using namespace redsquirrel;
 
@@ -122,6 +123,20 @@ TEST(AnalysisProvidersTests, MsvcBuildJobAndCacheKey)
 	EXPECT_NE(providers[0]->CacheKey(AnalysisLevel::Bugs), providers[0]->CacheKey(AnalysisLevel::Full));
 	std::error_code error;
 	fs::remove_all(scratch, error);
+}
+
+TEST(AnalysisProvidersTests, MsvcBuildJobIsSkippedWithAReasonWhileScriptsAreOff)
+{
+	const ToolInfo cl = FoundTool("msvc", "C:/VS/VC/Tools/MSVC/14.44/bin/Hostx64/x64/cl.exe", "19.44");
+	const auto providers = MakeAnalysisProviders({ cl }, { { "INCLUDE", "x" } });
+	ASSERT_EQ(providers.size(), 1u);
+	const bool scriptsWereAllowed = ScriptsAllowed();
+	SetScriptsAllowed(false);
+	std::string why;
+	const auto job = providers[0]->BuildJob(ClCommand(), AnalysisLevel::Bugs, (fs::temp_directory_path() / "rs_msvc_off_test").generic_string(), why);
+	SetScriptsAllowed(scriptsWereAllowed);
+	EXPECT_FALSE(job.has_value());
+	EXPECT_NE(why.find("Allow scripts is off"), std::string::npos);
 }
 
 TEST(AnalysisProvidersTests, ClangTidyChecksPerLevel)
