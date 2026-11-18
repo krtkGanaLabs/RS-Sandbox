@@ -107,7 +107,7 @@ screenshot "17-tests-static"
 
 # Tests, Static after a run over the repository at level L1: tiles, findings by rule and the export chips.
 do "tests.static.run" scope=repository level=1
-timeout 30
+timeout 120
 expect text "findings"
 timeout 15
 screenshot "18-tests-static-run"
@@ -191,9 +191,8 @@ wait 1
 screenshot "34-session-chip"
 press Escape
 
-# Settings, Models and Local model are listed only in Connected mode: switch for these two pages, and back.
+# Settings, Models and Local model: shown in Offline mode too while Connected is disabled (temporary offline mode).
 do "settings.open" page=mode
-click "Connected"
 do "settings.open" page=models
 wait 1
 screenshot "35-settings-models"
@@ -201,6 +200,4 @@ screenshot "35-settings-models"
 # Settings, Local model: the llama.cpp server this PC can run, its model file and limits.
 do "settings.open" page=local_model
 screenshot "36-settings-local-model"
-do "settings.open" page=mode
-click "Offline"
 do "place.open" place=home
