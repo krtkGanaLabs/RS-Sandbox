@@ -1,5 +1,7 @@
 # RedSquirrel beta: quick start
 
+New to pull requests and Git here? Read [PR and Git in 5 minutes](TeamGuide_PR_Git.md) first.
+
 RedSquirrel helps you read and review C and C++ code on your own PC. It works with any git repository that has C or
 C++ code. This beta works **offline**: no AI model is used, no code or question is sent anywhere, and every answer comes from
 RedSquirrel's own index of your repository. The only network use is read only: `git fetch`, and Azure DevOps pages read through your Windows sign-in. The index is built on your PC and updates itself when files change.
@@ -37,7 +39,7 @@ far it is, and the **Activity** drawer (click the chip) lists everything that ru
    a function: each page says who uses it and what it uses. Switch to **Code view** for the source with the context rail.
 2. **Ask (2 min).** Type a question such as "who calls main" or "what does Parse use". Answers are cards with links into
    the code; a chat belongs to the session you were in.
-3. **PR (3 min).** Check out a branch with changes. In **PR › My PRs**, **Packet** collects the change and its context
+3. **PR (3 min).** Check out a branch with changes. In **PR › Reviews**, the **Packet** tab collects the change and its context
    for an AI assistant you already use (copy it, or write it to a prompt file). **Checks** runs the static checks on the
    lines your branch changed. Hide what you do not need, accept what you will fix, and copy the rest.
 4. **Tests (2 min).** In **Tests › Static**, pick the Repository scope and **L1 Team**, then **Run the checks**. Export
@@ -55,7 +57,7 @@ and flows. When the chip at the top says **Offline**, it means no language model
 - **Update branch** replays your own commits, oldest first, onto a new branch made from the server's latest `master`.
   It never pushes; it shows the push command for you to copy. Every step that writes asks for **Confirm**. **Abort**
   puts everything back: your original branch stays as it was and the backup stays.
-- **PR & commit** runs the checks on a pull request or on commits.
+- The pull request rules for your commits are checked on **Overview**.
 - **History** lists the commits.
 - **Branches** can delete a local `backup/` branch after a confirm. It never deletes a remote branch.
 
@@ -65,8 +67,7 @@ editor page with a Palette and an Inspector.
 **Copy to agent.** A button that copies only the context that matters, as Markdown, for an AI assistant you already use.
 Choose **Small** (signature and place) or **Large** (adds the code around it). Both start with a table of contents and
 a list of what was left out. It is available for a symbol, a code selection, a finding, a Tests report, an Update
-branch conflict and a pull request. Secrets are cut out and secret files are never read. On some cards it may still
-be called Copy for agent.
+branch conflict and a pull request. Secrets are cut out and secret files are never read.
 
 ## Run a program, and scripts
 **Settings › Run APACE** holds the path to one program (an `.exe`). **Run** starts only that program, shows its output
