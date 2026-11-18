@@ -13,7 +13,7 @@ click "Git"
 expect state place=git
 click "Fetch"
 expect text "Fetched origin"
-do "agent.copy" kind=tests_report depth=small
+do "agent.copy" kind=selection path=src/Axis.cpp first_line=1 last_line=3 depth=small
 wait 3
 
 click "Tests"
@@ -38,13 +38,11 @@ wait 3
 expect state actionlog_export_done=yes
 expect state actionlog_has_file=yes
 
-# My runs: a card is added, runs, and the run shows in the timeline.
+# My runs: a card is added; the fixture has no build command, so Run is refused with the reason and nothing runs.
 do "log.add_run" name="Log smoke" kind=test_filter target=ActionLog*
 wait 1
 expect text "Log smoke"
-do "log.run" card="Log smoke"
-wait 5
-expect state actionlog_has_job=yes
+refuse "log.run" card="Log smoke"
 screenshot "02-myruns"
 do "log.remove_run" card="Log smoke"
 wait 1
