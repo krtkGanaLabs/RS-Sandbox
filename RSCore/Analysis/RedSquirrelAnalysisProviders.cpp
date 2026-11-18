@@ -208,6 +208,13 @@ namespace redsquirrel
 					why = "clang-tidy needs a compile command for this file";
 					return std::nullopt;
 				}
+				if (command.msvcStyle && !ScriptsAllowed())
+				{
+					// A cl-style command is only understood with the Visual Studio environment that vcvars (a batch file) sets; without it
+					// clang-tidy fails on every file in the library's own headers. Skipped with the reason, the run still finishes.
+					why = "clang-tidy needs the Visual Studio environment for this cl.exe command, which vcvars (a batch file) sets; Allow scripts is off (Settings > Run APACE)";
+					return std::nullopt;
+				}
 				const std::string dbFolder = Slashes(scratchFolder) + "/" + FileHash(command.file);
 				if (!WriteText(fs::path(dbFolder) / "compile_commands.json", OneFileCompileCommands(command)))
 				{

@@ -139,6 +139,19 @@ TEST(AnalysisProvidersTests, MsvcBuildJobIsSkippedWithAReasonWhileScriptsAreOff)
 	EXPECT_NE(why.find("Allow scripts is off"), std::string::npos);
 }
 
+TEST(AnalysisProvidersTests, ClangTidyBuildJobIsSkippedForClCommandsWhileScriptsAreOff)
+{
+	const auto providers = MakeAnalysisProviders({ FoundTool("clang-tidy", "/usr/bin/clang-tidy", "18") }, {});
+	ASSERT_EQ(providers.size(), 1u);
+	const bool scriptsWereAllowed = ScriptsAllowed();
+	SetScriptsAllowed(false);
+	std::string why;
+	const auto job = providers[0]->BuildJob(ClCommand(), AnalysisLevel::Bugs, (fs::temp_directory_path() / "rs_tidy_off_test").generic_string(), why);
+	SetScriptsAllowed(scriptsWereAllowed);
+	EXPECT_FALSE(job.has_value());
+	EXPECT_NE(why.find("Allow scripts is off"), std::string::npos);
+}
+
 TEST(AnalysisProvidersTests, ClangTidyChecksPerLevel)
 {
 	const std::string bugs = ClangTidyChecks(AnalysisLevel::Bugs);
