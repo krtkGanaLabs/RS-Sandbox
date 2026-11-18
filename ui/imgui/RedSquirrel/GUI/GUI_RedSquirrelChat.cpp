@@ -20,6 +20,7 @@
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelShare.h"
+#include "GUI_RedSquirrelGreyed.h"
 
 namespace redsquirrel
 {
@@ -269,7 +270,8 @@ namespace redsquirrel
 				: sessionError.empty() ? "Open a repository first." : "The chat cannot open this repository: " + sessionError);
 			return;
 		}
-		if (const std::string slot = RedSquirrelCapabilities::Setting("model_slot"); slot == "local" || slot == "rules")
+		if (const std::string slot = RedSquirrelCapabilities::Setting("model_slot");
+			(slot == "local" && RedSquirrelCapabilities::Check(Feature::AskModelSlot).allowed) || slot == "rules")
 		{
 			AskWithSlot(question, slot);   // the model slot is set: the local model or the rules answer, and the answer says which
 			return;
@@ -1681,10 +1683,21 @@ namespace redsquirrel
 	void GUI_RedSquirrelChat::DrawOfflineChip(const RedSquirrelTheme& theme)
 	{
 		DrawModePill(theme);
+		// The model picker stays visible, greyed, with the reason in its tooltip.
+		ImGui::SameLine();
+		{
+			const FeatureState modelSlot = RedSquirrelCapabilities::Check(Feature::AskModelSlot);
+			BeginGreyed(modelSlot);
+			ImGui::SetNextItemWidth(ImGui::CalcTextSize("default model").x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2);
+			if (ImGui::BeginCombo("##RedSquirrelModelOff", "default model"))
+				ImGui::EndCombo();
+			EndGreyed(modelSlot);
+		}
 		ImGui::SameLine();
 		ImGui::AlignTextToFramePadding();
 		// Room left of the tools, keep-as and send buttons at the right; cut with an ellipsis when narrow.
-		const float room = ImGui::GetContentRegionAvail().x - (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x) * 3.0f - ImGui::GetStyle().ItemSpacing.x;
+		const float room = ImGui::GetContentRegionAvail().x - (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x) * 3.0f - ImGui::GetStyle().ItemSpacing.x
+			- (ImGui::CalcTextSize("default model").x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2 + ImGui::GetStyle().ItemSpacing.x);   // less the greyed model picker
 		const ImVec4 muted = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
 		FittedText("answered from the index  \xC2\xB7  / for tools", room, &muted);
 		if (ImGui::IsItemHovered())
@@ -2216,7 +2229,7 @@ namespace redsquirrel
 			const float right = rowMin.x + rowWidth - pad;
 			DrawFittedText(list, ImVec2(rowMin.x + pad, top), ImVec2(right, top + ImGui::GetTextLineHeight()), std::string(icon) + "  " + name,
 				ToU32(theme.Get(enabled ? rowTone : Token::TextMuted)));
-			DrawFittedText(list, ImVec2(rowMin.x + pad, top + ImGui::GetTextLineHeight()), ImVec2(right, rowMin.y + rowHeight), enabled ? what : "needs a model: connect one in Settings",
+			DrawFittedText(list, ImVec2(rowMin.x + pad, top + ImGui::GetTextLineHeight()), ImVec2(right, rowMin.y + rowHeight), enabled ? what : RedSquirrelCapabilities::Check(Feature::Chat).reason,
 				ToU32(theme.Get(Token::TextMuted)));
 			ImGui::PopID();
 		};

@@ -20,6 +20,7 @@
 
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "GUI_RedSquirrelGreyed.h"
 #include "GUI_RedSquirrelBadge.h"
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelIcons.h"
@@ -783,14 +784,18 @@ namespace redsquirrel
 		if (RedSquirrelCapabilities::Flows())
 			if (ImGui::MenuItem(ICON_FA_DIAGRAM_PROJECT "  Chains", nullptr, frontPanel == 5 && showFlows))
 				ShowPlace(5);
-		if (RedSquirrelCapabilities::Chat())
 		{
 			ImGui::Separator();
-			const bool canUndo = chat.CanUndo();
-			if (ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Undo last step", "Ctrl+Z", false, canUndo))
+			const FeatureState modelChat = RedSquirrelCapabilities::Check(Feature::Chat);
+			const bool canUndo = modelChat.allowed && chat.CanUndo();
+			if (ImGui::MenuItem(ICON_FA_ROTATE_LEFT "  Undo last step", "Ctrl+Z", false, canUndo) && canUndo)
 				chat.Undo();
-			if (ImGui::MenuItem(ICON_FA_ROTATE_RIGHT "  Redo step", "Ctrl+Y", false, canUndo))
+			if (!modelChat.allowed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("%s", modelChat.reason);
+			if (ImGui::MenuItem(ICON_FA_ROTATE_RIGHT "  Redo step", "Ctrl+Y", false, canUndo) && canUndo)
 				chat.Redo();
+			if (!modelChat.allowed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("%s", modelChat.reason);
 		}
 		ImGui::Separator();
 		if (ImGui::MenuItem(ICON_FA_GEAR "  Settings..."))

@@ -21,6 +21,7 @@
 #include "GUI_RedSquirrelMascot.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "GUI_RedSquirrelGreyed.h"
 #include "RedSquirrelFolderPicker.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelUtf8.h"
@@ -1350,8 +1351,13 @@ namespace redsquirrel
 					showInAtlas(node.relPath);
 				if (RedSquirrelCapabilities::ChatPanel() && ImGui::MenuItem(ICON_FA_COMMENTS "  Ask about this file"))
 					chat.Prefill("Explain what " + node.relPath + " does and how it fits in.");
-				if (RedSquirrelCapabilities::Chat() && ImGui::MenuItem(ICON_FA_THUMBTACK "  Pin to chat"))
-					chat.PinFile(node.relPath);
+				{
+					const FeatureState pinToChat = RedSquirrelCapabilities::Check(Feature::Chat);
+					if (ImGui::MenuItem(ICON_FA_THUMBTACK "  Pin to chat", nullptr, false, pinToChat.allowed) && pinToChat.allowed)
+						chat.PinFile(node.relPath);
+					if (!pinToChat.allowed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+						ImGui::SetTooltip("%s", pinToChat.reason);
+				}
 				if (ImGui::MenuItem(ICON_FA_COPY "  Copy path"))
 					ImGui::SetClipboardText(node.relPath.c_str());
 				ImGui::EndPopup();

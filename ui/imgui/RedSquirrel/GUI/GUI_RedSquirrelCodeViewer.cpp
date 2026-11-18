@@ -18,6 +18,7 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "GUI_RedSquirrelGreyed.h"
 #include "RedSquirrelUiBackground.h"
 #include "GUI_RedSquirrelReviewKit.h"
 #include "RedSquirrelReviewBrief.h"
@@ -408,8 +409,9 @@ namespace redsquirrel
 
 		// The actions, right-aligned: measured first so the row ends at the panel's edge.
 		const bool withAtlasButton = showInAtlas && !go;
-		const bool withChat = RedSquirrelCapabilities::Chat();
-		const bool withHandoff = !withChat && RedSquirrelCapabilities::Handoff();
+		const FeatureState modelChat = RedSquirrelCapabilities::Check(Feature::Chat);   // shown always; greyed with the reason when off
+		const bool withChat = true;
+		const bool withHandoff = RedSquirrelCapabilities::Handoff();
 		const ImGuiStyle& style = ImGui::GetStyle();
 		const auto buttonWidth = [&](const char* label) { return (ImGui::CalcTextSize(label, nullptr, true).x + style.FramePadding.x * 2.0f); };
 		const char* const atlasLabel = ICON_FA_MAP "  Show in Atlas";
@@ -433,12 +435,16 @@ namespace redsquirrel
 		}
 		if (withChat)
 		{
-			if (ImGui::Button(askLabel))
+			BeginGreyed(modelChat);
+			if (ImGui::Button(askLabel) && modelChat.allowed)
 				chat.Prefill("Explain what " + tab.relPath + " does and how it fits in.");
+			EndGreyed(modelChat);
 			placeOnRow(0.0f);
-			if (ImGui::Button(pinLabel))
+			BeginGreyed(modelChat);
+			if (ImGui::Button(pinLabel) && modelChat.allowed)
 				chat.PinFile(tab.relPath);
-			if (ImGui::IsItemHovered())
+			EndGreyed(modelChat);
+			if (modelChat.allowed && ImGui::IsItemHovered())
 				ImGui::SetTooltip("Give this file to the chat as context");
 			placeOnRow(0.0f);
 		}
@@ -585,7 +591,7 @@ namespace redsquirrel
 		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
 		if (!tab.picked.Has())
 		{
-			TextColoredWrapped(muted, RedSquirrelCapabilities::Chat() ? "Click a line, or drag over several, to ask about them." : "Click a line, or drag over several, to copy them for an agent.");
+			TextColoredWrapped(muted, "Click a line, or drag over several, to copy them for an agent or ask about them.");
 			return;
 		}
 		const std::string range = tab.picked.first == tab.picked.last ? "line " + std::to_string(tab.picked.first)
@@ -601,8 +607,14 @@ namespace redsquirrel
 		ImGui::AlignTextToFramePadding();
 		TextColoredWrapped(muted, "%s", range.c_str());
 		ImGui::SameLine();
-		if (RedSquirrelCapabilities::Chat() && ImGui::Button((std::string(ICON_FA_COMMENTS "  Ask about ") + range).c_str()))
-			chat.Prefill("About " + tab.relPath + " " + range + ":\n```cpp\n" + pickedText() + "```\n");
+		{
+			const FeatureState askModel = RedSquirrelCapabilities::Check(Feature::Chat);
+			BeginGreyed(askModel);
+			if (ImGui::Button((std::string(ICON_FA_COMMENTS "  Ask about ") + range).c_str()) && askModel.allowed)
+				chat.Prefill("About " + tab.relPath + " " + range + ":\n```cpp\n" + pickedText() + "```\n");
+			EndGreyed(askModel);
+			ImGui::SameLine();
+		}
 		if (RedSquirrelCapabilities::Handoff())
 			CopyToAgentButton(theme, "##selectionAgent", "selection|" + tab.relPath + "|" + std::to_string(tab.picked.first) + "|" + std::to_string(tab.picked.last),
 				[path = tab.relPath, first = tab.picked.first, last = tab.picked.last]
@@ -846,8 +858,14 @@ namespace redsquirrel
 			Go(tab, "code:" + std::to_string(entry.line));
 		ImGui::SameLine();
 		const std::string question = "Explain what " + entry.name + " in " + tab.relPath + " does, who calls it and what can go wrong.";
-		if (RedSquirrelCapabilities::Chat() && Link(theme, "##ask", "Ask about it"))
-			chat.Prefill(question);
+		{
+			const FeatureState askModel = RedSquirrelCapabilities::Check(Feature::Chat);
+			BeginGreyed(askModel);
+			if (Link(theme, "##ask", "Ask about it") && askModel.allowed)
+				chat.Prefill(question);
+			EndGreyed(askModel);
+			ImGui::SameLine();
+		}
 		if (RedSquirrelCapabilities::Handoff() && Link(theme, "##copyForAgent", "Copy to agent"))
 		{
 			std::string context = entry.name + " in " + tab.relPath + ", lines " + std::to_string(entry.line) + "-" + std::to_string(entry.endLine) + "\n";
@@ -1360,10 +1378,12 @@ namespace redsquirrel
 			EndSectionCard();
 			EndCardColumns();
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(8.0f)));
-			if (RedSquirrelCapabilities::Chat() && PrimaryButton(theme, ICON_FA_COMMENTS "  Ask about this folder"))
+			const FeatureState askFolder = RedSquirrelCapabilities::Check(Feature::Chat);
+			if (PrimaryButton(theme, ICON_FA_COMMENTS "  Ask about this folder", askFolder.allowed) && askFolder.allowed)
 				chat.Prefill("Explain what the folder " + shownPath + " holds and how its parts fit together.");
-			if (RedSquirrelCapabilities::Chat())
-				ImGui::SameLine();
+			if (!askFolder.allowed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("%s", askFolder.reason);
+			ImGui::SameLine();
 			if (SecondaryButton(theme, ICON_FA_LINK "  Copy the path##copyFolderPath"))
 				ImGui::SetClipboardText(tab.relPath.c_str());
 		}
