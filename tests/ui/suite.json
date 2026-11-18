@@ -506,6 +506,14 @@
    ]
   },
   {
+   "name": "runapace",
+   "maker": "focus",
+   "tier": "full",
+   "limit": 180,
+   "frozen": false,
+   "purpose": "Settings > Run APACE starts only the configured program and stops it; Allow scripts is off by default and greys the Script step."
+  },
+  {
    "name": "smoke",
    "maker": "replay",
    "tier": "merge",
