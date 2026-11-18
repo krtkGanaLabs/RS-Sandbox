@@ -680,6 +680,12 @@ namespace redsquirrel
 				}
 				if (ImGui::CollapsingHeader(ICON_FA_PLAY "  Run", ImGuiTreeNodeFlags_DefaultOpen))
 				{
+					if (!connected)
+					{
+						bool shown = RedSquirrelCapabilities::ModelFlows();   // default shown: the chains stay visible, greyed
+						if (SwitchRow(theme, "##modelFlows", "Model chains", "Show the chains that run once a model is connected.", &shown))
+							RedSquirrelCapabilities::SetSetting("show_model_flows", shown ? "on" : "off");
+					}
 					DrawRun(theme, connected || !openNeedsModel);
 				}
 			}
