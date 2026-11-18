@@ -17,6 +17,12 @@ namespace redsquirrel::ado
 {
 	bool AdoWebReaderBuilt();
 
+	// The reader's rules, pure and always compiled so tests cover them on every build.
+	// AllowedNavigation: https on dev.azure.com or a Microsoft sign-in host (or about:blank); also applied to every redirect.
+	bool AllowedNavigation(const std::string& uri);
+	// The error for a read that answered something other than 200: 3xx is "signed out", never data.
+	std::string ReasonForStatus(int status);
+
 	class AdoWebReader
 	{
 	public:

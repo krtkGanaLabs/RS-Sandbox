@@ -227,6 +227,54 @@ TEST(AdoReader, BuildsWithoutTheSdk)
 	EXPECT_EQ(AdoWebReader::Start("unused", "Contoso-DevOps"), nullptr);
 }
 
+// What IT was told about the reader's reach: only the organisation and Microsoft's sign-in over https.
+TEST(AdoReaderRules, NavigationAllowsTheOrganisationAndSignInHosts)
+{
+	EXPECT_TRUE(AllowedNavigation("https://dev.azure.com/Contoso-DevOps/_apis/projects"));
+	EXPECT_TRUE(AllowedNavigation("https://DEV.AZURE.COM/Contoso-DevOps/"));
+	EXPECT_TRUE(AllowedNavigation("https://dev.azure.com:443/Contoso-DevOps/"));
+	EXPECT_TRUE(AllowedNavigation("https://login.microsoftonline.com/common/oauth2/authorize?client_id=1"));
+	EXPECT_TRUE(AllowedNavigation("https://login.microsoft.com/"));
+	EXPECT_TRUE(AllowedNavigation("https://login.live.com/"));
+	EXPECT_TRUE(AllowedNavigation("https://app.vssps.visualstudio.com/"));
+	EXPECT_TRUE(AllowedNavigation("https://autologon.microsoftazuread-sso.com/"));
+	EXPECT_TRUE(AllowedNavigation("about:blank"));
+}
+
+TEST(AdoReaderRules, NavigationRefusesEverythingElse)
+{
+	EXPECT_FALSE(AllowedNavigation("https://example.com/"));
+	EXPECT_FALSE(AllowedNavigation("http://dev.azure.com/Contoso-DevOps/"));
+	EXPECT_FALSE(AllowedNavigation("file:///C:/Windows/win.ini"));
+	EXPECT_FALSE(AllowedNavigation("ftp://dev.azure.com/"));
+	EXPECT_FALSE(AllowedNavigation("javascript:alert(1)"));
+	EXPECT_FALSE(AllowedNavigation(""));
+	EXPECT_FALSE(AllowedNavigation("https://dev.azure.com.evil.example/Contoso-DevOps/"));
+	EXPECT_FALSE(AllowedNavigation("https://evildev.azure.com/"));
+	EXPECT_FALSE(AllowedNavigation("https://evil.example/dev.azure.com/"));
+	EXPECT_FALSE(AllowedNavigation("https://dev.azure.com@evil.example/"));
+	EXPECT_FALSE(AllowedNavigation("https://login.microsoftonline.com.evil.example/"));
+	EXPECT_FALSE(AllowedNavigation("https://notlogin.live.com.example/"));
+}
+
+// A redirect is a navigation like any other: the browser asks AllowedNavigation for its target, so one off the list is cancelled.
+TEST(AdoReaderRules, RedirectToAnOffListHostIsRefused)
+{
+	EXPECT_TRUE(AllowedNavigation("https://login.microsoftonline.com/redirected"));
+	EXPECT_FALSE(AllowedNavigation("https://sso.evil.example/redirected"));
+	EXPECT_FALSE(AllowedNavigation("http://login.microsoftonline.com/redirected"));
+}
+
+// A 3xx to a read is the sign-in page in the way: reported as signed out, never as data.
+TEST(AdoReaderRules, RedirectReplyToAReadMeansSignedOut)
+{
+	for (const int status : { 300, 301, 302, 303, 307, 308, 399 })
+		EXPECT_NE(ReasonForStatus(status).find("signed out"), std::string::npos) << status;
+	EXPECT_TRUE(ReasonForStatus(404).empty());
+	EXPECT_TRUE(ReasonForStatus(500).empty());
+	EXPECT_TRUE(ReasonForStatus(299).empty());
+}
+
 namespace
 {
 	class AdoCoreTest : public ::testing::Test

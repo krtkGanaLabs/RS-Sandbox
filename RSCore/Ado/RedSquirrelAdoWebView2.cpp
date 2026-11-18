@@ -1,5 +1,50 @@
 #include "RedSquirrelAdoWebView2.h"
 
+#include <algorithm>
+#include <cctype>
+
+namespace redsquirrel::ado
+{
+	namespace
+	{
+		std::string Lower(std::string text)
+		{
+			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			return text;
+		}
+
+		std::string Host(const std::string& uri)
+		{
+			const std::string prefix = "https://";
+			if (Lower(uri).rfind(prefix, 0) != 0)
+				return {};
+			const std::size_t end = uri.find_first_of("/?#:", prefix.size());
+			return Lower(uri.substr(prefix.size(), end == std::string::npos ? std::string::npos : end - prefix.size()));
+		}
+
+		bool HostIs(const std::string& host, const std::string& domain)
+		{
+			return (host == domain || (host.size() > domain.size() && host.compare(host.size() - domain.size() - 1, std::string::npos, "." + domain) == 0));
+		}
+	}
+
+	// Where the browser may go: the organisation and Microsoft's sign-in. Everything else is cancelled.
+	bool AllowedNavigation(const std::string& uri)
+	{
+		if (uri == "about:blank")
+			return true;
+		const std::string host = Host(uri);
+		return (host == "dev.azure.com" || HostIs(host, "vssps.visualstudio.com") || HostIs(host, "login.microsoftonline.com") ||
+		        HostIs(host, "login.microsoft.com") || HostIs(host, "login.live.com") || HostIs(host, "microsoftazuread-sso.com"));
+	}
+
+	// The reason given for a read that did not answer 200: a 3xx means the sign-in redirected the read, so signed out.
+	std::string ReasonForStatus(int status)
+	{
+		return (status >= 300 && status < 400 ? "signed out: sign in to Azure DevOps from the Merge view" : "");
+	}
+}
+
 #if defined(_WIN32) && defined(RS_HAVE_WEBVIEW2)
 
 #ifndef NOMINMAX
@@ -52,36 +97,6 @@ namespace redsquirrel::ado
 			std::string narrow(static_cast<std::size_t>(length > 0 ? length - 1 : 0), '\0');
 			WideCharToMultiByte(CP_UTF8, 0, text, -1, narrow.data(), length, nullptr, nullptr);
 			return narrow;
-		}
-
-		std::string Lower(std::string text)
-		{
-			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
-			return text;
-		}
-
-		std::string Host(const std::string& uri)
-		{
-			const std::string prefix = "https://";
-			if (Lower(uri).rfind(prefix, 0) != 0)
-				return {};
-			const std::size_t end = uri.find_first_of("/?#:", prefix.size());
-			return Lower(uri.substr(prefix.size(), end == std::string::npos ? std::string::npos : end - prefix.size()));
-		}
-
-		bool HostIs(const std::string& host, const std::string& domain)
-		{
-			return (host == domain || (host.size() > domain.size() && host.compare(host.size() - domain.size() - 1, std::string::npos, "." + domain) == 0));
-		}
-
-		// Where the browser may go: the organisation and Microsoft's sign-in. Everything else is cancelled.
-		bool AllowedNavigation(const std::string& uri)
-		{
-			if (uri == "about:blank")
-				return true;
-			const std::string host = Host(uri);
-			return (host == "dev.azure.com" || HostIs(host, "vssps.visualstudio.com") || HostIs(host, "login.microsoftonline.com") ||
-			        HostIs(host, "login.microsoft.com") || HostIs(host, "login.live.com") || HostIs(host, "microsoftazuread-sso.com"));
 		}
 
 		std::string Source(ICoreWebView2* webView)
@@ -290,7 +305,7 @@ namespace redsquirrel::ado
 						response->get_StatusCode(&status);
 						if (status != 200)
 						{
-							Finish({ status, {}, status >= 300 && status < 400 ? "signed out: sign in to Azure DevOps from the Merge view" : "" });
+							Finish({ status, {}, ReasonForStatus(status) });
 							return S_OK;
 						}
 						contentPending = true;
