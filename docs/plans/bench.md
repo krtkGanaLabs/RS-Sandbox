@@ -1,6 +1,6 @@
 # Bench: one-click parallel build and test inside RedSquirrel
 
-Status: planned. The acceptance walk `tests/ui/bench.rsui` (frozen, merge tier, maker focus) is written before the code.
+Status: built (core `RSCore/Bench/`, the Bench tab in Tests, settings `bench_*`, tests `RedSquirrelBenchTests.cpp`). The acceptance walk `tests/ui/bench.rsui` (frozen, merge tier, maker focus) is written before the code.
 Builds on `nightly.md` (the real plan, gtest suites, the report format and store), `triage.md` and `bisect.md` (they read the report Bench writes) and
 `nightlysummary.md`. Threading rules: `RedSquirrel_ThreadingModel.md` (no IO on the UI thread, results as a `Snapshot<T>`).
 

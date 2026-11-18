@@ -1,5 +1,7 @@
 # Hooking RedSquirrel into APACE
 
+Status: the host stub and the hosted-assistant class exist. Running inside APACE is part of Phase 2 and needs APACE's own build; it is not in the Phase 1 zip.
+
 RedSquirrel runs inside another ImGui program the same way it runs on its own. The host keeps its window, its frame, its menu bar and its dock space. RedSquirrel adds its windows and one menu.
 
 ## What the host links
@@ -42,4 +44,4 @@ assistant.DrawWindows();
 
 ## Later: guardrails inside APACE
 
-The MCP server (`rs mcp`) and its checks (the read-only tool list, motion gating, approvals that only a person can give, and rejecting CR/LF/NUL in arguments) live in RSCore. For APACE to use them for its own AI features, they would move into a small library that the host calls directly. That work is listed in `../RedSquirrel_SourceOfTruth.md`.
+The MCP server (`rs mcp`) and its checks (the read-only tool list, motion gating, approvals that only a person can give, and rejecting CR/LF/NUL in arguments) live in RSCore. For APACE to use them for its own AI features, they would move into a small library that the host calls directly. That work is listed in `../design/RedSquirrel_SourceOfTruth.md`.

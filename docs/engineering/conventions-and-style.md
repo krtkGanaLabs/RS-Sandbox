@@ -11,7 +11,7 @@
 - Descriptive names, not single letters (`turns`, not `k`).
 - Computed returns are parenthesised: `return (a + b);`. Plain values stay bare: `return 0.0;`, `return target;`.
 - Comments say why, in a short line; not what the code does.
-- Offline by default: no network in core modules except the provider modules (4f1177c).
+- Offline by default: no network in core modules except the provider modules and the Azure DevOps reader, each behind its own build option or mode (4f1177c). Nothing in RedSquirrel listens on a port.
 
 ## ImGui rules
 - Pop every pushed style or colour before `End()`; never leave a push open across an early return.
@@ -35,7 +35,7 @@ Pages are built from shared blocks so every place looks and spaces the same. Blo
 - Spacing: 4, 8, 12, 16 and 24 px (scaled).
 - Radius: 10 for cards, 8 for buttons and segments, 12 for chips.
 - Colours: background, rail, panel, card, line, text, muted and faint; state colours ok, warn, bad and info. Tinted fills are the accent at about 16 to 22 percent alpha.
-- Accent per place: Git violet, Tests green, Home orange, Code blue, PR purple, Flows teal, Memory yellow, Ask light blue, Settings muted. A block takes the accent from the theme the place passes in.
+- Accent per place: Git violet, Tests green, Home orange, Code blue, PR purple, Chains teal, Jobs coral, Memory yellow, Ask light blue, Settings muted. A block takes the accent from the theme the place passes in.
 - Text sizes stay on the `TextRole` scale; no new sizes.
 
 **Blocks**
@@ -62,9 +62,9 @@ Pages are built from shared blocks so every place looks and spaces the same. Blo
 `<type>(<scope>): <summary>`, types feat, fix, refactor, test, docs, chore (plus build, perf, style seen in the log). Short imperative subject in English, one logical change per commit, no attribution lines, no colleague names in the repository. See [changes](../changes/README.md).
 
 ## Cross-platform and MSVC hygiene
-The code is built and tested on Linux first, then on Windows with MSVC, so keep to what both accept:
+The code is built and tested on Windows with MSVC, and the portable parts also on Linux, so keep to what both accept:
 - No `sscanf` for links and positions (98158ff); no `std::regex::multiline` (bf2535d); long string literals split below MSVC's 16 KB limit (5167070).
 - Include the headers MSVC needs (72306c3); guard Windows macros and read the environment with `_dupenv_s` under `/WX` (714bf44); do not name locals like members (C4457, C4458: 0ced789).
 - Start `.cmd` and `.bat` tools through `cmd.exe` (e39f353); write fixtures in binary mode so line ends survive (76cbb71).
-- Every MSVC target is compiled with `/utf-8`, so source files with non-ASCII text read the same everywhere (8ef8420).
+- Every MSVC target is compiled with `/utf-8`, so source files with non-ASCII text read the same everywhere (5ccdd90).
 - Windows-only code sits behind guards; Linux and macOS use libcurl and the default browser (bc8634a, 7950645).

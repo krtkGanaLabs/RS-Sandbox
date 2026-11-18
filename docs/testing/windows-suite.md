@@ -10,8 +10,8 @@ A tier runs its own scripts and those of the tiers below it.
 
 | Tier | When | What |
 |---|---|---|
-| fast | on each merge batch | about six scripts covering Home, Code, PR, Git, Flows and GEAR; under 5 minutes in total |
-| merge | on each merge batch, after fast | the pages most merges touch: PR checks, branch update, flow editor, integration, focus pages, guidelines |
+| fast | on each merge batch | about six scripts covering Home, Code, PR, Git, Chains and GEAR; under 5 minutes in total |
+| merge | on each merge batch, after fast | the pages most merges touch: PR checks, branch update, chain editor, integration, focus pages, guidelines |
 | full | at integration points | every other script on the llama repository and the fixtures |
 | nightly | every night | everything, plus the world scripts (the demo world), the freeze probe `hangprobe`, and the scale run (see below) |
 
@@ -54,7 +54,7 @@ own `allow freeze` before it. Put new wait/lock/IO code on the UI thread in a `S
 
 ## Golden screenshots
 
-A script can compare the screen with a picture the owner accepted:
+A script can compare the screen with a picture a person accepted:
 
     expect screenshot "home-start" tolerance=1 mask=240,60,1340,170;240,560,1340,420
 
@@ -87,8 +87,7 @@ Never accept blindly. A golden taken from a broken screen makes the broken scree
 picture was looked at one by one. Goldens come from the Windows run, with the same window size, theme and fixture repository as the suite uses; a
 picture made on another machine setup will differ in fonts and spacing.
 
-Status: the start page, the flow editor canvas and the Git history have `expect screenshot` steps; their masks are a first guess and need
-adjusting after the first run.
+Status: the start page, the chain editor canvas and the Git history have golden pictures. The chain editor canvas golden was re-accepted on 2026-11-18 after the Chain wording change, and the Git history golden was re-taken with the ages, the fetch chip and "Fetched origin" masked.
 
 ## Failures that must be loud
 
@@ -107,6 +106,8 @@ adjusting after the first run.
 5. Report FLAKY (fail, then pass on rerun) by test name in the result.
 6. A `scale` action for the nightly tier (see "Scale run"): generate the repository, run `RSScaleTests` with `REDSQUIRREL_SCALE_REPO` set, delete the
    repository, and fail the night when the test fails. Until it exists, `python tools/queue/suite_requests.py nightly --notes` prints the steps as comments.
+
+Status (2026-11-18): the `world` and `self` makers exist and the world scripts run in the queue. A hang guard kills a test that is silent for 150 seconds as HUNG and the shard goes on. The other items were not re-checked against the watcher for this page.
 
 ## Scale run
 

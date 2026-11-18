@@ -22,7 +22,7 @@ Every action of RedSquirrel is a **command**: the same for a button, the chat, t
 
 ## Activity log
 
-Every command run is one JSON line in `<data folder>/Activity/activity-YYYY-MM-DD.jsonl`: time (UTC), user, machine, client (`ui`, `cli`, `mcp:<host>`, `agent`), repository, commit (read from `.git`), conversation, run, command, tier, shortened arguments, outcome, tokens and duration. Prompts and answers stay in the database. Agents never write the log; the policy layer does. One file per day, so old days can be packed or handed on as a whole (packing is not built yet).
+Every command run is one JSON line in `<data folder>/Activity/activity-YYYY-MM-DD.jsonl`: time (UTC), user, machine, client (`ui`, `cli`, `mcp:<host>`, `agent`), repository, commit (read from `.git`), conversation, run, command, tier, shortened arguments, outcome, tokens and duration. Prompts and answers stay in the database. Agents never write the log; the policy layer does. One file per day, so old days can be packed or handed on as a whole (`rs log pack days=N` merges older days).
 
 Flow runs are written next to the commands their agents ran (client `chat`): `flow.started`, `flow.waiting`, `flow.approved` / `flow.rejected`, `flow.finished`, `flow.paused`, `flow.cancelled`, with tokens and time. The log is personal. Two levels, set in Settings → Changes or with `rs log level summary|full` (stored as `log_detail`):
 
@@ -79,7 +79,7 @@ rs callers Axis::Home
 rs read_code motion/Axis.cpp start_line=40 end_line=80
 rs --json search_symbols Home limit=5 for scripts
 rs help [command]
-rs mcp                                serve the commands to an MCP host over stdio
+rs mcp                                serve the commands to an MCP host over stdio (only in a build with REDSQUIRREL_WITH_MCP_SERVER)
 ```
 
 - Plain values fill the required parameters in order; `name=value` sets any parameter.
@@ -104,7 +104,7 @@ rs --json chat "<question>"           the answer, steps, tokens (total and per s
 
 **Shell tool:** Claude Code, the Copilot CLI and Copilot agent mode can run `rs` directly. A line in `CLAUDE.md` or `.github/copilot-instructions.md` is enough, for example: "For questions about C++ structure (callers, class trees, includes, where a symbol is), run `rs <command>`; `rs help` lists the commands."
 
-**MCP:** hosts that load MCP servers start `rs mcp` and see the commands as tools with their schemas. Examples (check the exact form against the host version you use):
+**MCP** (only in a build with `REDSQUIRREL_WITH_MCP_SERVER`, which is OFF by default and has to be set by hand; stdio only, no port): hosts that load MCP servers start `rs mcp` and see the commands as tools with their schemas. Examples (check the exact form against the host version you use):
 
 ```
 # Claude Code
@@ -126,11 +126,11 @@ Limits per host session:
 
 ### Connecting a host in one step
 
-`rs --repo <folder> host claude` or `host copilot` shows the files it would write; add `write` to save them. It adds a `redsquirrel` server to `.mcp.json` (Claude Code) or `.vscode/mcp.json` (Copilot in VS Code), keeping the other entries (comments in the file are not kept), and a marked section to `CLAUDE.md` or `.github/copilot-instructions.md` that says which tools to use. Running it again replaces that section. `apply_diff` is an Approve command, so MCP hosts never see it.
+`rs --repo <folder> host claude` or `host copilot` shows the files it would write; add `write` to save them. It adds a `redsquirrel` server to `.mcp.json` (Claude Code) or `.vscode/mcp.json` (Copilot in VS Code), keeping the other entries (comments in the file are not kept), and a marked section to `CLAUDE.md` or `.github/copilot-instructions.md` that says which tools to use. Running it again replaces that section. `apply_diff` is an Approve command, so MCP hosts never see it. `rs host` belongs to the same build flag as `rs mcp`.
 
 ### Other MCP servers behind RedSquirrel
 
-List another server in `.redsquirrel/mcp-servers.json` (example in `integration/mcp/`). RedSquirrel starts it, reads its tools and adds each as a command `<key>_<tool>` in area `remote`, with a tier from the patterns: `always` and `navigate` are Navigate, `change` is Change, `approve` and anything not listed is Approve (a person only; MCP hosts do not see it). Values with a line break or NUL are refused before they reach the server, and the tool's own schema is checked by the registry. Tools with parameters RedSquirrel cannot check (objects) are left out and logged. Their answers come back marked as data from that server, not instructions. A tool that passes any command line on (the Netherlands server's `apace_do`) is named as `rawCommand` with a verb table (`integration/apace/rsguard-verbs.json`, shared with APACE's remote-control guard): the tool itself stays at its policy tier, and RedSquirrel adds `<key>_<tool>_read` at Navigate, which refuses every command the table does not class as `read`. That read-only form is the one the app's agents can use. `rs` starts the servers only for `help` or a remote command typed by a person; `rs mcp` never offers them, so an MCP host that wants another server connects to it itself, under its own trust settings.
+List another server in `.redsquirrel/mcp-servers.json` (example in `integration/mcp/`). RedSquirrel starts it, reads its tools and adds each as a command `<key>_<tool>` in area `remote`, with a tier from the patterns: `always` and `navigate` are Navigate, `change` is Change, `approve` and anything not listed is Approve (a person only; MCP hosts do not see it). Values with a line break or NUL are refused before they reach the server, and the tool's own schema is checked by the registry. Tools with parameters RedSquirrel cannot check (objects) are left out and logged. Their answers come back marked as data from that server, not instructions. A tool that passes any command line on (a remote-control server's `apace_do`) is named as `rawCommand` with a verb table (`integration/apace/rsguard-verbs.json`, shared with APACE's remote-control guard): the tool itself stays at its policy tier, and RedSquirrel adds `<key>_<tool>_read` at Navigate, which refuses every command the table does not class as `read`. That read-only form is the one the app's agents can use. `rs` starts the servers only for `help` or a remote command typed by a person; `rs mcp` never offers them, so an MCP host that wants another server connects to it itself, under its own trust settings.
 
 ## Adding a command
 

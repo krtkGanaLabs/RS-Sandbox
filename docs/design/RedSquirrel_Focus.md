@@ -25,7 +25,7 @@ Contract: `RSCore/Git/RedSquirrelFocus.h`. Acceptance tests: `RSCore/Tests/RedSq
 1. Only explicit picks and opening an item change the focus.
 2. Every page shows exactly the focus branch or PR; the header chip shows it with ✕.
 3. PullRequest: branch = source, base = target.
-4. Context (Copy to agent, flows, Ask, the model) is built only from the focus; same focus and version give identical text.
+4. Context (Copy to agent, chains, Ask, the model) is built only from the focus; same focus and version give identical text.
 5. Files = `git diff --name-only <base>...<branch>`, commits = `git log <base>..<branch>`; the base is
    `origin/<target>` when it exists.
 6. A focus branch that is not checked out is read with `git show`; a note says it is not checked out.

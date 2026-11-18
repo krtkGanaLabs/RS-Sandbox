@@ -1,3 +1,5 @@
+> History: kept for reference, superseded by [status](../STATUS.md), [phases](../phase1/README.md) and the [APACE hook](../engineering/10-apace-hook.md) page. The version table stops at 0.9.10 and the open issues are from that time. RedSquirrel is for internal development only; running inside APACE is part of Phase 2 and is not in the Phase 1 build.
+
 # RedSquirrel ↔ APACE: master file for the merge
 
 Read this first in any chat that works between the workstation, the work laptop and APACE. Update it whenever we connect

@@ -1,3 +1,5 @@
+> History: kept for reference. This tracker is a snapshot of the first 438 commits (2026-11-06 to 2026-11-09). Later work is in [changes](../changes/README.md) and [releases](../changes/releases.md); [status](../STATUS.md) is current.
+
 # RedSquirrel tracker
 
 Every commit since the start, 438 in all, from `cfe583f` (2026-11-06) to `39054ca` (2026-11-09). Generated from git by `tools/tracker/tracker.py` (`python tools/tracker/tracker.py . docs/progress/RedSquirrel_Tracker.md`); the Windows column is then filled in by hand, so regenerate before ticking, not after.

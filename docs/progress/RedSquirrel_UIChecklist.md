@@ -1,13 +1,13 @@
 # RedSquirrel – UI checklist
 
-One line per element. **Placed** = in the right spot and lined up with its neighbours. **Works** = its function is wired to RSCore (offline) or waits for Phase 2 (connected).
+One line per element. **Placed** = in the right spot and lined up with its neighbours. **Works** = its function is wired to RSCore (offline) or is greyed out in Phase 1 and waits for Phase 2.
 "Linux shot" = checked in the Linux screenshot harness; Windows is the hand check from `RedSquirrel_WindowsTest.md`.
 
 Rules for every panel: no scrollbars (the wheel scrolls what's under the mouse, Shift+wheel sideways); every sentence wraps at its panel or card edge; card titles show their last part with the full name on hover; switches for on/off, capsules for choices.
 
 | Element | Placed | Works | Linux shot | Windows |
 |---|---|---|---|---|
-| **Header** – Home/back/forward capsule (Home in squirrel orange) · places Atlas/PR/Memory centred · mode chip, counts, Flows, View, Settings | ✓ | ✓ | ✓ | ☐ |
+| **Header** – Home/back/forward capsule (Home in squirrel orange) · places Atlas/PR/Memory centred · mode chip, counts, Chains, View, Settings | ✓ | ✓ | ✓ | ☐ |
 | **Home** – full window, squirrel, greeting, search, repositories, Go to, Continue | ✓ | ✓ | ✓ | ☐ |
 | **Navigator** – Chats/Files/Projects, repo card, branch row, Solution/Folders tree, archived switch | ✓ | ✓ | ✓ | ☐ |
 | **Companion** – corner slot, phase chip, aura per phase, signals | ✓ | ✓ | ✓ | ☐ |
@@ -26,11 +26,11 @@ Rules for every panel: no scrollbars (the wheel scrolls what's under the mouse, 
 | **Autosave** – line under the Memory tree, survives restart | ✓ | ✓ | ✓ | ☐ |
 | **rs-html pages** – model or agent pages in rs-html v1 drawn as cards on the 12-column grid (wide, half, small), what the schema does not allow taken out and named; `.html` files in the reader through the same schema; team page groups on the Atlas home; file icons and colours by type | ✓ | ✓ | ✓ | ☐ |
 | **PR Merge / Board / story (Azure DevOps)** – PR head with state, readiness and auto-complete chips; reviewer avatars with vote badges; policy rows; thread cards with status pills, indented replies, show resolved; work item cards with type colour; board columns with counts and only mine; story page with description, acceptance criteria, development links and parent; thread bubbles on the diff and back | ✓ | ✓ (copy and demo) | ✓ | ☐ |
-| **Tests window** – sessions, suites and tests with trust; Approve, Run, Update from its flow; last run's step log and report folder; statistics; bench environment shown; nightly line; Add samples; Import from clipboard | ✓ | ✓ | ✓ | ☐ |
+| **Tests window** – sessions, suites and tests with trust; Approve, Run, Update from its chain; last run's step log and report folder; statistics; bench environment shown; nightly line; Add samples; Import from clipboard | ✓ | ✓ | ✓ | ☐ |
 | **Windows check in the PR panel** – the latest windows-check run for the branch's commit: status, counts, failures | ✓ | ✓ | – | ☐ |
 | **Pages from agents** – ui/show_html pages as HTML cards (Drey): free layout, tables, inline SVG drawn as shapes in the theme's colours, Copy, links to files and Atlas pages | ✓ | ✓ | ✓ | ☐ |
-| **Flows page** – sections that fold, ready-made flows (Git, Search, Atlas, Memory, Set up, Checks), right-click menu shaped like a node (steps and ready-made flows), Subflow steps (double-click opens), branch list in the Run box, offline flows from the chat's mode pill | ✓ | ✓ (offline flows) | ✓ | ☐ |
-| **Flows editor** – nodes with kind line, elbow links, Tidy, Save for me / team | ✓ | ✓ | ✓ | ☐ |
+| **Chains page** – sections that fold, ready-made flows (Git, Search, Atlas, Memory, Set up, Checks), right-click menu shaped like a node (steps and ready-made flows), Subflow steps (double-click opens), branch list in the Run box, offline flows from the chat's mode pill | ✓ | ✓ (offline flows) | ✓ | ☐ |
+| **Chains editor** – nodes with kind line, elbow links, Tidy, Save for me / team | ✓ | ✓ | ✓ | ☐ |
 | **Settings page** – Mode & Git, Changes, Appearance, Usage; switches on one edge | ✓ | ✓ | ✓ | ☐ |
 | **Settings → Models / Keys / Local model** | ✓ | Phase 2 | ✓ | ☐ |
 | **Atlas written by a model** – one-time question, one call for the whole repository, Wide/Half/Small cards, file text on open when stale, hidden where empty | ✓ | ✓ (call path unit-tested; live model on Windows) | ✓ | ☐ |

@@ -19,7 +19,7 @@ It comes in three forms that share one core:
 
 | Form | For whom | What it is |
 | --- | --- | --- |
-| Desktop app | People | A Dear ImGui window: the Atlas, the chat, the PR review, Memory, Flows |
+| Desktop app | People | A Dear ImGui window: the Atlas, the chat, the PR review, Memory, Chains |
 | APACE plugin | People inside APACE | The same windows, drawn inside the host application |
 | `rs` and `rs mcp` | Scripts and agents | The same commands on the command line, and as tools for Claude or Copilot |
 
@@ -31,21 +31,21 @@ flowchart LR
   Commands --> Plugin[APACE plugin]
   Commands --> Cli[rs command line]
   Commands --> Mcp[rs mcp for agents]
-  Model[Model, when connected] -.-> Commands
+  Model[Model, Phase 2] -.-> Commands
 ```
 
 ## Status at a glance
 
 | Part | Status | Tests |
 | --- | --- | --- |
-| Index and command list (RSCore) | <span style="color:green">**working**</span> | 184 unit tests |
-| Window (Atlas, PR, Memory, Flows, chat) | <span style="color:green">**working**</span>, Windows hand test <span style="color:orange">to do</span> | 66 unit tests, screenshot harness |
+| Index and command list (RSCore) | <span style="color:green">**working**</span> | 1326 unit tests |
+| Window (Atlas, PR, Memory, Chains, chat) | <span style="color:green">**working**</span>, on Windows | 120 unit tests, 71 click scripts, golden pictures |
 | Offline meaning search | <span style="color:green">**working**</span>, 95% right on generated questions | 3 rounds, 277 questions |
 | Import, notes and team pages | <span style="color:green">**working**</span> | unit tests, smoke tested on this repository |
-| Flows: ready-made library, Subflow, flow commands | <span style="color:green">**working**</span> | unit tests, every built-in flow checked, run on this repository |
-| First live model call | <span style="color:orange">**next**</span> | - |
-| APACE plugin | <span style="color:orange">**next**</span>, one file at a time | - |
-| RS Guard | <span style="color:gray">planned</span> | - |
+| Chains: ready-made library, Subflow, flow commands | <span style="color:green">**working**</span> | unit tests, every built-in chain checked, run on this repository |
+| First live model call | <span style="color:gray">Phase 2, after IT approval</span> | - |
+| APACE plugin | <span style="color:gray">Phase 2</span>, needs APACE's own build | - |
+| RS Guard | <span style="color:gray">planned, Phase 2</span> | - |
 
 ## Where it came from
 
@@ -120,7 +120,7 @@ same list serves the app, the agents inside flows, the `rs` command line and `rs
 - **Local models are optional**: a local server can take the small jobs on the PC (a title in under 50 ms on a mid-range
   graphics card). Shipped models must come from a European or US source under an open licence.
 
-## Flows: work as a picture
+## Chains (flows in the files): work as a picture
 
 Longer jobs (answer a question, build a change, review a branch) are **flows**: small graphs of steps drawn in a node
 editor, where each step is a command, a model agent, or a person approving.
@@ -137,12 +137,12 @@ flowchart LR
 
 - Runs survive closing the app, can be paused after a step and carried on later, and take steering notes while they run.
 - Changes land on their own branch (`llmgen/`) or are left uncommitted for Visual Studio, so Undo is always possible.
-- Flows that need no model run offline. Model steps show the headers and footers they will send, so nothing is hidden.
+- Chains that need no model run offline. Model steps show the headers and footers they will send, so nothing is hidden.
 - Teams save flows in the repository (`.redsquirrel/flows`); people keep their own in their data folder.
 - **Ready-made flows, by section.** Git read only (pull request review, what a branch changed, the working copy,
   getting up to date), Git changes (a local review branch for a pull request, after an approval), Search (text only,
   names, meaning only, and everything together), Atlas and wiki, Memory, Set up and Checks. None needs a model.
-- **Flows inside flows.** A Subflow step runs another flow as one step, so a set-up flow is a few steps that each
+- **Chains inside chains.** A Subflow step runs another chain as one step, so a set-up chain is a few steps that each
   hold a flow. Steps inside cannot wait for a person, so approvals stay in the outer flow.
 - **Changes wait for a person.** A step that changes the repository (a branch, a commit, a note) refuses to run
   until an approval before it was given, and the flow check finds any path to such a step without one.
@@ -231,7 +231,7 @@ The interface was rebuilt several times, each time simpler. The decisions that s
   shapes ("who calls X", "what breaks if I change X", "where is X handled") turns a question into a command; a ranker
   that knows how names are built (`ResetHoming` is "reset" and "homing") answers the rest by meaning. Answers come
   back as the same cards as everywhere else.
-- **Keyword requests.** "Get me the details of user story 1054" or "fetch branch timing" drops the filler words and
+- **Keyword requests.** "Get me the details of user story 1234" or "fetch branch timing" drops the filler words and
   acts on the keyword: branches, work items, files, classes.
 - **Teach a question.** A question nobody taught it can be taught once and saved to a personal phrasebook; a team
   phrasebook can live in the repository.
@@ -268,9 +268,7 @@ The interface was rebuilt several times, each time simpler. The decisions that s
 ## How the work is done
 
 - **One logical change per commit**, written as `<type>(<scope>): <summary>`, without attribution lines.
-- **Tests at three levels**: unit tests for the core (184) and the window's logic (66); a screenshot harness that draws
-  the window without a graphics card, used to check every change visually; and a hand test on Windows, still to do for
-  most of the window.
+- **Tests at three levels**: unit tests for the core (1326) and the window's logic (120); click scripts that play the real app on Windows (71 scripts, with freeze watch and golden pictures); and a short hand test on the laptop.
 - **One writer at a time** on the working copy; the command-line agent works in its own worktree.
 - **A tracker of every commit** since the start, with its area, its tests, whether it was seen in the screenshot
   harness and whether it still needs the Windows hand check, generated from the history by `tools/tracker/tracker.py`.
@@ -285,9 +283,9 @@ The interface was rebuilt several times, each time simpler. The decisions that s
 - [x] Import path, notes and team pages
 - [x] Richer pages and the note editor
 - [x] HTML pages through rs-html, team page groups, file types
-- [ ] Merge the Drey HTML viewer (litehtml) for HTML outside the schema
-- [ ] The Windows build and hand test of the latest window changes
-- [ ] The first live model call from the app (Claude, Copilot, M365 Copilot through Copy for agent)
+- [x] The Drey HTML viewer (litehtml) for HTML outside the schema (build option `REDSQUIRREL_WITH_DREY`)
+- [x] The Windows build and the Windows test suite
+- [ ] The first live model call from the app (Phase 2, after IT approval; Copy to agent works today)
 - [x] A library of ready-made flows, a Subflow step, and flow commands so agents can write and check flows
-- [ ] The APACE hooks and the first setup inside APACE, one file at a time
+- [ ] The APACE hooks and the first setup inside APACE (Phase 2)
 - [ ] RS Guard's verb table agreed with the team that owns the remote control

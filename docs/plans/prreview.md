@@ -1,6 +1,6 @@
-# PR review job (Phase 3, step 4)
+# PR review job (agent engine, step 4)
 
-Status: design only. Nothing here is built. The acceptance walk `tests/ui/prreview.rsui` (frozen, merge tier) is written before the code.
+Status: built (job `RSCore/Agent/RedSquirrelReviewJob.*`, eval `RSCore/Eval/RedSquirrelReviewEval.*`, the Review eval tab in Tests). Not built: model-made findings, API findings, posting findings to Azure DevOps, and review of a PR from another repository. The acceptance walk `tests/ui/prreview.rsui` (frozen, merge tier) is written before the code.
 Builds on `agentpacket.md` (packet, result intake), `agentbranch.md` (agent branch, commit cards), `agentjobs.md` (runner, budgets, journal, Jobs place)
 and `agenttools.md` (read tools, sandbox, targeted tests).
 

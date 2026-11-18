@@ -1,6 +1,6 @@
 # Local model plumbing (Phase 2)
 
-Status: design, written before any code. The acceptance walk is `tests/ui/localmodel.rsui` (frozen).
+Status: built as described under "As built". In Phase 1 the local model settings are greyed out with a reason. The in-process llama.cpp provider and `llama-server` as a test-only option come in Phase 2, after IT approval. The acceptance walk is `tests/ui/localmodel.rsui` (frozen).
 
 ## What exists, and stays
 

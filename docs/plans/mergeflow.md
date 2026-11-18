@@ -1,4 +1,4 @@
-# Merge agent branch: a nested flow (Phase 3, step 5b)
+# Merge agent branch: a nested flow (agent engine, step 5b)
 
 Status: step 5b built (merge tools, Merge agent branch preset, Run flow extensions, Confirm card, scripted fixtures). A nested flow that waits is realized as a blocking Confirm on the job's Background thread, not a resumable stack. The acceptance walk `tests/ui/mergeflow.rsui` (frozen, merge tier) is written before the code.
 Builds on `agentbranch.md` (agent branch, worktree, commit cards), `agentjobs.md` (runner, budgets, journal), `agenttools.md` (tools, sandbox)

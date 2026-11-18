@@ -1,12 +1,12 @@
-# Auto mode for Task jobs (Phase 3, step 7)
+# Auto mode for Task jobs (agent engine, step 7)
 
 Status: built (core: RSCore/Agent/RedSquirrelAgentJobRun.* and RedSquirrelAgentJobs.*; UI: GUI_RedSquirrelJobs.*, GUI_RedSquirrelAgentBranch.*; tests: RedSquirrelAgentAutoModeTests.cpp). The acceptance walk `tests/ui/automode.rsui` (frozen, merge tier) is written before the code.
 Builds on `agentjobs.md` (runner, budgets, journal, escalation), `agentbranch.md` (agent branch, commit cards, confirm card) and `mergeflow.md`
 (the nested Merge agent branch flow and its final Confirm).
 
 ## The idea
-Today a Task job runs step by step: after every step's commit the job waits on a confirm card ("Step 2 of 3 done", Continue / Stop here). The owner
-asked for "auto later: does it all and then checks with the user". Auto mode removes the **between-step confirm** and nothing else. The job still
+Today a Task job runs step by step: after every step's commit the job waits on a confirm card ("Step 2 of 3 done", Continue / Stop here). The wish is
+"auto later: does it all and then checks with the user". Auto mode removes the **between-step confirm** and nothing else. The job still
 plans, works, checks and retries the same way, still makes one commit per logical step on the agent branch only, spends the same budgets and writes the
 same journal. At the end the person reviews all commits at once. Step by step stays the default everywhere.
 

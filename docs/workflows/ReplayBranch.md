@@ -5,7 +5,7 @@ history rewrite), a plain rebase or merge replays or conflicts on changes that a
 your own commits, oldest first, onto a new branch made from the server's `master`, and leaves your old branch untouched.
 
 RedSquirrel does this in **Git › Update branch** (the Git place on the rail; also reachable from your branch on
-**PR › Home**), and as two flows under **Flows › Git, changes**: *Replay branch (guided)* and *Replay branch (with setup)*.
+**PR › Home**), and as two chains under **Chains › Git, changes**: *Replay branch (guided)* and *Replay branch (with setup)*.
 The Git place's **Overview** shows the base it found (the upstream, `origin/HEAD`, then `main`, `master` or `develop`) and
 the backup branches; **Branches** can delete a local `backup/` branch after a confirm, never a remote branch.
 
@@ -74,14 +74,14 @@ A repository can describe its own replay in `.redsquirrel/replay.json` (shared w
 Build and test commands are a program and its arguments, never a shell line. A conflict rule proposes a side for the
 files it matches; a person still confirms it.
 
-## The flows
+## The chains
 
-- **Replay branch (guided)** needs no setup: the steps as plain flow steps, a question at each judgment point (which
+- **Replay branch (guided)** needs no setup: the steps as plain chain steps, a question at each judgment point (which
   commits to skip; resolve the conflicts, then continue or abort) and an approval before the first write and before the
   new branch.
 - **Replay branch (with setup)** reads the setup, applies its conflict rules, and after verifying runs its build and
-  tests behind an approval. It has a *Proposal* step where a connected model may propose the commits to skip; the person
+  tests behind an approval. It has a *Proposal* step where a model may propose the commits to skip (greyed out in Phase 1); the person
   still answers and approves.
 
-Both flows end with the push command to copy. **Copy steps** on the page (or the `replay_steps` command) writes the same
+Both chains end with the push command to copy. **Copy steps** on the page (or the `replay_steps` command) writes the same
 steps as Markdown, with or without the setup, for a colleague or a model to follow outside the app.

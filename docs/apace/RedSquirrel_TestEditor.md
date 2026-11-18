@@ -1,12 +1,12 @@
 # RedSquirrel — Test Editor (context for the main repo)
 
-Status: design, not built. Start with the panels (section 7) and use stubbed data until the Test node kinds exist.
+Status: partly built. The Test nodes and Logic nodes that exist are Test/Assert, Test/Readback, Test/RunSuite, Test/TestStep, Test/TestListen, Test/NightlyStep and Logic/And, Or, Not, Compare and Switch, and the Test editor is under Chains › Tests. Runs in the editor are simulated and machine steps are stubbed. Setup, Call, WaitEvent, Teardown, Keyword and the generated verb catalogue are not found in the code; they need the APACE hook (Phase 2). Start with the panels (section 7) and use stubbed data until the Test node kinds exist.
 Section 12 records how this fits the code that already exists; read it before building.
 
 ## 1. Goal
 Run black-box tests of APACE from RedSquirrel. Tests drive the machine only through the existing APACE remote-control hooks (the MCP server) and the GUI. They watch events and logs and grade the results against spec. Nothing runs inside the real-time loop.
 
-- Tests are **flows**. They use the same runner, checkpoints, Approval, Cancel and XML as agent flows.
+- Tests are **flows** (shown as Chains in the UI). They use the same runner, checkpoints, Approval, Cancel and XML as agent flows.
 - The file type is `<APACE FileType="RedSquirrelTest" Version="1.0">`, stored in `.redsquirrel/tests/` (shared) or the user folder.
 - Tests are built mostly from generated and template nodes, not placed node by node.
 
@@ -109,7 +109,7 @@ It drafts tests only from existing palette nodes and templates, using a story or
 1. **One test system, not two.** TestBench (`beta/TestBench`) already has suites (`rs-testsuite/1` JSON), sessions, approval pinned by hash, run history, statistics and the `app` step that runs UI scripts. The Test Editor's flows become one more TestBench step kind, `flow`, so a Suite stays a TestBench suite whose tests point at `RedSquirrelTest` flow files. History, approval and statistics come for free; the run and step rows go into TestBench's store, not new parallel tables.
 2. **The verb catalogue comes from the hook, not MCP `tools/list`.** The remote-control MCP exposes about seven tools (`apace_do` sends any verb); the real verbs live in the TCP hook's registry (`help`, `list`). The catalogue reads those, and each verb's class (read / GUI input / process edit / config / motion / stop) comes from the RS Guard verb table, so safety and tests share one table.
 3. **WaitEvent:** the hook already has `wait_for`, `wait_gone` and `autowait`. Use them first; poll only as a fallback, capped, never during motion.
-4. **Canvas: no new library.** RedSquirrel already has a flow canvas (the Flows editor and graph canvas, with tidy layout and the Cards palette planned). Building the Test Canvas on it keeps one look, one XML and no extra dependency that has to match APACE's ImGui 1.93 WIP. `imgui_node_editor` is not needed.
+4. **Canvas: no new library.** RedSquirrel already has a flow canvas (the Chains editor and graph canvas, with tidy layout and the Cards palette planned). Building the Test Canvas on it keeps one look, one XML and no extra dependency that has to match APACE's ImGui 1.93 WIP. `imgui_node_editor` is not needed.
 5. **Timing chart:** check whether APACE's `ExternalLibraries` already carries ImPlot; if not, draw it with our own chart widgets (the sparklines and bars of the PR mockups) instead of adding a library.
-6. **Where it lives in the UI:** tests are flows, so the Flows place gets a Flows · Tests switch: Test Sets left, canvas centre with the Data Table as a tab, Inspector right, Results at the bottom.
+6. **Where it lives in the UI:** tests are flows, so the Chains place gets a Chains · Tests switch: Test Sets left, canvas centre with the Data Table as a tab, Inspector right, Results at the bottom.
 7. **Generation from APACE** (axis types, node registry, enums) runs on the person's own index of APACE on the work laptop; nothing about APACE is analysed elsewhere.

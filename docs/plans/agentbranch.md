@@ -1,9 +1,9 @@
-# Agent branch, worktree and commit review (Phase 3, step 1)
+# Agent branch, worktree and commit review (agent engine, step 1)
 
 Status: steps 1 to 5 built (core: RSCore/Agent/RedSquirrelAgentBranch.*; UI: GUI_RedSquirrelAgentBranch.*); undo button, the 14 day prompt and "Remove worktree" are not built. The acceptance walk `tests/ui/agentbranch.rsui` (frozen, merge tier) is written before the code. Builds on `docs/plans/agentpacket.md`
 (packet field `worktree`, the Task job, `Commit` events, result intake).
 
-## The rules (agreed with the owner)
+## The rules
 * A job that changes anything makes its own local branch `agent/<job>-<id>` in its own git worktree. The person's working copy is never touched.
 * One logical change is one commit. Commits land only on the agent branch.
 * The person reviews commit by commit: **Accept** keeps it, **Skip** drops it from the agent branch, **Edit** changes its message. Now or later; Home says "N commits waiting".

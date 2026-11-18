@@ -1,5 +1,7 @@
 # RedSquirrel in APACE: link findings
 
+> Status: parked for Phase 2. The APACE hook is not part of the Phase 1 build, and it needs APACE's own build.
+
 Read by hand from APACE and APACECore (no analysis runs): `GUI.cpp`, `PluginManager.h`, `StaticPluginRegistry.h`, `APACE.vcxproj`, `APACE.common.props`, `AxisCommandTextAdapter.cpp`, `MultiAxis.cpp`, `AxisBase.h`, `ResourceManager.cpp`, `LicenseManager.h`, the licence generator docs and APACECore's build documentation. `integration/apace/README.md` and `APACE_RedSquirrel.vcxproj` match this.
 
 ## How RedSquirrel joins

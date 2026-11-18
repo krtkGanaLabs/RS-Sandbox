@@ -1,8 +1,8 @@
 # RedSquirrel beta: quick start
 
 RedSquirrel helps you read and review C and C++ code on your own PC. It works with any git repository that has C or
-C++ code. This beta works **offline**: no AI model is used, nothing is sent anywhere, and every answer comes from
-RedSquirrel's own index of your repository. The index is built on your PC and updates itself when files change.
+C++ code. This beta works **offline**: no AI model is used, no code or question is sent anywhere, and every answer comes from
+RedSquirrel's own index of your repository. The only network use is read only: `git fetch`, and Azure DevOps pages read through your Windows sign-in. The index is built on your PC and updates itself when files change.
 
 ## What it does offline
 - **Code**: an Atlas of the repository (its parts, files, classes and functions, with who calls what), a walkthrough,
@@ -10,11 +10,12 @@ RedSquirrel's own index of your repository. The index is built on your PC and up
 - **Ask**: questions in plain words ("who calls X", "what breaks if Y changes") answered from the index, as cards.
 - **PR**: your branch's change symbol by symbol, a side-by-side diff, a packet to paste into Copilot or Claude, and
   static checks on the lines you changed.
-- **Tests**: static checks over the repository, a branch or a folder, with reports you can export.
+- **Tests**: static checks over the repository, a branch or a folder, with reports you can export, plus **Bench** (one-click parallel build and test) and **Nightly**.
 - **Chains**: ready-made chains of steps (presets) you can open, run and rate, or build your own.
+- **Greyed features**: anything that needs a model or a remote service is visible but greyed out, with its reason. It waits for IT approval (Phase 2).
 
 ## Get the app
-Delivery is not decided yet. Use the path that matches how you received it.
+Use the path that matches how you received it. The usual way is the prebuilt zip, which holds no script files (`.ps1`, `.cmd`, `.bat`).
 
 **If you got the app zip (prebuilt)**
 1. Unzip `RedSquirrel_<version>-beta.zip` anywhere you like (your Documents folder is fine). No installer, no admin rights.
@@ -42,14 +43,15 @@ far it is, and the **Activity** drawer (click the chip) lists everything that ru
 4. **Tests (2 min).** In **Tests › Static**, pick the Repository scope and **L1 Team**, then **Run the checks**. Export
    the result as HTML, Markdown, SARIF (Visual Studio's Error List), JUnit or CSV. **Save as baseline** lets later runs
    show only what is new.
-5. **Flows (1 min).** Open **Flows**, pick a preset, run it, and give it a rating and a note. This feedback helps us most.
+5. **Chains (1 min).** Open **Chains**, pick a preset, run it, and give it a rating and a note. This feedback helps us most.
 
 ## Home, Git, Chains and Copy to agent
 **Home.** The static start page: quick actions, your repositories, Continue, what changed since you were here, checks
-and flows. When the chip at the top says **Offline**, it means no language model is connected.
+and flows. When the chip at the top says **Offline**, it means no language model is connected. This beta always starts Offline and the Connected switch is disabled.
 
 **Git place.** Use it to bring your branch up to date and to look around.
 - **Overview** and **Connections** show the base branch RedSquirrel found, your backup branches and the remotes.
+- **Fetch** is one control with a status chip. It is the only command that reaches the network; RedSquirrel never pushes, pulls or clones. Auto-fetch runs while the repository is quiet and can be set to off, 2, 5 or 15 minutes in Settings.
 - **Update branch** replays your own commits, oldest first, onto a new branch made from the server's latest `master`.
   It never pushes; it shows the push command for you to copy. Every step that writes asks for **Confirm**. **Abort**
   puts everything back: your original branch stays as it was and the backup stays.
@@ -76,16 +78,19 @@ compile database with the Visual Studio environment) say so instead of running. 
 allowed on your PC.
 
 ## Not in this beta
-- No model calls: the chat, agent steps of chains and rewording texts wait for a connected mode. Each says so.
+- No model calls: the chat's model answers, model steps of chains and rewording texts are greyed out with the reason. They wait for Phase 2 (IT approval). Ask still answers from the index.
+- No MCP server: `rs mcp` and `rs host` need a build with the flag `REDSQUIRREL_WITH_MCP_SERVER`, which is off by default.
 - Azure DevOps is read only: pull requests, stories and threads are synced to a local copy; nothing is written back.
 - Running RedSquirrel inside another application is not part of this beta. It can start one configured program next
   to it (see Run a program).
 
 ## Known issues
-- _(to be filled in for each beta)_
+- Real bisect works only after a build command is set in Settings › Nightly.
+- The Azure DevOps sync is not yet checked against the real APACE project on the laptop.
+- Add what you find in the feedback sheet.
 
 ## Sending feedback
-1. In **Settings › Your data**, click **Export settings**. Next to the settings file it copies your flow preset ratings
+1. In **Settings › Your data**, click **Export settings**. Next to the settings file it copies your chain preset ratings
    and notes and your PR review checklist, if you have them. No key or token is ever written.
 2. Fill in the feedback sheet you received with this beta.
 3. Send both (the exported folder and the sheet) as described in your beta invitation.
@@ -93,7 +98,7 @@ allowed on your PC.
 ## Where your data lives, and how to remove it
 - Everything RedSquirrel keeps is in `%LOCALAPPDATA%\RedSquirrel`: the index database, your settings and sessions
   (`UserData`), reports, exports and notes. **Settings › Your data › Open the folder** takes you there.
-- Keys and tokens, if you ever enter one, are kept in Windows Credential Manager, never in a file.
+- This beta asks for no key or token. If a later version does, it is kept in Windows Credential Manager, never in a file.
 - In a repository, RedSquirrel writes only what you ask for: a prompt or context file from the PR packet, or team pages
   and rules under the repository's `.redsquirrel` folder.
 

@@ -1,3 +1,5 @@
+> History: kept for reference, superseded by [status](../STATUS.md), the [engineering pages](../engineering/architecture.md), the [plans](../plans/agentpacket.md) and the [phases](../phase1/README.md). Its status table and roadmap stop around 0.9.9: for example the flow editor, local models and the first Windows build are no longer "planned" or "to do".
+
 # RedSquirrel — Source of Truth
 
 Architecture, design and status in one place. When this document and the code disagree, the code wins and this document gets fixed. Anything not built yet is marked **planned**.

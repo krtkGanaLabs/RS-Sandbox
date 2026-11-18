@@ -1,4 +1,4 @@
-# Regression bisect job (Phase 3, step 6b)
+# Regression bisect job (agent engine, step 6b)
 
 Status: built (core, job, Jobs card, triage button, do-actions, ui state). The acceptance walk `tests/ui/bisect.rsui` (frozen, merge tier) was written before the code; it has not been run on a Windows build yet.
 Builds on `triage.md` (the card that starts it), `agentbranch.md` (worktrees under the app data folder, the person's repository is never touched),

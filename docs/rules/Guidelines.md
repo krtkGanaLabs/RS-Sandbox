@@ -9,7 +9,7 @@ three ways:
 - **Shows** what only a person can judge (`guidelines`): guideline cards in the packet a reviewer or a model reads, and
   a review checklist per pull request.
 
-Everything runs on the PC. Nothing is fetched: the commits and the diff come from git, the pull request from the
+Everything runs on the PC. Nothing is sent anywhere: the commits and the diff come from git, the pull request from the
 Azure DevOps copy the app synced.
 
 All names, texts and links below are invented examples.
@@ -291,7 +291,7 @@ lock is held too long, whether a dialog says what will happen.
 | `id` | stable id: letters and digits in parts joined by `-` (`G-NAM-03`); checklists and links point at it, so do not reuse one | required |
 | `title` | one line | the id |
 | `text` | Markdown; the packet indents it under the title | empty |
-| `tags` | lower-case words (`naming`, `threading`, `ui`, `process`, `errors`, `testing` ...); a flow picks cards by tag | none |
+| `tags` | lower-case words (`naming`, `threading`, `ui`, `process`, `errors`, `testing` ...); a chain picks cards by tag | none |
 | `source` | as for rules: `doc`, `section`, `url` | none |
 | `checkable` | `false`: only a person can judge it, so the review checklist lists it; `true`: rules check it | `false` |
 | `checks` | the ids of the rules that check this card; a name that is no rule gives a note | empty |
@@ -300,7 +300,7 @@ Your personal file can add cards of your own and change a team card's fields; th
 
 ### Cards in the packet
 
-The packet's Guidelines card takes the cards of the tags a PR flow names, then the pinned guidelines page of the
+The packet's Guidelines card takes the cards of the tags a PR chain names, then the pinned guidelines page of the
 Wiki (when one is pinned):
 
 ```
@@ -312,7 +312,7 @@ The team's guideline cards for threading, 2 cards. Check the change against each
   Copy what you need under the lock, then release it.
 ```
 
-A flow keeps its tags in `guidelineTags`: on the flow's *Gather context* step ("Guideline tags", `naming, threading`)
+A chain keeps its tags in `guidelineTags`: on the chain's *Gather context* step ("Guideline tags", `naming, threading`)
 and in the older flow XML as `<guidelineTags><item>threading</item></guidelineTags>`. No tags: every card. The
 `pr_context` command takes `guideline_tags` to choose others for one packet, and the packet JSON lists the tags used
 (`guidelineTags`) and the cards' ids (`guidelines`).
@@ -352,5 +352,4 @@ in the cards' `checks`), removes `draft`, and saves it as `.redsquirrel/rules.js
 - In place: default pull request rules and built-in cards, test design checks, rule sources in every report and the Checks card, include, banned-api and file-header rules, the pull
   request rules with `rs prcheck` and `pr_check`, guideline cards with tags in the packet, the review checklist model,
   and the draft converter.
-- Open: the screens for editing cards, choosing a flow's tags and ticking the checklist; the static run of `rs static`
-  does not read the rules file yet.
+- Open: the screens for editing cards, choosing a chain's tags and ticking the checklist. The static run of `rs static` reads the rules file.

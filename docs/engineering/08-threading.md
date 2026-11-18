@@ -10,7 +10,7 @@ Other threads never change a worker's state directly. They queue a command, a pl
 |---|---|---|
 | `FlowRun` | `FlowCmd::Start`, `Resume`, `Decide`, `Continue`, `Cancel` | one per run |
 | `IndexService` | `Start`, `Cancel`, `Watch` (calls, not structs; each run is its own thread) | one per index run, one watcher per repository |
-| Model calls (planned) | `LlmCmd::Complete` with a done callback, `void(const std::string& error)`, empty meaning success | the agent lane |
+| Model calls (Phase 2) | `LlmCmd::Complete` with a done callback, `void(const std::string& error)`, empty meaning success | the agent lane |
 
 A worker publishes what readers may see as a copy under its mutex (`FlowRun::Publish`). Readers only ever get that copy.
 
@@ -35,7 +35,13 @@ To hand something to a worker in the middle of its work, for example a note to a
 
 ## 5. Databases and threads
 
-`Database::ForThisThread()` gives every thread its own SQLite connection, with WAL so readers do not block the indexing writer. Transactions are short and never span a model call.
+`Database::ForThisThread()` gives every thread its own SQLite connection, with WAL so readers do not block the indexing writer. Writes go through `DbWriter`: one writer thread per database. There are two database files, `index.db` (the index) and `app.db` (settings, conversations, memory, the Azure DevOps copy); read connections of the index also see `app.db`. Transactions are short and never span a model call.
+
+## 6. Status boards and thread checks
+
+- Status the UI reads every frame (index status, Azure DevOps stages) is published as a `Snapshot` (`RSCore/Common/RedSquirrelSnapshot.h`): a lock-free copy the reader takes whole.
+- Work that must stay off the UI thread carries a thread check that names the expected caller, so a call from the wrong thread is found in tests.
+- The Git service runs `git cat-file` in batches and releases a repository before its folder is deleted. The Azure DevOps reader has one owner thread; its reads cancel within about 20 ms.
 
 ## Testing
 

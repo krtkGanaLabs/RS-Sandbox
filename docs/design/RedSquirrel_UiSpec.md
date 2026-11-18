@@ -1,6 +1,6 @@
 # RedSquirrel UI design spec
 
-Status: draft for review. Everything here is drawn with Dear ImGui; no web views, no image files.
+Status: design spec, in use since 0.9.x. In Phase 1 the model controls (model pill, model picker, Ask about buttons) are greyed out with a reason. Everything here is drawn with Dear ImGui; no web views, no image files.
 
 ## 1. Principles
 

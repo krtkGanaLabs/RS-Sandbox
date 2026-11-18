@@ -1,8 +1,8 @@
-# Guide me routes (Phase 2)
+# Guide me routes
 
 Status: built (RSCore/GuideMe, ui GUI_RedSquirrelGuideMe, data/guideme). It was written as a design before any code. The only related older things are the
-*Replay branch (guided)* flow presets (`RSCore/Agent/RedSquirrelDefaultFlows.cpp`) and the Home tour (`tests/ui/tour.rsui`); both stay as they are.
-The project plans (docs/plans did not exist in this worktree) were not available, so nothing here overrides them.
+*Replay branch (guided)* chain presets (`RSCore/Agent/RedSquirrelDefaultFlows.cpp`) and the Home tour (`tests/ui/tour.rsui`); both stay as they are.
+Nothing here overrides the other plans.
 
 ## What it is
 

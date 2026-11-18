@@ -1,4 +1,4 @@
-# Nightly flows (Phase 2)
+# Nightly flows
 
 Status: the schedule, the report and the real run are built. The acceptance walk `tests/ui/nightly.rsui` (frozen) still runs on the stub suites; outside the demo world the same section runs the real check described under "The real run".
 
@@ -85,4 +85,4 @@ Logs are written to `nightly/<date>/logs/` and linked from the report; click-scr
   its own folder); flaky, freezes, pictures awaiting approval and slow steps and suites (more than 20% and 40 ms) as before; skipped rows say why.
 * **Flow preset "Nightly check"** (Tests, `tests-nightly-check`): `nightly.step:build > suites > static > scale > report`, then Show. Each node is a step of the
   same run (`NodeNightlyStep`); a failed step does not stop the chain and the report node, or any node that sees Cancel, writes the Morning report.
-  It shows in the Flows library and in the Home suggestions like any beta preset.
+  It shows in the Chains library and in the Home suggestions like any beta preset.

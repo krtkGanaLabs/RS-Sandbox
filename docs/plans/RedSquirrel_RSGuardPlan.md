@@ -1,5 +1,7 @@
 # RS Guard for APACE: plan
 
+> Status: parked for Phase 2. The APACE hook is not part of the Phase 1 build, and it needs APACE's own build.
+
 RedSquirrel comes in two forms for APACE:
 - **RS Guard**: small and always part of APACE, with no models and no index. A squirrel in the menu with a status light (green: connected and guarded; yellow: connecting, an approval waiting, or motion armed; red: refused, error or disconnected).
 - **Full RedSquirrel**: the optional plugin or standalone app (reader, chat, flows), using the same RS Guard underneath: one set of rules.

@@ -1,6 +1,6 @@
 # Code search: plain text and regex over the real files
 
-Status: built on branch `grep` (RSCore/Search). Threading rules of `RedSquirrel_ThreadingModel.md` apply: no IO on the UI thread, CPU and file work on the TaskHub pool, cancel and deadline everywhere.
+Status: built and merged (RSCore/Search; the `code.grep` tool and the Code/Grep chain node). Threading rules of `RedSquirrel_ThreadingModel.md` apply: no IO on the UI thread, CPU and file work on the TaskHub pool, cancel and deadline everywhere.
 
 ## Why
 `index.search` answers "what is this symbol" from the index. It cannot find a string literal, a log text, a settings key, a comment, a line of CMake, XML, JSON or a script, or code written since the last index run. One search service over the files fills that gap for every executor in the same way: Ask (context building), local agent jobs, API jobs, outside agents over MCP, and flows.

@@ -5784,7 +5784,7 @@
 "why": ""
 },
 {
-"hash": "8ef8420",
+"hash": "5ccdd90",
 "date": "2026-11-12",
 "subject": "fix(build): compile every MSVC target with /utf-8",
 "type": "fix",
@@ -5792,7 +5792,7 @@
 "why": ""
 },
 {
-"hash": "2dff72b",
+"hash": "8c5e04b",
 "date": "2026-11-12",
 "subject": "chore(release): bump version to 0.9.12",
 "type": "chore",
@@ -5800,7 +5800,7 @@
 "why": ""
 },
 {
-"hash": "e9086db",
+"hash": "426f844",
 "date": "2026-11-12",
 "subject": "fix(ado): say a found Azure DevOps repository is found, and tell it from an on-prem server",
 "type": "fix",
@@ -5808,7 +5808,7 @@
 "why": ""
 },
 {
-"hash": "4a5d94e",
+"hash": "3d203b7",
 "date": "2026-11-12",
 "subject": "fix(git): fall back to local main, master or develop when there is no remote",
 "type": "fix",
@@ -5816,7 +5816,7 @@
 "why": ""
 },
 {
-"hash": "7cda2ce",
+"hash": "47b07f7",
 "date": "2026-11-12",
 "subject": "feat(code): Code view opens first; context highlights and rail start off",
 "type": "feat",
@@ -5824,7 +5824,7 @@
 "why": ""
 },
 {
-"hash": "1e39d49",
+"hash": "9c5c683",
 "date": "2026-11-12",
 "subject": "feat(review): built-in default pull request rules",
 "type": "feat",
@@ -5832,7 +5832,7 @@
 "why": ""
 },
 {
-"hash": "21cde98",
+"hash": "4f35c0d",
 "date": "2026-11-12",
 "subject": "fix(settings): guard bad answers and bad page numbers, bound Flush, log settings load and save",
 "type": "fix",
@@ -5840,7 +5840,7 @@
 "why": ""
 },
 {
-"hash": "841dfee",
+"hash": "d70ba25",
 "date": "2026-11-12",
 "subject": "fix(pr): stop gathering context after a time limit and show a partial result",
 "type": "fix",
@@ -5848,7 +5848,7 @@
 "why": ""
 },
 {
-"hash": "52b8b8f",
+"hash": "c8aedfa",
 "date": "2026-11-12",
 "subject": "feat(review): default branch-name and target-branch pull request rules",
 "type": "feat",
@@ -5856,7 +5856,7 @@
 "why": ""
 },
 {
-"hash": "146e54c",
+"hash": "bd75b3e",
 "date": "2026-11-12",
 "subject": "fix(review): add the default pull request rules in LoadRules, not in the code catalogue",
 "type": "fix",
@@ -5872,7 +5872,7 @@
 "why": ""
 },
 {
-"hash": "754feb0",
+"hash": "d3b229e",
 "date": "2026-11-12",
 "subject": "feat(theme): add design-system state colours, per-place accents and the tinted segmented control",
 "type": "feat",
@@ -5880,7 +5880,7 @@
 "why": ""
 },
 {
-"hash": "45ffbd9",
+"hash": "0aae398",
 "date": "2026-11-12",
 "subject": "feat(ui): add shared building blocks (page header, section card, key value, chips, buttons, split pane)",
 "type": "feat",
@@ -5888,7 +5888,7 @@
 "why": ""
 },
 {
-"hash": "df1ee9b",
+"hash": "679b189",
 "date": "2026-11-12",
 "subject": "refactor(git): build the Overview from the shared blocks",
 "type": "refactor",
@@ -5896,7 +5896,7 @@
 "why": ""
 },
 {
-"hash": "7bac496",
+"hash": "5fa58e5",
 "date": "2026-11-12",
 "subject": "refactor(tests): build Static from the shared blocks and mark Integration as demo data",
 "type": "refactor",
@@ -5904,7 +5904,7 @@
 "why": ""
 },
 {
-"hash": "d7d9133",
+"hash": "86982f7",
 "date": "2026-11-12",
 "subject": "feat(static): add GoogleTest test-design checks",
 "type": "feat",
@@ -5912,7 +5912,7 @@
 "why": ""
 },
 {
-"hash": "e9b4e87",
+"hash": "2ea60ee",
 "date": "2026-11-12",
 "subject": "feat(review): add work-item-title check and pr-description default",
 "type": "feat",
@@ -5920,7 +5920,7 @@
 "why": ""
 },
 {
-"hash": "6059dd0",
+"hash": "259bd15",
 "date": "2026-11-12",
 "subject": "feat(rules): add built-in workflow and test-design guideline cards",
 "type": "feat",
@@ -5928,7 +5928,7 @@
 "why": ""
 },
 {
-"hash": "f1088e7",
+"hash": "00970f4",
 "date": "2026-11-12",
 "subject": "feat(flow): add Merge node and one Join input per branch",
 "type": "feat",
@@ -5936,7 +5936,7 @@
 "why": ""
 },
 {
-"hash": "f03fe35",
+"hash": "45b1933",
 "date": "2026-11-12",
 "subject": "feat(lint): check Rejected paths and Join/Merge ways in",
 "type": "feat",
@@ -5944,7 +5944,7 @@
 "why": ""
 },
 {
-"hash": "c21d05e",
+"hash": "8050774",
 "date": "2026-11-12",
 "subject": "feat(flow): add checked editor edits and an undo stack",
 "type": "feat",
@@ -5960,7 +5960,7 @@
 "why": ""
 },
 {
-"hash": "f188566",
+"hash": "d26d044",
 "date": "2026-11-12",
 "subject": "feat(flows): make the editor delete, relink, undo and explain refused links",
 "type": "feat",
@@ -5968,7 +5968,7 @@
 "why": ""
 },
 {
-"hash": "85bed42",
+"hash": "a258dc6",
 "date": "2026-11-12",
 "subject": "test(flows): add flowedit click script and a Delete key for scripts",
 "type": "test",
@@ -5976,7 +5976,7 @@
 "why": ""
 },
 {
-"hash": "387212b",
+"hash": "579826a",
 "date": "2026-11-12",
 "subject": "refactor(home): build Home from the shared blocks",
 "type": "refactor",
@@ -5984,7 +5984,7 @@
 "why": ""
 },
 {
-"hash": "561482e",
+"hash": "6c5f5ed",
 "date": "2026-11-12",
 "subject": "refactor(ask): build Ask from the shared blocks",
 "type": "refactor",
@@ -5992,7 +5992,7 @@
 "why": ""
 },
 {
-"hash": "6b1cf42",
+"hash": "6b4d3a4",
 "date": "2026-11-12",
 "subject": "refactor(memory): build Memory from the shared blocks",
 "type": "refactor",
@@ -6000,7 +6000,7 @@
 "why": ""
 },
 {
-"hash": "13c20f2",
+"hash": "2c7aabd",
 "date": "2026-11-12",
 "subject": "refactor(code): build Code from the shared blocks",
 "type": "refactor",
@@ -6008,7 +6008,7 @@
 "why": ""
 },
 {
-"hash": "bd17411",
+"hash": "f54ed2e",
 "date": "2026-11-12",
 "subject": "feat(flows): test plan presets carry the test-design guideline cards",
 "type": "feat",
@@ -6016,7 +6016,7 @@
 "why": ""
 },
 {
-"hash": "6beb90b",
+"hash": "476fe11",
 "date": "2026-11-12",
 "subject": "refactor(flows): library and editor side by side with design blocks",
 "type": "refactor",
@@ -6024,7 +6024,7 @@
 "why": ""
 },
 {
-"hash": "4ab4d6c",
+"hash": "54bd74f",
 "date": "2026-11-12",
 "subject": "refactor(pr): build PR pages from the shared blocks and mark held board stories",
 "type": "refactor",
@@ -6032,7 +6032,7 @@
 "why": ""
 },
 {
-"hash": "e7cd1ff",
+"hash": "0b45250",
 "date": "2026-11-12",
 "subject": "refactor(git): build History, Branches and Update branch from the shared blocks",
 "type": "refactor",
@@ -6040,7 +6040,7 @@
 "why": ""
 },
 {
-"hash": "767a485",
+"hash": "733253f",
 "date": "2026-11-12",
 "subject": "refactor(tests): build Reports, PR & commit and Integration pages from the shared blocks",
 "type": "refactor",
@@ -6048,7 +6048,7 @@
 "why": ""
 },
 {
-"hash": "f2c0244",
+"hash": "ff873fa",
 "date": "2026-11-12",
 "subject": "refactor(settings): page header and section cards for the pages",
 "type": "refactor",

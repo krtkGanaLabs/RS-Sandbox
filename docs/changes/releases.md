@@ -35,11 +35,32 @@ Chat gets a tools button and a `/` hint (60034b8); Memory shows how each request
 ## 0.9.11 and 0.9.11-b (no release commit, 126 commits on 2026-11-11)
 The split between the two tags is not recorded; the only beta-specific commits are the beta zip script, quick start and demo data switch (7c89e14, 80b94ee, d51933a). This range added stable UI action ids with ui_do and ui_wait_for (e2bc06d), the Git place with Update branch (f572f67, 83d57e7), flow upgrades (parallel branches and on-error: 96f5aeb; import/export as one line with lint: 1338b5c; preset library: 0096703; flow pack import: 100417e), prompts built from parts with token budgets (86e4bd4), GEAR walk files (042fcaf), and task hub entries for flow runs, sync and fetch (ad5308f). Late fixes covered presets copied on build (9a67ee8) and numbering a second same-day backup (0c0beb6).
 
-## 0.9.12 (2dff72b, 2026-11-12)
-The release commit came first (2dff72b) together with the MSVC `/utf-8` fix (8ef8420); the rest of the version's work followed (34 commits in all in the README). It has three themes.
+## 0.9.12 (8c5e04b, 2026-11-12)
+The release commit came first (8c5e04b) together with the MSVC `/utf-8` fix (5ccdd90); the rest of the version's work followed (34 commits in all in the README). It has three themes.
 
-Design system: new state colours, per-place accents and a tinted segmented control (754feb0), shared building blocks (45ffbd9), then Home, Ask, Memory, Code, Git, PR, Tests, Flows and Settings rebuilt from them (387212b, 561482e, 6b1cf42, 13c20f2, df1ee9b, e7cd1ff, 4ab4d6c, 7bac496, 767a485, 6beb90b, f2c0244).
+Design system: new state colours, per-place accents and a tinted segmented control (d3b229e), shared building blocks (0aae398), then Home, Ask, Memory, Code, Git, PR, Tests, Flows and Settings rebuilt from them (579826a, 6c5f5ed, 6b4d3a4, 2c7aabd, 679b189, 0b45250, 54bd74f, 5fa58e5, 733253f, 476fe11, ff873fa).
 
-Flows: a Merge node and one Join input per branch (f1088e7), checked editor edits with an undo stack (c21d05e), delete, relink and explained refused links in the editor (f188566), lint for Rejected paths and Join/Merge inputs (f03fe35), a click script for editing (85bed42), and test-plan presets with the test-design guideline cards (bd17411, 6059dd0).
+Flows: a Merge node and one Join input per branch (00970f4), checked editor edits with an undo stack (8050774), delete, relink and explained refused links in the editor (d26d044), lint for Rejected paths and Join/Merge inputs (45b1933), a click script for editing (a258dc6), and test-plan presets with the test-design guideline cards (f54ed2e, 259bd15).
 
-Review, Git and fixes: built-in default pull request rules, overridable by id (1e39d49, 52b8b8f, 146e54c, e9b4e87), GoogleTest test-design checks (d7d9133), Azure DevOps found/on-prem messages (e9086db), fallback to a local main, master or develop when there is no remote (4a5d94e), a time limit with partial result for PR context (841dfee), safer Settings loading and saving with logging (21cde98), and the Code view opening first with highlights and rail off (7cda2ce).
+Review, Git and fixes: built-in default pull request rules, overridable by id (9c5c683, c8aedfa, bd75b3e, 2ea60ee), GoogleTest test-design checks (86982f7), Azure DevOps found/on-prem messages (426f844), fallback to a local main, master or develop when there is no remote (3d203b7), a time limit with partial result for PR context (d70ba25), safer Settings loading and saving with logging (4f35c0d), and the Code view opening first with highlights and rail off (47b07f7).
+
+## 0.9.13 to 0.9.17 (0.9.13 release commit 3021588, 2026-11-18)
+These numbers were round labels in the notes: Chains wording and Run a program in the quick start, test quality work and chain editor steps. Only 0.9.13 has a release commit; the code constant stayed at 0.9.12 until 0.9.18.
+
+## 0.9.18 (1003327, 2026-11-18)
+Threading refactor and shipping set, and the first laptop zip. Highlights:
+- Threads: thread checks with named callers, lock-free `Snapshot` status boards (0963e94), one writer per database and an index/app database split, a Git service that batches `git cat-file`, and an Azure DevOps network owner thread (b127028, bdfed57).
+- Bench: one-click parallel build and test with shards (4629c61, 6e4a3d7). Code search service with `code.grep` and a Code/Grep chain node.
+- Offline mode: the app stays offline and Azure DevOps syncs read only (8526095).
+- Run APACE and Allow scripts, off by default (3a5fea3, 4047bb4).
+- Atlas pages written by an agent, stamped with the source hash, with an Agent page card on the Atlas file page (a3b8f63).
+- Git: one Fetch control with a status chip and compact history rows.
+- Flow shown as Chain in all UI text (9381bc4, 97452a8).
+
+## 0.9.19 (4c7549f, 2026-11-18)
+The analysers (MSVC Code Analysis, clang-tidy) skip with a reason while scripts are off, so Tests › Static finishes.
+
+## After 0.9.19 (same working tree)
+- One feature table that greys model and online features with a reason: Ask-about and model picker controls (12b013a), model chain runs (f1f8ff6), the model pages in Settings and review model options (2d8da47). A click script `offlinegrey` walks the look (a60e718).
+- The MCP server commands are behind `REDSQUIRREL_WITH_MCP_SERVER`, OFF by default (d039d50). `McpLoopbackExecutor` is renamed `McpStdioExecutor` (44ebdfe).
+- `REDSQUIRREL_WITH_ADO_READER`, ON by default, with a not-in-build banner (7bb6bf8) and tests for the reader's navigation rules and 3xx replies (97cc1eb).

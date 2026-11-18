@@ -25,7 +25,7 @@ Result:
 | open_file | ui/open_file | opens the file in the Atlas |
 | pin_file | ui/pin_file | pins to the open chat; with no chat open, a new chat starts with the file pinned |
 | show_picture | ui/show_picture | draws the picture in the Atlas |
-| show_place | ui/show_place | Home, Atlas, PR, Memory, Flows or Settings in front |
+| show_place | ui/show_place | Home, Atlas, PR, Memory, Flows (shown as Chains) or Settings in front |
 | open_page | ui/open_page | the Atlas page by key |
 | screenshot | ui/screenshot, the camera, Ctrl+Shift+S | a PNG and a thumbnail, cropped to the panel |
 

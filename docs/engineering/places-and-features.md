@@ -4,27 +4,30 @@ The left rail has one button per place. Code locations are under `ui/imgui/RedSq
 
 | Place | Pages | Code | Main action ids |
 |---|---|---|---|
-| Home | Static start page: quick actions, repositories, Continue, Changed since you were here, Checks, Flows | `HomeScreen` | `code.open`, `flowlib.preview` |
+| Home | Static start page: quick actions, repositories, Continue, Changed since you were here, Checks, Chains | `HomeScreen` | `code.open`, `flowlib.preview` |
 | Ask | Chat on the left by session and day, conversation, context panel, composer with `/` tools; offline answers as Atlas cards | `Chat`, `AnswerCards`, `Navigator` | `ask.chat.open`, `ask.context_panel` |
 | Code | Atlas, Walkthrough, Code view (context rail), Survey, Wiki; opens in the Code view, with context highlights and the side rail off until switched on; the only place with the repository tree | `Atlas*`, `CodeViewer`, `CodeOverlays`, `Tour` | `code.section`, `atlas.open`, `code.open_line`, `code.overlay.toggle`, `code.overlay.check` |
 | PR | Home, My PRs, Reviews: change set, side-by-side diff, checks, packet, hygiene, guideline checklist | `PrPages`, `PrChecks`, `ReviewPanel`, `ReviewCards` | `pr.view`, `pr.run_checks`, `pr.review_branch`, `pr.check.accept`, `pr.check.hide`, `pr.checks.new_only`, `pr.guideline.set`, `pr.preset` |
 | Git | Overview and Connections, Update branch, PR & commit, History, Branches | `GitPlace`, `BranchReplay` | `git.page`, `git.fetch`, `git.update.start`, `git.update.resolve`, `git.update.abort`, `git.commits.run`, `git.branch.delete` |
-| Tests | Static, Integration (editor, run, coverage, processes), Reports | `TestsPlace`, `TestPanel`, `TestEditor` | `tests.tab`, `tests.static.run`, `tests.static.export`, `tests.baseline.save`, `tests.integration.run` |
-| Flows | Card library and editor side by side, with Palette and Inspector | `FlowLibrary`, `FlowEditor` | `flowlib.open`, `flowlib.run`, `flowlib.dry_run`, `flowlib.new`, `flow.run`, `flow.step` |
+| Tests | Static, Integration (editor, run, coverage, processes), Reports, Nightly, Review eval, Bench (one-click parallel build and test) | `TestsPlace`, `TestPanel`, `TestEditor` | `tests.tab`, `tests.static.run`, `tests.static.export`, `tests.baseline.save`, `tests.integration.run` |
+| Chains | Card library and editor side by side, with Palette and Inspector (the place is `Flows` in code) | `FlowLibrary`, `FlowEditor` | `flowlib.open`, `flowlib.run`, `flowlib.dry_run`, `flowlib.new`, `flow.run`, `flow.step` |
 | Memory | Cards, pages, chats, prompt stack | `MemoryPanel` | none listed |
-| Settings | Models, Performance, Connections and keys, Your data, appearance | `Settings` | `settings.open`, `settings.export`, `settings.import` |
+| Jobs | Agent jobs: status, journal, confirm cards, the executor chip | `Jobs`, `AgentBranch`, `AgentSend` | see `tests/ui/agentjobs.rsui` |
+| Settings | Models, Performance, Connections and keys, Your data, appearance, Run APACE (with Allow scripts), Agents (MCP), Local model | `Settings` | `settings.open`, `settings.export`, `settings.import` |
 | Activity | Drawer opened from the status chip or squirrel badge: tasks, Pause/Resume, Stop all, history | `MainWindow` | `activity.open`, `activity.pause`, `activity.stop` |
 
 Sessions (`Sessions`): a session is a branch or PR with its own tab group (8 tabs). `session.new`, `session.switch`, `session.open_in`. See [decision 5](../decisions/README.md).
 
-## Flows
-One schema for prompts and steps (`docs/schema/flow.xsd`, `flow-nodes.schema.json`). Nodes include logic, loop, counter, wait, note, prompt, classify, extract, summarize, command, script, Test, APACE and Human (3c51772, d9186d4, c000878). Loops, Parallel and Join run one branch after another; failed steps can follow an on-error link (96f5aeb). Lint demands an Approval before any posting or changing step on each path. Nodes that need a model are skipped offline. Presets are files in the app folder (0096703); a flow pack imports as ready, future or rejected (100417e); a flow exports as one line (1338b5c).
+## Chains (flows in code and files)
+In the UI this is a Chain; the code, the file format (`docs/schema/flow.xsd`) and ids keep the word flow. One schema for prompts and steps (`docs/schema/flow.xsd`, `flow-nodes.schema.json`). Nodes include logic, loop, counter, wait, note, prompt, classify, extract, summarize, command, script, Test, APACE, Human, Agent loop, Run chain, Code/Grep and Bench (3c51772, d9186d4, c000878). Loops, Parallel and Join run one branch after another; failed steps can follow an on-error link (96f5aeb). Lint demands an Approval before any posting or changing step on each path. Nodes that need a model are skipped offline and greyed out in Phase 1. Presets are files in the app folder (0096703); a flow pack imports as ready, future or rejected (100417e); a flow exports as one line (1338b5c).
 
 The editor selects, edits, deletes and relinks nodes and links (Del, menus, inspector). Every edit is checked first and then stored as a snapshot, so undo and redo step back through whole edits. The flow is stored as XML. Nodes have named pins: Branch (Yes/No), Parallel (N branches), Join (one input per branch, waits for all) and Merge (N inputs, continues on the first). Refused links say why: taken input, missing pin, a loop no step can leave.
 
 Lint also checks that a Rejected path ends without a posting step, and that Join and Merge have at least two ways in. Flow test plan presets carry the test-design guideline cards. Click script: `flowedit`.
 
-### Phase 2 (not built yet)
+### Model-in-a-loop node and layers
+Status: the Agent loop node (plan, work, check, retry, ask a person, stop) is built; see [agent jobs](../plans/agentjobs.md). The rest below, the condition-driven loop and the layer view on the canvas, is not built. It needs a model, so it belongs to Phase 2.
+
 - Model-in-a-loop node: runs a model step again until a condition holds or a maximum of rounds is reached.
 - Its settings: the step (or a sub-flow), the condition (the flow-conditions syntax), the most rounds, and the value each round writes.
 - Each round can see the last round's answer and the reason the condition did not hold yet.
@@ -51,12 +54,12 @@ Lint also checks that a Rejected path ends without a posting step, and that Join
 - Exports: HTML, Markdown, SARIF, JUnit, CSV (6992df9).
 
 ## Packets and hand-off
-PR context packets come in Small and Full depth (15d8801) and are delivered by MCP `pr_context`, a prompt file, a context file or the clipboard. "Copy for agent" exists on some cards (b2c2f2f). "Copy to agent" is described below.
+PR context packets come in Small and Full depth (15d8801) and are delivered by MCP `pr_context`, a prompt file, a context file or the clipboard. "Copy to agent" sits on symbols, selections, findings, reports, update conflicts, pull requests, commits, branches and search and grep hits (first step: b2c2f2f). It is described below.
 
 Other documents: [Git replay workflow](../workflows/ReplayBranch.md), [offline guide](../guide/RedSquirrel_OfflineMode.md).
 
 ## Copy to agent prompts
-Three places build a prompt for an external LLM (Copilot, Claude) that is meant to be answered in one shot. It is made offline from the index, git and the synced Azure DevOps copy, with no model, and goes to the clipboard. The button (Small | Large) shows the size before it copies. The same text is available from the `agent_context` tool.
+These places build a prompt for an external LLM (Copilot, Claude); the three main ones are described here, and commits, branches, findings, search and grep hits use the same layout that is meant to be answered in one shot. It is made offline from the index, git and the synced Azure DevOps copy, with no model, and goes to the clipboard. The button (Small | Large) shows the size before it copies. The same text is available from the `agent_context` tool.
 
 Every prompt starts the same way: `# <task>`, a `Goal:` line, `Repository: <repo> · branch <b> · base <base> · <short sha>`, `Size: Small|Large · ≈N tokens`, and an `## Answer format` that tells the model how to reply. Then come `## Contents` (C1..Cn) and the sections, and last the list of what the budget left out. The same inputs always give the same bytes, and keys, tokens and secret files never appear.
 

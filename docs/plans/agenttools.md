@@ -1,6 +1,6 @@
-# Agent tools: one registry, three classes, a sandbox (Phase 3, step 3)
+# Agent tools: one registry, three classes, a sandbox (agent engine, step 3)
 
-Status: built (Phase 3 step 3). `RSCore/Agent/RedSquirrelAgentTools.*` holds the registry, the sandbox and the session; the acceptance walk `tests/ui/agenttools.rsui` (frozen, merge tier) was written before the code. Names below were checked against the code; where the first draft guessed wrong it is fixed in place.
+Status: built (agent engine step 3). `RSCore/Agent/RedSquirrelAgentTools.*` holds the registry, the sandbox and the session; the acceptance walk `tests/ui/agenttools.rsui` (frozen, merge tier) was written before the code. Names below were checked against the code; where the first draft guessed wrong it is fixed in place.
 Builds on `agentpacket.md`, `agentbranch.md` (worktree, commits, confirm) and `agentjobs.md` (runner, budgets, journal).
 
 ## The idea
@@ -15,7 +15,7 @@ No tool is a shell. There is no "run a command" tool.
 | `change` | writes inside the job's worktree or the agent branch (maps to Change) | the job, inside the sandbox only |
 | `approve` | leaves the machine or speaks for the person (maps to Approve) | the person, always a Confirm card |
 
-Owner rules kept: jobs read, search and run tests freely; changes only on the agent branch in its own worktree; never push; Azure DevOps writes only after Confirm.
+Rules kept: jobs read, search and run tests freely; changes only on the agent branch in its own worktree; never push; Azure DevOps writes only after Confirm.
 
 ## Which job kind may call what
 Review jobs: `read` tools only (plus `ado.*` after Confirm). A `change` call from a Review job is refused: "review jobs do not change files".

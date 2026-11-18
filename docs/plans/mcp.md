@@ -1,4 +1,4 @@
-# The agent MCP server (Phase 3, step 6)
+# The agent MCP server (agent engine, step 6)
 
 Status: built (server `RSCore/Mcp/RedSquirrelAgentMcpServer.*`, `rs mcp-agent`, Settings > Agents card, Jobs show the executor `mcp`, jobs of the MCP process are read again every 3 s). Builds on `agentpacket.md` (packet v1, content id, result intake), `agenttools.md` (registry, classes, sandbox, journal), `agentjobs.md` (job files) and `agentbranch.md` (worktree, commits).
 
@@ -12,7 +12,7 @@ RedSquirrel already hands a packet to a person (Copy to agent), to the local eng
 * Binary mode on stdin/stdout on Windows (`PrepareConsole` does it); the log goes to `<data>/redsquirrel-mcp.log` in this mode, never to stdout.
 
 ## Off by default
-Setting `mcp_enabled` (`on`/`off`, default `off`). The Settings card (Settings > Agents) shows the exact command line and a ready config block to paste into an MCP client.
+Two switches. First, a build flag: the whole server (`rs mcp`, `rs mcp-agent`, `rs host`) is compiled only with `REDSQUIRREL_WITH_MCP_SERVER`, which is OFF by default and has to be set by hand (see the IMPORTANT comment at the option in `RSCore/CMakeLists.txt`). Second, the setting `mcp_enabled` (`on`/`off`, default `off`). The Settings card (Settings > Agents) shows the exact command line and a ready config block to paste into an MCP client.
 When off: `initialize` is answered (so the client sees why), `tools/list` and `resources/list` are empty, every `tools/call` answers `isError` with "RedSquirrel's MCP server is off: set mcp_enabled to on in Settings > Agents", `resources/read` is an error.
 
 ## What is exposed

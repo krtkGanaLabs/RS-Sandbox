@@ -1,6 +1,6 @@
-# Agent jobs: runner, budgets, journal, Jobs place (Phase 3, step 2)
+# Agent jobs: runner, budgets, journal, Jobs place (agent engine, step 2)
 
-Status: design only. Nothing here is built. The acceptance walk `tests/ui/agentjobs.rsui` (frozen, merge tier) is written before the code.
+Status: built (core `RSCore/Agent/RedSquirrelAgentJobs.*` and `RedSquirrelAgentJobRun.*`, UI `GUI_RedSquirrelJobs.*`, tests `RedSquirrelAgentJobsTests.cpp`). Raising a budget on a running job and resuming a job after a restart are not built. The acceptance walk `tests/ui/agentjobs.rsui` (frozen, merge tier) is written before the code.
 Builds on `agentpacket.md` (packet, executors, result intake) and `agentbranch.md` (agent worktree, commit cards, confirm card).
 
 ## The idea

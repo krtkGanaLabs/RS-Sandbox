@@ -1,4 +1,4 @@
-# Nightly summary job (Phase 3, step 6d)
+# Nightly summary job (agent engine, step 6d)
 
 Status: built (core, eval via gtests, job, Jobs card, buttons, do-action, ui state). The acceptance walk `tests/ui/nightlysummary.rsui` (frozen, merge tier) was written before the code; it has not been run on a Windows build yet.
 Builds on `triage.md` (it reuses the grouping, the known-flaky check and the last-green range), `nightly.md` (the reports it reads) and `agentjobs.md` (runner, journal, Jobs place).

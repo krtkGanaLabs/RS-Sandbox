@@ -1,3 +1,5 @@
+> History: kept for reference, superseded by the [Windows test suite](../testing/windows-suite.md) and the [beta quick start](../beta/QuickStart.md). This hand checklist predates the place rail, the Chains wording, the Phase 1 offline build and the queue that now builds and tests on Windows.
+
 # RedSquirrel – Windows functionality test
 
 A checklist for the first full test on Windows (VS 2026, MSVC). Tick each line; write down what failed and the message.
