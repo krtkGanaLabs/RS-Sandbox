@@ -989,6 +989,7 @@ namespace redsquirrel
 		if (!capture.probeReady && lookFrames++ < kProbeAfterFrames)
 			return false;
 		const std::string query = Lower(step.argument);
+		const std::string renamedQuery = RenamedWords(query);   // a script's old "flow" words also find the "chain" texts when seeking
 		// Where the wanted thing lies: the window it was drawn in and its screen rows (from the last probe frame).
 		ImGuiID inner = 0;
 		float low = 0.0f;
@@ -1031,21 +1032,26 @@ namespace redsquirrel
 			};
 			for (const SeenItem& candidate : capture.probeItems)
 			{
-				const bool matches = step.verb == "expect text" ? Contains(candidate.label, query) : FindItemIn({ candidate }, step.argument, step.window, false) != nullptr;
+				const bool matches = step.verb == "expect text" ? (Contains(candidate.label, query) || (!renamedQuery.empty() && Contains(candidate.label, renamedQuery))) : FindItemIn({ candidate }, step.argument, step.window, false) != nullptr;
 				if (matches)
 					consider(candidate.innerWindowId, candidate.rect.Min.y, candidate.rect.Max.y);
 			}
 			if (step.verb == "expect text")
 			{
 				const float lineHeight = ImGui::GetTextLineHeight();
-				for (const TextSegment& segment : capture.probeSegments)
-					for (std::size_t at = segment.text.find(query); at != std::string::npos; at = segment.text.find(query, at + 1))
-					{
-						float matchLow = 0.0f;
-						float matchHigh = 0.0f;
-						MatchRows(segment, at, lineHeight, matchLow, matchHigh);
-						consider(segment.inner, matchLow, matchHigh);
-					}
+				for (const std::string& wording : { query, renamedQuery })
+				{
+					if (wording.empty())
+						continue;
+					for (const TextSegment& segment : capture.probeSegments)
+						for (std::size_t at = segment.text.find(wording); at != std::string::npos; at = segment.text.find(wording, at + 1))
+						{
+							float matchLow = 0.0f;
+							float matchHigh = 0.0f;
+							MatchRows(segment, at, lineHeight, matchLow, matchHigh);
+							consider(segment.inner, matchLow, matchHigh);
+						}
+				}
 			}
 		}
 		if (!located)
