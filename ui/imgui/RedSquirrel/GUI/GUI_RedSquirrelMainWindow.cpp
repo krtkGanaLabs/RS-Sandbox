@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelMainWindow.h"
+#include "RedSquirrelProcess.h"
 #include "RedSquirrelFolderPicker.h"
 #include "GUI_RedSquirrelAgentBranch.h"
 #include "GUI_RedSquirrelAgentCopy.h"
@@ -151,6 +152,46 @@ namespace redsquirrel
 			benchHooks.now = [] { return FormatNightlyTime(NightlyNow()); };
 			bench.SetHooks(std::move(benchHooks));
 			testsPlace.SetDrawBench([this](const RedSquirrelTheme& theme) { bench.DrawSection(theme); });
+		}
+		{
+			GUI_RedSquirrelActionLogTab::Hooks logHooks;
+			logHooks.repositoryRoot = [this] { const RepositoryRow* repository = navigator.CurrentRepository(); return repository != nullptr ? repository->rootPath : std::string(); };
+			logHooks.exportFolder = [this] { return testsPlace.ReportsFolder(); };   // the folder the existing report export writes to
+			logHooks.exported = [this] { testsPlace.NoteReportsChanged(); };
+			logHooks.openNightly = [this] { ShowPlace(6); testsPlace.SetTab(3); };
+			logHooks.nightlyLine = [this]
+			{
+				const HomeNightly card = nightly.HomeCard();
+				if (!card.show && !card.running)
+					return std::string("No Nightly report yet. The Nightly tab sets the schedule and runs a check.");
+				if (card.running)
+					return std::string("A Nightly check is running now.");
+				return "Last night (" + card.started + "): " + card.overall + ", " + std::to_string(card.failed) + " failed, " + std::to_string(card.flaky) + " flaky.";
+			};
+			logHooks.runContext = [this]
+			{
+				MyRunContext context;
+				context.repositoryOpen = navigator.RepositoryOpen();
+				context.buildPresent = bench.BuildConfigured();
+				context.scriptsAllowed = ScriptsAllowed();
+				context.apaceProgram = settings.ApaceProgram();
+				return context;
+			};
+			logHooks.runCard = [this](const MyRunCard& card) -> std::string
+			{
+				switch (card.kind)
+				{
+				case MyRunKind::TestFilter: return bench.RunPlan({ "My run: " + card.name, card.target, {} });
+				case MyRunKind::ClickScript: return bench.RunPlan({ "My run: " + card.name, {}, { card.target } });
+				case MyRunKind::Chain:
+					OpenPlace("flows");
+					return flowEditor.OpenPreset(card.target, 2);
+				case MyRunKind::RunApace: return settings.StartApace();
+				}
+				return {};
+			};
+			actionLog.SetHooks(std::move(logHooks));
+			testsPlace.SetDrawLog([this](const RedSquirrelTheme& theme) { actionLog.DrawSection(theme); });
 		}
 		if (StartSetupAllowed())
 			startSetup.OpenIfAsked();
@@ -1433,6 +1474,7 @@ namespace redsquirrel
 		}
 		{ const SlowScope slow("frame nightly"); nightly.Frame(); }   // a finished run, the timer
 		{ const SlowScope slow("frame bench"); bench.Frame(); }     // a finished Bench run
+		{ const SlowScope slow("frame action log"); actionLog.Frame(); }   // a new copy of the log when it changed
 		{ const SlowScope slow("frame nightly report"); nightly.DrawReport(theme->Current()); }
 		{ const SlowScope slow("frame guide me"); guideMe.Draw(theme->Current()); }
 		gearRecord.DrawSavedCard(theme->Current(), [this](const std::string& path, ImVec2 largest) { return screenshots.DrawThumbnail(path, largest); });
@@ -2015,6 +2057,16 @@ namespace redsquirrel
 			ImGui::TextColored(ToVec4(look.Get(Token::TextMuted)), "%s", icons::Note);
 			ImGui::SameLine(0.0f, look.metrics.Space(2));
 			TextDisabledWrapped("What runs in the background. Open one where it shows, or stop it.");
+			ImGui::Spacing();
+			if (ChipButton(look, ICON_FA_TIMELINE "  Action log##activityActionLog"))
+			{
+				// Everything RedSquirrel did outward or took as an action, with times: the Log tab of Tests.
+				activityOpen = false;
+				ShowPlace(6);
+				testsPlace.SetTab(6);
+			}
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Opens Tests > Log: the timeline of what RedSquirrel did, kept on this PC.");
 			ImGui::Spacing();
 			{
 				// Pause holds the queued work and lets running work stop at its next safe point; Resume lets it all go on.

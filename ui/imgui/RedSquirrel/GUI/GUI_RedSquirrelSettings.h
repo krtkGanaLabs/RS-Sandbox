@@ -117,6 +117,10 @@ namespace redsquirrel
 		Json ApaceStateJson() const;
 		// Test hook (apace.use_test_program): sets the APACE program as if it was typed.
 		void SetApaceProgram(const std::string& path);
+		// Settings > Run APACE as a call (the Run button and the Log tab's My runs): the program is the one set there. "" when the start was posted
+		// (it runs off the UI thread), else why not. ApaceProgram() is that setting, read from memory.
+		std::string StartApace();
+		std::string ApaceProgram() const;
 	private:
 		std::function<std::string()> repositoryFolder;
 		void DrawModels(const RedSquirrelTheme& theme);

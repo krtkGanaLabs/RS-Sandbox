@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "RedSquirrelBench.h"
 #include "RedSquirrelSnapshot.h"
@@ -46,6 +47,17 @@ namespace redsquirrel
 
 		// The buttons and ui actions. Each returns empty when done, else the short message.
 		std::string RunAll();
+		// A My runs card (Tests > Log): the same run on the Background lane, narrowed. onlyFilter: a gtest filter, only those tests run (no serial lane,
+		// no click scripts). scripts: only these click scripts run (no unit test lanes). Returns "" or why it did not start.
+		struct Plan
+		{
+			std::string title;                 // the task's name in the Activity drawer and the action log, e.g. "My run: Axis tests"
+			std::string onlyFilter;
+			std::vector<std::string> scripts;
+		};
+		std::string RunPlan(const Plan& plan);
+		// True when a build command or folder is set (the settings only: no disk is read), or the stub is armed. What My runs needs to offer a card.
+		bool BuildConfigured() const;
 		std::string Cancel();
 		std::string ArmStub();                          // do "bench.stub": the next Run all uses the scripted executor
 		bool Running() const { return running; }

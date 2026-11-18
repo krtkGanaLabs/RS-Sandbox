@@ -254,6 +254,7 @@ namespace redsquirrel
 		state["index_ready"] = navigator.IndexReady() ? "yes" : "no";
 		state["home_loading"] = HomeCardsLoading() ? "yes" : "no";   // a Home card still shows grey bars; `expect screenshot` waits for it
 		{ const SlowScope slow("state bench"); state.update(bench.StateJson()); }   // bench_state, bench_lanes, bench_failed, bench_pushed ...
+		state.update(actionLog.StateJson());   // actionlog_total, actionlog_shown, actionlog_has_<kind> ...
 		{ const SlowScope slow("state nightly"); state.update(nightly.StateJson()); }   // nightly_status, nightly_failed, nightly_flaky, nightly_step, nightly_lane, nightly_next ...
 		state.update(AgentCopyStateJson());   // agent_copy_last
 		{ const SlowScope slow("state agent send"); state.update(AgentSendStateJson()); }   // agent_copy_content_id, agent_packet_*, agent_exec_*, agent_job_*, agent_network ...
@@ -375,6 +376,34 @@ namespace redsquirrel
 		hub.Register({ "bench.cancel", "Cancel Bench", "Stop the Bench run: every child program and what it started is killed.",
 			{}, UiActionClass::Change, [this] { return bench.Running(); },
 			[this, result](const Json&) { return result(bench.Cancel(), "Stopping Bench"); } });
+		hub.Register({ "log.filter", "Filter the action log", "Set the Log tab's filter: kinds (outbound, process, file, clipboard, job, ado, git, apace, comma separated, or all), sources (person, chain, background, or all), a search text and whether housekeeping detail shows.",
+			{ argument("kinds", "text", false), argument("sources", "text", false), argument("text", "text", false), argument("detail", "choice", false, { "yes", "no" }) }, UiActionClass::Change, {},
+			[this, result](const Json& arguments)
+			{
+				ShowPlace(6);
+				testsPlace.SetTab(6);
+				return result(actionLog.SetFilter(Text(arguments, "kinds"), Text(arguments, "sources"), Text(arguments, "text"), Text(arguments, "detail")), "The action log filter is set");
+			} });
+		hub.Register({ "log.export", "Export the action log", "The Log tab's Export: what the timeline shows as CSV and Markdown files in the Reports folder.", {}, UiActionClass::Change, {},
+			[this, result](const Json&)
+			{
+				ShowPlace(6);
+				testsPlace.SetTab(6);
+				return result(actionLog.Export(), "Exporting the action log");
+			} });
+		hub.Register({ "log.add_run", "Add a My runs card", "Add a card to My runs: a name, a kind (test_filter, click_script, chain, run_apace) and its target (a gtest filter, a script name, a preset id; none for run_apace).",
+			{ argument("name", "text", true), argument("kind", "choice", true, { "test_filter", "click_script", "chain", "run_apace" }), argument("target", "text", false) }, UiActionClass::Change, {},
+			[this, result](const Json& arguments)
+			{
+				ShowPlace(6);
+				testsPlace.SetTab(6);
+				return result(actionLog.AddRun(Text(arguments, "name"), Text(arguments, "kind"), Text(arguments, "target")), "Added " + Text(arguments, "name"));
+			} });
+		hub.Register({ "log.remove_run", "Remove a My runs card", "Remove a My runs card by id or name.", { argument("card", "text", true) }, UiActionClass::Change, {},
+			[this, result](const Json& arguments) { return result(actionLog.RemoveRun(Text(arguments, "card")), "Removed " + Text(arguments, "card")); } });
+		hub.Register({ "log.run", "Run a My runs card", "Run a My runs card by id or name, the same as its Run button (refused with the reason when this build or the settings do not allow it).",
+			{ argument("card", "text", true) }, UiActionClass::Change, {},
+			[this, result](const Json& arguments) { return result(actionLog.RunCardNamed(Text(arguments, "card")), "Started " + Text(arguments, "card")); } });
 		hub.Register({ "bench.stub", "Bench stub executor", "Test hook: the next Run all uses a scripted executor (a fake build and 3 shards with fixed timings, one failed test, one slow test) instead of a compiler.",
 			{}, UiActionClass::Change, {},
 			[this, result](const Json&) { return result(bench.ArmStub(), "Bench uses the stub executor"); } });
@@ -1158,8 +1187,8 @@ namespace redsquirrel
 				JobsRestartSoft();
 				return done("The app's state is read again");
 			} });
-		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration, Reports, Nightly, Review eval or Bench in the Tests place (pr: Git › PR & commit, where it moved).",
-			{ argument("tab", "choice", true, { "static", "integration", "reports", "nightly", "review_eval", "bench", "pr" }) }, UiActionClass::Navigate, {},
+		hub.Register({ "tests.tab", "Tests tab", "Show Static, Integration, Reports, Nightly, Review eval, Bench or Log in the Tests place (pr: Git › PR & commit, where it moved).",
+			{ argument("tab", "choice", true, { "static", "integration", "reports", "nightly", "review_eval", "bench", "log", "pr" }) }, UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)
 			{
 				const std::string tab = Text(arguments, "tab");
@@ -1170,7 +1199,7 @@ namespace redsquirrel
 					return done("PR & commit is in the Git place");
 				}
 				ShowPlace(6);
-				testsPlace.SetTab(tab == "integration" ? 1 : tab == "reports" ? 2 : tab == "nightly" ? 3 : tab == "review_eval" ? 4 : tab == "bench" ? 5 : 0);
+				testsPlace.SetTab(tab == "integration" ? 1 : tab == "reports" ? 2 : tab == "nightly" ? 3 : tab == "review_eval" ? 4 : tab == "bench" ? 5 : tab == "log" ? 6 : 0);
 				return done("Tests shows " + tab);
 			} });
 		// Git › PR & commit. The tests.pr.* ids are the same actions under their old names, so scripts and callers keep working.

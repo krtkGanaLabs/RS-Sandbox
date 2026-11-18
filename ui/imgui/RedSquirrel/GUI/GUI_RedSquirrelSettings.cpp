@@ -398,6 +398,34 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		apaceLoaded = true;
 	}
 
+	std::string GUI_RedSquirrelSettings::ApaceProgram() const
+	{
+		return (apaceLoaded ? std::string(apaceProgram.data()) : RedSquirrelCapabilities::Setting("apace_program"));
+	}
+
+	std::string GUI_RedSquirrelSettings::StartApace()
+	{
+		if (apaceRunner->Active() || apaceNotice->requested.load())
+			return "APACE is already running; stop it first.";
+		{
+			std::scoped_lock lock(apaceNotice->mutex);
+			apaceNotice->text.clear();
+		}
+		apaceNotice->requested = true;
+		const std::string program = ApaceProgram();
+		UiBackground::Instance().Post([runner = apaceRunner, notice = apaceNotice, program]
+		{
+			std::string error;
+			runner->Run(program, error);
+			{
+				std::scoped_lock lock(notice->mutex);
+				notice->text = error;
+			}
+			notice->requested = false;
+		});
+		return {};
+	}
+
 	Json GUI_RedSquirrelSettings::ApaceStateJson() const
 	{
 		const ApaceRunner::Snapshot now = apaceRunner->State();
@@ -441,22 +469,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		ImGui::BeginDisabled(active || waiting);
 		if (ImGui::Button(ICON_FA_PLAY "  Run##apaceRun"))
 		{
-			{
-				std::scoped_lock lock(apaceNotice->mutex);
-				apaceNotice->text.clear();
-			}
-			apaceNotice->requested = true;
-			const std::string program = apaceProgram.data();
-			UiBackground::Instance().Post([runner = apaceRunner, notice = apaceNotice, program]
-			{
-				std::string error;
-				runner->Run(program, error);
-				{
-					std::scoped_lock lock(notice->mutex);
-					notice->text = error;
-				}
-				notice->requested = false;
-			});
+			StartApace();
 		}
 		ImGui::EndDisabled();
 		ImGui::SameLine();

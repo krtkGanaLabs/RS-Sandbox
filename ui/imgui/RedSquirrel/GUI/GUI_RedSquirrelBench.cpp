@@ -76,6 +76,17 @@ namespace redsquirrel
 
 	std::string GUI_RedSquirrelBench::RunAll()
 	{
+		return RunPlan(Plan{});
+	}
+
+	bool GUI_RedSquirrelBench::BuildConfigured() const
+	{
+		return (stub || !RedSquirrelCapabilities::Setting("bench_build_command").empty() || !RedSquirrelCapabilities::Setting("nightly_build_command").empty()
+			|| !RedSquirrelCapabilities::Setting("bench_build_folder").empty());
+	}
+
+	std::string GUI_RedSquirrelBench::RunPlan(const Plan& plan)
+	{
 		if (running)
 			return (notice = "A Bench run is already on.");
 		if (!hooks.store || !hooks.repositoryRoot)
@@ -83,7 +94,21 @@ namespace redsquirrel
 		if (hooks.repositoryRoot().empty())
 			return (notice = "Open a repository first: Bench builds and tests a repository.");
 		const std::string started = hooks.now ? hooks.now() : std::string("now");
-		const BenchSettings settings = ReadSettings(started);
+		BenchSettings settings = ReadSettings(started);
+		if (!plan.onlyFilter.empty())
+		{
+			settings.onlyFilter = plan.onlyFilter;   // a test filter: those tests, in the shards, nothing else
+			settings.scripts.clear();
+			settings.tier.clear();
+		}
+		if (!plan.scripts.empty())
+		{
+			settings.scripts = plan.scripts;         // a click script: the scripts lane alone
+			settings.tier.clear();
+			settings.scriptsOnly = true;
+		}
+		if (!plan.onlyFilter.empty() || !plan.scripts.empty())
+			settings.buildCommand.clear();           // a card runs what is built; it does not start a build of its own
 		if (settings.buildCommand.empty() && settings.programs.empty())
 		{
 			std::error_code ignored;
@@ -109,7 +134,7 @@ namespace redsquirrel
 		options.lane = TaskLane::Background;
 		options.key = "bench.run";
 		options.logAction = true;   // a run the person started: one action log entry when it ends
-		task = TaskHub::Instance().Submit("Bench: build and test", TaskKind::Checks,
+		task = TaskHub::Instance().Submit(plan.title.empty() ? std::string("Bench: build and test") : plan.title, TaskKind::Checks,
 			[run, settings, store, baseline](TaskContext& context)
 			{
 				try
