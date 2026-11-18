@@ -170,7 +170,6 @@ namespace redsquirrel
 			LocalAnswer answer;
 			std::atomic<bool> stop{ false };
 			std::string conversationId;
-		OpenGuard openGuard;   // the conversation whose history is being read off the UI thread
 			std::future<void> task;
 			~LocalRun() { stop = true; }   // the thread ends within a piece; the future then waits for it
 		};
@@ -213,6 +212,7 @@ namespace redsquirrel
 		RedSquirrelChatFeed feed{ timeline };
 		std::string repoId;
 		std::string conversationId;
+		OpenGuard openGuard;   // the conversation whose history is being read off the UI thread
 		std::function<void()> sessionOpened;
 		std::string sessionError;        // why the repository could not be opened for the chat
 		std::string selectedModel;       // a provider name from the settings, empty = the default
