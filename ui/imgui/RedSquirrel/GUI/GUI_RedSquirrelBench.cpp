@@ -108,6 +108,7 @@ namespace redsquirrel
 		SubmitOptions options;
 		options.lane = TaskLane::Background;
 		options.key = "bench.run";
+		options.logAction = true;   // a run the person started: one action log entry when it ends
 		task = TaskHub::Instance().Submit("Bench: build and test", TaskKind::Checks,
 			[run, settings, store, baseline](TaskContext& context)
 			{

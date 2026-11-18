@@ -1,4 +1,5 @@
 #include "RedSquirrelReportFiles.h"
+#include "RedSquirrelActionLog.h"
 
 #include <algorithm>
 #include <fstream>
@@ -166,6 +167,7 @@ namespace redsquirrel
 	bool WriteReportIndex(const std::filesystem::path& folder, const std::string& repository)
 	{
 		std::string error;
+		const ActionQuietScope housekeeping;   // a save of the app's own data: kept in the action log at detail level
 		return WriteFileAtomic(folder / "index.json", ReportIndexDocument(folder, repository).dump(1, '\t'), error, false);
 	}
 

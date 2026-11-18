@@ -20,6 +20,10 @@
 #include <unistd.h>
 #endif
 
+#include <fstream>
+#include <sstream>
+
+#include "RedSquirrelActionLog.h"
 #include "RedSquirrelThreads.h"
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 #include "TestBench/Support.h"
@@ -45,6 +49,197 @@ namespace redsquirrel
 			error = "Scripts are off, so " + program + " was not started (Settings > Run APACE > Allow scripts)";
 			return true;
 		}
+
+		// ---- The action log (RedSquirrelActionLog.h): this file is its one choke point for processes. ----
+
+		std::string ProgramName(const std::string& program)
+		{
+			const std::size_t slash = program.find_last_of("/\\");
+			std::string name = Lowered((slash == std::string::npos) ? program : program.substr(slash + 1));
+			if (name.size() > 4 && name.compare(name.size() - 4, 4, ".exe") == 0)
+				name.erase(name.size() - 4);
+			return name;
+		}
+
+		std::string CommandText(const std::string& program, const std::vector<std::string>& arguments)
+		{
+			std::string text = program;
+			for (const std::string& argument : arguments)
+				text += (argument.find_first_of(" \t\"") == std::string::npos && !argument.empty()) ? (" " + argument) : (" \"" + argument + "\"");
+			if (text.size() > 600)
+				text = text.substr(0, 600) + "...";
+			return text;
+		}
+
+		std::string Trimmed(const std::string& text)
+		{
+			const std::size_t first = text.find_first_not_of(" \t\r");
+			if (first == std::string::npos)
+				return {};
+			return text.substr(first, text.find_last_not_of(" \t\r") - first + 1);
+		}
+
+		// The config file a repository folder uses (a worktree's .git file points to its own folder, whose commondir holds the config).
+		std::filesystem::path GitConfigFile(const std::filesystem::path& repository)
+		{
+			std::error_code problem;
+			const std::filesystem::path dotGit = repository / ".git";
+			if (std::filesystem::is_directory(dotGit, problem))
+				return (dotGit / "config");
+			std::ifstream pointer(dotGit);
+			std::string line;
+			if (!std::getline(pointer, line) || line.rfind("gitdir:", 0) != 0)
+				return {};
+			std::filesystem::path gitDir = std::filesystem::path(Trimmed(line.substr(7)));
+			if (gitDir.is_relative())
+				gitDir = repository / gitDir;
+			std::ifstream common(gitDir / "commondir");
+			if (std::getline(common, line))
+			{
+				std::filesystem::path commonDir = std::filesystem::path(Trimmed(line));
+				if (commonDir.is_relative())
+					commonDir = gitDir / commonDir;
+				return (commonDir / "config");
+			}
+			return (gitDir / "config");
+		}
+
+		// The remotes of a repository as {name, url}, in file order.
+		std::vector<std::pair<std::string, std::string>> ConfiguredRemotes(const std::filesystem::path& repository)
+		{
+			std::vector<std::pair<std::string, std::string>> remotes;
+			const std::filesystem::path config = GitConfigFile(repository);
+			if (config.empty())
+				return remotes;
+			std::ifstream stream(config);
+			std::string line, section;
+			while (std::getline(stream, line))
+			{
+				line = Trimmed(line);
+				if (!line.empty() && line.front() == '[')
+				{
+					const std::size_t quote = line.find('"');
+					const std::size_t closing = line.rfind('"');
+					section = (line.rfind("[remote ", 0) == 0 && quote != std::string::npos && closing > quote) ? line.substr(quote + 1, closing - quote - 1) : std::string();
+					continue;
+				}
+				if (!section.empty() && line.rfind("url", 0) == 0)
+				{
+					const std::size_t equals = line.find('=');
+					if (equals != std::string::npos && Trimmed(line.substr(3, equals - 3)).empty())
+						remotes.emplace_back(section, Trimmed(line.substr(equals + 1)));
+				}
+			}
+			return remotes;
+		}
+
+		// For `git fetch ...`: the hosts it asks, from the remote's address with the credentials left out; empty when it is not a fetch
+		// or the remote is a local path. What git does inside itself (redirects, submodules) is out of reach by design.
+		std::string FetchHosts(const std::vector<std::string>& arguments, const std::filesystem::path& folder, std::string& remoteNames)
+		{
+			std::filesystem::path repository = folder;
+			std::size_t fetchAt = arguments.size();
+			for (std::size_t index = 0; index < arguments.size(); ++index)
+			{
+				if (arguments[index] == "-C" && index + 1 < arguments.size())
+					repository = repository.empty() ? std::filesystem::path(arguments[index + 1]) : (repository / std::filesystem::path(arguments[index + 1]));
+				else if (arguments[index] == "-c")
+					++index;   // its value
+				else if (!arguments[index].empty() && arguments[index].front() != '-')
+				{
+					if (arguments[index] == "fetch")
+						fetchAt = index;
+					break;
+				}
+			}
+			if (fetchAt == arguments.size())
+				return {};
+			std::string positional;
+			bool everyRemote = false;
+			for (std::size_t index = fetchAt + 1; index < arguments.size(); ++index)
+			{
+				if (arguments[index] == "--all")
+					everyRemote = true;
+				else if (!arguments[index].empty() && arguments[index].front() != '-' && positional.empty())
+					positional = arguments[index];
+			}
+			std::vector<std::pair<std::string, std::string>> asked;   // {name, address}
+			if (!positional.empty() && !everyRemote)
+			{
+				asked.emplace_back(positional, positional);
+				for (const auto& [name, address] : ConfiguredRemotes(repository))
+					if (name == positional)
+						asked.back().second = address;
+			}
+			else
+			{
+				const auto remotes = ConfiguredRemotes(repository);
+				for (const auto& remote : remotes)
+					if (everyRemote || remote.first == "origin" || remotes.size() == 1)
+						asked.push_back(remote);
+			}
+			std::string hosts;
+			for (const auto& [name, address] : asked)
+			{
+				const std::string host = ActionHostOf(address);
+				if (host.empty())
+					continue;
+				hosts += (hosts.empty() ? "" : ", ") + host;
+				remoteNames += (remoteNames.empty() ? "" : ", ") + name;
+			}
+			return hosts;
+		}
+
+		std::string ResultText(const ProcessResult& result)
+		{
+			if (result.errors.rfind("Scripts are off", 0) == 0)
+				return ("refused: " + result.errors);
+			if (result.timedOut)
+				return "timeout";
+			if (result.exitCode == -1 && !result.errors.empty() && result.output.empty())
+				return ("not started: " + result.errors.substr(0, 160));
+			return ("exit " + std::to_string(result.exitCode));
+		}
+
+		void RecordProcessAction(const std::string& program, const std::vector<std::string>& arguments, const std::filesystem::path& folder,
+			const ProcessResult& result, std::chrono::steady_clock::time_point started)
+		{
+			const bool git = (ProgramName(program) == "git");
+			const std::string resultText = ResultText(result);
+			ActionRecordAt(git ? ActionKind::Git : ActionKind::Process, CommandText(program, arguments), resultText, started);
+			if (!git)
+				return;
+			std::string remoteNames;
+			const std::string hosts = FetchHosts(arguments, folder, remoteNames);
+			if (!hosts.empty())
+				ActionRecordAt(ActionKind::Outbound, hosts, resultText, started, "git fetch " + remoteNames);
+		}
+	}
+
+	static ProcessResult RunProcessPlatform(const std::string& program, const std::vector<std::string>& arguments,
+		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout, const ProcessEnvironment& environment,
+		const std::atomic<bool>* cancel);
+
+	// The one entry per process: the platform functions below do the work, this logs what was asked and how it ended.
+	ProcessResult RunProcess(const std::string& program, const std::vector<std::string>& arguments,
+		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout, const ProcessEnvironment& environment,
+		const std::atomic<bool>* cancel)
+	{
+		const std::chrono::steady_clock::time_point started = ActionClock();
+		ProcessResult result = RunProcessPlatform(program, arguments, folder, input, timeout, environment, cancel);
+		RecordProcessAction(program, arguments, folder, result, started);
+		return result;
+	}
+
+	// A program that keeps running gets its one entry when it starts; the Run APACE runner logs its end.
+	bool ChildProcess::Start(const std::string& program, const std::vector<std::string>& arguments, const std::filesystem::path& folder,
+		std::string& error, bool mergeErrors, const ProcessEnvironment& environment)
+	{
+		const std::chrono::steady_clock::time_point started = ActionClock();
+		const bool begun = StartPlatform(program, arguments, folder, error, mergeErrors, environment);
+		const std::string resultText = begun ? std::string("started") : (error.rfind("Scripts are off", 0) == 0 ? ("refused: " + error) : ("not started: " + error.substr(0, 160)));
+		ActionRecordAt((ProgramName(program) == "git") ? ActionKind::Git : ActionKind::Process, CommandText(program, arguments), resultText, started);
+		return begun;
 	}
 
 	bool ScriptsAllowed()
@@ -235,7 +430,7 @@ namespace redsquirrel
 		}
 	}
 
-	ProcessResult RunProcess(const std::string& program, const std::vector<std::string>& arguments,
+	static ProcessResult RunProcessPlatform(const std::string& program, const std::vector<std::string>& arguments,
 		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout, const ProcessEnvironment& environment,
 		const std::atomic<bool>* cancel)
 	{
@@ -341,7 +536,7 @@ namespace redsquirrel
 		return result;
 	}
 #else
-	ProcessResult RunProcess(const std::string& program, const std::vector<std::string>& arguments,
+	static ProcessResult RunProcessPlatform(const std::string& program, const std::vector<std::string>& arguments,
 		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout, const ProcessEnvironment& environment,
 		const std::atomic<bool>* cancel)
 	{
@@ -513,7 +708,7 @@ namespace redsquirrel
 	}
 
 #ifdef _WIN32
-	bool ChildProcess::Start(const std::string& program, const std::vector<std::string>& arguments, const std::filesystem::path& folder,
+	bool ChildProcess::StartPlatform(const std::string& program, const std::vector<std::string>& arguments, const std::filesystem::path& folder,
 		std::string& error, bool mergeErrors, const ProcessEnvironment& environment)
 	{
 		Stop();
@@ -604,7 +799,7 @@ namespace redsquirrel
 		}
 	}
 #else
-	bool ChildProcess::Start(const std::string& program, const std::vector<std::string>& arguments, const std::filesystem::path& folder,
+	bool ChildProcess::StartPlatform(const std::string& program, const std::vector<std::string>& arguments, const std::filesystem::path& folder,
 		std::string& error, bool mergeErrors, const ProcessEnvironment& environment)
 	{
 		Stop();

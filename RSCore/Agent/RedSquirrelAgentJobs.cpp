@@ -1,4 +1,5 @@
 #include "RedSquirrelAgentJobs.h"
+#include "RedSquirrelActionLog.h"
 
 #include <algorithm>
 #include <cctype>
@@ -39,6 +40,7 @@ namespace redsquirrel
 
 		bool Write(const std::filesystem::path& file, const Json& json, std::string& error)
 		{
+			const ActionQuietScope housekeeping;   // a save of the app's own data: kept in the action log at detail level
 			return WriteFileAtomic(file, json.dump(1) + "\n", error, false, false);   // rewritten after every step: no flush to the disk
 		}
 

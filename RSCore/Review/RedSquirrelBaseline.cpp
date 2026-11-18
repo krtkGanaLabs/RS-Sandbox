@@ -1,4 +1,5 @@
 #include "RedSquirrelBaseline.h"
+#include "RedSquirrelActionLog.h"
 
 #include <algorithm>
 #include <cctype>
@@ -245,6 +246,7 @@ namespace redsquirrel
 
 	bool SaveBaseline(const std::filesystem::path& file, const Baseline& baseline, std::string& error)
 	{
+		const ActionQuietScope housekeeping;   // a save of the app's own data: kept in the action log at detail level
 		return WriteFileAtomic(file, BaselineToJson(baseline), error);
 	}
 

@@ -1,4 +1,5 @@
 #include "RedSquirrelPresetLibrary.h"
+#include "RedSquirrelActionLog.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -358,6 +359,7 @@ namespace redsquirrel
 		document["$schema"] = SchemaId("flow-feedback");
 		document["version"] = 1;
 		document["presets"][id] = { { "rating", rating }, { "note", note }, { "updated", NowUtc() } };
+		const ActionQuietScope housekeeping;   // a save of the app's own data: kept in the action log at detail level
 		return WriteFileAtomic(feedbackFile, document.dump(1) + "\n", error, true);
 	}
 

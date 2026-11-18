@@ -284,6 +284,8 @@ namespace redsquirrel
 			if (std::holds_alternative<FlowCmd::Start>(command) || std::holds_alternative<FlowCmd::Decide>(command) ||
 				std::holds_alternative<FlowCmd::Continue>(command))
 				task.emplace(TaskHub::Instance(), "Chain " + flow.name, TaskKind::Flow, [this] { cancel.store(true, std::memory_order_release); });
+			if (task)
+				TaskHub::Instance().LogAction(task->Id(), ActionSource::Chain);   // a chain run is one action log entry when it ends
 			std::visit([this](const auto& next) { Handle(next); }, command);   // no lock held while nodes run
 			if (task)
 			{

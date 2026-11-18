@@ -68,6 +68,8 @@ namespace redsquirrel
 		int ExitCode() const { return exitCode; }
 
 	private:
+		bool StartPlatform(const std::string& program, const std::vector<std::string>& arguments, const std::filesystem::path& folder,
+			std::string& error, bool mergeErrors, const ProcessEnvironment& environment);
 		void ReadOutput();
 
 		mutable std::mutex mutex;

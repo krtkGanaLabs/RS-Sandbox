@@ -4,12 +4,29 @@
 #include <cctype>
 #include <filesystem>
 
+#include "RedSquirrelActionLog.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelThreads.h"
 
 namespace redsquirrel
 {
 	namespace fs = std::filesystem;
+
+	namespace
+	{
+		// Run APACE's entries in the action log (RedSquirrelActionLog.h): started, stop asked, and how the run ended. A click starts it,
+		// so the source is the person even though the supervisor thread writes some of them.
+		void RecordApace(const std::string& program, const std::string& result, std::chrono::steady_clock::time_point since)
+		{
+			ActionEntry entry;
+			entry.source = ActionSource::Person;
+			entry.kind = ActionKind::Apace;
+			entry.target = program;
+			entry.result = result;
+			entry.durationMillis = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - since).count();
+			ActionRecord(std::move(entry));
+		}
+	}
 
 	std::string ApaceRunner::Check(const std::string& program)
 	{
@@ -37,11 +54,15 @@ namespace redsquirrel
 		AssertNotUiThread("process");
 		error = Check(program);
 		if (!error.empty())
+		{
+			RecordApace(program, "refused: " + error, ActionClock());
 			return false;
+		}
 		std::scoped_lock lock(mutex);
 		if (snapshot.phase == Phase::Starting || snapshot.phase == Phase::Running)
 		{
 			error = "APACE is already running; stop it first.";
+			RecordApace(program, "refused: " + error, ActionClock());
 			return false;
 		}
 		if (supervisor.joinable())
@@ -51,12 +72,25 @@ namespace redsquirrel
 		snapshot.phase = Phase::Starting;
 		snapshot.program = program;
 		snapshot.revision = 1;
+		runStarted = ActionClock();
+		RecordApace(program, "start", runStarted);
 		supervisor = std::thread([this, program] { Supervise(program); });
 		return true;
 	}
 
 	void ApaceRunner::Stop()
 	{
+		if (Active())
+		{
+			std::string program;
+			std::chrono::steady_clock::time_point since;
+			{
+				std::scoped_lock lock(mutex);
+				program = snapshot.program;
+				since = runStarted;
+			}
+			RecordApace(program, "stop requested", since);
+		}
 		stopRequested = true;
 	}
 
@@ -113,6 +147,9 @@ namespace redsquirrel
 		snapshot.exitCode = exitCode;
 		snapshot.message = message;
 		++snapshot.revision;
+		// How the run ended: exit code, stopped, or why it never started (the duration is the whole run).
+		const std::string ended = (phase == Phase::Exited ? ("exit " + std::to_string(exitCode)) : phase == Phase::Stopped ? std::string("stopped") : ("failed: " + message.substr(0, 160)));
+		RecordApace(snapshot.program, ended, runStarted);
 	}
 
 	void ApaceRunner::Supervise(std::string program)

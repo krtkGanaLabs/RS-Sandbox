@@ -1,5 +1,7 @@
 #include "RedSquirrelTaskHub.h"
 
+#include <optional>
+
 #include <algorithm>
 #include <exception>
 #include <set>
@@ -269,6 +271,8 @@ namespace redsquirrel
 		entry->info.lane = options.lane;
 		entry->key = options.key;
 		entry->stallSeconds = options.stallSeconds;
+		entry->logAction = options.logAction;
+		entry->actionSource = options.actionSource;
 		entry->job = std::move(job);
 		entry->onPool = true;
 		active[entry->info.id] = entry;
@@ -305,6 +309,16 @@ namespace redsquirrel
 		active[entry->info.id] = entry;
 		Touch();
 		return entry->info.id;
+	}
+
+	void TaskHub::LogAction(TaskId id, ActionSource source)
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		const auto found = active.find(id);
+		if (found == active.end())
+			return;
+		found->second->logAction = true;
+		found->second->actionSource = source;
 	}
 
 	TaskContext TaskHub::Context(TaskId id)
@@ -347,6 +361,20 @@ namespace redsquirrel
 			history.pop_back();
 		active.erase(entry.info.id);
 		Touch();
+		if (entry.logAction)
+		{
+			// The one entry per user-visible job (RedSquirrelActionLog.h). The record call only takes a short lock of its own.
+			ActionEntry logged;
+			logged.source = entry.actionSource;
+			logged.kind = ActionKind::Job;
+			logged.target = entry.info.title;
+			logged.result = TaskStateName(state);
+			if (state == TaskState::Failed && !entry.info.message.empty())
+				logged.result += ": " + entry.info.message.substr(0, 160);
+			logged.durationMillis = (entry.info.startedAt > 0.0 ? static_cast<std::int64_t>((entry.info.finishedAt - entry.info.startedAt) * 1000.0) : 0);
+			logged.note = TaskKindName(entry.info.kind);
+			ActionRecord(std::move(logged));
+		}
 	}
 
 	void TaskHub::Finish(TaskId id, TaskState state, const std::string& message)
@@ -544,6 +572,9 @@ namespace redsquirrel
 			std::string error;
 			try
 			{
+				std::optional<ActionSourceScope> asked;   // what the job starts is logged as the person's, the chain's ...
+				if (entry->logAction)
+					asked.emplace(entry->actionSource);
 				job(context);
 			}
 			catch (const std::exception& problem)

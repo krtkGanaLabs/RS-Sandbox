@@ -6,6 +6,7 @@
 // Built only with the WebView2 SDK in third_party/webview2 (RS_HAVE_WEBVIEW2); without it Start gives
 // null and ADO sync says the reader is not built.
 
+#include <chrono>
 #include <filesystem>
 #include <memory>
 #include <mutex>
@@ -22,6 +23,13 @@ namespace redsquirrel::ado
 	bool AllowedNavigation(const std::string& uri);
 	// The error for a read that answered something other than 200: 3xx is "signed out", never data.
 	std::string ReasonForStatus(int status);
+
+	// The action log's entries for this reader (RedSquirrelActionLog.h), always compiled so tests cover them. A read is one "ado" entry
+	// (host and path of the address without its query, how it ended, how long it took); every navigation the browser reports is one
+	// "outbound" entry saying whether it was allowed. What the browser does inside itself is out of reach by design.
+	std::string AdoLogTarget(const std::string& address);
+	void RecordFetchAction(const std::string& url, const FetchReply& reply, std::chrono::steady_clock::time_point started);
+	void RecordNavigationAction(const std::string& uri, bool allowed);
 
 	class AdoWebReader
 	{
@@ -41,6 +49,7 @@ namespace redsquirrel::ado
 
 	private:
 		explicit AdoWebReader(std::unique_ptr<Impl> impl);
+		FetchReply FetchUnlogged(const std::string& url);   // the read itself; Fetch adds its action log entry
 		std::unique_ptr<Impl> impl;
 	};
 

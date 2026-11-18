@@ -673,6 +673,6 @@ namespace redsquirrel
 				done(std::move(outcome));
 			}
 		},
-		SubmitOptions{ TaskLane::Background, std::string(), 0.0 });
+		SubmitOptions{ TaskLane::Background, std::string(), 0.0, true, ActionSource::Person });
 	}
 }

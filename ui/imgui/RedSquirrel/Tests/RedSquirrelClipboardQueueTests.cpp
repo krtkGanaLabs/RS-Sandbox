@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "RedSquirrelActionLog.h"
 #include "RedSquirrelClipboardQueue.h"
 
 using namespace redsquirrel;
@@ -171,4 +172,33 @@ TEST(ClipboardWriteQueue, AFailedWriteIsReportedWithItsNote)
 	EXPECT_FALSE(result.outcome.verified);
 	EXPECT_EQ(result.outcome.attempts, 7);
 	EXPECT_EQ(result.outcome.note, "busy");
+}
+
+// The action log (RedSquirrelActionLog.h) gets one entry per clipboard write: the size and the source, never the text.
+TEST(ClipboardWriteQueue, EveryWriteIsOneActionLogEntryWithoutTheText)
+{
+	ActionLogShutdown();
+	ActionLogClearMemory();
+	for (const bool onCallerThread : { false, true })
+	{
+		ActionLogClearMemory();
+		ClipboardWriteQueue queue([](const std::string&, const ClipboardWriteQueue::StillWanted&)
+		{
+			ClipboardWriteOutcome outcome;
+			outcome.verified = true;
+			outcome.attempts = 2;
+			return outcome;
+		}, onCallerThread);
+		queue.Submit("a secret token=abc123 on the clipboard");
+		queue.WaitUntilIdle();
+		const std::vector<ActionEntry> entries = ActionLogRecent();
+		ASSERT_EQ(entries.size(), 1u) << onCallerThread;
+		EXPECT_EQ(entries[0].kind, ActionKind::Clipboard);
+		EXPECT_EQ(entries[0].source, ActionSource::Person);
+		EXPECT_EQ(entries[0].target, "clipboard");
+		EXPECT_EQ(entries[0].result, "ok");
+		EXPECT_EQ(entries[0].note, "38 bytes, 2 attempt(s)");
+		EXPECT_EQ(entries[0].note.find("abc123"), std::string::npos);
+	}
+	ActionLogClearMemory();
 }

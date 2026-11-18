@@ -1,5 +1,6 @@
 // rs: RedSquirrel on the command line, for people, scripts, CI and AI command lines (Claude Code,
 // Copilot), and "rs mcp" as an MCP server for hosts that load one. Same commands as the app.
+#include "RedSquirrelActionLog.h"
 #include "RedSquirrelStaticChecks.h"
 #include <fstream>
 #include <iterator>
@@ -508,6 +509,11 @@ int main(int argc, char** argv)
 	CoreSettings settings;
 	const std::filesystem::path dataFolder = options.dataFolder.empty() ? DefaultDataFolder() : options.dataFolder;
 	settings.storage.databaseFile = dataFolder / "redsquirrel.db";
+	{
+		ActionLogSettings actionLog;   // everything this command starts or writes goes to the action log, on this PC only
+		actionLog.folder = dataFolder / "actions";
+		ActionLogConfigure(actionLog);
+	}
 	if (options.command == "mcp-agent")
 		LogToFile(dataFolder / "redsquirrel-mcp.log");   // stdout is the protocol: the log goes to a file only
 	RSCore& core = RSCore::Instance();

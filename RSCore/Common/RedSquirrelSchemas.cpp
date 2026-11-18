@@ -1,4 +1,5 @@
 #include "RedSquirrelSchemas.h"
+#include "RedSquirrelActionLog.h"
 
 #include "RedSquirrelAgentSchemas.h"
 
@@ -1111,6 +1112,7 @@ namespace redsquirrel
 					return;
 			}
 			std::string problem;
+			const ActionQuietScope housekeeping;   // a save of the app's own data: kept in the action log at detail level
 			if (WriteFileAtomic(file, text, problem, false))
 				written.push_back(file);
 		};

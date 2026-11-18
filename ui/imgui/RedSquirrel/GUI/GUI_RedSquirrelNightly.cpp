@@ -258,6 +258,8 @@ namespace redsquirrel
 		SubmitOptions options;
 		options.lane = TaskLane::Background;
 		options.key = "nightly.check";
+		options.logAction = true;
+		options.actionSource = (manual ? ActionSource::Person : ActionSource::Background);
 		task = TaskHub::Instance().Submit("Nightly check", TaskKind::Flow,
 			[state, makePlan, baseline, store, started, manual, caughtUpRun, commitRepo](TaskContext& context)
 			{

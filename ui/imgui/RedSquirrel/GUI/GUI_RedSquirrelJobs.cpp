@@ -197,6 +197,14 @@ namespace redsquirrel
 			return options;
 		}
 
+		// A running agent job is one the person started and sees: it is written to the action log when it ends.
+		SubmitOptions LoggedLane()
+		{
+			SubmitOptions options = BackgroundLane();
+			options.logAction = true;
+			return options;
+		}
+
 		std::filesystem::path DataFolder()
 		{
 			return DefaultDataFolder();
@@ -347,7 +355,7 @@ namespace redsquirrel
 
 		void Advance(const std::shared_ptr<AgentJobRun>& run, const std::string& title)
 		{
-			TaskHub::Instance().Submit("Agent job " + title, TaskKind::Model, [run](TaskContext& context) { run->Advance(context.CancelFlag()); }, BackgroundLane());
+			TaskHub::Instance().Submit("Agent job " + title, TaskKind::Model, [run](TaskContext& context) { run->Advance(context.CancelFlag()); }, LoggedLane());
 		}
 
 		void ContinueJob(const std::string& id)
@@ -378,7 +386,7 @@ namespace redsquirrel
 				{
 					if (run->SetMode(AgentTaskMode::Auto).empty() && run->Continue())
 						run->Advance(context.CancelFlag());
-				}, BackgroundLane());
+				}, LoggedLane());
 		}
 
 		void StopJob(const std::string& id)
@@ -2573,7 +2581,7 @@ namespace redsquirrel
 			{
 				*before = AgentReadUserState(repoRoot);
 				run->Advance(context.CancelFlag());
-			}, BackgroundLane());
+			}, LoggedLane());
 		result.started = true;
 		result.id = entry->id;
 		return result;
@@ -2647,7 +2655,7 @@ namespace redsquirrel
 		entry->triage = std::make_shared<TriageJobHandle>(std::move(made));
 		Register(entry);
 		const std::shared_ptr<AgentJobRun> run = entry->run;
-		TaskHub::Instance().Submit("Agent job " + run->Meta().title, TaskKind::Model, [run](TaskContext& context) { run->Advance(context.CancelFlag()); }, BackgroundLane());
+		TaskHub::Instance().Submit("Agent job " + run->Meta().title, TaskKind::Model, [run](TaskContext& context) { run->Advance(context.CancelFlag()); }, LoggedLane());
 		result.started = true;
 		result.id = entry->id;
 		return result;
@@ -2689,7 +2697,7 @@ namespace redsquirrel
 		entry->summary = std::make_shared<NightlySummaryJobHandle>(std::move(made));
 		Register(entry);
 		const std::shared_ptr<AgentJobRun> run = entry->run;
-		TaskHub::Instance().Submit("Agent job " + run->Meta().title, TaskKind::Model, [run](TaskContext& context) { run->Advance(context.CancelFlag()); }, BackgroundLane());
+		TaskHub::Instance().Submit("Agent job " + run->Meta().title, TaskKind::Model, [run](TaskContext& context) { run->Advance(context.CancelFlag()); }, LoggedLane());
 		result.started = true;
 		result.id = entry->id;
 		return result;
@@ -2733,7 +2741,7 @@ namespace redsquirrel
 		entry->bisect = std::make_shared<BisectJobHandle>(std::move(made));
 		Register(entry);
 		const std::shared_ptr<AgentJobRun> run = entry->run;
-		TaskHub::Instance().Submit("Agent job " + run->Meta().title, TaskKind::Model, [run](TaskContext& context) { run->Advance(context.CancelFlag()); }, BackgroundLane());
+		TaskHub::Instance().Submit("Agent job " + run->Meta().title, TaskKind::Model, [run](TaskContext& context) { run->Advance(context.CancelFlag()); }, LoggedLane());
 		result.started = true;
 		result.id = entry->id;
 		return result;

@@ -13,6 +13,8 @@
 #include <thread>
 #include <vector>
 
+#include "RedSquirrelActionLog.h"
+
 namespace redsquirrel
 {
 	// Every background job of RedSquirrel (indexing, checks, Atlas, Azure DevOps, git, flows, exports) is listed here, so the
@@ -38,6 +40,10 @@ namespace redsquirrel
 		TaskLane lane = TaskLane::Normal;
 		std::string key;
 		double stallSeconds = 0.0;
+		// A job the person can see and asked for (a chain, a test run, Bench, an agent job, a My runs card): it gets one entry in the
+		// action log when it ends, and what it starts is logged with this source. Housekeeping jobs (indexing, syncs, status) leave it off.
+		bool logAction = false;
+		ActionSource actionSource = ActionSource::Person;
 	};
 
 	const char* TaskKindName(TaskKind kind);     // "index", "ado", "git", "checks", "atlas", "flow", "export", "model"
@@ -131,6 +137,8 @@ namespace redsquirrel
 
 		// Work that keeps its own threads: listed as running at once. cancel is called (without the hub's lock) by Cancel().
 		TaskId Register(const std::string& title, TaskKind kind, std::function<void()> cancel = nullptr);
+		// Marks a registered task as user-visible (see SubmitOptions::logAction): its end is written to the action log.
+		void LogAction(TaskId id, ActionSource source);
 		TaskContext Context(TaskId id);   // to report into a registered task
 		void Update(TaskId id, int done, int total, const std::string& message = std::string());
 		void Finish(TaskId id, TaskState state = TaskState::Done, const std::string& message = std::string());
@@ -186,6 +194,8 @@ namespace redsquirrel
 			bool onPool = false;
 			std::string key;
 			double stallSeconds = 0.0;
+			bool logAction = false;
+			ActionSource actionSource = ActionSource::Person;
 			std::mutex cancelMutex;            // held while cancel runs, so Finish can wait for a call in flight
 			std::atomic<bool> over{ false };
 		};

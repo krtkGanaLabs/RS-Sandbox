@@ -2,6 +2,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <utility>
+
+#include "RedSquirrelActionLog.h"
 
 namespace redsquirrel::ado
 {
@@ -42,6 +46,46 @@ namespace redsquirrel::ado
 	std::string ReasonForStatus(int status)
 	{
 		return (status >= 300 && status < 400 ? "signed out: sign in to Azure DevOps from the Merge view" : "");
+	}
+
+	std::string AdoLogTarget(const std::string& address)
+	{
+		std::string target = address;
+		const std::size_t scheme = target.find("://");
+		if (scheme != std::string::npos)
+			target.erase(0, scheme + 3);
+		const std::size_t query = target.find_first_of("?#");
+		if (query != std::string::npos)
+			target.erase(query);
+		return target;
+	}
+
+	void RecordFetchAction(const std::string& url, const FetchReply& reply, std::chrono::steady_clock::time_point started)
+	{
+		std::string result;
+		if (reply.error.empty())
+			result = "HTTP " + std::to_string(reply.status);
+		else
+			result = (reply.status > 0 ? ("HTTP " + std::to_string(reply.status) + ": ") : std::string()) + reply.error.substr(0, 160);
+		ActionRecordAt(ActionKind::Ado, AdoLogTarget(url), result, started);
+	}
+
+	void RecordNavigationAction(const std::string& uri, bool allowed)
+	{
+		ActionEntry entry;
+		entry.kind = ActionKind::Outbound;
+		entry.target = AdoLogTarget(uri);
+		entry.result = (allowed ? "allowed" : "refused");
+		entry.note = "browser navigation";
+		ActionRecord(std::move(entry));
+	}
+
+	FetchReply AdoWebReader::Fetch(const std::string& url)
+	{
+		const std::chrono::steady_clock::time_point started = ActionClock();
+		FetchReply reply = FetchUnlogged(url);
+		RecordFetchAction(url, reply, started);
+		return reply;
 	}
 }
 
@@ -257,7 +301,9 @@ namespace redsquirrel::ado
 					const std::string target = Narrow(uri);
 					CoTaskMemFree(uri);
 					ready = false;
-					if (!AllowedNavigation(target))
+					const bool allowedTarget = AllowedNavigation(target);
+					RecordNavigationAction(target, allowedTarget);
+					if (!allowedTarget)
 					{
 						args->put_Cancel(TRUE);
 						Log(LogLevel::Warning, "ADO reader: navigation refused to " + Host(target));
@@ -468,7 +514,7 @@ namespace redsquirrel::ado
 		return impl->ready.load();
 	}
 
-	FetchReply AdoWebReader::Fetch(const std::string& url)
+	FetchReply AdoWebReader::FetchUnlogged(const std::string& url)
 	{
 		AssertNotUiThread("network");
 		if (!IsAllowedUrl(url, impl->organisation))
@@ -560,7 +606,7 @@ namespace redsquirrel::ado
 		return nullptr;
 	}
 
-	FetchReply AdoWebReader::Fetch(const std::string&)
+	FetchReply AdoWebReader::FetchUnlogged(const std::string&)
 	{
 		return { 0, {}, "the ADO reader is not built into this RedSquirrel" };
 	}

@@ -1,4 +1,5 @@
 #include "RedSquirrelUserData.h"
+#include "RedSquirrelActionLog.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -110,7 +111,7 @@ namespace redsquirrel
 		return (DefaultDataFolder() / "UserData");
 	}
 
-	bool WriteFileAtomic(const std::filesystem::path& file, const std::string& text, std::string& error, bool keepBackup, bool durable)
+	static bool WriteFileAtomicUnlogged(const std::filesystem::path& file, const std::string& text, std::string& error, bool keepBackup, bool durable)
 	{
 		AssertNotUiThread("file");
 		std::error_code fileError;
@@ -141,6 +142,20 @@ namespace redsquirrel
 			return false;
 		}
 		return true;
+	}
+
+	// The one entry per file written (RedSquirrelActionLog.h). The log's own folder is left out: it is written by its own thread and an
+	// entry for it would make an entry for the next one. Housekeeping callers wrap the call in an ActionQuietScope (kept at detail level).
+	bool WriteFileAtomic(const std::filesystem::path& file, const std::string& text, std::string& error, bool keepBackup, bool durable)
+	{
+		const std::chrono::steady_clock::time_point started = ActionClock();
+		const bool written = WriteFileAtomicUnlogged(file, text, error, keepBackup, durable);
+		const std::filesystem::path logFolder = ActionLogFolder();
+		const std::filesystem::path inLog = logFolder.empty() ? std::filesystem::path() : file.lexically_relative(logFolder);
+		if (!logFolder.empty() && !inLog.empty() && *inLog.begin() != "..")
+			return written;
+		ActionRecordAt(ActionKind::File, ToUtf8(file), written ? std::string("ok") : ("failed: " + error.substr(0, 160)), started, std::to_string(text.size()) + " bytes");
+		return written;
 	}
 
 	std::optional<Json> ReadJsonWithBackup(const std::filesystem::path& file, bool* usedBackup)
@@ -348,6 +363,7 @@ namespace redsquirrel
 			file = folder / found->file;
 		}
 		std::string error;
+		const ActionQuietScope housekeeping;   // a save of the app's own data: kept in the action log at detail level
 		if (!WriteFileAtomic(file, written.dump(1, '\t'), error))
 			return false;
 		std::lock_guard<std::mutex> lock(mutex);
@@ -366,6 +382,7 @@ namespace redsquirrel
 		const auto document = documents.find(area);
 		const Json written = WritableLocked(area, document != documents.end() ? document->second : Json::object());
 		std::string error;
+		const ActionQuietScope housekeeping;   // a save of the app's own data: kept in the action log at detail level
 		if (!WriteFileAtomic(folder / found->file, written.dump(1, '\t'), error))
 			return false;
 		dirty.erase(area);

@@ -2,11 +2,26 @@
 
 #include <utility>
 
+#include "RedSquirrelActionLog.h"
+
 namespace redsquirrel
 {
 	namespace
 	{
 		constexpr std::size_t kMostResultsKept = 64;   // a UI that never takes them must not grow the queue without end
+
+		// The one action log entry per clipboard write (RedSquirrelActionLog.h): the size and who asked, never the text.
+		void RecordClipboardWrite(std::size_t bytes, const ClipboardWriteOutcome& outcome, std::chrono::steady_clock::time_point started)
+		{
+			ActionEntry entry;
+			entry.source = ActionSource::Person;   // a copy is always a click; the writer thread is only where it runs
+			entry.kind = ActionKind::Clipboard;
+			entry.target = "clipboard";
+			entry.result = (outcome.verified ? std::string("ok") : ("not verified: " + outcome.note.substr(0, 120)));
+			entry.durationMillis = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+			entry.note = std::to_string(bytes) + " bytes, " + std::to_string(outcome.attempts) + " attempt(s)";
+			ActionRecord(std::move(entry));
+		}
 	}
 
 	ClipboardWriteQueue::ClipboardWriteQueue(WriteFunction writeFunction, bool runOnCallerThread)
@@ -44,7 +59,9 @@ namespace redsquirrel
 			ClipboardWriteResult result;
 			result.sequence = sequence;
 			result.bytes = text.size();
+			const std::chrono::steady_clock::time_point started = ActionClock();
 			result.outcome = write(text, [] { return true; });
+			RecordClipboardWrite(text.size(), result.outcome, started);
 			{
 				std::lock_guard<std::mutex> guard(lock);
 				PushResult(std::move(result));
@@ -95,7 +112,9 @@ namespace redsquirrel
 				std::lock_guard<std::mutex> inner(lock);
 				return (!stopping && newestSequence == sequence);
 			};
+			const std::chrono::steady_clock::time_point started = ActionClock();
 			ClipboardWriteOutcome outcome = write(text, stillWanted);
+			RecordClipboardWrite(text.size(), outcome, started);
 			guard.lock();
 			writing = false;
 			ClipboardWriteResult result;

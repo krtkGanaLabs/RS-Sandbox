@@ -1,4 +1,5 @@
 #include "RedSquirrelCliFlows.h"
+#include "RedSquirrelActionLog.h"
 
 #include <algorithm>
 #include <fstream>
@@ -259,6 +260,7 @@ namespace redsquirrel
 			const std::filesystem::path folder = FromUtf8(values.front());
 			const Json index = PresetIndexJson(Registry(), folder);
 			std::string error;
+			const ActionQuietScope housekeeping;   // a save of the app's own data: kept in the action log at detail level
 			if (!WriteFileAtomic(folder / "index.json", index.dump(1) + "\n", error, false))
 			{
 				err << error << "\n";

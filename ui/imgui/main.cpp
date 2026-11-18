@@ -28,6 +28,7 @@
 #include "RedSquirrelSlowScope.h"
 #include "RedSquirrelThreads.h"
 #include "RedSquirrelUiScript.h"
+#include "RedSquirrelActionLog.h"
 #include "RedSquirrelUserData.h"
 #include "RedSquirrelTaskHub.h"
 
@@ -109,6 +110,7 @@ int main(int argc, char** argv)
 	ImGui::StyleColorsDark();
 
 	redsquirrel::LogToFile(redsquirrel::DefaultDataFolder() / "redsquirrel.log");   // a windowed app has no console
+	redsquirrel::ActionLogConfigure({});   // the action log: <data folder>/actions, one JSON line file per day
 	redsquirrel::RedSquirrelBridge bridge;
 	redsquirrel::GUI_RedSquirrelMainWindow app(bridge);
 	app.SetCanCapture(true);   // this window draws its own frames, so it can read them back

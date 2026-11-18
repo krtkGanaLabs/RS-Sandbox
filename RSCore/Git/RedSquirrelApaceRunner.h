@@ -68,5 +68,6 @@ namespace redsquirrel
 		Snapshot snapshot;
 		std::thread supervisor;
 		std::atomic<bool> stopRequested{ false };
+		std::chrono::steady_clock::time_point runStarted;   // for the action log entry that ends the run
 	};
 }

@@ -1698,6 +1698,6 @@ namespace redsquirrel
 			if (done)
 				done(std::move(run));
 		},
-		SubmitOptions{ lane, std::string(), 0.0 });
+		SubmitOptions{ lane, std::string(), 0.0, true, ActionSource::Person });   // a check run is one action log entry when it ends
 	}
 }
