@@ -36,10 +36,20 @@ namespace redsquirrel
 		return true;
 	}
 
+	FeatureState RedSquirrelCapabilities::Check(Feature feature)
+	{
+		const bool inBuild = (feature == Feature::RemoteProviders ? (kBuildModels && kBuildRemote) : kBuildModels);
+		if (Mode() == ModelMode::Offline)
+			return { false, kReasonPhaseOne };
+		if (!inBuild)
+			return { false, kReasonNotInBuild };
+		return { true, "" };
+	}
+
 	bool RedSquirrelCapabilities::Chat()
 	{
-		// Stays on the mode: offline, Ask answers from the index (meaning search, cards) and "Ask about" becomes Copy to agent.
-		return (Mode() == ModelMode::Connected);
+		// Offline, Ask answers from the index (meaning search, cards) and "Ask about" becomes Copy to agent.
+		return Check(Feature::Chat).allowed;
 	}
 
 	bool RedSquirrelCapabilities::Flows()
@@ -49,12 +59,12 @@ namespace redsquirrel
 
 	bool RedSquirrelCapabilities::ModelFlows()
 	{
-		return true;   // everything is shown; a step that needs a model says so when it runs
+		return true;   // the chains with a model step are always listed; Check(Feature::ModelChains) greys their Run
 	}
 
 	bool RedSquirrelCapabilities::ModelSettings()
 	{
-		return true;   // everything is shown; a step that needs a model says so when it runs
+		return true;   // the pages are always listed; Check(Feature::ModelSettings) greys them
 	}
 
 	bool RedSquirrelCapabilities::Handoff()
