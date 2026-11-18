@@ -1973,7 +1973,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		changed |= SwitchRow(theme, "##hostAccent", "Use the host's accent colour", "Inside APACE, buttons and capsules take its colour.", &appearance.followHostAccent);
 		changed |= SwitchRow(theme, "##mascot", "Show the red squirrel", "The companion in the side bar and on Home.", &appearance.showMascot);
 		changed |= SwitchRow(theme, "##motion", "Reduce motion", "The squirrel and the capsules keep still; nothing glides.", &appearance.reduceMotion);
-		changed |= SwitchRow(theme, "##placeColours", "A colour for each place", "Atlas teal, PR violet, Memory amber, Chains green; Home and the chat keep "
+		changed |= SwitchRow(theme, "##placeColours", "A colour for each place", "Atlas teal, PR violet, Memory amber, Chains teal; Home and the chat keep "
 			"the squirrel's copper. Off: copper everywhere.", &appearance.placeColours);
 		if (changed)
 			SaveAppearance();
