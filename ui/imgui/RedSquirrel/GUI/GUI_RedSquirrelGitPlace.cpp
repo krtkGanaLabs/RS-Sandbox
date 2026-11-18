@@ -1152,6 +1152,8 @@ namespace redsquirrel
 					else
 						Refresh();
 				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s", hasRemote ? "Downloads the server's branches; your files and branches stay as they are." : "Reads the repository again.");
 				if (hasRemote)
 				{
 					ImGui::SameLine();

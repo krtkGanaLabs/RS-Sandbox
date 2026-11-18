@@ -114,6 +114,11 @@ namespace redsquirrel
 			const ChipState state = from == GUI_RedSquirrelAdoViews::Source::Demo ? ChipState::Info
 				: from == GUI_RedSquirrelAdoViews::Source::Sync ? (syncError.empty() ? ChipState::Ok : ChipState::Warn) : ChipState::Neutral;
 			StateChip(theme, source.c_str(), state);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s", from == GUI_RedSquirrelAdoViews::Source::Demo ? "Recorded sample data, not your server."
+					: from == GUI_RedSquirrelAdoViews::Source::Sync ? (syncError.empty() ? "Read from Azure DevOps with your Windows sign-in; read only."
+						: ("The last read stopped: " + syncError).c_str())
+					: "No copy of Azure DevOps yet: it is not read while offline or until the first sync.");
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 

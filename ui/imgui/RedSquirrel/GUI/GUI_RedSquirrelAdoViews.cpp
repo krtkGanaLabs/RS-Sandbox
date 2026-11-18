@@ -226,7 +226,7 @@ namespace redsquirrel
 			group("Team", team, false);
 			group("Completed lately", completed, true);
 			if (yours.empty() && team.empty())
-				EmptyState(theme, ICON_FA_CODE_PULL_REQUEST, "No active pull requests.");
+				EmptyState(theme, ICON_FA_CODE_PULL_REQUEST, "No active pull requests. Check the ADO chip above, or click Refresh.");
 		}
 		EndSectionCard();
 	}
@@ -314,11 +314,13 @@ namespace redsquirrel
 				sync->RefreshNow();
 		}
 		ImGui::EndDisabled();
-		if (status.error.find("signed out") != std::string::npos && status.mode != AdoSyncMode::Off)
+		if (!status.error.empty() && status.mode != AdoSyncMode::Off)
 		{
 			ImGui::SameLine();
 			if (ImGui::SmallButton(ICON_FA_RIGHT_TO_BRACKET "  Sign in"))
 				session.ShowAdoSignIn();
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Sign in again with your Windows account; the last read stopped.");
 		}
 		ImGui::SameLine();
 		ImGui::BeginDisabled(status.syncing);
