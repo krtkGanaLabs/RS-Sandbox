@@ -6,6 +6,7 @@
 #include "GUI_RedSquirrelAgentSend.h"
 #include "GUI_RedSquirrelGuideMe.h"
 #include "RedSquirrelFocusHub.h"
+#include "RedSquirrelSlowScope.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -252,14 +253,14 @@ namespace redsquirrel
 		state["repo_open"] = navigator.RepositoryOpen() ? "yes" : "no";
 		state["index_ready"] = navigator.IndexReady() ? "yes" : "no";
 		state["home_loading"] = HomeCardsLoading() ? "yes" : "no";   // a Home card still shows grey bars; `expect screenshot` waits for it
-		state.update(bench.StateJson());   // bench_state, bench_lanes, bench_failed, bench_pushed ...
-		state.update(nightly.StateJson());   // nightly_status, nightly_failed, nightly_flaky, nightly_step, nightly_lane, nightly_next ...
+		{ const SlowScope slow("state bench"); state.update(bench.StateJson()); }   // bench_state, bench_lanes, bench_failed, bench_pushed ...
+		{ const SlowScope slow("state nightly"); state.update(nightly.StateJson()); }   // nightly_status, nightly_failed, nightly_flaky, nightly_step, nightly_lane, nightly_next ...
 		state.update(AgentCopyStateJson());   // agent_copy_last
-		state.update(AgentSendStateJson());   // agent_copy_content_id, agent_packet_*, agent_exec_*, agent_job_*, agent_network ...
-		state.update(JobsStateJson());   // jobs_*, job_* of the Jobs place
-		state.update(AgentBranchStateJson());   // the agent branch's job: agent_branch, agent_worktree_*, agent_review_*, agent_commits_waiting ...; its status and counts win
+		{ const SlowScope slow("state agent send"); state.update(AgentSendStateJson()); }   // agent_copy_content_id, agent_packet_*, agent_exec_*, agent_job_*, agent_network ...
+		{ const SlowScope slow("state jobs"); state.update(JobsStateJson()); }   // jobs_*, job_* of the Jobs place
+		{ const SlowScope slow("state agent branch"); state.update(AgentBranchStateJson()); }   // the agent branch's job: agent_branch, agent_worktree_*, agent_review_*, agent_commits_waiting ...; its status and counts win
 		state.update(gearRecord.StateJson());   // gear_recording, gear_steps, gear_folder, gear_sent
-		state.update(LocalModelManager::Shared().StateJson());   // model_status, model_restarts, model_network (always no), model_message
+		{ const SlowScope slow("state local model"); state.update(LocalModelManager::Shared().StateJson()); }   // model_status, model_restarts, model_network (always no), model_message
 		state.update(ReviewEvalService::Shared().StateJson());   // review_eval_*
 		state.update(AnswerEvalService::Shared().StateJson());   // eval_state, eval_questions, eval_hits, eval_madeup
 		state.update(chat.AnswerStateJson());                    // answer_state, answer_source
@@ -268,7 +269,7 @@ namespace redsquirrel
 			state["model_slot"] = slot.empty() ? "default" : slot;   // local, rules, or the usual models
 		}
 		state.update(settings.ApaceStateJson());   // apace_status, apace_exit, scripts_allowed, script_step
-		state.update(guideMe.StateJson());      // guideme_open, guideme_route, guideme_step, guideme_progress, guideme_step_state.<id>, guideme_problems
+		{ const SlowScope slow("state guide me"); state.update(guideMe.StateJson()); }      // guideme_open, guideme_route, guideme_step, guideme_progress, guideme_step_state.<id>, guideme_problems
 		return state;
 	}
 

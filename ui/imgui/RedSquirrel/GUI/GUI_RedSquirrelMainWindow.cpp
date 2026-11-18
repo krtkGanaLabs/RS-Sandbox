@@ -427,7 +427,8 @@ namespace redsquirrel
 				adoSync->NoteActivity();
 		}
 		bridge.Session().UiActions().Attach();   // from now on tool calls wait for this window
-		bridge.Session().UiActions().Pump();
+		{ const SlowScope slow("events ui actions"); bridge.Session().UiActions().Pump(); }
+		const SlowScope slowRequests("events ui requests");
 		for (const UiRequest& request : bridge.Session().TakeUiRequests())
 		{
 			if (request.action == "open_file")
@@ -467,13 +468,13 @@ namespace redsquirrel
 				lastFailure = event.error;
 				lastFailureUntil = ImGui::GetTime() + 12.0;
 			}
-			AgentCopyOnEvent(event);
-			settings.OnEvent(event);
-			chat.OnEvent(event);
-			navigator.OnEvent(event);
-			code.OnEvent(event);
-			reviewPanel.OnEvent(event);
-			testPanel.OnEvent(event);
+			{ const SlowScope slow("event agent copy"); AgentCopyOnEvent(event); }
+			{ const SlowScope slow("event settings"); settings.OnEvent(event); }
+			{ const SlowScope slow("event chat"); chat.OnEvent(event); }
+			{ const SlowScope slow("event navigator"); navigator.OnEvent(event); }
+			{ const SlowScope slow("event code"); code.OnEvent(event); }
+			{ const SlowScope slow("event review"); reviewPanel.OnEvent(event); }
+			{ const SlowScope slow("event tests"); testPanel.OnEvent(event); }
 			if (event.type == EventType::GitStatus && event.ctxRepo == gitRepoId && event.ok)
 			{
 				branch = event.payload.value("branch", "");
@@ -482,7 +483,7 @@ namespace redsquirrel
 			const bool workTreeMayHaveChanged = event.type == EventType::Undo || event.type == EventType::Redo;
 			if (workTreeMayHaveChanged && !gitRepoId.empty())
 				bridge.GetGitStatus(gitRepoId);
-			atlas.OnEvent(event);
+			{ const SlowScope slow("event atlas"); atlas.OnEvent(event); }
 		}
 		AgentCopyPump();   // finishes a clipboard write another program blocked
 	}
@@ -799,7 +800,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelMainWindow::DrawWindows()
 	{
 		const ScopedUiArea uiAreaOfEntry("Window");
-		UiBackground::Instance().PumpUi();   // what the background queue has to tell the screen (a save that failed)
+		{ const SlowScope slow("windows ui background"); UiBackground::Instance().PumpUi(); }   // what the background queue has to tell the screen (a save that failed)
 		PumpEvents();
 		// A new mode shows a different set of windows: arrange them again.
 		if (RedSquirrelCapabilities::Mode() != lastMode)
@@ -807,7 +808,7 @@ namespace redsquirrel
 			lastMode = RedSquirrelCapabilities::Mode();
 			resetLayout = true;
 		}
-		theme->Refresh();
+		{ const SlowScope slow("windows theme refresh", SlowKind::Wait); theme->Refresh(); }
 		const RedSquirrelTheme& current = theme->Current();
 		// Back and forward: Alt+Left / Alt+Right and the mouse's side buttons. Standalone, from anywhere; inside
 		// a host only while a RedSquirrel window has the focus or the mouse, so APACE's own panels keep those keys.
@@ -922,7 +923,7 @@ namespace redsquirrel
 			atlas.RestoreSessionsState(UserDataStore::Instance().At("sessions", { "repositories", workRepoId }));
 			atlasOpened = atlas.Opened();   // restoring tabs is not a reason to leave Home
 		}
-		WorkState::Instance().SaveIfDue();
+		{ const SlowScope slow("windows work state", SlowKind::Wait); WorkState::Instance().SaveIfDue(); }   // hands the write to the background worker
 		KeepUserData(false);
 		// The Atlas page on show picks the side bar's file: opened from the tree, a card, the chat or a link alike.
 		navigator.Reveal(atlas.CurrentPath());
