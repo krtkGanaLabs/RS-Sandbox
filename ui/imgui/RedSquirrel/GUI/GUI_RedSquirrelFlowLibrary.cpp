@@ -13,6 +13,7 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "GUI_RedSquirrelGreyed.h"
 #include "RedSquirrelColor.h"
 #include "RedSquirrelUserData.h"
 #include "RedSquirrelUtf8.h"
@@ -519,7 +520,8 @@ namespace redsquirrel
 			pendingKey.clear();
 			return {};
 		}
-		const bool connected = RedSquirrelCapabilities::Mode() == ModelMode::Connected;
+		const FeatureState chains = RedSquirrelCapabilities::Check(Feature::ModelChains);
+		const bool connected = chains.allowed;
 		if (IsPresetKey(key))
 		{
 			FlowPresetLibrary* presets = LibraryNow();
@@ -529,7 +531,7 @@ namespace redsquirrel
 			if (IsFuture(*entry))
 				return ("This preset is for later: it needs " + NeedsOf(*entry));
 			if (what == Request::Run && !Runnable(*entry, connected))
-				return "This preset has a model step; it runs when connected. A dry run works now.";
+				return (std::string(chains.reason) + ". A dry run works now.");
 		}
 		else
 		{
@@ -538,7 +540,7 @@ namespace redsquirrel
 			if (entry == flows.end())
 				return ("No chain " + key);
 			if (what == Request::Run && entry->needsModel && !connected)
-				return "This chain has a model step; it runs when connected. A dry run works now.";
+				return (std::string(chains.reason) + ". A dry run works now.");
 		}
 		pending = what;
 		pendingKey = key;
@@ -687,7 +689,8 @@ namespace redsquirrel
 			InputHint("##sheetInput", sheetAsks == "branch" ? "A branch (empty: this one)" : sheetAsks == "file" ? "A file, from the repository's root"
 				: "The question, or a branch for the review chains", sheetInput);
 			ImGui::Spacing();
-			const bool connected = RedSquirrelCapabilities::Mode() == ModelMode::Connected;
+			const FeatureState chains = RedSquirrelCapabilities::Check(Feature::ModelChains);
+			const bool connected = chains.allowed;
 			if (SecondaryButton(theme, ICON_FA_FLASK "  Dry run##sheetDry"))
 			{
 				const std::string problem = AskKey(Request::DryRun, card.key);
@@ -705,7 +708,7 @@ namespace redsquirrel
 				noticeWarns = !problem.empty();
 			}
 			if (!runnable && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-				ImGui::SetTooltip("It has a model step: it runs when connected. Dry run works now.");
+				ImGui::SetTooltip("%s. Dry run works now.", chains.reason);
 			ImGui::SameLine();
 			if (SecondaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  Open in editor##sheetOpen"))
 				AskKey(Request::Open, card.key);

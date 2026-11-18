@@ -16,6 +16,7 @@
 #include "RedSquirrelWorkState.h"
 #include "imgui_internal.h"   // BringWindowToDisplayFront, for Flows over the chat and the reader
 #include "RedSquirrelCapabilities.h"
+#include "GUI_RedSquirrelGreyed.h"
 #include "RedSquirrelAgentLoopNode.h"
 #include "RedSquirrelModelNodes.h"
 #include "RedSquirrelProcess.h"
@@ -624,7 +625,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelFlowEditor::DrawEditorPage(const RedSquirrelTheme& theme)
 	{
 		const std::vector<FlowEntry> entries = session.Flows();
-		const bool connected = RedSquirrelCapabilities::Mode() == ModelMode::Connected;
+		const bool connected = RedSquirrelCapabilities::Check(Feature::ModelChains).allowed;
 		openNeedsModel = !presetId.empty() && openName.empty() ? presetNeedsModel
 			: openName.empty() ? FlowNeedsModel(*flow)
 			: std::any_of(entries.begin(), entries.end(), [&](const FlowEntry& entry) { return entry.name == openName && entry.needsModel; });
@@ -679,12 +680,6 @@ namespace redsquirrel
 				}
 				if (ImGui::CollapsingHeader(ICON_FA_PLAY "  Run", ImGuiTreeNodeFlags_DefaultOpen))
 				{
-					if (!connected)
-					{
-						bool shown = RedSquirrelCapabilities::ModelFlows();
-						if (SwitchRow(theme, "##modelFlows", "Model chains", "Show the chains that run once a model is connected.", &shown))
-							RedSquirrelCapabilities::SetSetting("show_model_flows", shown ? "on" : "off");
-					}
 					DrawRun(theme, connected || !openNeedsModel);
 				}
 			}
@@ -3135,9 +3130,11 @@ namespace redsquirrel
 			runStatus = problem.empty() ? (chatRun.empty() ? "Running here, with its breakpoints." : "Running; the result is kept in Memory, under Chats.") : problem;
 		}
 		ImGui::EndDisabled();
+		if (!runnable && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip("%s", RedSquirrelCapabilities::Check(Feature::ModelChains).reason);
 		ImGui::PushTextWrapPos(0.0f);
 		if (!runnable)
-			TextDisabledWrapped("This chain has a model step; it runs when connected.");
+			TextDisabledWrapped("This chain has a model step. %s.", RedSquirrelCapabilities::Check(Feature::ModelChains).reason);
 		else if (dirty)
 			TextDisabledWrapped("Save the chain first.");
 		else if (!runStatus.empty())
@@ -3255,8 +3252,8 @@ namespace redsquirrel
 		if (RunActive())
 			return "A run is going; stop it or let it finish";
 		const bool simulate = dry || testMode;
-		if (!simulate && openNeedsModel && RedSquirrelCapabilities::Mode() != ModelMode::Connected)
-			return "This chain has a model step; it runs when connected. A dry run works now.";
+		if (const FeatureState chains = RedSquirrelCapabilities::Check(Feature::ModelChains); !simulate && openNeedsModel && !chains.allowed)
+			return (std::string(chains.reason) + ". A dry run works now.");
 		if (simulate || !breakpoints.empty() || dirty || openName.empty())
 			return StartLocal(simulate, false);
 		// A plain run is a conversation like any chat, so its result is kept in Memory > Chats.
