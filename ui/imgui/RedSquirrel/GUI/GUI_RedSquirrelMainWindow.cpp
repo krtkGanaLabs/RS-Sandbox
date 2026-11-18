@@ -5,6 +5,7 @@
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelJobs.h"
 #include "RedSquirrelSlowScope.h"
+#include <thread>
 #include "RedSquirrelThreads.h"
 #include "RedSquirrelUiBackground.h"
 #include "RedSquirrelTaskHub.h"
@@ -75,7 +76,14 @@ namespace redsquirrel
 	{
 		testsPlace.KeepEdits();
 		KeepUserData(true);
-		UserDataStore::Instance().SaveAll();
+		// The files are written by a thread of their own that this one joins: closing waits for the save (nothing is lost),
+		// but the write is not file IO on the UI thread. The 4 s watchdog in main still ends a save that hangs.
+		std::thread writer([]
+		{
+			SetThreadRoleName("user data save");
+			UserDataStore::Instance().SaveAll();
+		});
+		writer.join();
 	}
 
 	void GUI_RedSquirrelMainWindow::KeepUserData(bool now)
