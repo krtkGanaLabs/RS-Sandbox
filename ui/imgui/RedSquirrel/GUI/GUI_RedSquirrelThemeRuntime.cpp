@@ -6,6 +6,7 @@
 #include <sstream>
 
 #include "imgui_internal.h"   // ShadeVertsLinearColorGradientKeepAlpha
+#include "RedSquirrelUiBackground.h"
 
 namespace redsquirrel
 {
@@ -62,12 +63,50 @@ namespace redsquirrel
 		return seed;
 	}
 
-	void GUI_RedSquirrelThemeRuntime::Refresh()
+	std::filesystem::file_time_type GUI_RedSquirrelThemeRuntime::StampOf(const std::filesystem::path& file, bool& exists)
 	{
 		std::error_code error;
-		const bool hasOverrides = std::filesystem::exists(overridesPath, error);
-		const auto stamp = hasOverrides ? std::filesystem::last_write_time(overridesPath, error)
-			: std::filesystem::file_time_type{};
+		exists = std::filesystem::exists(file, error);
+		return (exists ? std::filesystem::last_write_time(file, error) : std::filesystem::file_time_type{});
+	}
+
+	void GUI_RedSquirrelThemeRuntime::AskOverridesProbe()
+	{
+		if (probe->asking.exchange(true))
+			return;   // the last question is still on its way
+		UiBackground::Instance().Post([answer = probe, file = overridesPath]
+		{
+			bool exists = false;
+			const auto stamp = StampOf(file, exists);
+			answer->stampTicks.store(static_cast<long long>(stamp.time_since_epoch().count()));
+			answer->exists.store(exists);
+			answer->asking.store(false);
+		});
+	}
+
+	void GUI_RedSquirrelThemeRuntime::Refresh()
+	{
+		// The first call looks for itself (nothing is drawn before the theme is resolved); after that the disk is asked
+		// off the UI thread, once a second, and a change in the ui.toml shows within about a second.
+		bool hasOverrides = false;
+		std::filesystem::file_time_type stamp{};
+		if (!isResolved)
+		{
+			stamp = StampOf(overridesPath, hasOverrides);
+			probe->exists.store(hasOverrides);
+			probe->stampTicks.store(static_cast<long long>(stamp.time_since_epoch().count()));
+			probedAt = ImGui::GetTime();
+		}
+		else
+		{
+			if (ImGui::GetTime() - probedAt >= 1.0)
+			{
+				probedAt = ImGui::GetTime();
+				AskOverridesProbe();
+			}
+			hasOverrides = probe->exists.load();
+			stamp = std::filesystem::file_time_type(std::filesystem::file_time_type::duration(probe->stampTicks.load()));
+		}
 		const size_t fingerprint = HostFingerprint();
 		if (isResolved && fingerprint == hostFingerprint && stamp == overridesStamp)
 			return;

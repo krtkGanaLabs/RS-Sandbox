@@ -2,7 +2,9 @@
 
 // Connects the theme to Dear ImGui. UI thread only.
 
+#include <atomic>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -37,9 +39,22 @@ namespace redsquirrel
 	private:
 		size_t HostFingerprint() const;
 
+		// What the ui.toml looks like on disk, asked on the UI background worker (a file stat can wait on a virus
+		// scanner) at most once a second; Refresh only reads the last answer.
+		struct OverridesProbe
+		{
+			std::atomic<bool> exists{ false };
+			std::atomic<long long> stampTicks{ 0 };
+			std::atomic<bool> asking{ false };
+		};
+		static std::filesystem::file_time_type StampOf(const std::filesystem::path& file, bool& exists);
+		void AskOverridesProbe();
+
 		std::filesystem::path overridesPath;
 		bool followHostAccent = false;
 		std::filesystem::file_time_type overridesStamp{};
+		std::shared_ptr<OverridesProbe> probe = std::make_shared<OverridesProbe>();
+		double probedAt = -1.0e9;   // ImGui time of the last question
 		size_t hostFingerprint = 0;
 		bool isResolved = false;
 		RedSquirrelTheme theme;
