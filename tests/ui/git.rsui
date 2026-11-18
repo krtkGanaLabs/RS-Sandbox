@@ -35,9 +35,9 @@ expect text "docs: describe the home speed"
 click "docs: describe the home speed"
 expect text "+Moves the axis and homes it at its own speed."
 screenshot "02-history"
-# The history rows are compact (subject cut before an age and an author column), so their picture is looked at, not compared: the
-# old golden (tests/ui/golden/git/git-history.png) is gone; accept a new one with tools/golden/accept.py once the layout is settled.
-screenshot "02b-history-rows"
+# Golden picture of the compact history (owner approved 2026-11-18). The masks leave out the row ages and the fetch status,
+# which change with the clock.
+expect screenshot "git-history" tolerance=1 mask=585,325,80,125;820,64,135,28;84,98,110,22
 do "git.history.filter" text=revert
 expect text "chore(debug): add a trace line"
 expect state history=1
