@@ -7,6 +7,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -111,8 +112,28 @@ int main(int argc, char** argv)
 
 	redsquirrel::LogToFile(redsquirrel::DefaultDataFolder() / "redsquirrel.log");   // a windowed app has no console
 	redsquirrel::ActionLogConfigure({});   // the action log: <data folder>/actions, one JSON line file per day
-	redsquirrel::RedSquirrelBridge bridge;
-	redsquirrel::GUI_RedSquirrelMainWindow app(bridge);
+	// The core (migrations, the first reads of the database) starts on a thread of its own, so the window is up and
+	// answers at once; frames show a splash until it is ready. Everything after this block is as it was.
+	redsquirrel::RedSquirrelBridge bridge(redsquirrel::CoreSettings{}, redsquirrel::RedSquirrelBridge::StartMode::Background);
+	while (!bridge.CoreReady())
+	{
+		if (!window.BeginFrame())
+			return 0;   // closed while starting: the bridge waits for the core start to end, then stops it
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->WorkPos.y + viewport->WorkSize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+		if (ImGui::Begin("##starting", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
+			| ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking))
+		{
+			ImGui::TextUnformatted("Starting RedSquirrel...");
+			ImGui::TextDisabled("Preparing the database and your settings");
+		}
+		ImGui::End();
+		const ImVec4 splashBackground = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
+		window.EndFrame(splashBackground.x, splashBackground.y, splashBackground.z);
+	}
+	std::optional<redsquirrel::GUI_RedSquirrelMainWindow> appStorage;
+	appStorage.emplace(bridge);
+	redsquirrel::GUI_RedSquirrelMainWindow& app = *appStorage;
 	app.SetCanCapture(true);   // this window draws its own frames, so it can read them back
 	app.Start();
 	if (!repositoryFolder.empty())

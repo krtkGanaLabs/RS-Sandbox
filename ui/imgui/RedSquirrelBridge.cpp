@@ -137,7 +137,7 @@ Json WorkingSetRows(const std::string& conversationId) {
 
 }  // namespace
 
-RedSquirrelBridge::RedSquirrelBridge(const CoreSettings& settings) {
+RedSquirrelBridge::RedSquirrelBridge(const CoreSettings& settings, StartMode mode) {
     // Built on the UI thread: its database waits stay short, so a frame shows "busy" instead of hanging on a long write.
     SetBusyBudgetForThisThread(std::chrono::milliseconds(2000));
     // The UserData files (settings, sessions, marks) are read and their schemas written beside the core's start.
@@ -146,6 +146,18 @@ RedSquirrelBridge::RedSquirrelBridge(const CoreSettings& settings) {
             SetThreadRoleName("user data open");
             UserDataStore::Instance().Open(UserDataFolder());
         });
+    if (mode == StartMode::Background)
+        core_start_ = std::async(std::launch::async, [this, settings] {
+            SetThreadRoleName("core start");
+            StartCore(settings);
+        });
+    else
+        StartCore(settings);
+    worker_ = std::jthread([this](std::stop_token stop) { WorkerLoop(stop, Lane::Main); });
+    quick_worker_ = std::jthread([this](std::stop_token stop) { WorkerLoop(stop, Lane::Quick); });
+}
+
+void RedSquirrelBridge::StartCore(const CoreSettings& settings) {
     try {
         if (!RSCore::Instance().IsRunning())
             RSCore::Instance().Start(settings);
@@ -176,8 +188,16 @@ RedSquirrelBridge::RedSquirrelBridge(const CoreSettings& settings) {
             }
         });
     }
-    worker_ = std::jthread([this](std::stop_token stop) { WorkerLoop(stop, Lane::Main); });
-    quick_worker_ = std::jthread([this](std::stop_token stop) { WorkerLoop(stop, Lane::Quick); });
+    {
+        const std::scoped_lock lock(ready_mutex_);
+        core_ready_.store(true, std::memory_order_release);
+    }
+    ready_changed_.notify_all();
+}
+
+void RedSquirrelBridge::WaitForCore(std::stop_token stop) {
+    std::unique_lock<std::mutex> lock(ready_mutex_);
+    ready_changed_.wait(lock, stop, [this] { return core_ready_.load(std::memory_order_acquire); });
 }
 
 void RedSquirrelBridge::WaitForUserData() {
@@ -186,6 +206,11 @@ void RedSquirrelBridge::WaitForUserData() {
 }
 
 RedSquirrelBridge::~RedSquirrelBridge() {
+    worker_.request_stop();
+    quick_worker_.request_stop();
+    ready_changed_.notify_all();
+    if (core_start_.valid())
+        core_start_.wait();   // the core start cannot be cut short; it ends with the migrations it is in
     if (user_data_open_.valid())
         user_data_open_.wait();
     settings_warmup_.request_stop();
@@ -222,7 +247,7 @@ void RedSquirrelBridge::PushEvent(Event event) {
 }
 
 void RedSquirrelBridge::Enqueue(Job job, Lane lane) {
-    if (!startup_error_.empty())
+    if (!StartupError().empty())
         return;   // nothing can answer; the window shows the startup error
     in_flight_.fetch_add(1, std::memory_order_relaxed);
     {
@@ -234,6 +259,9 @@ void RedSquirrelBridge::Enqueue(Job job, Lane lane) {
 
 void RedSquirrelBridge::WorkerLoop(std::stop_token stop, Lane lane) {
     std::deque<Job>& queue = lane == Lane::Quick ? quick_jobs_ : jobs_;
+    WaitForCore(stop);   // requests made while the core starts wait here
+    if (stop.stop_requested())
+        return;
     for (;;) {
         Job job;
         {
@@ -242,6 +270,10 @@ void RedSquirrelBridge::WorkerLoop(std::stop_token stop, Lane lane) {
                 return;   // stopped
             job = std::move(queue.front());
             queue.pop_front();
+        }
+        if (!startup_error_.empty()) {
+            in_flight_.fetch_sub(1, std::memory_order_relaxed);   // the core did not start: nothing can answer (as Enqueue refuses)
+            continue;
         }
         Event event;
         const auto started = std::chrono::steady_clock::now();
@@ -337,7 +369,7 @@ void RedSquirrelBridge::StartIndexAll(const std::vector<std::string>& repoIds) {
 }
 
 IndexState RedSquirrelBridge::IndexSnapshot(const std::string& repoId) const {
-    if (repoId.empty() || !startup_error_.empty() || !RSCore::Instance().IsRunning())
+    if (repoId.empty() || !StartupError().empty() || !RSCore::Instance().IsRunning())
         return {};
     return RSCore::Instance().Indexing().Snapshot(repoId);
 }
@@ -560,7 +592,7 @@ void RedSquirrelBridge::ReadAtlasPage(const std::string& repoId, const std::stri
 
 void RedSquirrelBridge::PrepareSessionAtlas(const std::string& repoId, const std::string& sessionId, const std::string& base,
     const std::string& head) {
-    if (!startup_error_.empty() || sessionId.empty() || head.empty())
+    if (!StartupError().empty() || sessionId.empty() || head.empty())
         return;
     const std::weak_ptr<LateEvents> sink = late_events_;
     const std::shared_ptr<SessionAtlasCache> cache = session_atlases_;

@@ -58,7 +58,7 @@ namespace redsquirrel
 
 		void Start(const CoreSettings& settings);   // opens the database and brings its schema up to date
 		void Stop();
-		bool IsRunning() const { return database != nullptr; }
+		bool IsRunning() const { return started.load(std::memory_order_acquire); }   // true once Start has built every service (any thread)
 		// For a job on the TaskHub: check it, and keep it for as long as the job uses the stores.
 		CoreUse Use();
 
@@ -97,6 +97,7 @@ namespace redsquirrel
 		int users = 0;
 		bool accepting = false;
 		std::atomic<bool> stopping{ false };
+		std::atomic<bool> started{ false };   // set last by Start, first cleared by Stop: a thread that sees it may use every accessor
 
 		CoreSettings settings;
 		std::unique_ptr<Database> appDatabase;

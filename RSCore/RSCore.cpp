@@ -108,11 +108,13 @@ namespace redsquirrel
 			stopping = false;
 			accepting = true;
 		}
+		started.store(true, std::memory_order_release);
 		Log(LogLevel::Info, "Started with " + ToUtf8(database->File()) + " and " + ToUtf8(appDatabase->File()));
 	}
 
 	void RSCore::Stop()
 	{
+		started.store(false, std::memory_order_release);
 		{
 			// The jobs that hold the core finish first (they see the stop flag and end early); no new one starts.
 			std::unique_lock<std::mutex> lock(useMutex);

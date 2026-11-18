@@ -88,7 +88,11 @@ std::filesystem::path AtlasWrittenFile(const std::string& repoId);
 class RedSquirrelBridge {
 public:
     // The settings are used when the bridge starts RSCore (tests point them at a temporary folder).
-    explicit RedSquirrelBridge(const CoreSettings& settings = {});
+    // Blocking: the constructor starts RSCore before it returns (tests, the CLI, a host). Background: it returns at once and
+    // RSCore starts on a thread of its own (migrations and the first reads of the database take their time); the window shows
+    // a splash until CoreReady(), requests made meanwhile wait for the core.
+    enum class StartMode { Blocking, Background };
+    explicit RedSquirrelBridge(const CoreSettings& settings = {}, StartMode mode = StartMode::Blocking);
     ~RedSquirrelBridge();
 
     RedSquirrelBridge(const RedSquirrelBridge&) = delete;
@@ -97,7 +101,9 @@ public:
     std::vector<Event> PollEvents();
     int InFlight() const { return in_flight_.load(std::memory_order_relaxed); }
     std::string BaseUrl() const { return "RSCore"; }
-    std::string StartupError() const { return startup_error_; }
+    // True once the core start has finished, with or without an error (always true for Blocking).
+    bool CoreReady() const { return core_ready_.load(std::memory_order_acquire); }
+    std::string StartupError() const { return (CoreReady() ? startup_error_ : std::string()); }
     // The person's data files (UserData) are read on a thread of their own while the core starts; the window calls this
     // before it first reads them. A no-op once they are open.
     void WaitForUserData();
@@ -220,7 +226,13 @@ private:
 
     GitWatcher git_;
     RedSquirrelCoreSession session_;   // UI thread; jobs use RSCore's stores, which every thread may use
-    std::string startup_error_;
+    void StartCore(const CoreSettings& settings);   // the core start and what follows it; the constructor or the starter thread
+    void WaitForCore(std::stop_token stop);         // a worker lane: until the core start has finished
+    std::string startup_error_;                     // written before core_ready_ is set, read only after
+    std::atomic<bool> core_ready_{ false };
+    std::mutex ready_mutex_;
+    std::condition_variable_any ready_changed_;
+    std::future<void> core_start_;                  // Background mode: the starter thread
     std::mutex job_mutex_;
     std::condition_variable_any job_ready_;
     std::deque<Job> jobs_;

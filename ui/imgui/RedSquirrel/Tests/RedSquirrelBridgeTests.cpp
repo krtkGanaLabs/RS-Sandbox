@@ -219,3 +219,29 @@ TEST(RedSquirrelBridge, ASecondListAnswerKeepsTheOpenRepository)
 	for (const Event& event : bridge.PollEvents())
 		EXPECT_NE(event.type, EventType::OpenRepository);
 }
+
+// The window starts the core in the background: the constructor returns before the core runs, a request made meanwhile waits for
+// it and is answered, and the core is there once CoreReady says so.
+TEST(RedSquirrelBridge, TheCoreCanStartInTheBackgroundAndRequestsWaitForIt)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_bridge_background";
+	std::filesystem::remove_all(folder);
+	std::filesystem::create_directories(folder / "repo");
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "data" / "redsquirrel.db";
+	{
+		RedSquirrelBridge bridge(settings, RedSquirrelBridge::StartMode::Background);
+		bridge.OpenRepository(folder.string() + "/repo", "");   // asked before the core is ready, if the start is still going
+		const auto deadline = std::chrono::steady_clock::now() + 30s;
+		while (!bridge.CoreReady() && std::chrono::steady_clock::now() < deadline)
+			std::this_thread::sleep_for(2ms);
+		ASSERT_TRUE(bridge.CoreReady());
+		EXPECT_EQ(bridge.StartupError(), "");
+		EXPECT_TRUE(RSCore::Instance().IsRunning());
+		const Event opened = WaitFor(bridge, EventType::OpenRepository);
+		ASSERT_TRUE(opened.ok) << opened.error;
+		EXPECT_EQ(opened.payload.value("name", ""), "repo");
+	}
+	EXPECT_FALSE(RSCore::Instance().IsRunning());
+	std::filesystem::remove_all(folder);
+}
