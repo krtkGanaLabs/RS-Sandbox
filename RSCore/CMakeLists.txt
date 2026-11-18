@@ -133,6 +133,7 @@ add_library(RSCore STATIC
     Common/RedSquirrelBase64.cpp
     Common/RedSquirrelHash.cpp
     Common/RedSquirrelIds.cpp
+    Common/RedSquirrelActionLog.cpp
     Common/RedSquirrelLog.cpp
     Common/RedSquirrelThreads.cpp
     Common/RedSquirrelSeal.cpp
@@ -541,6 +542,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelDatabaseSplitTests.cpp
         Tests/RedSquirrelStabilityTests.cpp
         Tests/RedSquirrelUserDataTests.cpp
+        Tests/RedSquirrelActionLogTests.cpp
         Tests/RedSquirrelTaskHubTests.cpp
         Tests/RedSquirrelRequestQueueTests.cpp
         Tests/RedSquirrelSessionLinksTests.cpp
