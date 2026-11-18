@@ -78,6 +78,8 @@ script anywhere: the Script step of a chain is greyed out, and features that nee
 compile database with the Visual Studio environment) say so instead of running. Turn it on only where scripts are
 allowed on your PC.
 
+**For IT:** [IT checks](IT_Checks.md) lists the Command Prompt checks (open ports, imports, `rs about`, the action log).
+
 ## Not in this beta
 - No model calls: the chat's model answers, model steps of chains and rewording texts are greyed out with the reason. They wait for Phase 2 (IT approval). Ask still answers from the index.
 - No MCP server: `rs mcp` and `rs host` need a build with the flag `REDSQUIRREL_WITH_MCP_SERVER`, which is off by default.
