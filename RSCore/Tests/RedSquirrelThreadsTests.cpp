@@ -9,7 +9,9 @@
 #include <thread>
 #include <vector>
 
+#include "RedSquirrelAppConfigStore.h"
 #include "RedSquirrelDatabase.h"
+#include "RedSquirrelMigrations.h"
 #include "RedSquirrelDbWriter.h"
 #include "RedSquirrelGitService.h"
 #include "RedSquirrelSnapshot.h"
@@ -440,4 +442,33 @@ TEST_F(ThreadsTest, GitServiceStartsHigherPrioritiesFirstAndStopCancelsTheRest)
 	ASSERT_EQ(order.size(), 3u);
 	EXPECT_EQ(order[1], "interactive");
 	EXPECT_EQ(order[2], "background");
+}
+
+TEST_F(ThreadsTest, PreloadedSettingsNeverReadTheDatabaseOnTheUiThread)
+{
+	TempFolder temp;
+	Database database(temp.folder / "config.db");
+	ASSERT_FALSE(ApplyMigrations(database.ForThisThread()).empty());
+	{
+		AppConfigStore writer(database);
+		writer.Set("nightly_time", "03:15");
+		ASSERT_TRUE(writer.Flush());
+	}
+	AppConfigStore store(database);
+	store.PreloadAll();   // start-up thread
+	MarkUiThread();   // the checks were reset in SetUp: anything counted from here is on the UI thread
+	EXPECT_EQ(store.Get("nightly_time").value_or(""), "03:15");
+	EXPECT_FALSE(store.Get("never_stored").has_value());
+	EXPECT_EQ(ThreadCheckViolations(), 0u);
+}
+
+TEST_F(ThreadsTest, PreloadAllKeepsASettingChangedMeanwhile)
+{
+	TempFolder temp;
+	Database database(temp.folder / "config2.db");
+	ASSERT_FALSE(ApplyMigrations(database.ForThisThread()).empty());
+	AppConfigStore store(database);
+	store.Set("log_detail", "full");
+	store.PreloadAll();
+	EXPECT_EQ(store.Get("log_detail").value_or(""), "full");
 }

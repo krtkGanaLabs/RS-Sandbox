@@ -99,6 +99,7 @@ namespace redsquirrel
 		conversations = std::make_unique<ConversationStore>(*database);
 		flowRuns = std::make_unique<FlowRunStore>(*appDatabase);
 		appConfig = std::make_unique<AppConfigStore>(*database);
+		appConfig->PreloadAll();   // one query now; later reads of a setting never touch the database
 		ApplyPerformanceSettings(*appConfig, settings.index);
 		TaskHub::Instance().Configure(ReadTaskHubSettings(*appConfig));
 		indexing = std::make_unique<IndexService>(*database, *repositories, IndexingStores(), *profiles, settings.index);

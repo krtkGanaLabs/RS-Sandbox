@@ -34,6 +34,9 @@ namespace redsquirrel
 		AppConfigStore& operator=(const AppConfigStore&) = delete;
 
 		std::optional<std::string> Get(const std::string& key);
+		// Reads every setting in one query, off the UI thread (start-up). From then on a key that is not stored is known
+		// to be absent, so Get never goes to the database on the calling thread. A Set that came meanwhile wins.
+		void PreloadAll();
 		void Set(const std::string& key, const std::string& value);
 		void Remove(const std::string& key);
 		// Waits until every change so far is in the database (tests, export). False when one could not be written.
@@ -67,6 +70,7 @@ namespace redsquirrel
 		std::deque<Save> saves;
 		std::uint64_t versionCounter = 0;
 		bool failed = false;
+		bool allLoaded = false;          // PreloadAll ran: a key missing from the cache is not stored
 		std::int64_t dataVersion = -1;   // refresher thread only
 		std::condition_variable_any wakeRefresher;
 		std::jthread refresher;          // last: stops before the rest goes

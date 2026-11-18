@@ -50,6 +50,8 @@ namespace redsquirrel
 			const auto found = cache.find(key);
 			if (found != cache.end())
 				return found->second;
+			if (allLoaded)
+				return std::nullopt;   // everything stored was loaded: this key is not stored
 		}
 		// The first read of a key goes to the database, without the lock (a WAL read never waits for a writer).
 		std::optional<std::string> value;
@@ -68,6 +70,18 @@ namespace redsquirrel
 		}
 		std::lock_guard<std::mutex> lock(mutex);
 		return cache.emplace(key, std::move(value)).first->second;   // a Set that came meanwhile wins
+	}
+
+	void AppConfigStore::PreloadAll()
+	{
+		std::map<std::string, std::string> stored;
+		Statement rows = database.ForThisThread().Prepare("SELECT key, value FROM app_config");
+		while (rows.Step())
+			stored[rows.Text(0)] = rows.Text(1);
+		std::lock_guard<std::mutex> lock(mutex);
+		for (const auto& [key, value] : stored)
+			cache.emplace(key, value);   // a Set that came meanwhile (already in the cache) wins
+		allLoaded = true;
 	}
 
 	void AppConfigStore::Queue(const std::string& key, std::optional<std::string> value)
@@ -206,6 +220,10 @@ namespace redsquirrel
 			const auto found = stored.find(key);
 			value = found == stored.end() ? std::optional<std::string>() : std::optional<std::string>(found->second);
 		}
+		if (allLoaded)
+			for (const auto& [key, text] : stored)
+				if (pending.count(key) == 0)
+					cache.emplace(key, text);   // saved by another instance: a key not cached is read as absent after PreloadAll
 	}
 
 	void AppConfigStore::RefresherLoop(std::stop_token stop)
