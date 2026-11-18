@@ -48,6 +48,8 @@ namespace redsquirrel
 			// Gives ok and the result text. uiState: the compact screen state, for `expect state`.
 			std::function<std::pair<bool, std::string>(const std::string& id, const std::vector<std::pair<std::string, std::string>>& arguments, bool person)> doAction;
 			std::function<std::string()> uiState;
+			// True while a hook's work runs off the UI thread (PendingWork): a `do` step waits for it before the next step.
+			std::function<bool()> actionsPending;
 		};
 
 		bool Load(const std::filesystem::path& file, std::string& error);

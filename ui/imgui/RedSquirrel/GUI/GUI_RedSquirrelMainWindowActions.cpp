@@ -6,6 +6,7 @@
 #include "GUI_RedSquirrelAgentSend.h"
 #include "GUI_RedSquirrelGuideMe.h"
 #include "RedSquirrelFocusHub.h"
+#include "RedSquirrelLog.h"
 #include "RedSquirrelSlowScope.h"
 
 #include <algorithm>
@@ -1135,17 +1136,24 @@ namespace redsquirrel
 				int noBuild = 5;
 				if (!number("count", 10, count) || !number("bad_from", 7, badFrom) || !number("no_build", 5, noBuild))
 					return no("count, bad_from and no_build are numbers");
-				std::vector<std::string> shas;
-				if (const std::string problem = JobsStubBisect(count, badFrom, noBuild, &shas); !problem.empty())
-					return no(problem);
 				const std::string nightlyText = Text(arguments, "nightly");
-				if (nightlyText == "yes" || nightlyText == "true")
-				{
-					const RepositoryRow* repository = navigator.CurrentRepository();
-					if (const std::string problem = nightly.StubFailedNight(repository != nullptr ? repository->rootPath : std::string(), shas.back()); !problem.empty())
-						return no(problem);
-				}
-				return done("stub/bisect-range has " + std::to_string(count) + " commits; the test fails from commit " + std::to_string(badFrom) + " on, commit " + std::to_string(noBuild) + " does not build");
+				const bool pointNightly = (nightlyText == "yes" || nightlyText == "true");
+				// The commits are made on the background queue and the script's next step waits for them (PendingWork).
+				if (const std::string problem = JobsStubBisect(count, badFrom, noBuild, [this, pointNightly](const std::string& madeProblem, const std::vector<std::string>& shas)
+					{
+						if (!madeProblem.empty())
+						{
+							Log(LogLevel::Warning, "agent.stub_bisect: " + madeProblem);
+							return;
+						}
+						if (!pointNightly)
+							return;
+						const RepositoryRow* repository = navigator.CurrentRepository();
+						if (const std::string nightlyProblem = nightly.StubFailedNight(repository != nullptr ? repository->rootPath : std::string(), shas.back()); !nightlyProblem.empty())
+							Log(LogLevel::Warning, "agent.stub_bisect: " + nightlyProblem);
+					}); !problem.empty())
+					return no(problem);
+				return done("stub/bisect-range is made with " + std::to_string(count) + " commits; the test fails from commit " + std::to_string(badFrom) + " on, commit " + std::to_string(noBuild) + " does not build");
 			} });
 		hub.Register({ "bisect.start", "Find the commit", "Start the regression bisect job: the first commit after `good` up to `bad` (shas or refs) at which the gtest filter `test` fails, found in the job's own "
 			"detached worktree by halving the range. Read only: your branch, index and folder are not touched, nothing is committed or pushed. Opens the job in the Jobs place.",

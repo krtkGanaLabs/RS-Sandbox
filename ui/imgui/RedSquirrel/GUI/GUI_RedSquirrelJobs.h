@@ -74,8 +74,10 @@ namespace redsquirrel
 	// `good` up to `bad` (shas or refs) at which the gtest filter `test` fails, in its own detached worktree. Read only. The caller opens the job (JobsOpen).
 	JobsStartResult JobsStartBisect(const std::string& repositoryName, const std::string& good, const std::string& bad, const std::string& test);
 	// do "agent.stub_bisect": seeds the branch stub/bisect-range (count commits on origin/master, your checkout untouched) and arms the scripted oracle (the test fails from commit
-	// badFrom on, commit noBuild does not build). Focus fixture only. "" or why not; shas gets the new commits, oldest first.
-	std::string JobsStubBisect(int count, int badFrom, int noBuild, std::vector<std::string>* shas);
+	// badFrom on, commit noBuild does not build). Focus fixture only. The checks are made now: a problem is returned ("" when it started). The
+	// commits are made on the background queue (about 40 git calls); `finished` then runs on the UI thread with the problem or "" and the new
+	// commits, oldest first, once the oracle is armed.
+	std::string JobsStubBisect(int count, int badFrom, int noBuild, std::function<void(const std::string& problem, const std::vector<std::string>& shas)> finished);
 	void JobsSetSlow(bool slow);   // do "agent.stub_speed": each scripted step takes about 1.5 s (slow) or 0.1 s
 	// The job to show in front of the list: the job view of a job just started.
 	void JobsOpen(const std::string& id);

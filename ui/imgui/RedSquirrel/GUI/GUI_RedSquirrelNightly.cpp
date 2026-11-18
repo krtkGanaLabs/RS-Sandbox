@@ -9,9 +9,11 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "RedSquirrelLog.h"
 #include "RedSquirrelNightlyDemo.h"
 #include "RedSquirrelNightlyStatic.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelPendingWork.h"
 #include "RedSquirrelShare.h"
 #include "RedSquirrelTriageDemo.h"
 #include "RedSquirrelTriageSources.h"
@@ -451,16 +453,26 @@ namespace redsquirrel
 		if (running)
 			return "A nightly run is on";
 		DemoWorld();   // the demo store, emptied
-		TriageDemoCommits commits;
-		commits.green = TriageGitRevision(FromUtf8(repoRoot), "origin/master");
-		commits.failed = TriageGitRevision(FromUtf8(repoRoot), failedRef);
-		if (commits.green.empty())
-			commits.green = "aaaaaaa000000000000000000000000000000000";
-		if (commits.failed.empty())
-			commits.failed = "bbbbbbb111111111111111111111111111111111";
-		const std::string problem = TriageWriteDemoReports(Store().Root(), commits, laterNights);
-		Refresh();
-		return problem;
+		// The two git calls and the report files run on the background queue (the script's next step waits for them); the list of
+		// reports is read again on the UI thread when they are written.
+		PendingWork::Post([this, repoFolder = FromUtf8(repoRoot), failedRef, laterNights, storeRoot = Store().Root()]() -> PendingWork::Continuation
+		{
+			TriageDemoCommits commits;
+			commits.green = TriageGitRevision(repoFolder, "origin/master");
+			commits.failed = TriageGitRevision(repoFolder, failedRef);
+			if (commits.green.empty())
+				commits.green = "aaaaaaa000000000000000000000000000000000";
+			if (commits.failed.empty())
+				commits.failed = "bbbbbbb111111111111111111111111111111111";
+			const std::string problem = TriageWriteDemoReports(storeRoot, commits, laterNights);
+			return [this, problem]
+			{
+				if (!problem.empty())
+					Log(LogLevel::Warning, "Seeding the failed night: " + problem);
+				Refresh();
+			};
+		});
+		return std::string();
 	}
 
 	std::string GUI_RedSquirrelNightly::SetClock(const std::string& text)

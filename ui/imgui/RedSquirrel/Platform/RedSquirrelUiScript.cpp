@@ -1454,7 +1454,13 @@ namespace redsquirrel
 				phase = 1;
 			}
 			else if (++phase > 6)   // a few frames for the screen to follow
-				Finish(true, "", now);
+			{
+				// A hook that works off the UI thread (git, files) is waited for, up to 90 s; the frames go on meanwhile.
+				if (actions.actionsPending && actions.actionsPending() && now - stepStarted < 90.0)
+					phase = 7;
+				else
+					Finish(true, "", now);
+			}
 			return std::nullopt;
 		}
 		if (step.verb == "dump")

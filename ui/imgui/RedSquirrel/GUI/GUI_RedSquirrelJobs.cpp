@@ -39,6 +39,7 @@
 #include "RedSquirrelReviewFindings.h"
 #include "RedSquirrelReviewJob.h"
 #include "RedSquirrelBisectJob.h"
+#include "RedSquirrelPendingWork.h"
 #include "RedSquirrelNightlySummaryJob.h"
 #include "RedSquirrelTriageJob.h"
 #include "RedSquirrelPaths.h"
@@ -2747,7 +2748,7 @@ namespace redsquirrel
 		return result;
 	}
 
-	std::string JobsStubBisect(int count, int badFrom, int noBuild, std::vector<std::string>* shas)
+	std::string JobsStubBisect(int count, int badFrom, int noBuild, std::function<void(const std::string& problem, const std::vector<std::string>& shas)> finished)
 	{
 		const std::filesystem::path repoRoot = AgentBranchRepository();
 		if (repoRoot.empty())
@@ -2756,18 +2757,29 @@ namespace redsquirrel
 			return "agent.stub_bisect works only in the focus fixture repository (folder focus-demo)";
 		if (badFrom < 1 || badFrom > count || noBuild < 0 || noBuild > count)
 			return "bad_from must be between 1 and count, no_build between 0 and count";
-		const BisectSeed seed = BisectSeedStubRange(DataFolder(), repoRoot, "origin/master", "stub/bisect-range", count);
-		if (!seed.error.empty())
-			return seed.error;
-		BisectStubArm& arm = BisectArm();
-		arm.armed = true;
-		arm.script.badFrom = badFrom;
-		arm.script.noBuild = noBuild;
-		arm.count = count;
-		arm.branch = seed.branch;
-		arm.shas = seed.shas;
-		if (shas != nullptr)
-			*shas = seed.shas;
+		// The commits are made in a temporary worktree on the background queue; the oracle is armed on the UI thread when they exist.
+		PendingWork::Post([dataFolder = DataFolder(), repoRoot, count, badFrom, noBuild, finished = std::move(finished)]() mutable -> PendingWork::Continuation
+		{
+			BisectSeed seed = BisectSeedStubRange(dataFolder, repoRoot, "origin/master", "stub/bisect-range", count);
+			return [seed = std::move(seed), count, badFrom, noBuild, finished = std::move(finished)]
+			{
+				if (!seed.error.empty())
+				{
+					if (finished)
+						finished(seed.error, {});
+					return;
+				}
+				BisectStubArm& arm = BisectArm();
+				arm.armed = true;
+				arm.script.badFrom = badFrom;
+				arm.script.noBuild = noBuild;
+				arm.count = count;
+				arm.branch = seed.branch;
+				arm.shas = seed.shas;
+				if (finished)
+					finished(std::string(), seed.shas);
+			};
+		});
 		return std::string();
 	}
 
