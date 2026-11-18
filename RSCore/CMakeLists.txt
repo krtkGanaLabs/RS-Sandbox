@@ -337,6 +337,7 @@ if(REDSQUIRREL_DEMO_DATA)
 endif()
 
 # TestBench (beta): integration test suites as commands (test_list, test_run, ...) when beta/TestBench is present.
+option(REDSQUIRREL_WITH_ADO_READER "Build the signed-in Azure DevOps reader (Edge WebView2, needs its SDK); OFF = no reader, PR pages show stored copy or demo data" ON)
 option(REDSQUIRREL_WITH_TESTBENCH "Add TestBench's test commands from beta/TestBench" ON)
 set(REDSQUIRREL_TESTBENCH_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../beta/TestBench")
 if(REDSQUIRREL_WITH_TESTBENCH AND EXISTS "${REDSQUIRREL_TESTBENCH_DIR}/CMakeLists.txt")
@@ -361,8 +362,14 @@ if(WIN32)
     target_link_libraries(RSCore PRIVATE winhttp crypt32)   # crypt32: DPAPI for the full activity log
     # The signed-in Azure DevOps reader (Edge WebView2), when its SDK is in third_party/webview2: the headers in include/
     # and the static loader in x64/. Without it RedSquirrel builds as before and ADO sync says the reader is not built.
+    # REDSQUIRREL_WITH_ADO_READER (default ON) switches it off on purpose, e.g. for a build IT approves without a browser:
+    # then nothing of WebView2 is linked and the reader is null (stored copy and demo data still show; git fetch is unaffected).
     set(REDSQUIRREL_WEBVIEW2 "${REDSQUIRREL_THIRD_PARTY}/webview2")
-    if(EXISTS "${REDSQUIRREL_WEBVIEW2}/include/WebView2.h" AND EXISTS "${REDSQUIRREL_WEBVIEW2}/x64/WebView2LoaderStatic.lib")
+    if(NOT REDSQUIRREL_WITH_ADO_READER)
+        message(STATUS "RSCore: Azure DevOps reader switched off (REDSQUIRREL_WITH_ADO_READER=OFF)")
+    elseif(NOT (EXISTS "${REDSQUIRREL_WEBVIEW2}/include/WebView2.h" AND EXISTS "${REDSQUIRREL_WEBVIEW2}/x64/WebView2LoaderStatic.lib"))
+        message(WARNING "RSCore: REDSQUIRREL_WITH_ADO_READER is ON but the WebView2 SDK is missing in ${REDSQUIRREL_WEBVIEW2}; building without the Azure DevOps reader")
+    else()
         target_compile_definitions(RSCore PRIVATE RS_HAVE_WEBVIEW2)
         target_include_directories(RSCore SYSTEM PRIVATE "${REDSQUIRREL_WEBVIEW2}/include")
         target_link_libraries(RSCore PUBLIC "${REDSQUIRREL_WEBVIEW2}/x64/WebView2LoaderStatic.lib" version)

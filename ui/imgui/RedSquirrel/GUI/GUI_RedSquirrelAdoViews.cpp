@@ -327,7 +327,7 @@ namespace redsquirrel
 		ImGui::EndDisabled();
 
 		if (!status.canFetch)
-			Banner(theme, Token::Info, "Reader", "This RedSquirrel has no Azure DevOps reader built in yet (the WebView2 SDK goes in third_party/webview2). "
+			Banner(theme, Token::Info, "Reader", "Azure DevOps reader is not in this build. "
 				"The last copy still works.");
 		if (snapshot.fetchedAt == 0)
 		{
