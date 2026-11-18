@@ -1,4 +1,5 @@
 #include "RedSquirrelUiActions.h"
+#include "RedSquirrelThreads.h"
 
 #include <algorithm>
 #include <chrono>
@@ -137,6 +138,7 @@ namespace redsquirrel
 				catch (...) { return UiActionResult::Failed(argument.name + " must be a number"); }
 			}
 		}
+		const ScopedUiArea actionArea(action->id.c_str());   // thread-check lines name the action that asked for the IO
 		try
 		{
 			return action->run(checked);
