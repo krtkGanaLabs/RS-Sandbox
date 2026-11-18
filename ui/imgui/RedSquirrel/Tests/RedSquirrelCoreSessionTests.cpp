@@ -82,3 +82,38 @@ TEST(RedSquirrelCoreSession, AMessageRunsTheChosenFlowAgainstTheOpenRepository)
 	EXPECT_FALSE(RSCore::Instance().IsRunning());   // the session started the core, so it stopped it
 	std::filesystem::remove_all(folder);
 }
+
+// IT check: a default offline configuration has no remote provider registered or active, and the capability table says why.
+TEST(RedSquirrelCoreSession, OfflineByDefaultNoProviderIsActiveAndEveryModelFeatureIsDenied)
+{
+	const ModelMode savedMode = RedSquirrelCapabilities::Mode();
+	RedSquirrelCapabilities::SetMode(ModelMode::Offline);
+
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_core_session_offline";
+	std::filesystem::remove_all(folder);
+	std::filesystem::create_directories(folder / "repo");
+	std::ofstream(folder / "repo" / "Axis.cpp") << "void Home() {}\n";
+
+	CoreSettings settings;   // the defaults: the standard providers are only configured, never built while offline
+	settings.storage.databaseFile = folder / "data" / "redsquirrel.db";
+	{
+		RedSquirrelCoreSession session;
+		std::string error;
+		ASSERT_TRUE(session.Open(folder / "repo", error, settings)) << error;
+		session.ApplyModelMode();
+		EXPECT_EQ(session.WriterProvider(), nullptr);   // no provider object exists, so nothing can reach a remote host
+		EXPECT_EQ(session.Quick(), nullptr);
+		EXPECT_EQ(session.QuickModelName(), "");
+	}
+	static const Feature kEveryModelFeature[] = { Feature::Chat, Feature::ModelChains, Feature::ModelSettings, Feature::AskModelSlot,
+		Feature::ReviewWithModel, Feature::AgentModelJobs, Feature::PrDraftModel, Feature::RemoteProviders };
+	for (const Feature feature : kEveryModelFeature)
+	{
+		const FeatureState state = RedSquirrelCapabilities::Check(feature);
+		EXPECT_FALSE(state.allowed) << static_cast<int>(feature);
+		EXPECT_EQ(std::string(state.reason), std::string(kReasonPhaseOne)) << static_cast<int>(feature);
+	}
+	EXPECT_EQ(std::string(RedSquirrelCapabilities::Name(RedSquirrelCapabilities::Mode())), "Offline");
+	std::filesystem::remove_all(folder);
+	RedSquirrelCapabilities::SetMode(savedMode);
+}
