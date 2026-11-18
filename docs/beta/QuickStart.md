@@ -11,7 +11,7 @@ RedSquirrel's own index of your repository. The index is built on your PC and up
 - **PR**: your branch's change symbol by symbol, a side-by-side diff, a packet to paste into Copilot or Claude, and
   static checks on the lines you changed.
 - **Tests**: static checks over the repository, a branch or a folder, with reports you can export.
-- **Flows**: ready-made flows (presets) you can open, run and rate.
+- **Chains**: ready-made chains of steps (presets) you can open, run and rate, or build your own.
 
 ## Get the app
 Delivery is not decided yet. Use the path that matches how you received it.
@@ -44,7 +44,7 @@ far it is, and the **Activity** drawer (click the chip) lists everything that ru
    show only what is new.
 5. **Flows (1 min).** Open **Flows**, pick a preset, run it, and give it a rating and a note. This feedback helps us most.
 
-## Home, Git, Flows and Copy to agent
+## Home, Git, Chains and Copy to agent
 **Home.** The static start page: quick actions, your repositories, Continue, what changed since you were here, checks
 and flows. When the chip at the top says **Offline**, it means no language model is connected.
 
@@ -57,7 +57,7 @@ and flows. When the chip at the top says **Offline**, it means no language model
 - **History** lists the commits.
 - **Branches** can delete a local `backup/` branch after a confirm. It never deletes a remote branch.
 
-**Flows.** **Flows** opens a library of cards. Pick one to preview, run or rate it. Editing happens on a separate
+**Chains.** **Chains** opens a library of cards. Pick one to preview, run or rate it. Editing happens on a separate
 editor page with a Palette and an Inspector.
 
 **Copy to agent.** A button that copies only the context that matters, as Markdown, for an AI assistant you already use.
@@ -66,11 +66,20 @@ a list of what was left out. It is available for a symbol, a code selection, a f
 branch conflict and a pull request. Secrets are cut out and secret files are never read. On some cards it may still
 be called Copy for agent.
 
+## Run a program, and scripts
+**Settings › Run APACE** holds the path to one program (an `.exe`). **Run** starts only that program, shows its output
+and its exit code, and **Stop** ends it. There is no command line to type and no shell in between.
+
+**Allow scripts** on the same page is **off** by default. While it is off, RedSquirrel runs no PowerShell, batch or other
+script anywhere: the Script step of a chain is greyed out, and features that need a script (for example preparing a
+compile database with the Visual Studio environment) say so instead of running. Turn it on only where scripts are
+allowed on your PC.
+
 ## Not in this beta
-- No model calls: the chat, agent steps of flows and rewording texts wait for a connected mode. Each says so.
-- No connection to Azure DevOps: pull request pages show demo data or a stored copy; nothing is written back.
-- Integration with specific in-house applications (for example running RedSquirrel inside APACE, or APACE process
-  tests) is not part of this beta.
+- No model calls: the chat, agent steps of chains and rewording texts wait for a connected mode. Each says so.
+- Azure DevOps is read only: pull requests, stories and threads are synced to a local copy; nothing is written back.
+- Running RedSquirrel inside another application is not part of this beta. It can start one configured program next
+  to it (see Run a program).
 
 ## Known issues
 - _(to be filled in for each beta)_
