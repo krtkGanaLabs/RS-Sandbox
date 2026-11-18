@@ -514,6 +514,17 @@
    ]
   },
   {
+   "name": "about",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 60,
+   "frozen": false,
+   "purpose": "Settings > About: the version and the Build features block, Listening ports: none.",
+   "lint_allow": [
+    "index"
+   ]
+  },
+  {
    "name": "runapace",
    "maker": "focus",
    "tier": "full",

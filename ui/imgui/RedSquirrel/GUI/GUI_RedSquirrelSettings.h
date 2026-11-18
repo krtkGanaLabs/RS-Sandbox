@@ -74,12 +74,15 @@ namespace redsquirrel
 		static constexpr int kDataSection = 8;
 		static constexpr int kAgentsSection = 9;
 		static constexpr int kRunApaceSection = 10;
+		static constexpr int kAboutSection = 11;
+		// The "Build features" block shown on the About page and printed by `rs about`; read by the ui state for the click scripts.
+		std::string AboutText() const;
 		void Open() { isOpen = true; }
 		bool IsOpen() const { return isOpen; }
 		void Close() { isOpen = false; }
 		// The dock node it opens in: the reader's place, so Settings is a page like the Atlas, not a window on top.
 		void SetDockTarget(unsigned int dockId) { dockTarget = dockId; }
-		void OpenAt(int page) { section = (page >= 0 && page < 11) ? page : kModeSection; isOpen = true; }   // 11 pages; never index past the names
+		void OpenAt(int page) { section = (page >= 0 && page < 12) ? page : kModeSection; isOpen = true; }   // 12 pages; never index past the names
 		void SetUiCall(UiCall call) { uiCall = std::move(call); }
 		int Section() const { return section; }
 		std::string ExportSettings(const std::filesystem::path& file);   // the notice (also shown on the page)
@@ -134,6 +137,7 @@ namespace redsquirrel
 		void DrawPerformance(const RedSquirrelTheme& theme);
 		// Your data: the UserData folder and its files, Export settings and Import settings (never a key or token).
 		void DrawData(const RedSquirrelTheme& theme);
+		void DrawAbout(const RedSquirrelTheme& theme);
 		std::array<char, 1024> settingsFile{};
 		std::string dataNotice;
 		bool dataNoticeWarns = false;

@@ -1,0 +1,17 @@
+# Settings > About: the version and the Build features block that `rs about` prints, with Listening ports: none.
+#   RedSquirrelApp.exe --script tests\ui\about.rsui --shots out\ui-shots-about
+# maker: llama
+timeout 20
+wait 2
+wait ready
+click "Settings"
+expect window "Settings"
+
+# About is the last entry of the left list.
+click "About"
+expect state settings.page=about
+expect text "Build features"
+expect text "REDSQUIRREL_WITH_MCP_SERVER:"
+expect text "REDSQUIRREL_WITH_ADO_READER:"
+expect text "Runtime mode: Offline"
+expect text "Listening ports: none"

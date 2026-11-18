@@ -42,8 +42,8 @@ namespace redsquirrel
 		const std::vector<std::string> kPlaceChoices = { "home", "ask", "code", "pr", "git", "tests", "jobs", "flows", "memory", "settings" };
 		const std::vector<std::string> kSectionChoices = { "atlas", "walkthrough", "code", "survey", "wiki" };
 		// Settings pages by name; the number is the page the Settings window keeps.
-		constexpr std::array<std::pair<const char*, int>, 11> kSettingsPages = { { { "models", 0 }, { "connections", 1 }, { "local_model", 2 }, { "changes", 3 },
-			{ "appearance", 4 }, { "usage", 5 }, { "mode", 6 }, { "performance", 7 }, { "data", 8 }, { "agents", 9 }, { "run_apace", 10 } } };
+		constexpr std::array<std::pair<const char*, int>, 12> kSettingsPages = { { { "models", 0 }, { "connections", 1 }, { "local_model", 2 }, { "changes", 3 },
+			{ "appearance", 4 }, { "usage", 5 }, { "mode", 6 }, { "performance", 7 }, { "data", 8 }, { "agents", 9 }, { "run_apace", 10 }, { "about", 11 } } };
 
 		std::string Text(const Json& arguments, const char* name)
 		{
@@ -241,6 +241,8 @@ namespace redsquirrel
 					state["settings"] = { { "page", name } };
 					state["settings.page"] = name;   // flat, because `expect state` reads the dumped text: a nested object would read settings={page=agents}
 				}
+		if (place == "settings" && settings.Section() == GUI_RedSquirrelSettings::kAboutSection)
+			state["about.build_features"] = settings.AboutText();   // the whole block, as `rs about` prints it
 		if (place == "settings" && settings.Section() == GUI_RedSquirrelSettings::kAgentsSection)
 		{
 			state["settings"]["mcp_enabled"] = (RedSquirrelCapabilities::Setting("mcp_enabled") == "on" ? "on" : "off");

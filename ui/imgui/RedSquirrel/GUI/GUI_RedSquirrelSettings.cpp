@@ -1,6 +1,8 @@
 #include "GUI_RedSquirrelSettings.h"
 #include "RedSquirrelUiBackground.h"
 #include "RedSquirrelVersion.h"
+#include "RedSquirrelBuildInfo.h"
+#include "RedSquirrelProcess.h"
 
 #include <iterator>
 
@@ -237,8 +239,8 @@ namespace redsquirrel
 			// Sections on the left, the chosen one on the right: like a settings page, not a strip of tabs. Mode comes
 			// first; offline, the model pages are not listed at all.
 			static const char* const kSections[] = { "Models", "Connections and keys", "Local model", "Changes", "Appearance", "Usage", "Mode & Git",
-				"Performance", "Your data", "Agents", "Run APACE" };
-			static const int kOrder[] = { kModeSection, 0, kConnectionsSection, 2, kPerformanceSection, kRunApaceSection, 3, 4, 5, kAgentsSection, kDataSection };
+				"Performance", "Your data", "Agents", "Run APACE", "About" };
+			static const int kOrder[] = { kModeSection, 0, kConnectionsSection, 2, kPerformanceSection, kRunApaceSection, 3, 4, 5, kAgentsSection, kDataSection, kAboutSection };
 			// Connections hold Azure DevOps and the libraries too, so they stay listed offline; only the model pages go.
 			const auto listed = [](int index) { return ((index != 0 && index != 2) || RedSquirrelCapabilities::ModelSettings()); };
 			if (!listed(section))
@@ -256,7 +258,7 @@ namespace redsquirrel
 					const std::string rowId = std::string(kSections[index]) + "##section";
 					if (NavRow(theme, rowId.c_str(), nullptr, kSections[index], nullptr, section == index))
 					{
-						static const char* const kPageNames[] = { "models", "connections", "local_model", "changes", "appearance", "usage", "mode", "performance", "data", "agents", "run_apace" };
+						static const char* const kPageNames[] = { "models", "connections", "local_model", "changes", "appearance", "usage", "mode", "performance", "data", "agents", "run_apace", "about" };
 						ChooseVia(uiCall, "settings.open", { { "page", kPageNames[index] } }, [&] { section = index; });
 					}
 					ImGui::PopID();
@@ -268,11 +270,12 @@ namespace redsquirrel
 			{
 				{
 					static const char* const kIcons[] = { ICON_FA_MICROCHIP, ICON_FA_KEY, ICON_FA_BOX_OPEN, ICON_FA_LIST_CHECK, ICON_FA_PALETTE, ICON_FA_CHART_LINE,
-						ICON_FA_CODE_BRANCH, ICON_FA_GAUGE_HIGH, ICON_FA_DATABASE, ICON_FA_ROBOT, ICON_FA_PLAY };
+						ICON_FA_CODE_BRANCH, ICON_FA_GAUGE_HIGH, ICON_FA_DATABASE, ICON_FA_ROBOT, ICON_FA_PLAY, ICON_FA_CIRCLE_INFO };
 					static const char* const kLines[] = { "Which models answer, and whether each is reachable from here.", "Azure DevOps, libraries and the keys they use.",
 						"A model that runs on this PC.", "What an approved change may do, and the log of it.", "Theme and colours.", "What the models were used for, and what it cost.",
 						"Whether RedSquirrel may use models, and how it reads git.", "How much of this PC background work may use.", "What RedSquirrel keeps on this PC, and packs to share.", "Let an outside agent work through RedSquirrel: the packet, the job's tools and the result.",
-						"Start the APACE program from here and watch its output; and whether scripts may run at all." };
+						"Start the APACE program from here and watch its output; and whether scripts may run at all.",
+						"The version, what this build can do, and that RedSquirrel listens on no port." };
 					PageHeader(theme, kIcons[section], kSections[section], kLines[section]);
 				}
 				ImGui::PushTextWrapPos(0.0f);   // explanations wrap at the page edge
@@ -298,6 +301,7 @@ namespace redsquirrel
 				case kDataSection: DrawData(theme); break;
 				case kAgentsSection: DrawAgents(theme); break;
 				case kRunApaceSection: DrawRunApace(theme); break;
+				case kAboutSection: DrawAbout(theme); break;
 				default: DrawAppearance(theme); break;
 				}
 				ImGui::PopTextWrapPos();
@@ -308,6 +312,28 @@ namespace redsquirrel
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", lastMessage.c_str());
 		ImGui::End();
 		ImGui::PopStyleVar(2);
+	}
+
+	std::string GUI_RedSquirrelSettings::AboutText() const
+	{
+		return BuildFeaturesText(RedSquirrelCapabilities::Name(RedSquirrelCapabilities::Mode()), ScriptsAllowed());
+	}
+
+	// The version and the build features: what an IT check reads. The same text `rs about` prints.
+	void GUI_RedSquirrelSettings::DrawAbout(const RedSquirrelTheme& theme)
+	{
+		const ImVec4 secondary = ToVec4(theme.Get(Token::TextSecondary));
+		ImGui::Text("RedSquirrel %s", kRedSquirrelVersion);
+		ImGui::Spacing();
+		std::istringstream lines(AboutText());
+		std::string line;
+		while (std::getline(lines, line))
+		{
+			if (line == "Build features")
+				ImGui::TextUnformatted(line.c_str());
+			else
+				TextColoredWrapped(secondary, "%s", line.c_str());
+		}
 	}
 
 	// Offline or connected: what RedSquirrel may do, and what each choice shows.
