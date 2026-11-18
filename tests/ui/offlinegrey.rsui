@@ -1,0 +1,25 @@
+# Phase 1 look of the switched-off model features: they stay visible, greyed, with the reason "Off in Phase 1: waits for IT approval".
+# Four pages for the owner to review: the Ask composer (greyed model picker, Build and Auto rows), the Chains page, Settings > Local model and Settings > Mode & Git.
+#   RedSquirrelApp.exe --script tests\ui\offlinegrey.rsui --shots out\ui-shots-offlinegrey
+# maker: llama
+timeout 60
+wait 2
+wait ready index
+click "Ask"
+wait 1
+hover "##RedSquirrelModelOff"
+wait 1
+screenshot "01-ask-greyed-model-picker"
+
+click "Chains"
+wait 1
+screenshot "02-chains"
+
+do "settings.open" page=local_model
+expect window "Settings"
+expect text "Off in Phase 1: waits for IT approval"
+screenshot "03-settings-local-model"
+
+do "settings.open" page=mode
+expect text "Off in Phase 1: waits for IT approval"
+screenshot "04-settings-mode"

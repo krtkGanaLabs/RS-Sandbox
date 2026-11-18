@@ -593,6 +593,14 @@
    "lint_allow": [
     "index"
    ]
+  },
+  {
+   "name": "offlinegrey",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 60,
+   "frozen": false,
+   "purpose": "Phase 1 look: the model features stay visible but greyed with the reason (Ask composer, Chains, Settings Local model, Settings Mode)."
   }
  ]
 }
