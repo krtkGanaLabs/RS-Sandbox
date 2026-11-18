@@ -24,6 +24,7 @@
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelGuideMe.h"
 #include "RedSquirrelCapabilities.h"
+#include "GUI_RedSquirrelGreyed.h"
 #ifdef REDSQUIRREL_DEMO_DATA
 #include "RedSquirrelAdoDemo.h"
 #endif
@@ -470,7 +471,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelReviewPanel::Draw(const RedSquirrelTheme& theme, bool* open)
 	{
 		DrawPanel(theme, open);
-		prDraft.Draw(theme, bridge.Session().Quick(), RedSquirrelCapabilities::Mode() == ModelMode::Connected);   // its own window, over the panel
+		prDraft.Draw(theme, bridge.Session().Quick(), RedSquirrelCapabilities::Check(Feature::PrDraftModel).allowed);   // its own window, over the panel
 	}
 
 	void GUI_RedSquirrelReviewPanel::DrawPanel(const RedSquirrelTheme& theme, bool* open)

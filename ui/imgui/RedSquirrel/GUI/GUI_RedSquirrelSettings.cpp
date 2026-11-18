@@ -20,6 +20,7 @@
 #include "imgui_internal.h"   // ImGuiDockNodeFlags_NoTabBar for the docked page
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "GUI_RedSquirrelGreyed.h"
 #include "RedSquirrelLog.h"
 #include "GUI_RedSquirrelReviewKit.h"
 #include "RedSquirrelActivityLog.h"
@@ -275,12 +276,22 @@ namespace redsquirrel
 					PageHeader(theme, kIcons[section], kSections[section], kLines[section]);
 				}
 				ImGui::PushTextWrapPos(0.0f);   // explanations wrap at the page edge
+				// The model pages stay listed; when the feature table says no they are greyed under a line with the reason.
+				const auto modelPage = [&](auto drawPage)
+				{
+					const FeatureState modelSettings = RedSquirrelCapabilities::Check(Feature::ModelSettings);
+					if (!modelSettings.allowed)
+						TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", modelSettings.reason);
+					BeginGreyed(modelSettings);
+					drawPage();
+					ImGui::EndDisabled();
+				};
 				switch (section)
 				{
-				case 0: DrawModels(theme); break;
+				case 0: modelPage([&] { DrawModels(theme); }); break;
 				case kConnectionsSection: DrawConnections(theme); break;
 				case kPerformanceSection: DrawPerformance(theme); break;
-				case 2: DrawLocalModel(theme); break;
+				case 2: modelPage([&] { DrawLocalModel(theme); }); break;
 				case 3: DrawChanges(theme); break;
 				case 5: DrawUsage(theme); break;
 				case kModeSection: DrawMode(theme); break;
@@ -304,7 +315,9 @@ namespace redsquirrel
 	{
 		const ImVec4 secondary = ToVec4(theme.Get(Token::TextSecondary));
 LeadIcon(theme, icons::Note, Token::TextMuted);
-		TextColoredWrapped(secondary, "RedSquirrel runs offline for now: everything is shown, Git and Azure DevOps work, and a step that needs a model says so when it runs.");
+		TextColoredWrapped(secondary, "Everything that needs a model or a remote provider stays visible but is switched off here. Git, Azure DevOps and the index work as before.");
+		if (const FeatureState chat = RedSquirrelCapabilities::Check(Feature::Chat); !chat.allowed)
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", chat.reason);
 		ImGui::Spacing();
 		static const char* const kModes[] = { "Offline", "Connected" };
 		int mode = RedSquirrelCapabilities::Mode() == ModelMode::Connected ? 1 : 0;
@@ -314,7 +327,9 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			RedSquirrelCapabilities::SetMode(mode == 1 ? ModelMode::Connected : ModelMode::Offline);
 			bridge.ApplyModelMode();
 		}
-		ImGui::EndDisabled();
+		ImGui::EndDisabled();   // the switch stays disabled
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !RedSquirrelCapabilities::Check(Feature::Chat).allowed)
+			ImGui::SetTooltip("%s", RedSquirrelCapabilities::Check(Feature::Chat).reason);
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
 		const auto list = [&](const char* title, Token tone, std::initializer_list<const char*> lines)
 		{
@@ -1336,7 +1351,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			libraries.empty() ? "no library" : ToUtf8(libraries.front().folder) + (libraries.size() > 1 ? " +" + std::to_string(libraries.size() - 1) : ""),
 			"Windows sign-in (OneDrive app)", libraries.empty() ? "none" : std::to_string(libraries.size()) + (libraries.size() == 1 ? " library" : " libraries"),
 			libraries.empty() ? Token::TextMuted : Token::Success });
-		if (RedSquirrelCapabilities::ModelSettings())
+		if (RedSquirrelCapabilities::Check(Feature::RemoteProviders).allowed)   // hidden while offline
 			for (const ProviderRow& provider : providers)
 			{
 				if (provider.apiKeyEnv.empty())

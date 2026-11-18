@@ -7,6 +7,7 @@
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelCapabilities.h"
 #include "RedSquirrelQuickModel.h"
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -257,7 +258,7 @@ namespace redsquirrel
 			}
 			ImGui::EndDisabled();
 			if (!canReword && !busy && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-				ImGui::SetTooltip("%s", !connected ? "Offline: no model runs. The draft above is complete without one."
+				ImGui::SetTooltip("%s", !connected ? RedSquirrelCapabilities::Check(Feature::PrDraftModel).reason
 					: quick == nullptr ? "No quick model is set (Settings > Models)." : "Nothing to reword.");
 			ImGui::SameLine();
 			if (ImGui::Button("Close"))

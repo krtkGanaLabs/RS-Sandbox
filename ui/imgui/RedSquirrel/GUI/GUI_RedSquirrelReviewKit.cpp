@@ -13,6 +13,7 @@
 #include "GUI_RedSquirrelIcons.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
+#include "GUI_RedSquirrelGreyed.h"
 #include "RedSquirrelNotes.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelWorkState.h"
@@ -425,9 +426,12 @@ namespace redsquirrel
 			const float switchWidth = ImGui::GetFrameHeight() * switchSize * 1.65f;
 			ImGui::SetCursorScreenPos(ImVec2(cardMin.x + (width - switchWidth) * 0.5f, cardMin.y + theme.metrics.Scaled(20.0f)));
 			bool useModels = connected;
-			ImGui::BeginDisabled(true);   // RedSquirrel stays offline for now; Connected comes later
+			const FeatureState withModel = RedSquirrelCapabilities::Check(Feature::ReviewWithModel);
+			ImGui::BeginDisabled(true);   // the Offline/Connected switch stays disabled
 			const bool switched = Switch(theme, "##useModels", &useModels, true, switchSize, Token::Accent, useModels ? ICON_FA_PLUG : ICON_FA_PLUG_CIRCLE_XMARK, true);
 			ImGui::EndDisabled();
+			if (!withModel.allowed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("%s", withModel.reason);
 			if (switched)
 			{
 				RedSquirrelCapabilities::SetMode(useModels ? ModelMode::Connected : ModelMode::Offline);
