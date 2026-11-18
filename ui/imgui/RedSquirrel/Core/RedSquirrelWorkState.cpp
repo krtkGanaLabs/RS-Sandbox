@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <fstream>
+#include <mutex>
 #include <sstream>
+
+#include "RedSquirrelUiBackground.h"
 
 namespace redsquirrel
 {
@@ -11,6 +14,36 @@ namespace redsquirrel
 		long long Now()
 		{
 			return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+		}
+
+		// One file write at a time, newest copy wins. Never destroyed: a write still queued at exit may run after statics end.
+		std::mutex& WriteMutex()
+		{
+			static std::mutex* const mutex = new std::mutex;
+			return *mutex;
+		}
+
+		// Beside and moved over, so a crash in the middle leaves the old file whole. False when it could not be written.
+		bool WriteWorkFile(const std::filesystem::path& folder, const nlohmann::json& saved, std::uint64_t sequence)
+		{
+			static std::uint64_t newestWritten = 0;
+			const std::scoped_lock lock(WriteMutex());
+			if (sequence < newestWritten)
+				return true;   // a newer copy is already on disk
+			std::error_code error;
+			std::filesystem::create_directories(folder, error);
+			const std::filesystem::path temporary = folder / "work.json.tmp";
+			{
+				std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
+				stream << saved.dump();
+				if (!stream)
+					return false;
+			}
+			std::filesystem::rename(temporary, folder / "work.json", error);
+			if (error)
+				return false;
+			newestWritten = sequence;
+			return true;
 		}
 	}
 
@@ -165,30 +198,39 @@ namespace redsquirrel
 	void WorkState::SaveIfDue()
 	{
 		// A couple of seconds after the last change, at most every few seconds while typing goes on.
+		if (writeFailed->exchange(false))
+			dirty = true;   // the last background write did not land: due again
 		const auto now = std::chrono::steady_clock::now();
-		if (dirty && (now - changedAt > std::chrono::seconds(2) || now - savedAt > std::chrono::seconds(8)))
-			SaveNow();
+		const bool neverSaved = (savedAt == std::chrono::steady_clock::time_point{});
+		if (folder.empty() || !dirty || (now - changedAt <= std::chrono::seconds(2) && !neverSaved && now - savedAt <= std::chrono::seconds(8)))
+			return;
+		dirty = false;
+		savedAt = now;
+		UiBackground::Instance().Post([target = folder, saved = SavedForm(), sequence = ++writeSequence, failed = writeFailed]
+		{
+			if (!WriteWorkFile(target, saved, sequence))
+				failed->store(true);
+		});
+	}
+
+	void WorkState::WaitForBackgroundWrites()
+	{
+		UiBackground::Instance().WaitIdle();
+	}
+
+	nlohmann::json WorkState::SavedForm() const
+	{
+		nlohmann::json items = nlohmann::json::array();
+		for (const RecentItem& item : recent)
+			items.push_back({ { "key", item.key }, { "kind", item.kind }, { "title", item.title }, { "detail", item.detail }, { "when", item.when } });
+		return nlohmann::json{ { "recent", items }, { "blobs", blobs } };
 	}
 
 	void WorkState::SaveNow()
 	{
 		if (folder.empty() || !dirty)
 			return;
-		nlohmann::json items = nlohmann::json::array();
-		for (const RecentItem& item : recent)
-			items.push_back({ { "key", item.key }, { "kind", item.kind }, { "title", item.title }, { "detail", item.detail }, { "when", item.when } });
-		const nlohmann::json saved = { { "recent", items }, { "blobs", blobs } };
-		std::error_code error;
-		std::filesystem::create_directories(folder, error);
-		const std::filesystem::path temporary = folder / "work.json.tmp";
-		{
-			std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
-			stream << saved.dump();
-			if (!stream)
-				return;
-		}
-		std::filesystem::rename(temporary, folder / "work.json", error);
-		if (!error)
+		if (WriteWorkFile(folder, SavedForm(), ++writeSequence))
 		{
 			dirty = false;
 			savedAt = std::chrono::steady_clock::now();

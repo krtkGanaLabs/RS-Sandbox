@@ -1,7 +1,10 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -34,8 +37,10 @@ namespace redsquirrel
 		std::vector<RecentItem> Recent(const std::string& kind = {}, std::size_t most = 8) const;
 		void Put(const std::string& name, nlohmann::json value);
 		nlohmann::json Get(const std::string& name) const;
-		void SaveIfDue();   // once a frame: writes when something changed and a moment has passed
-		void SaveNow();
+		// Once a frame: when something changed and a moment has passed, takes a copy of what is kept and has the UI
+		// background worker write it (the write is a disk flush and a virus scan on Windows; it must not stall a frame).
+		void SaveIfDue();
+		void SaveNow();   // written before it returns: exit, or switching to another repository
 		std::string LastSaved() const;   // "saved 12 s ago", for the status line
 		// Prompts the person sent or copied lately (a chat question, a brief for an agent), newest first, at most 20.
 		void RememberPrompt(const std::string& kind, const std::string& text);
@@ -49,12 +54,18 @@ namespace redsquirrel
 		void RemoveContextCardFor(const std::string& key);
 		std::string ContextBlock() const;   // the cards as Markdown, "" when there are none
 
+		// For tests: blocks until every write handed to the background worker has finished.
+		static void WaitForBackgroundWrites();
+
 	private:
+		nlohmann::json SavedForm() const;   // the recent items and blobs as they are written
 		std::filesystem::path folder;
 		std::vector<RecentItem> recent;
 		nlohmann::json blobs = nlohmann::json::object();
 		bool dirty = false;
 		std::chrono::steady_clock::time_point changedAt{};
 		std::chrono::steady_clock::time_point savedAt{};
+		std::uint64_t writeSequence = 0;   // each copy handed out gets the next number; an older one never overwrites a newer
+		std::shared_ptr<std::atomic<bool>> writeFailed = std::make_shared<std::atomic<bool>>(false);
 	};
 }
