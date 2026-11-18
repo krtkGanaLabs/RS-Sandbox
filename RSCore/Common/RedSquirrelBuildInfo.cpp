@@ -1,12 +1,6 @@
 #include "RedSquirrelBuildInfo.h"
 
-// The same placeholder switches as RedSquirrelCapabilities.h (models and remote providers); the real flags will replace both places.
-#ifndef REDSQUIRREL_BUILD_MODELS
-#define REDSQUIRREL_BUILD_MODELS 1
-#endif
-#ifndef REDSQUIRREL_BUILD_REMOTE
-#define REDSQUIRREL_BUILD_REMOTE 1
-#endif
+#include "RedSquirrelBuildOptions.h"
 
 namespace redsquirrel
 {
