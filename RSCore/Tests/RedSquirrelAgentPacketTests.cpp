@@ -247,7 +247,7 @@ TEST(AgentExecutor, SamePacketThroughStubLocalAndIntakeGivesTheSameResultShape)
 	EXPECT_EQ(fromLocal.journal.size(), 3u);
 
 	// MCP door: a client reads the packet, answers with the stub's result, the job ends with the same shape.
-	McpLoopbackExecutor mcp;
+	McpStdioExecutor mcp;
 	EXPECT_EQ(mcp.State().kind, ExecutorStateKind::Waiting);
 	EXPECT_EQ(mcp.State().reason, "Waiting for a client");
 	EXPECT_EQ(mcp.BindLabel(), "127.0.0.1 (loopback)");
@@ -313,20 +313,20 @@ TEST(AgentExecutor, ApiRefusesWhileOffAndNeverOpensAnything)
 	EXPECT_NE(onJob.Error().find("provider"), std::string::npos);
 }
 
-TEST(AgentExecutor, McpLoopbackRefusesANonLoopbackBind)
+TEST(AgentExecutor, McpStdioRefusesANonLoopbackAddress)
 {
-	EXPECT_TRUE(McpLoopbackExecutor::IsLoopback("127.0.0.1"));
-	EXPECT_TRUE(McpLoopbackExecutor::IsLoopback("127.1.2.3"));
-	EXPECT_TRUE(McpLoopbackExecutor::IsLoopback("localhost"));
-	EXPECT_TRUE(McpLoopbackExecutor::IsLoopback("::1"));
+	EXPECT_TRUE(McpStdioExecutor::IsLoopback("127.0.0.1"));
+	EXPECT_TRUE(McpStdioExecutor::IsLoopback("127.1.2.3"));
+	EXPECT_TRUE(McpStdioExecutor::IsLoopback("localhost"));
+	EXPECT_TRUE(McpStdioExecutor::IsLoopback("::1"));
 	for (const char* address : { "0.0.0.0", "192.168.1.5", "10.0.0.1", "", "::", "127.0.0.256", "127.0.0", "127.0.0.1.5", "example.com", "127.0.0.x" })
-		EXPECT_FALSE(McpLoopbackExecutor::IsLoopback(address)) << address;
+		EXPECT_FALSE(McpStdioExecutor::IsLoopback(address)) << address;
 
-	McpLoopbackExecutor open("0.0.0.0");
+	McpStdioExecutor open("0.0.0.0");
 	EXPECT_EQ(open.State().kind, ExecutorStateKind::Off);
 	const JobHandle job = open.Submit(Fixture(), nullptr);
 	EXPECT_EQ(job.Status(), JobStatus::Failed);
-	EXPECT_NE(job.Error().find("loopback"), std::string::npos);
+	EXPECT_NE(job.Error().find("stdio only"), std::string::npos);
 	std::string error;
 	EXPECT_TRUE(open.PacketGet(error).empty());
 }
@@ -334,7 +334,7 @@ TEST(AgentExecutor, McpLoopbackRefusesANonLoopbackBind)
 TEST(AgentExecutor, McpJobRefusesAWrongResultAndCanBeStopped)
 {
 	const AgentPacket packet = Fixture();
-	McpLoopbackExecutor mcp;
+	McpStdioExecutor mcp;
 	const JobHandle job = mcp.Submit(packet, nullptr);
 	std::string error;
 	AgentResult wrong;

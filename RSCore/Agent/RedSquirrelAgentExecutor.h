@@ -1,7 +1,7 @@
 #pragma once
 
 // Executors: what takes an AgentPacket and runs the job. Local (the existing agent loop, offline), Stub (a scripted Local for
-// tests and click scripts), API (off by default, no network in this build) and MCP (a loopback stub that waits for a client).
+// tests and click scripts), API (off by default, no network in this build) and MCP (a stdio stub that waits for a client).
 // Every executor answers with the same events and the same result format (see AgentResult). A job ends with exactly one
 // terminal event (Done, Failed or Stopped). Nothing here pushes, writes to Azure DevOps or opens a network connection.
 
@@ -188,14 +188,15 @@ namespace redsquirrel
 		bool enabled;
 	};
 
-	// RedSquirrel as the MCP server on loopback only. This stub opens no socket: it holds the packet for a client in this
+	// RedSquirrel as the MCP server over stdio: nothing listens on any port, an MCP host starts the program by its file path. This
+	// stub opens no socket: it holds the packet for a client in this
 	// process (PacketGet), takes the client's result (ResultSubmit) and says "Waiting for a client" until then. A bind that is
-	// not loopback is refused.
-	class McpLoopbackExecutor : public Executor
+	// not loopback (127.x.x.x, ::1, localhost) is refused, as a guard against a future network setting.
+	class McpStdioExecutor : public Executor
 	{
 	public:
 		static constexpr const char* kWaiting = "Waiting for a client";
-		explicit McpLoopbackExecutor(std::string bindAddress = "127.0.0.1") : bind(std::move(bindAddress)) {}
+		explicit McpStdioExecutor(std::string bindAddress = "127.0.0.1") : bind(std::move(bindAddress)) {}
 		static bool IsLoopback(const std::string& address);   // 127.x.x.x, ::1 or localhost
 		std::string Bind() const { return bind; }
 		std::string BindLabel() const { return (IsLoopback(bind) ? bind + " (loopback)" : bind + " (refused: not loopback)"); }
@@ -213,6 +214,14 @@ namespace redsquirrel
 		bool hasPacket = false;
 		JobHandle job;
 	};
+
+	// The MCP server commands (rs mcp, rs mcp-agent, rs host) exist only in a build with REDSQUIRREL_WITH_MCP_SERVER. The define only feeds
+	// McpServerInThisBuild(); everything else takes the flag as a parameter so a test can try both values.
+	constexpr const char* kMcpNotInBuild = "MCP server is not in this build";
+	bool McpServerInThisBuild();
+	bool IsMcpCommand(const std::string& command);   // "mcp", "mcp-agent" or "host"
+	// Empty when the MCP part may be used; otherwise kMcpNotInBuild. For the command line (non-zero exit) and Settings > Agents (greyed).
+	std::string McpBuildRefusal(bool mcpServerInBuild);
 
 	// The result a job has as a JobEvent stream: findings, commits, journal, then the terminal event. Used by the MCP intake.
 	void EmitResult(JobCore& core, const AgentResult& result);

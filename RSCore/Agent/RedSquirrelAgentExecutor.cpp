@@ -352,9 +352,9 @@ namespace redsquirrel
 		return Refuse(packet, Name(), state.reason, enabled ? "no_provider" : "off", onEvent);
 	}
 
-	// ---- MCP loopback -----------------------------------------------------------------------------------------------------
+	// ---- MCP over stdio -----------------------------------------------------------------------------------------------------
 
-	bool McpLoopbackExecutor::IsLoopback(const std::string& address)
+	bool McpStdioExecutor::IsLoopback(const std::string& address)
 	{
 		if (address == "localhost" || address == "::1" || address == "[::1]")
 			return true;
@@ -379,18 +379,18 @@ namespace redsquirrel
 		return (parts == 4);
 	}
 
-	ExecutorState McpLoopbackExecutor::State() const
+	ExecutorState McpStdioExecutor::State() const
 	{
 		if (!IsLoopback(bind))
-			return { ExecutorStateKind::Off, "Refused: the MCP server listens on loopback only (127.0.0.1)" };
+			return { ExecutorStateKind::Off, "Refused: the MCP server is stdio only and opens no port; this address is not accepted (only 127.x.x.x, ::1 or localhost)" };
 		return { ExecutorStateKind::Waiting, kWaiting };
 	}
 
-	JobHandle McpLoopbackExecutor::Submit(const AgentPacket& packet, std::function<void(const JobEvent&)> onEvent)
+	JobHandle McpStdioExecutor::Submit(const AgentPacket& packet, std::function<void(const JobEvent&)> onEvent)
 	{
 		const ExecutorState state = State();
 		if (state.kind == ExecutorStateKind::Off)
-			return Refuse(packet, Name(), state.reason, "not_loopback", onEvent);
+			return Refuse(packet, Name(), state.reason, "not_accepted", onEvent);
 		const std::string problem = PacketProblem(packet);
 		if (!problem.empty())
 			return Refuse(packet, Name(), problem, "packet", onEvent);
@@ -403,7 +403,7 @@ namespace redsquirrel
 		return job;
 	}
 
-	std::string McpLoopbackExecutor::PacketGet(std::string& error) const
+	std::string McpStdioExecutor::PacketGet(std::string& error) const
 	{
 		if (!hasPacket || !job.Valid() || job.Status() != JobStatus::Running)
 		{
@@ -413,7 +413,7 @@ namespace redsquirrel
 		return AgentPacketToJson(held).dump();
 	}
 
-	bool McpLoopbackExecutor::ResultSubmit(const std::string& resultJson, std::string& error)
+	bool McpStdioExecutor::ResultSubmit(const std::string& resultJson, std::string& error)
 	{
 		if (!hasPacket || !job.Valid() || job.Status() != JobStatus::Running)
 		{
@@ -425,6 +425,25 @@ namespace redsquirrel
 			return false;
 		EmitResult(*job.Core(), result);
 		return true;
+	}
+
+	bool McpServerInThisBuild()
+	{
+#ifdef REDSQUIRREL_WITH_MCP_SERVER
+		return true;
+#else
+		return false;
+#endif
+	}
+
+	bool IsMcpCommand(const std::string& command)
+	{
+		return (command == "mcp" || command == "mcp-agent" || command == "host");
+	}
+
+	std::string McpBuildRefusal(bool mcpServerInBuild)
+	{
+		return (mcpServerInBuild ? std::string() : std::string(kMcpNotInBuild));
 	}
 
 	void EmitResult(JobCore& core, const AgentResult& result)

@@ -29,7 +29,7 @@ namespace redsquirrel
 			StubExecutor stub;
 			LocalExecutor local;
 			ApiExecutor api;
-			McpLoopbackExecutor mcp;
+			McpStdioExecutor mcp;
 			bool runnersSet = false;
 			JobHandle job;
 			std::string sentId;        // content id of the packet that was sent
@@ -90,7 +90,7 @@ namespace redsquirrel
 				if (ImGui::Button(ICON_FA_STOP "  Stop"))
 					job.Stop();
 				if (state.selected == 2)
-					TextDisabledWrapped("%s", McpLoopbackExecutor::kWaiting);
+					TextDisabledWrapped("%s", McpStdioExecutor::kWaiting);
 			}
 			if (job.Status() == JobStatus::Failed)
 				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", job.Error().c_str());
@@ -226,7 +226,7 @@ namespace redsquirrel
 			else
 				ImGui::TextUnformatted("Off");
 		}
-		TextDisabledWrapped("MCP listens on %s", state.mcp.BindLabel().c_str());
+		TextDisabledWrapped("MCP is stdio only, no port (address check: %s)", state.mcp.BindLabel().c_str());
 		ImGui::Spacing();
 		Executor& chosen = Pick(state, state.selected);
 		const bool running = (state.job.Valid() && state.job.Status() == JobStatus::Running);
