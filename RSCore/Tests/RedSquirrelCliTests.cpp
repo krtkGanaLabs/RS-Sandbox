@@ -4,6 +4,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "RedSquirrelAgentExecutor.h"
 #include "RedSquirrelCliArguments.h"
 #include "RedSquirrelHostSetup.h"
 #include "RedSquirrelMcpServer.h"
@@ -200,4 +201,24 @@ TEST(RedSquirrelCli, HelpFlagsTyposAndWholeNumberLimitsReadClearly)
 	EXPECT_EQ(arguments["query"], "a=b") << "text with '=' goes by name";
 	Json checked;
 	EXPECT_EQ(CheckArguments(command, { { "query", "x" }, { "limit", 0 } }, checked), "'limit' must be at least 1");
+}
+
+TEST(RedSquirrelCli, TheMcpCommandsAreRefusedWhenTheServerIsNotInTheBuild)
+{
+	for (const char* command : { "mcp", "mcp-agent", "host" })
+	{
+		EXPECT_TRUE(IsMcpCommand(command)) << command;
+		EXPECT_EQ(McpBuildRefusal(false), "MCP server is not in this build");   // the command prints this and exits non-zero
+		EXPECT_EQ(McpBuildRefusal(true), "");
+	}
+	EXPECT_FALSE(IsMcpCommand("static"));
+	EXPECT_FALSE(IsMcpCommand("lookup"));
+	// Settings > Agents greys the MCP part with the same reason.
+	EXPECT_EQ(McpBuildRefusal(false), kMcpNotInBuild);
+	// The define only feeds this: the test builds set it on, a default build does not.
+#ifdef REDSQUIRREL_WITH_MCP_SERVER
+	EXPECT_TRUE(McpServerInThisBuild());
+#else
+	EXPECT_FALSE(McpServerInThisBuild());
+#endif
 }

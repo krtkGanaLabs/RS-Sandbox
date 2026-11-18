@@ -462,6 +462,15 @@ int main(int argc, char** argv)
 		}
 		options.values = values;
 	}
+	if (IsMcpCommand(options.command))
+	{
+		const std::string refusal = McpBuildRefusal(McpServerInThisBuild());
+		if (!refusal.empty())
+		{
+			std::cerr << refusal << "\n";
+			return 1;
+		}
+	}
 	PrepareConsole(options.command == "mcp" || options.command == "mcp-agent");
 	if (options.command == "version")
 	{

@@ -317,6 +317,16 @@ target_include_directories(RSCore PUBLIC
 target_include_directories(RSCore SYSTEM PUBLIC "${REDSQUIRREL_THIRD_PARTY}")   # nlohmann/json.hpp
 target_link_libraries(RSCore PUBLIC ${REDSQUIRREL_SQLITE} RedSquirrelTreeSitter RedSquirrelTinyXml)
 
+# IMPORTANT: REDSQUIRREL_WITH_MCP_SERVER turns on the MCP server commands: `rs mcp`, `rs mcp-agent` and `rs host` (writes the MCP host
+# configs). It is stdio only and opens no port: an MCP host (Claude Code, Copilot, ...) starts rs.exe from its file path and talks over
+# stdin/stdout. OFF by default and a programmer must set it by hand. It is OFF for the Phase 1 laptop build and must NOT be turned on
+# without IT approval. When OFF the commands answer "MCP server is not in this build" and exit non-zero, and Settings > Agents shows
+# the MCP part greyed with that reason. The build queue's test builds set it ON on purpose (the MCP tests and click scripts need it).
+option(REDSQUIRREL_WITH_MCP_SERVER "Enable the MCP server commands (rs mcp, rs mcp-agent, rs host); stdio only, needs IT approval" OFF)
+if(REDSQUIRREL_WITH_MCP_SERVER)
+    target_compile_definitions(RSCore PUBLIC REDSQUIRREL_WITH_MCP_SERVER=1)
+endif()
+
 # Demo data: the recorded Azure DevOps replies behind "Try with recorded data", the tour and the stand-in samples.
 # On for development (tests and click scripts use it); off for packages that leave the team, which then compile none of it
 # and show empty states instead.
