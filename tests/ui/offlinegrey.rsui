@@ -7,7 +7,7 @@ wait 2
 wait ready index
 click "Ask"
 wait 1
-hover "##RedSquirrelModelOff"
+hover "default model"
 wait 1
 screenshot "01-ask-greyed-model-picker"
 
@@ -15,11 +15,12 @@ click "Chains"
 wait 1
 screenshot "02-chains"
 
-do "settings.open" page=local_model
+click "Settings"
 expect window "Settings"
+click "Local model"
 expect text "Off in Phase 1: waits for IT approval"
 screenshot "03-settings-local-model"
 
-do "settings.open" page=mode
+click "Mode & Git"
 expect text "Off in Phase 1: waits for IT approval"
 screenshot "04-settings-mode"
