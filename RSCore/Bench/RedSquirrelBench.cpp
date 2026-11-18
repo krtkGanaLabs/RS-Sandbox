@@ -326,6 +326,17 @@ namespace redsquirrel
 		return (serial.empty() ? std::string("*") : "-" + serial);
 	}
 
+	std::string BenchShardFilterFor(const std::string& onlyFilter, const std::string& serialFilter)
+	{
+		const std::string only = Trim(onlyFilter);
+		return (only.empty() ? BenchShardFilter(serialFilter) : only);
+	}
+
+	std::string BenchSerialFilterFor(const std::string& onlyFilter, const std::string& serialFilter)
+	{
+		return (Trim(onlyFilter).empty() ? BenchSerialFilter(serialFilter) : std::string());
+	}
+
 	bool BenchGlobMatches(const std::string& pattern, const std::string& text)
 	{
 		std::size_t p = 0, t = 0, star = std::string::npos, mark = 0;
@@ -614,9 +625,10 @@ namespace redsquirrel
 		shared.run.began = began;
 		shared.run.state = "Running";
 		shared.run.reportFolder = ToUtf8(settings.reportFolder);
-		const int shardCount = settings.shards > 0 ? settings.shards : DefaultBenchShards(std::thread::hardware_concurrency());
+		const int shardCount = settings.scriptsOnly ? 0 : (settings.shards > 0 ? settings.shards : DefaultBenchShards(std::thread::hardware_concurrency()));
 		shared.run.shards = shardCount;
-		const std::string serialFilter = BenchSerialFilter(settings.serialFilter);
+		const std::string serialFilter = settings.scriptsOnly ? std::string() : BenchSerialFilterFor(settings.onlyFilter, settings.serialFilter);
+		const std::string shardFilter = BenchShardFilterFor(settings.onlyFilter, settings.serialFilter);
 		const bool hasScripts = !settings.scripts.empty() || !settings.tier.empty();
 
 		const auto addLane = [&shared](const std::string& id, const std::string& title, int total)
@@ -713,7 +725,7 @@ namespace redsquirrel
 		if (!buildFailed && !cancel.load())
 		{
 			programs = settings.programs.empty() ? BenchFindPrograms(settings.buildFolder, settings.testPrograms) : settings.programs;
-			if (programs.empty())
+			if (programs.empty() && !settings.scriptsOnly)
 			{
 				const std::string note = "no test programs found in " + ToUtf8(settings.buildFolder);
 				for (const BenchLane& lane : std::vector<BenchLane>(shared.run.lanes))
@@ -742,7 +754,7 @@ namespace redsquirrel
 					{
 						SetThreadRoleName("bench lane");
 						RunTestLane(shared, settings, runner, programs, tempRoot, "shard" + std::to_string(shard), "shard " + std::to_string(shard) + " of " + std::to_string(shardCount),
-							BenchShardFilter(serialFilter), shardCount, shard - 1, cancel);
+							shardFilter, shardCount, shard - 1, cancel);
 					});
 			// The click scripts run beside the shards, N at a time.
 			std::vector<NightlySuiteReport> scriptReports;

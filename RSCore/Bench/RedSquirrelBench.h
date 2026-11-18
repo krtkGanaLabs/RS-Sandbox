@@ -42,8 +42,10 @@ namespace redsquirrel
 		std::vector<NightlyExecutable> programs; // given: used as they are (tests, the stub); else searched for in buildFolder by testPrograms
 		int shards = 0;                          // 0: DefaultBenchShards()
 		std::string serialFilter = "SyncTest.*:LocalModelManager.*:TaskHub*";
+		std::string onlyFilter;                  // a gtest filter from a My runs card: only these tests run, in the shards, with no serial lane
 		std::string tier;                        // click scripts of tests/ui/suite.json up to this tier; empty and no scripts: none
 		std::vector<std::string> scripts;        // names of click scripts to run
+		bool scriptsOnly = false;                // a My runs click script: no unit test lanes, only the scripts lane
 		int scriptParallel = 2;
 		int buildTimeoutSeconds = 7200;
 		int testTimeoutSeconds = 1800;
@@ -57,6 +59,9 @@ namespace redsquirrel
 	// "SyncTest.*:LocalModelManager.*" -> the shard filter "-SyncTest.*:LocalModelManager.*"; empty serial filter -> "*".
 	std::string BenchShardFilter(const std::string& serialFilter);
 	std::string BenchSerialFilter(const std::string& serialFilter);   // trimmed, a leading '-' dropped; empty stays empty
+	// What the shards run: onlyFilter when set (trimmed), else the shard filter of the serial filter. The serial lane is the serial filter, or empty when onlyFilter is set.
+	std::string BenchShardFilterFor(const std::string& onlyFilter, const std::string& serialFilter);
+	std::string BenchSerialFilterFor(const std::string& onlyFilter, const std::string& serialFilter);
 	// Names or globs ("*Tests", "RSCore*") of the gtest programs; the files of the folder (down to `depth`), one per name, a Release folder first.
 	std::vector<NightlyExecutable> BenchFindPrograms(const std::filesystem::path& folder, const std::vector<std::string>& patterns, int depth = 5);
 	bool BenchGlobMatches(const std::string& pattern, const std::string& text);   // '*' and '?', case sensitive

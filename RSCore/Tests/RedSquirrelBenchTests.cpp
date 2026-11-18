@@ -162,6 +162,11 @@ TEST(BenchSetup, SerialFilterSplitsTheTests)
 	EXPECT_EQ(BenchShardFilter("SyncTest.*:TaskHub*"), "-SyncTest.*:TaskHub*");
 	EXPECT_EQ(BenchSerialFilter("  -SyncTest.*  "), "SyncTest.*");
 	EXPECT_EQ(BenchShardFilter(""), "*");
+	// A My runs card's own filter: only those tests run, with no serial lane.
+	EXPECT_EQ(BenchShardFilterFor(" Axis.*:Watcher.Full* ", "SyncTest.*"), "Axis.*:Watcher.Full*");
+	EXPECT_EQ(BenchSerialFilterFor("Axis.*", "SyncTest.*"), "");
+	EXPECT_EQ(BenchShardFilterFor("", "SyncTest.*"), "-SyncTest.*");
+	EXPECT_EQ(BenchSerialFilterFor("  ", "SyncTest.*"), "SyncTest.*");
 	EXPECT_EQ(BenchSerialFilter(""), "");
 }
 
