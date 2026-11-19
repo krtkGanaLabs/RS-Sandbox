@@ -262,6 +262,15 @@ TEST(FlowEdit, EveryPresetSurvivesTheEditor)
 	for (const PresetEntry& entry : presets)
 	{
 		const std::unique_ptr<FlowGraph> flow = library.Load(entry.id);
+		if (!entry.unavailable.empty())
+		{
+			// A build without TestBench: a preset with its nodes is not opened (the editor would drop the nodes).
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+			ADD_FAILURE() << entry.id << ": " << entry.unavailable;
+#endif
+			EXPECT_EQ(flow, nullptr) << entry.id;
+			continue;
+		}
 		ASSERT_NE(flow, nullptr) << entry.id;
 		const std::string xml = FlowToXml(*flow);
 		// What the undo stack does: the flow through its file and back into the same graph.

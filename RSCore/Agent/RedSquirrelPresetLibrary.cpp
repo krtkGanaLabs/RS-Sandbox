@@ -291,8 +291,7 @@ namespace redsquirrel
 			const bool team = name.filename() == "presets" && name.parent_path().filename() == "flows" && name.parent_path().parent_path().filename() == ".redsquirrel";
 			for (PresetEntry& entry : ReadFolder(registry, folders[index], team))
 			{
-				if (entry.stage != "future")   // a future preset is a placeholder with its own wording
-					entry.unavailable = UnavailableReasonOfFile(registry, entry.file);
+				entry.unavailable = UnavailableReasonOfFile(registry, entry.file);   // a future placeholder too: the library shows "future" first
 				const auto same = std::find_if(merged.begin(), merged.end(), [&](const PresetEntry& known) { return known.id == entry.id; });
 				if (same != merged.end())
 					*same = std::move(entry);
