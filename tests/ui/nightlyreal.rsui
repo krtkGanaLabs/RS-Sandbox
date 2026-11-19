@@ -13,6 +13,13 @@
 # maker: focus
 timeout 20
 wait 2
+# The fixture makers (git, replay) run bash scripts, and scripts are off by default: allow them for this run, as on the
+# build workstation. On a laptop with scripts off, those suites are skipped with that reason instead.
+do "settings.open" page=run_apace
+click "##switch"
+expect state scripts_allowed=yes
+do "place.open" place=code
+wait 1
 click "Tests"
 wait 1
 expect state place=tests
