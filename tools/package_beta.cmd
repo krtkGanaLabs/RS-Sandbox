@@ -50,7 +50,9 @@ rem Its own build folder, so the day-to-day x64-release build keeps its settings
 rem (REDSQUIRREL_DEMO_DATA=OFF: no recorded Azure DevOps replies or stand-in samples in the programs; the views show
 rem their empty states). Only the two programs colleagues run: the app and the command line (RedSquirrelCli, rs.exe).
 set "BUILD=%ROOT%\out\build\x64-release-beta"
-cmake --preset x64-release -B "%BUILD%" -DREDSQUIRREL_DEMO_DATA=OFF || exit /b 1
+rem Phase I (offline): TestBench is left out, so the zip holds no code that can reach a machine (its ApaceLink speaks TCP
+rem to an APACE host); the MCP server stays at its default OFF. Both come back only with IT approval in Phase II.
+cmake --preset x64-release -B "%BUILD%" -DREDSQUIRREL_DEMO_DATA=OFF -DREDSQUIRREL_WITH_TESTBENCH=OFF -DREDSQUIRREL_WITH_MCP_SERVER=OFF || exit /b 1
 cmake --build "%BUILD%" --target RedSquirrelApp RedSquirrelCli || exit /b 1
 
 rem Ninja puts each program in its own folder of the build tree; look for them rather than guess the layout.
