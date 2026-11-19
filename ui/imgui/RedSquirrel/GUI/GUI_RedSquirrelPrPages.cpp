@@ -17,6 +17,7 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "GUI_RedSquirrelIcons.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelBenchNodes.h"   // kTestBenchNotInBuild
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelFocus.h"
 #include "RedSquirrelFocusHub.h"
@@ -805,7 +806,11 @@ namespace redsquirrel
 			if (!run.is_object())
 			{
 				char none[256];
+#ifdef REDSQUIRREL_WITH_TESTBENCH
 				std::snprintf(none, sizeof(none), "No TestBench run for commit %s yet (suite windows-check). It shows here once one has run.", report.value("head", std::string("this")).c_str());
+#else
+				std::snprintf(none, sizeof(none), "%s.", kTestBenchNotInBuild);
+#endif
 				EmptyState(theme, ICON_FA_FLASK, none);
 			}
 			else

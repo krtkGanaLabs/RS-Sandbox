@@ -13,10 +13,12 @@
 
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelGreyed.h"
 #include "GUI_RedSquirrelIcons.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelAgentNodes.h"
+#include "RedSquirrelBenchNodes.h"   // kTestBenchNotInBuild
 #include "RedSquirrelCoreSession.h"
 #include "RedSquirrelFlowRun.h"
 #include "RedSquirrelPaths.h"
@@ -1497,10 +1499,17 @@ namespace redsquirrel
 			ImGui::SetTooltip("Tests whose handlers are in the files %s changes (from its review under PR)", branch.empty() ? "the branch" : branch.c_str());
 		ImGui::EndDisabled();
 		ImGui::SameLine();
-		if (ChipButton(theme, ICON_FA_FOLDER_OPEN "  Open the suites") && openTestBench)
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+		const FeatureState benchState{ true, "" };
+#else
+		const FeatureState benchState{ false, kTestBenchNotInBuild };   // greyed with the reason: the Tests window is not built
+#endif
+		BeginGreyed(benchState);
+		if (ChipButton(theme, ICON_FA_FOLDER_OPEN "  Open the suites") && openTestBench && benchState.allowed)
 			openTestBench();
-		if (ImGui::IsItemHovered())
+		if (benchState.allowed && ImGui::IsItemHovered())
 			ImGui::SetTooltip("TestBench: the suites, runs and statistics as they are today");
+		EndGreyed(benchState);
 		if (busy)
 		{
 			const float fraction = runQueue.empty() ? static_cast<float>((std::min)(1.0, (ImGui::GetTime() - current.startedAt) / 1.6))
