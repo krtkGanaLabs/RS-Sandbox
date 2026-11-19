@@ -34,7 +34,7 @@
   {
    "name": "actionlog",
    "maker": "git",
-   "tier": "fast",
+   "tier": "merge",
    "limit": 60,
    "frozen": false,
    "purpose": "The Log tab: timeline of actions, filters, export to the Reports folder, My runs cards."
