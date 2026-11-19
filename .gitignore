@@ -16,3 +16,7 @@ sample_repos/
 
 # Visual Studio keeps its own CMake settings here; the repository uses CMakePresets.json
 CMakeSettings.json
+
+# Microsoft WebView2 SDK (NuGet Microsoft.Web.WebView2, include/ + x64/WebView2LoaderStatic.lib), placed by hand on the build PC;
+# without it the Azure DevOps reader is not built (Settings > About shows ADO_READER: OFF).
+third_party/webview2/
