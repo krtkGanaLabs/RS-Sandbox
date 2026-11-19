@@ -353,8 +353,13 @@ namespace redsquirrel
 		BuildProviders();
 		SetQuickModel(QuickModelName());
 
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+		const std::filesystem::path testDataFolder = TestDataFolder(dataFolder);
+#else
+		const std::filesystem::path testDataFolder;   // no TestBench in this build: the Test steps have no data folder
+#endif
 		chat = std::make_unique<ChatService>(ChatSetup{ repository.id, root, core.Conversations(), core.FlowRuns(), *flows,
-			{ *search, *graph, core.Files(), core.Symbols(), active.retrieval, nullptr }, providers, tools, actions, 3000, activity, commands.get(), "ui", TestDataFolder(dataFolder) });   // Command nodes run as the person; the Test and APACE steps use the bench folder
+			{ *search, *graph, core.Files(), core.Symbols(), active.retrieval, nullptr }, providers, tools, actions, 3000, activity, commands.get(), "ui", testDataFolder });   // Command nodes run as the person; the Test and APACE steps use the bench folder
 		ApplyModelParts();
 		return true;
 	}
