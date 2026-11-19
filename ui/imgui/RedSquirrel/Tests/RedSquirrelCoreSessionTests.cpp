@@ -113,7 +113,7 @@ TEST(RedSquirrelCoreSession, OfflineByDefaultNoProviderIsActiveAndEveryModelFeat
 		EXPECT_FALSE(state.allowed) << static_cast<int>(feature);
 		EXPECT_EQ(std::string(state.reason), std::string(kReasonPhaseOne)) << static_cast<int>(feature);
 	}
-	EXPECT_EQ(std::string(RedSquirrelCapabilities::Name(RedSquirrelCapabilities::Mode())), "Offline");
+	EXPECT_EQ(std::string(RedSquirrelCapabilities::Name(RedSquirrelCapabilities::Mode())), "offline");   // the mode key, as settings store it
 	std::filesystem::remove_all(folder);
 	RedSquirrelCapabilities::SetMode(savedMode);
 }
