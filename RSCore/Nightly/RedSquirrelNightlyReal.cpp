@@ -17,6 +17,7 @@
 #include <windows.h>
 #endif
 
+#include "RedSquirrelBenchNodes.h"   // kTestBenchNotInBuild
 #include "RedSquirrelPaths.h"
 #include "nlohmann/json.hpp"
 
@@ -682,6 +683,10 @@ namespace redsquirrel
 
 	std::string NightlyTestBenchSkipReason(const NightlyConfig& config)
 	{
+#ifndef REDSQUIRREL_WITH_TESTBENCH
+		(void)config;
+		return kTestBenchNotInBuild;   // the zip has no TestBench: the step is never run, whatever the settings say
+#else
 		std::error_code error;
 		if (config.testBenchConfig.empty())
 			return "TestBench not set up: no bench config path in the Nightly settings";
@@ -690,6 +695,7 @@ namespace redsquirrel
 		if (!FindProgramFile("rstest", { config.buildFolder, config.appExe.parent_path() }, 4))
 			return "TestBench not set up: rstest not found next to the build";
 		return {};
+#endif
 	}
 
 	std::string NightlyScaleSkipReason(const NightlyConfig& config)

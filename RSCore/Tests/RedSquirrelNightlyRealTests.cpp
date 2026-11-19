@@ -334,19 +334,31 @@ TEST(NightlyRealSkip, TestBenchWithoutAConfigIsSkippedWithTheReason)
 	std::atomic<bool> cancel{ false };
 	NightlyReport report = RunNightly(plan, nullptr, cancel, {});
 	ASSERT_EQ(report.suites.size(), 1u);
+#ifdef REDSQUIRREL_WITH_TESTBENCH
 	EXPECT_EQ(report.suites[0].skipReason.rfind("TestBench not set up: no bench config", 0), 0u);
+#else
+	EXPECT_EQ(report.suites[0].skipReason, "TestBench is not in this build");
+#endif
 	EXPECT_EQ(report.steps[1].parts[0].title, "TestBench suites");
 	EXPECT_EQ(report.steps[1].parts[0].state, "skipped");
 	EXPECT_EQ(report.overall, kNightlyPassed);
 
 	config.testBenchConfig = folder.path / "bench" / "bench.json";   // set, but there is no such file
+#ifdef REDSQUIRREL_WITH_TESTBENCH
 	EXPECT_NE(NightlyTestBenchSkipReason(config).find("not found"), std::string::npos);
 	Write(config.testBenchConfig, "{}");
 	EXPECT_NE(NightlyTestBenchSkipReason(config).find("rstest not found"), std::string::npos);
 	Write(config.buildFolder / ExeNameFor("rstest"), "x");
 	EXPECT_EQ(NightlyTestBenchSkipReason(config), "");
+#else
+	// Without TestBench the step is never run, even with a config and an rstest next to the build.
+	Write(config.testBenchConfig, "{}");
+	Write(config.buildFolder / ExeNameFor("rstest"), "x");
+	EXPECT_EQ(NightlyTestBenchSkipReason(config), "TestBench is not in this build");
+#endif
 }
 
+#ifdef REDSQUIRREL_WITH_TESTBENCH
 TEST(NightlyRealSkip, ATestBenchSuiteThatIsADraftWaitsForApproval)
 {
 	TempFolder folder;
@@ -372,6 +384,7 @@ TEST(NightlyRealSkip, ATestBenchSuiteThatIsADraftWaitsForApproval)
 	EXPECT_TRUE(HasArgument(fake.calls[0], "Draft suite"));
 	EXPECT_EQ(report.overall, kNightlyPassed);
 }
+#endif
 
 TEST(NightlyRealSkip, TheScaleStepNamesWhatIsMissing)
 {

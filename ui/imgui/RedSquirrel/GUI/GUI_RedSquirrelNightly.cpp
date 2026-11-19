@@ -6,8 +6,10 @@
 #include <system_error>
 
 #include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelGreyed.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelBenchNodes.h"   // kTestBenchNotInBuild
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelNightlyDemo.h"
@@ -777,15 +779,27 @@ namespace redsquirrel
 		SectionLabel(theme, "Steps");
 		const struct { const char* id; const char* label; } steps[] = { { "unit", "Unit tests" }, { "ui", "Click-through" }, { "testbench", "TestBench" },
 			{ "static", "Static analysis" }, { "scale", "Scale benchmark" } };
+		// The TestBench step and its two settings are shown but greyed, with the reason, in a build without TestBench.
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+		const FeatureState benchState{ true, "" };
+#else
+		const FeatureState benchState{ false, kTestBenchNotInBuild };
+#endif
 		bool first = true;
 		for (const auto& step : steps)
 		{
-			const bool on = config.StepOn(step.id);
+			const bool isBench = (std::string(step.id) == "testbench");
+			const bool on = config.StepOn(step.id) && (!isBench || benchState.allowed);
 			const std::string label = std::string(step.label) + "##nightlyStep" + step.id;
 			if (!first)
 				ImGui::SameLine();
 			first = false;
-			if (DrawPill(theme, label.c_str(), on ? TintedPill(theme, Token::Accent, 0.35f) : TintedPill(theme, Token::TextMuted, 0.1f)))
+			if (isBench)
+				BeginGreyed(benchState);
+			const bool clicked = DrawPill(theme, label.c_str(), on ? TintedPill(theme, Token::Accent, 0.35f) : TintedPill(theme, Token::TextMuted, 0.1f));
+			if (isBench)
+				EndGreyed(benchState);
+			if (clicked)
 			{
 				std::set<std::string> next = config.steps;
 				if (on)
@@ -795,8 +809,10 @@ namespace redsquirrel
 				RedSquirrelCapabilities::SetSetting("nightly_steps", FormatNightlySteps(next));
 			}
 		}
-		DrawTextSetting(theme, "TestBench config (bench.json)", "nightly_testbench_config", 1, "empty: the TestBench step is skipped");
-		DrawTextSetting(theme, "TestBench suites", "nightly_testbench_suites", 2, "empty: the suites of the session Nightly");
+		BeginGreyed(benchState);
+		DrawTextSetting(theme, "TestBench config (bench.json)", "nightly_testbench_config", 1, benchState.allowed ? "empty: the TestBench step is skipped" : benchState.reason);
+		DrawTextSetting(theme, "TestBench suites", "nightly_testbench_suites", 2, benchState.allowed ? "empty: the suites of the session Nightly" : benchState.reason);
+		EndGreyed(benchState);
 		DrawTextSetting(theme, "llama.cpp folder (for the llama and world scripts)", "nightly_llama_folder", 3, "empty: those scripts are skipped");
 		DrawTextSetting(theme, "git bash (for the script fixtures)", "nightly_git_bash", 4, "empty: the usual place");
 		DrawTextSetting(theme, "Unit test filter (--gtest_filter)", "nightly_gtest_filter", 5, "empty: all unit tests, e.g. Nightly*:Axis.*");
