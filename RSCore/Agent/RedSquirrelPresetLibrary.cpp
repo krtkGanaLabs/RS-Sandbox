@@ -1,5 +1,6 @@
 #include "RedSquirrelPresetLibrary.h"
 #include "RedSquirrelActionLog.h"
+#include "RedSquirrelBenchNodes.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -167,6 +168,42 @@ namespace redsquirrel
 		}
 	}
 
+	std::string UnavailableReasonOfFile(const FlowRegistry& registry, const std::filesystem::path& file)
+	{
+		std::ifstream stream(file, std::ios::binary);
+		std::ostringstream text;
+		text << stream.rdbuf();
+		const std::string xml = text.str();
+		static const std::string open = "<nodeType>";
+		static const std::string close = "</nodeType>";
+		std::string unknown;
+		std::set<std::string> seen;
+		for (std::size_t at = xml.find(open); at != std::string::npos; at = xml.find(open, at))
+		{
+			const std::size_t start = at + open.size();
+			const std::size_t end = xml.find(close, start);
+			if (end == std::string::npos)
+				break;
+			const std::string type = xml.substr(start, end - start);
+			at = end;
+			if (!seen.insert(type).second || registry.Create(type))
+				continue;
+			if (IsTestBenchNodeType(type))
+				return kTestBenchNotInBuild;
+			if (unknown.empty())
+				unknown = type;
+		}
+		return (unknown.empty() ? std::string() : "Needs the node " + unknown + ", which is not in this build");
+	}
+
+	std::string PresetIndexBlocker(const FlowRegistry& registry, const std::filesystem::path& folder)
+	{
+		for (const std::filesystem::path& file : FlowFilesIn(folder))
+			if (const std::string reason = UnavailableReasonOfFile(registry, file); !reason.empty())
+				return (ToUtf8(file.stem()) + ": " + reason);
+		return {};
+	}
+
 	std::filesystem::path TeamPresetFolder(const std::filesystem::path& repoRoot)
 	{
 		return (repoRoot / ".redsquirrel" / "flows" / "presets");
@@ -254,6 +291,8 @@ namespace redsquirrel
 			const bool team = name.filename() == "presets" && name.parent_path().filename() == "flows" && name.parent_path().parent_path().filename() == ".redsquirrel";
 			for (PresetEntry& entry : ReadFolder(registry, folders[index], team))
 			{
+				if (entry.stage != "future")   // a future preset is a placeholder with its own wording
+					entry.unavailable = UnavailableReasonOfFile(registry, entry.file);
 				const auto same = std::find_if(merged.begin(), merged.end(), [&](const PresetEntry& known) { return known.id == entry.id; });
 				if (same != merged.end())
 					*same = std::move(entry);
@@ -320,6 +359,12 @@ namespace redsquirrel
 		const std::optional<PresetEntry> entry = Find(id);
 		if (!entry)
 			return nullptr;
+		if (!entry->unavailable.empty())
+		{
+			if (warnings != nullptr)
+				*warnings = { entry->unavailable };
+			return nullptr;
+		}
 		LoadedFlow loaded = LoadFlow(registry, entry->file);
 		if (warnings != nullptr)
 			*warnings = std::move(loaded.warnings);

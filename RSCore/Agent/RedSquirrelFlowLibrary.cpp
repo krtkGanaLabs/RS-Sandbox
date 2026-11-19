@@ -5,10 +5,12 @@
 #include <set>
 #include <system_error>
 
+#include "RedSquirrelBenchNodes.h"
 #include "RedSquirrelDefaultFlows.h"
 #include "RedSquirrelFlowIds.h"
 #include "RedSquirrelFlowXml.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelPresetLibrary.h"
 #include "RedSquirrelUserData.h"
 
 namespace redsquirrel
@@ -77,6 +79,13 @@ namespace redsquirrel
 				for (std::unique_ptr<FlowGraph>& flow : MakeBuiltInFlows(registry))
 					if (flow->name == name)
 						return std::move(flow);
+				return nullptr;
+			}
+			if (UnavailableReasonOfFile(registry, entry.file) == kTestBenchNotInBuild)
+			{
+				// A team or personal flow with TestBench nodes is not run with those nodes skipped.
+				if (warnings != nullptr)
+					*warnings = { kTestBenchNotInBuild };
 				return nullptr;
 			}
 			LoadedFlow loaded = LoadFlow(registry, entry.file);

@@ -5,6 +5,7 @@
 #include <sstream>
 
 #include "RedSquirrelAgentNodes.h"
+#include "RedSquirrelBenchNodes.h"
 #include "RedSquirrelFlowDsl.h"
 #include "RedSquirrelFlowLint.h"
 #include "RedSquirrelFlowXml.h"
@@ -51,10 +52,25 @@ TEST(FlowPresets, EveryPresetLoadsLintsCleanAndDryRunsOffline)
 	const std::vector<PresetEntry> presets = library.List();
 	EXPECT_GE(presets.size(), 78u);
 	int offline = 0;
+	int unavailable = 0;
 	std::set<std::string> ids;
 	for (const PresetEntry& entry : presets)
 	{
 		EXPECT_TRUE(ids.insert(entry.id).second) << entry.id;
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+		EXPECT_TRUE(entry.unavailable.empty()) << entry.id << ": " << entry.unavailable;   // every node is built in: nothing is unavailable
+#endif
+		if (!entry.unavailable.empty())
+		{
+			// A build without TestBench: a preset that uses its nodes is reported unavailable, not lint-clean and not run with skipped nodes.
+			EXPECT_EQ(entry.unavailable, kTestBenchNotInBuild) << entry.id << ": only TestBench nodes may be missing";
+			std::vector<std::string> refused;
+			EXPECT_EQ(library.Load(entry.id, &refused), nullptr) << entry.id << ": an unavailable preset is not handed out";
+			ASSERT_EQ(refused.size(), 1u) << entry.id;
+			EXPECT_EQ(refused.front(), kTestBenchNotInBuild) << entry.id;
+			++unavailable;
+			continue;
+		}
 		if (std::find(entry.tags.begin(), entry.tags.end(), "flowpack") != entry.tags.end())
 			continue;   // the imported flow pack has its own test (FlowPack)
 		EXPECT_EQ(entry.stage, "beta") << entry.id;
@@ -73,6 +89,13 @@ TEST(FlowPresets, EveryPresetLoadsLintsCleanAndDryRunsOffline)
 		offline += report.offline ? 1 : 0;
 	}
 	EXPECT_GE(offline, 40) << "most presets run without a model";
+#ifndef REDSQUIRREL_WITH_TESTBENCH
+	EXPECT_GE(unavailable, 1) << "tests-integration-replay uses NodeRunSuite";
+	ASSERT_TRUE(library.Find("tests-integration-replay").has_value());
+	EXPECT_EQ(library.Find("tests-integration-replay")->unavailable, kTestBenchNotInBuild);
+#else
+	EXPECT_EQ(unavailable, 0);
+#endif
 	const std::vector<std::string> sections = library.Sections();
 	ASSERT_GE(sections.size(), 5u);
 	EXPECT_EQ(std::vector<std::string>(sections.begin(), sections.begin() + 5), (std::vector<std::string>{ "PR", "Ask and Atlas", "Tests", "Code analysis", "Process" }));
@@ -116,11 +139,36 @@ TEST(FlowPresets, TheIndexAndTheOneLineFormMatchTheFiles)
 {
 	const std::filesystem::path folder = SourcePresetFolder();
 	const nlohmann::json index = nlohmann::json::parse(ReadAll(folder / "index.json"));
-	EXPECT_EQ(index, PresetIndexJson(Nodes(), folder)) << "run rs flows index on the presets folder after changing a preset";
+	// A build without TestBench cannot make the one-line form of a preset that uses its nodes (they are skipped on reading):
+	// those are left out of the comparison here, and must still be listed in the index the files were made with.
+	std::set<std::string> unavailable;
+	const FlowPresetLibrary library(Nodes(), { folder }, Folder("index") / "feedback.json");
+	for (const PresetEntry& entry : library.List())
+		if (!entry.unavailable.empty())
+			unavailable.insert(entry.id);
+#ifdef REDSQUIRREL_WITH_TESTBENCH
+	EXPECT_TRUE(unavailable.empty());
+#endif
+	const auto without = [&](nlohmann::json document)
+	{
+		nlohmann::json kept = nlohmann::json::array();
+		for (const nlohmann::json& item : document["presets"])
+			if (unavailable.count(item.value("id", std::string())) == 0)
+				kept.push_back(item);
+		document["presets"] = kept;
+		return document;
+	};
+	const nlohmann::json made = PresetIndexJson(Nodes(), folder);
+	EXPECT_EQ(without(index), without(made)) << "run rs flows index on the presets folder after changing a preset";
+	EXPECT_EQ(index["presets"].size() - without(index)["presets"].size(), unavailable.size()) << "the index lists the presets this build cannot run";
+	if (!unavailable.empty())
+		EXPECT_FALSE(PresetIndexBlocker(Nodes(), folder).empty()) << "an index made here would be wrong, so rs flows index refuses";
 	EXPECT_EQ(index.value("$schema", std::string()), SchemaId("flow-presets"));
 	for (const nlohmann::json& item : index["presets"])
 	{
 		const std::vector<std::string> tags = item.value("tags", std::vector<std::string>{});
+		if (unavailable.count(item.value("id", std::string())) != 0)
+			continue;   // needs TestBench, which this build does not have
 		if (std::find(tags.begin(), tags.end(), "flowpack") != tags.end())
 			continue;   // drawn by another design: not every one has a one-line form
 		const std::string dsl = item.value("dsl", std::string());
@@ -178,4 +226,24 @@ TEST(FlowPresets, ATeamPresetReplacesOrAddsByIdAndIsLinted)
 	EXPECT_NE(std::find(sections.begin(), sections.end(), "Team"), sections.end());
 	EXPECT_TRUE(LintFlowFile(Nodes(), library.Find("team-status")->file).Clean());
 	std::filesystem::remove_all(root);
+}
+
+TEST(FlowPresets, AFileWithAnUnbuiltNodeIsUnavailableWithTheReason)
+{
+	const std::filesystem::path folder = Folder("unbuilt");
+	const auto write = [&](const char* name, const char* type)
+	{
+		std::ofstream(folder / name, std::ios::binary) << "<APACE><flow><nodes><item><nodeType>NodeStart</nodeType></item><item><nodeType>" << type << "</nodeType></item></nodes></flow></APACE>";
+		return (folder / name);
+	};
+	EXPECT_EQ(UnavailableReasonOfFile(Nodes(), write("plain.xml", "NodeEnd")), "");
+	EXPECT_EQ(UnavailableReasonOfFile(Nodes(), write("future.xml", "NodeFromTheFuture")), "Needs the node NodeFromTheFuture, which is not in this build");
+	EXPECT_TRUE(IsTestBenchNodeType("NodeRunSuite"));
+	EXPECT_FALSE(IsTestBenchNodeType("NodeApproval"));
+#ifndef REDSQUIRREL_WITH_TESTBENCH
+	EXPECT_EQ(UnavailableReasonOfFile(Nodes(), write("bench.xml", "NodeHookLine")), kTestBenchNotInBuild);
+#else
+	EXPECT_EQ(UnavailableReasonOfFile(Nodes(), write("bench.xml", "NodeHookLine")), "");
+#endif
+	std::filesystem::remove_all(folder);
 }

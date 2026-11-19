@@ -3620,6 +3620,8 @@ namespace redsquirrel
 			return ("No preset " + id);
 		if (GUI_RedSquirrelFlowLibrary::IsFuture(*entry))
 			return ("This preset is for later: it needs " + GUI_RedSquirrelFlowLibrary::NeedsOf(*entry));
+		if (!entry->unavailable.empty())
+			return entry->unavailable;
 		if (RunActive())
 			return "A run is going; stop it or let it finish";
 		std::vector<std::string> warnings;

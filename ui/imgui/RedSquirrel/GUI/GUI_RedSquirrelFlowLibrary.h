@@ -29,6 +29,7 @@ namespace redsquirrel
 		std::string needs;        // a future preset: what it still needs
 		std::vector<std::string> tags;
 		bool future = false;
+		std::string unavailable;  // why it cannot run in this build ("TestBench is not in this build"); empty: available
 		bool needsModel = false;
 		std::string lastRun;      // "passed", "failed", "dry run done", "stopped"; empty: never run here
 		std::string lastRunAt;    // "2026-11-11 14:02"

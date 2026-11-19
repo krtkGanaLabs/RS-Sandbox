@@ -28,6 +28,7 @@ namespace redsquirrel
 		bool needsModel = false;         // a step asks a model; offline it runs as a dry run up to there
 		std::filesystem::path file;
 		bool team = false;               // from the repository, not shipped
+		std::string unavailable;         // why it cannot be opened or run in this build (a node it uses is not built in); empty: available
 	};
 
 	struct PresetFeedback
@@ -45,6 +46,11 @@ namespace redsquirrel
 	std::filesystem::path SourcePresetFolder();   // the source tree's presets, empty when the build does not know it
 	// The index.json of a presets folder, made from its flow files: what `rs flows index` writes.
 	nlohmann::json PresetIndexJson(const FlowRegistry& registry, const std::filesystem::path& folder);
+	// Why a flow file cannot run in this build, empty when every node it uses exists: "TestBench is not in this build" for the
+	// TestBench nodes, else the first node type that is unknown. Reads only the file's node types.
+	std::string UnavailableReasonOfFile(const FlowRegistry& registry, const std::filesystem::path& file);
+	// The reason the first preset file in a folder is unavailable, empty when all are: an index made here would be wrong.
+	std::string PresetIndexBlocker(const FlowRegistry& registry, const std::filesystem::path& folder);
 	std::filesystem::path FeedbackFile(const std::filesystem::path& userDataFolder);   // <UserData>/flow-feedback.json
 
 	class FlowPresetLibrary
@@ -59,7 +65,8 @@ namespace redsquirrel
 		std::vector<PresetEntry> InSection(const std::string& section) const;
 		std::vector<PresetEntry> WithTag(const std::string& tag) const;
 		std::optional<PresetEntry> Find(const std::string& id) const;
-		// A fresh copy to run or open in the editor; empty for an unknown id.
+		// A fresh copy to run or open in the editor; empty for an unknown id, and for an unavailable preset (the reason is
+		// then the only warning).
 		std::unique_ptr<FlowGraph> Load(const std::string& id, std::vector<std::string>* warnings = nullptr) const;
 
 		std::optional<PresetFeedback> Feedback(const std::string& id) const;

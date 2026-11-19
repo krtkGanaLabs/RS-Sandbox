@@ -258,6 +258,11 @@ namespace redsquirrel
 				return 2;
 			}
 			const std::filesystem::path folder = FromUtf8(values.front());
+			if (const std::string blocker = PresetIndexBlocker(Registry(), folder); !blocker.empty())
+			{
+				err << "The index would leave out nodes of this build: " << blocker << "\n";
+				return 1;
+			}
 			const Json index = PresetIndexJson(Registry(), folder);
 			std::string error;
 			const ActionQuietScope housekeeping;   // a save of the app's own data: kept in the action log at detail level

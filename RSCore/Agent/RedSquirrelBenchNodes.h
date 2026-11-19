@@ -21,6 +21,11 @@ namespace redsquirrel
 {
 	void RegisterBenchNodes(FlowRegistry& registry);
 
+	// Built in every configuration: the reason shown for what needs TestBench in a build without it, and whether a node type
+	// is one of the TestBench nodes below (so a preset that uses one can say why it is unavailable).
+	constexpr const char* kTestBenchNotInBuild = "TestBench is not in this build";
+	bool IsTestBenchNodeType(const std::string& type);
+
 	class NodeRunSuite : public FlowNode
 	{
 	public:

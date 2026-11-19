@@ -77,12 +77,12 @@ namespace redsquirrel
 
 		Token StatusTone(const FlowCardInfo& card)
 		{
-			return (card.future ? Token::Warning : card.status == "ready" ? Token::Success : card.status == "beta" ? Token::Info : Token::TextSecondary);
+			return (card.future || !card.unavailable.empty() ? Token::Warning : card.status == "ready" ? Token::Success : card.status == "beta" ? Token::Info : Token::TextSecondary);
 		}
 
 		ChipState CardChipState(const FlowCardInfo& card)
 		{
-			return (card.future ? ChipState::Warn : card.status == "ready" ? ChipState::Ok : card.status == "beta" ? ChipState::Info : ChipState::Neutral);
+			return (card.future || !card.unavailable.empty() ? ChipState::Warn : card.status == "ready" ? ChipState::Ok : card.status == "beta" ? ChipState::Info : ChipState::Neutral);
 		}
 
 		bool IsPresetKey(const std::string& key) { return (key.rfind("preset:", 0) == 0); }
@@ -104,7 +104,7 @@ namespace redsquirrel
 			ImGui::SetTooltip("%s", card.purpose.c_str());
 
 		ImDrawList* draw = ImGui::GetWindowDrawList();
-		const float fade = card.future ? 0.55f : 1.0f;   // a future preset reads as a placeholder
+		const float fade = (card.future || !card.unavailable.empty() ? 0.55f : 1.0f);   // a future preset reads as a placeholder
 		const auto colour = [&](Token token) { Rgba tone = theme.Get(token); tone.alpha *= fade; return ToU32(tone); };
 		const float rounding = theme.metrics.Scaled(10.0f);
 		draw->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Surface2), hovered ? 0.5f : 0.0f)), rounding);
@@ -112,7 +112,7 @@ namespace redsquirrel
 
 		// The status chip, top right; the name gets the rest of the first line.
 		const Token tone = StatusTone(card);
-		const std::string chip = Fit(card.future ? std::string("future") : card.status, width * 0.4f);
+		const std::string chip = Fit(card.future ? std::string("future") : !card.unavailable.empty() ? std::string("unavailable") : card.status, width * 0.4f);
 		const ImVec2 chipText = ImGui::CalcTextSize(chip.c_str());
 		const float chipPad = theme.metrics.Scaled(8.0f);
 		const ImVec2 chipMax(max.x - pad, min.y + pad + line + theme.metrics.Scaled(2.0f));
@@ -137,9 +137,9 @@ namespace redsquirrel
 		if (!stars.empty())
 			DrawLoggedText(draw, ImVec2(max.x - pad - starsWidth, y), colour(Token::Warning), stars.c_str());
 		const float footRoom = max.x - pad - (stars.empty() ? 0.0f : starsWidth + pad) - x;
-		if (card.future)
+		if (card.future || !card.unavailable.empty())
 		{
-			const std::string needs = Fit("Needs: " + card.needs, footRoom);
+			const std::string needs = Fit(card.future ? "Needs: " + card.needs : card.unavailable, footRoom);
 			DrawLoggedText(draw, ImVec2(x, y), colour(Token::Warning), needs.c_str());
 		}
 		else
@@ -389,7 +389,7 @@ namespace redsquirrel
 
 	bool GUI_RedSquirrelFlowLibrary::Runnable(const PresetEntry& entry, bool connected)
 	{
-		return (!IsFuture(entry) && (connected || !entry.needsModel));
+		return (!IsFuture(entry) && entry.unavailable.empty() && (connected || !entry.needsModel));
 	}
 
 	std::vector<FlowCardInfo> GUI_RedSquirrelFlowLibrary::Cards()
@@ -414,6 +414,7 @@ namespace redsquirrel
 				card.section = ShownSection(entry.section);
 				card.status = StatusOf(entry);
 				card.future = IsFuture(entry);
+				card.unavailable = entry.unavailable;
 				card.needs = NeedsOf(entry);
 				card.needsModel = entry.needsModel;
 				card.tags = entry.tags;
@@ -459,7 +460,7 @@ namespace redsquirrel
 		std::vector<FlowCardInfo> suggested;
 		for (int pass = 0; pass < 2; ++pass)
 			for (const FlowCardInfo& card : Cards())
-				if (suggested.size() < most && IsPresetKey(card.key) && !card.future && card.lastRun.empty() && (connected || !card.needsModel)
+				if (suggested.size() < most && IsPresetKey(card.key) && !card.future && card.unavailable.empty() && card.lastRun.empty() && (connected || !card.needsModel)
 					&& (card.status == "ready") == (pass == 0))
 					suggested.push_back(card);
 		return suggested;
@@ -530,6 +531,8 @@ namespace redsquirrel
 				return ("No preset " + key.substr(7));
 			if (IsFuture(*entry))
 				return ("This preset is for later: it needs " + NeedsOf(*entry));
+			if (!entry->unavailable.empty())
+				return entry->unavailable;
 			if (what == Request::Run && !Runnable(*entry, connected))
 				return (std::string(chains.reason) + ". A dry run works now.");
 		}
@@ -654,6 +657,8 @@ namespace redsquirrel
 			TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s", card.purpose.c_str());
 		if (card.future)
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Needs: %s", card.needs.c_str());
+		else if (!card.unavailable.empty())
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", card.unavailable.c_str());
 		if (!card.lastRun.empty())
 			TextColoredWrapped(ToVec4(theme.Get(card.lastRunFailed ? Token::Error : Token::Success)), "Last run: %s \xC2\xB7 %s", card.lastRun.c_str(), card.lastRunAt.c_str());
 		else
@@ -684,6 +689,8 @@ namespace redsquirrel
 
 		if (!card.future && BeginSectionCard(theme, "##sheetRun", "Run"))
 		{
+			const FeatureState available{ card.unavailable.empty(), card.unavailable.c_str() };   // greyed with the reason when a node is not in this build
+			BeginGreyed(available);
 			SectionLabel(theme, "Input");
 			ImGui::SetNextItemWidth(-1.0f);
 			InputHint("##sheetInput", sheetAsks == "branch" ? "A branch (empty: this one)" : sheetAsks == "file" ? "A file, from the repository's root"
@@ -712,6 +719,7 @@ namespace redsquirrel
 			ImGui::SameLine();
 			if (SecondaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  Open in editor##sheetOpen"))
 				AskKey(Request::Open, card.key);
+			EndGreyed(available);
 			if (!notice.empty())
 				TextColoredWrapped(ToVec4(theme.Get(noticeWarns ? Token::Warning : Token::Success)), "%s", notice.c_str());
 		}

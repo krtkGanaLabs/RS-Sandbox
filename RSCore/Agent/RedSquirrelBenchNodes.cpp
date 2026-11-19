@@ -1,5 +1,8 @@
 #include "RedSquirrelBenchNodes.h"
 
+#include <algorithm>
+#include <iterator>
+
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 
 #include <filesystem>
@@ -435,3 +438,12 @@ namespace redsquirrel
 }
 
 #endif
+
+namespace redsquirrel
+{
+	bool IsTestBenchNodeType(const std::string& type)
+	{
+		static const char* const kTypes[] = { "NodeRunSuite", "NodeAssert", "NodeReadback", "NodeAppStart", "NodeAppStop", "NodeProcess", "NodeHookLine", "NodeProbe" };
+		return (std::find(std::begin(kTypes), std::end(kTypes), type) != std::end(kTypes));
+	}
+}
