@@ -201,6 +201,18 @@ namespace redsquirrel
 		// name its group first: "krka_opus/<id>".
 		NoteStore TeamNotes(const std::string& group = {}) const;
 		std::vector<std::string> TeamGroups() const;
+		// The lists of notes and team pages the Home page and the tab labels show, read on the background queue (a list opens every
+		// file of the folder) and taken here when they arrive, never in a frame. Written by the same thread that draws.
+		struct NoteListings
+		{
+			std::vector<NoteInfo> mine;
+			std::vector<std::pair<std::string, std::vector<NoteInfo>>> team;   // "" is the root of .redsquirrel/atlas, then each group
+		};
+		const NoteListings& Listings() const;      // asks for a fresh read about every second, returns the last one taken
+		void InvalidateListings();                 // a note was saved, changed or removed: read again at the next frame
+		mutable NoteListings noteListings;
+		mutable double noteListingsAt = -100.0;
+		mutable bool noteListingsReading = false;
 		// Import: a page from the clipboard or a file, kept for you or for the team; opens in a tab.
 		void DrawImportButton(const RedSquirrelTheme& theme);
 		void ImportPage(const std::string& file, const std::string& text);

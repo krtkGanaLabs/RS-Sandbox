@@ -20,6 +20,7 @@
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelNotes.h"
+#include "RedSquirrelUiBackground.h"
 #include "RedSquirrelCommandRegistry.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelWorkState.h"
@@ -143,15 +144,62 @@ namespace redsquirrel
 		return groups;
 	}
 
+	const GUI_RedSquirrelAtlas::NoteListings& GUI_RedSquirrelAtlas::Listings() const
+	{
+		if (noteListingsReading || ImGui::GetTime() - noteListingsAt < 1.0)
+			return noteListings;
+		noteListingsAt = ImGui::GetTime();
+		if (!bridge.Session().IsOpen())
+			return noteListings;
+		noteListingsReading = true;
+		const NoteStore mineStore = bridge.Notes(repoId);
+		const std::filesystem::path teamFolder = bridge.Session().Root() / ".redsquirrel" / "atlas";
+		UiBackground::Instance().Post([this, mineStore, teamFolder]()
+		{
+			NoteListings fresh;
+			fresh.mine = mineStore.List();
+			fresh.team.emplace_back(std::string(), NoteStore(teamFolder).List());
+			std::vector<std::string> groups;
+			std::error_code error;
+			for (const auto& entry : std::filesystem::directory_iterator(teamFolder, error))
+				if (entry.is_directory(error) && IsGroupName(entry.path().filename().string()))
+					groups.push_back(entry.path().filename().string());
+			std::sort(groups.begin(), groups.end());
+			for (const std::string& group : groups)
+				fresh.team.emplace_back(group, NoteStore(teamFolder / group).List());
+			UiBackground::Instance().ToUi([this, fresh = std::move(fresh)]() mutable
+			{
+				noteListings = std::move(fresh);
+				noteListingsReading = false;
+			});
+		});
+		return noteListings;
+	}
+
+	void GUI_RedSquirrelAtlas::InvalidateListings()
+	{
+		noteListingsAt = -100.0;
+	}
+
 	std::string GUI_RedSquirrelAtlas::NoteTitle(const std::string& id, bool team) const
 	{
 		std::string group;
 		std::string own = id;
 		if (team)
 			SplitTeamId(id, group, own);
-		for (const NoteInfo& note : (team ? TeamNotes(group) : bridge.Notes(repoId)).List())
-			if (note.id == own)
-				return note.title;
+		const NoteListings& listed = Listings();
+		const std::vector<NoteInfo>* notes = &listed.mine;
+		if (team)
+		{
+			notes = nullptr;
+			for (const auto& [teamGroup, teamNotes] : listed.team)
+				if (teamGroup == group)
+					notes = &teamNotes;
+		}
+		if (notes != nullptr)
+			for (const NoteInfo& note : *notes)
+				if (note.id == own)
+					return note.title;
 		return id;
 	}
 
@@ -189,7 +237,7 @@ namespace redsquirrel
 		ImGui::SameLine();
 
 		// Export: the home page alone, with the notes and reviews, or everything (each module's page too).
-		const std::vector<NoteInfo> notes = bridge.Notes(repoId).List();
+		const std::vector<NoteInfo> notes = Listings().mine;
 		std::size_t notesBytes = 0;
 		for (const NoteInfo& note : notes)
 			notesBytes += note.bytes;
@@ -312,9 +360,7 @@ namespace redsquirrel
 
 		// The team's pages: kept in the repository, so everyone who clones it has them.
 		// The team's pages, and under them each group of pages (a folder in .redsquirrel/atlas, such as krka_opus).
-		std::vector<std::pair<std::string, std::vector<NoteInfo>>> teamGroups = { { std::string(), TeamNotes().List() } };
-		for (const std::string& group : TeamGroups())
-			teamGroups.push_back({ group, TeamNotes(group).List() });
+		const std::vector<std::pair<std::string, std::vector<NoteInfo>>> teamGroups = Listings().team;
 		const bool anyTeamPage = std::any_of(teamGroups.begin(), teamGroups.end(), [](const auto& group) { return !group.second.empty(); });
 		if (anyTeamPage)
 		{
@@ -356,7 +402,7 @@ namespace redsquirrel
 		}
 
 		// Notes: kept until removed.
-		const std::vector<NoteInfo> notes = bridge.Notes(repoId).List();
+		const std::vector<NoteInfo> notes = Listings().mine;
 		ImGui::Spacing();
 		SectionTitle(theme, "Notes");
 		ImGui::SameLine();
@@ -418,6 +464,7 @@ namespace redsquirrel
 						{
 							NoteStore store = bridge.Notes(repoId);
 							store.Save("saved", "# " + entry.line + "\n\n" + entry.text);
+							InvalidateListings();
 						}
 						ImGui::SameLine(0.0f, theme.metrics.Space(4));
 						if (Link(theme, "##copy", ICON_FA_COPY "  Copy"))
@@ -586,6 +633,7 @@ namespace redsquirrel
 			if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save"))
 			{
 				store.Update(own, noteDraft);
+				InvalidateListings();
 				noteBlocks.erase(pageKey);
 				htmlCards.erase(pageKey);
 				editingNote.clear();
@@ -628,6 +676,7 @@ namespace redsquirrel
 			if (ImGui::Button("Remove"))
 			{
 				store.Remove(own);
+				InvalidateListings();
 				noteBlocks.erase((team ? "team:" : "note:") + id);
 				ImGui::CloseCurrentPopup();
 				ImGui::EndPopup();
@@ -740,6 +789,7 @@ namespace redsquirrel
 			homeMessage = result.error;
 			return;
 		}
+		InvalidateListings();
 		homeMessage = result.data.size() > 1 ? std::to_string(result.data.size()) + " pages imported." : std::string();
 		for (const Json& note : result.data)
 		{
