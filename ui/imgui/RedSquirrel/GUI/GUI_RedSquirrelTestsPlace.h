@@ -227,6 +227,7 @@ namespace redsquirrel
 		// Heavy report work (a 50k-finding run: serialising, parsing, writing, listing the folder) runs on a Normal TaskHub task; the task
 		// returns what to do on the UI thread when it ends, and Draw runs that at the start of the next frame.
 		using ReportDone = std::function<void(GUI_RedSquirrelTestsPlace&)>;
+		std::string CleanImportPath() const;   // the import field without the quotes Explorer's Copy as path adds
 		struct ReportJobs
 		{
 			std::mutex mutex;
@@ -234,6 +235,8 @@ namespace redsquirrel
 		};
 		std::shared_ptr<ReportJobs> reportJobs = std::make_shared<ReportJobs>();
 		std::uint64_t reportRefreshTask = 0;
+		bool reportRefreshLanding = false;   // a refresh was submitted and its result has not been applied on the UI thread yet
+		bool importQueued = false;           // Import was clicked while the list was being read: it runs once the list has set the field
 		std::string reportsListingAsked;   // the folder listing the running refresh task was started for
 		std::vector<std::uint64_t> reportTasks;   // exports, imports and opens in flight
 		std::uint64_t SubmitReportJob(const std::string& title, std::function<ReportDone(TaskContext&)> work, TaskLane lane = TaskLane::Interactive);   // import, open and save are clicks

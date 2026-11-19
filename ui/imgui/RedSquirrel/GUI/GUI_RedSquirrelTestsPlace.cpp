@@ -419,6 +419,14 @@ namespace redsquirrel
 		return listing;
 	}
 
+	std::string GUI_RedSquirrelTestsPlace::CleanImportPath() const
+	{
+		std::string path = importPath;
+		if (path.size() > 1 && path.front() == '"' && path.back() == '"')
+			path = path.substr(1, path.size() - 2);   // pasted from Explorer's Copy as path
+		return path;
+	}
+
 	std::string GUI_RedSquirrelTestsPlace::ImportReport(const std::string& path)
 	{
 		importPath = path;
@@ -1917,8 +1925,9 @@ namespace redsquirrel
 		// The folder's list as index.json has it (newest first), read again only when the folder changed. Listing the folder (a slow
 		// disk or a virus scanner can take hundreds of ms) and reading every report in it are a task; the page keeps the last list
 		// meanwhile, and only one listing runs at a time.
-		if (TaskStillActive(reportRefreshTask))
+		if (reportRefreshLanding || TaskStillActive(reportRefreshTask))
 			return;
+		reportRefreshLanding = true;
 		const std::filesystem::path folder = ReportsFolder();
 		const std::string repository = repoName;
 		const std::string known = reportsListing;
@@ -1926,15 +1935,36 @@ namespace redsquirrel
 		reportRefreshTask = TaskHub::Instance().Submit("List reports", TaskKind::Export,
 			[jobs, folder, repository, known](TaskContext& context)
 			{
+				// Every outcome lands on the UI thread, so "the list is being read" ends in the same frame the field is set (never before it).
+				const auto settle = [jobs](ReportDone finish)
+				{
+					std::lock_guard<std::mutex> lock(jobs->mutex);
+					jobs->done.push_back(std::move(finish));
+				};
+				const ReportDone unchanged = [](GUI_RedSquirrelTestsPlace& place)
+				{
+					place.reportRefreshLanding = false;
+					if (place.importQueued)
+					{
+						place.importQueued = false;
+						place.ImportReport(place.CleanImportPath());
+					}
+				};
 				if (context.Cancelled())
+				{
+					settle(unchanged);
 					return;
+				}
 				const std::string listing = ReportsFolderListing(folder);
 				if (listing == known)
+				{
+					settle(unchanged);
 					return;
+				}
 				Json index = ReportIndexDocument(folder, repository).value("reports", Json::array());
 				if (!listing.empty())
 					WriteReportIndex(folder, repository);
-				ReportDone finish = [listing, index = std::move(index), folder](GUI_RedSquirrelTestsPlace& place)
+				ReportDone finish = [listing, index = std::move(index), folder, unchanged](GUI_RedSquirrelTestsPlace& place)
 				{
 					place.reportsListing = listing;
 					place.reportIndex = index;
@@ -1954,9 +1984,9 @@ namespace redsquirrel
 						}
 						place.importOffered = place.importPath;
 					}
+					unchanged(place);
 				};
-				std::lock_guard<std::mutex> lock(jobs->mutex);
-				jobs->done.push_back(std::move(finish));
+				settle(std::move(finish));
 			},
 			SubmitOptions{ TaskLane::Normal, std::string(), 0.0 });
 	}
@@ -2041,14 +2071,18 @@ namespace redsquirrel
 		ImGui::PopItemWidth();
 		ImGui::SameLine();
 		// While the folder is read again the list may offer a newer report for the field: wait for it, so Import takes what the field ends up showing.
-		const bool offerPending = TaskStillActive(reportRefreshTask);
-		ImGui::BeginDisabled(importPath.empty() || offerPending);
-		if (PrimaryButton(theme, ICON_FA_FILE_IMPORT "  Import", !importPath.empty() && !offerPending))
+		// A click then is kept and runs the moment the list has set the field (a click on a disabled button would be lost).
+		ImGui::BeginDisabled(importPath.empty() && !reportRefreshLanding);
+		if (PrimaryButton(theme, ICON_FA_FILE_IMPORT "  Import", !importPath.empty() || reportRefreshLanding))
 		{
-			std::string path = importPath;
-			if (path.size() > 1 && path.front() == '"' && path.back() == '"')
-				path = path.substr(1, path.size() - 2);   // pasted from Explorer's Copy as path
-			ImportReport(path);
+			if (reportRefreshLanding)
+			{
+				importQueued = true;
+				reportsNotice = "Importing ... (reading the folder first)";
+				reportsNoticeWarns = false;
+			}
+			else
+				ImportReport(CleanImportPath());
 		}
 		ImGui::EndDisabled();
 		if (!reportsNotice.empty())
