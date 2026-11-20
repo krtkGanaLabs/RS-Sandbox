@@ -3,6 +3,8 @@
 #include <array>
 #include <filesystem>
 #include <functional>
+#include <memory>
+#include <mutex>
 #include <future>
 #include <optional>
 #include <string>
@@ -167,7 +169,12 @@ namespace redsquirrel
 		bool focusFind = false;
 		std::string quickNote;                       // why a quick action could not run
 		std::string changesFor;                      // the repository the changes below were read for
-		std::future<HomeChanges> reading;
+		struct ChangesSlot
+		{
+			std::mutex mutex;
+			std::optional<HomeChanges> result;   // set by the task, taken by ReadChanges
+		};
+		std::shared_ptr<ChangesSlot> reading;     // non-null while a read is queued or running
 		std::optional<HomeChanges> changes;
 	};
 }

@@ -18,6 +18,7 @@
 #include "RedSquirrelColor.h"
 #include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelProcess.h"
+#include "RedSquirrelTaskHub.h"
 #include "RedSquirrelUserData.h"
 #include "RedSquirrelUtf8.h"
 #include "imgui.h"
@@ -159,18 +160,35 @@ namespace redsquirrel
 	{
 		if (data.repositoryId.empty() || data.root.empty())
 			return;
-		if (changesFor != data.repositoryId && !reading.valid())
+		if (changesFor != data.repositoryId && !reading)
 		{
 			changesFor = data.repositoryId;
 			changes.reset();
 			const nlohmann::json seen = UserDataStore::Instance().At("sessions", { "repositories", data.repositoryId, "baseSeen" });
 			const std::string seenHash = seen.is_object() ? seen.value("hash", "") : std::string();
 			const std::filesystem::path root = data.root;
-			reading = std::async(std::launch::async, [root, seenHash] { return ReadHomeChanges(root, seenHash); });
+			const auto slot = std::make_shared<ChangesSlot>();
+			reading = slot;
+			SubmitOptions options;
+			options.key = "home.changes:" + data.repositoryId;
+			TaskHub::Instance().Submit("Home changes", TaskKind::Git, [slot, root, seenHash](TaskContext&)
+				{
+					HomeChanges read = ReadHomeChanges(root, seenHash);
+					std::lock_guard<std::mutex> lock(slot->mutex);
+					slot->result = std::move(read);
+				}, options);
 		}
-		if (reading.valid() && reading.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+		std::optional<HomeChanges> finished;
+		if (reading)
 		{
-			changes = reading.get();
+			std::lock_guard<std::mutex> lock(reading->mutex);
+			finished = std::move(reading->result);
+			reading->result.reset();
+		}
+		if (finished)
+		{
+			reading.reset();
+			changes = std::move(finished);
 			if (changes->error.empty() && !changes->baseHash.empty() && changesFor == data.repositoryId)
 				UserDataStore::Instance().SetAt("sessions", { "repositories", changesFor, "baseSeen" },
 					nlohmann::json{ { "base", changes->base }, { "hash", changes->baseHash } });
