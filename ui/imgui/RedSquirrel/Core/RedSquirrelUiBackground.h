@@ -31,6 +31,8 @@ namespace redsquirrel
 		{
 			{
 				std::lock_guard<std::mutex> lock(mutex);
+				if (stopping)
+					return;   // after Shutdown: no new worker may start while statics go
 				jobs.push_back(std::move(work));
 				if (!worker.joinable())
 					worker = std::thread([this] { Run(); });
@@ -64,7 +66,11 @@ namespace redsquirrel
 			idle.wait(lock, [this] { return (jobs.empty() && !busy); });
 		}
 
-		~UiBackground()
+		~UiBackground() { Shutdown(); }
+
+		// Finishes the queued jobs, then stops and joins the worker. Safe to call again; a job posted afterwards is dropped.
+		// The app calls it before main returns, so no job runs while statics are being destroyed.
+		void Shutdown()
 		{
 			{
 				std::lock_guard<std::mutex> lock(mutex);
@@ -75,9 +81,10 @@ namespace redsquirrel
 				worker.join();
 		}
 
-	private:
+		// The app uses Instance(); tests make their own.
 		UiBackground() = default;
 
+	private:
 		void Run()
 		{
 			SetThreadRoleName("ui background");

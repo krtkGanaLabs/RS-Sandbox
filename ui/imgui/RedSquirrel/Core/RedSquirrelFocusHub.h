@@ -16,6 +16,7 @@ namespace redsquirrel
 	{
 	public:
 		static RedSquirrelFocusHub& Instance();
+		static void Shutdown();   // stops and joins the worker before statics go; later requests are dropped
 
 		void OpenRepository(const std::filesystem::path& repoRoot);   // focus becomes Repo of that repository
 		FocusData Snapshot() const;                                     // any thread; a copy under the lock

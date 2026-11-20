@@ -27,7 +27,9 @@ namespace redsquirrel
 		{
 		public:
 			FocusWorker() : thread([this] { Run(); }) {}
-			~FocusWorker()
+			~FocusWorker() { Stop(); }
+			// Finishes the queue, joins the thread; safe to call again. Later pushes are dropped.
+			void Stop()
 			{
 				{
 					std::scoped_lock lock(mutex);
@@ -44,6 +46,8 @@ namespace redsquirrel
 			{
 				{
 					std::scoped_lock lock(mutex);
+					if (stopping)
+						return;
 					queue.push_back(std::move(task));
 					++outstanding;
 				}
@@ -106,6 +110,11 @@ namespace redsquirrel
 		static RedSquirrelFocusHub hub;
 		Worker();   // created after the hub, so it stops (and joins) before the hub goes away
 		return hub;
+	}
+
+	void RedSquirrelFocusHub::Shutdown()
+	{
+		Worker().Stop();
 	}
 
 	void RedSquirrelFocusHub::OpenRepository(const std::filesystem::path& repoRoot)

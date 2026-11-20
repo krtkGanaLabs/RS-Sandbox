@@ -124,6 +124,8 @@ namespace redsquirrel
 		static TaskHub& Instance();   // the app's; tests make their own
 		explicit TaskHub(const TaskHubSettings& settings = TaskHubSettings());
 		~TaskHub();
+		// Cancels what runs, refuses new jobs and joins every worker. The app calls it before statics are destroyed; safe to call again.
+		void Shutdown();
 		TaskHub(const TaskHub&) = delete;
 		TaskHub& operator=(const TaskHub&) = delete;
 

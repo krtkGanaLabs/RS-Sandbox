@@ -147,6 +147,11 @@ namespace redsquirrel
 
 	TaskHub::~TaskHub()
 	{
+		Shutdown();
+	}
+
+	void TaskHub::Shutdown()
+	{
 		std::vector<std::function<void()>> cancels;
 		{
 			std::lock_guard<std::mutex> lock(mutex);

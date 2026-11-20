@@ -7,6 +7,8 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <csignal>
 #include <cstdio>
@@ -27,7 +29,9 @@
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelFolderPicker.h"
 #include "RedSquirrelLog.h"
+#include "RedSquirrelFocusHub.h"
 #include "RedSquirrelPendingWork.h"
+#include "RedSquirrelUiBackground.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelSlowScope.h"
 #include "RedSquirrelThreads.h"
@@ -236,7 +240,10 @@ int main(int argc, char** argv)
 	redsquirrel::ActionLogConfigure({});   // the action log: <data folder>/actions, one JSON line file per day
 	// The core (migrations, the first reads of the database) starts on a thread of its own, so the window is up and
 	// answers at once; frames show a splash until it is ready. Everything after this block is as it was.
-	redsquirrel::RedSquirrelBridge bridge(redsquirrel::CoreSettings{}, redsquirrel::RedSquirrelBridge::StartMode::Background);
+	// In an optional so that the closing can end it before the background workers are stopped (see the end of main).
+	std::optional<redsquirrel::RedSquirrelBridge> bridgeStorage;
+	bridgeStorage.emplace(redsquirrel::CoreSettings{}, redsquirrel::RedSquirrelBridge::StartMode::Background);
+	redsquirrel::RedSquirrelBridge& bridge = *bridgeStorage;
 	while (!bridge.CoreReady())
 	{
 		if (!window.BeginFrame())
@@ -425,20 +432,46 @@ int main(int argc, char** argv)
 	app.SaveUserData();
 	ImGui::SaveIniSettingsToDisk(io.IniFilename);
 	const int exitCode = scriptFile.empty() ? 0 : (std::min)(script.Failed(), 100);
-	std::thread([exitCode]
+	// The watchdog is told only what it needs now, before anything is torn down. It reads the task hub only while main
+	// is still in its closing code (the lock below); once statics start to go it names nothing and just ends the process.
+	struct ClosingState
+	{
+		std::mutex mutex;
+		bool staticsStarting = false;
+	};
+	const auto closing = std::make_shared<ClosingState>();
+	std::thread([exitCode, closing]
 	{
 		std::this_thread::sleep_for(std::chrono::seconds(4));
-		// Name what still runs, so the next slow close can be fixed where it hangs.
-		std::string still;
-		for (const redsquirrel::TaskInfo& task : redsquirrel::TaskHub::Instance().Snapshot().active)
-			still += (still.empty() ? "" : "; ") + task.title + " (" + redsquirrel::TaskStateName(task.state) + ", " + redsquirrel::TaskLaneName(task.lane) + ")";
-		redsquirrel::Log(redsquirrel::LogLevel::Warning, "Closing took over 4 s; ending the process" + (still.empty() ? std::string() : "; still active: " + still));
-		redsquirrel::LogFlush();   // the process ends below without running exit hooks
+		{
+			std::lock_guard<std::mutex> lock(closing->mutex);
+			if (!closing->staticsStarting)
+			{
+				// Name what still runs, so the next slow close can be fixed where it hangs.
+				std::string still;
+				for (const redsquirrel::TaskInfo& task : redsquirrel::TaskHub::Instance().Snapshot().active)
+					still += (still.empty() ? "" : "; ") + task.title + " (" + redsquirrel::TaskStateName(task.state) + ", " + redsquirrel::TaskLaneName(task.lane) + ")";
+				redsquirrel::Log(redsquirrel::LogLevel::Warning, "Closing took over 4 s; ending the process" + (still.empty() ? std::string() : "; still active: " + still));
+				redsquirrel::LogFlush();   // the process ends below without running exit hooks
+			}
+		}
 #ifdef _WIN32
 		// _Exit runs DLL detach code, which can wait forever on a lock a stopped thread held; this cannot.
 		TerminateProcess(GetCurrentProcess(), static_cast<UINT>(exitCode));
 #endif
 		std::_Exit(exitCode);
 	}).detach();
+	// Workers stop and are joined here, in the order of their dependencies, while every static is still alive: the
+	// window and screens first, then the UI background jobs (they may use the core), then the core, then the task hub
+	// and the focus worker. After this nothing runs on another thread when the statics are destroyed.
+	appStorage.reset();
+	redsquirrel::UiBackground::Instance().Shutdown();
+	bridgeStorage.reset();
+	redsquirrel::TaskHub::Instance().Shutdown();
+	redsquirrel::RedSquirrelFocusHub::Shutdown();
+	{
+		std::lock_guard<std::mutex> lock(closing->mutex);
+		closing->staticsStarting = true;
+	}
 	return exitCode;
 }
