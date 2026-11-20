@@ -146,7 +146,9 @@ namespace redsquirrel
 
 	bool GitWorkspace::IsRepository() const
 	{
-		return (Git({ "rev-parse", "--is-inside-work-tree" }).output == "true");
+		// --show-prefix prints the folder's path below the top level, so a subfolder of an enclosing checkout answers "true\nsub/"
+		// (not a repository root: its log and hotspots would be the parent's) and only a real root answers a bare "true".
+		return (Git({ "rev-parse", "--is-inside-work-tree", "--show-prefix" }).output == "true");
 	}
 
 	std::string GitWorkspace::Problem() const

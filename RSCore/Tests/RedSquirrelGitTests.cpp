@@ -128,6 +128,12 @@ TEST(RedSquirrelGit, DiffsAreReadAndMessagesFollowTheTeamFormat)
 	EXPECT_EQ(Slug("???"), "change");
 }
 
+TEST_F(GitTest, ASubfolderOfARepositoryIsNotARepositoryRoot)
+{
+	EXPECT_TRUE(GitWorkspace(folder / "repo").IsRepository());
+	EXPECT_FALSE(GitWorkspace(folder / "repo" / "motion").IsRepository());   // would show the enclosing repository's history
+}
+
 TEST_F(GitTest, AnApprovedDiffIsOneCommitOnAGeneratedBranchAndCanBeUndone)
 {
 	GitWorkspace workspace(folder / "repo");
