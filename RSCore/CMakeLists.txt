@@ -551,6 +551,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelActionLogViewTests.cpp
         Tests/RedSquirrelMyRunsTests.cpp
         Tests/RedSquirrelTaskHubTests.cpp
+        Tests/RedSquirrelOneDefinitionTests.cpp
         Tests/RedSquirrelRequestQueueTests.cpp
         Tests/RedSquirrelSessionLinksTests.cpp
         Tests/RedSquirrelRulesTests.cpp
@@ -581,6 +582,8 @@ if(TARGET GTest::gtest_main)
         add_dependencies(RSCoreTests fake_apace)   # the flow nodes' tests start the stand-in hook
         target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_FAKE_APACE="$<TARGET_FILE:fake_apace>")
     endif()
+    # The sources of ui/ and RSCore, read by the one-definition-per-type-name test.
+    target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_SOURCE_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
     # Test repositories with known answers (Tests/Fixtures), read from the source tree.
     target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures"
         REDSQUIRREL_WORLD_ADO="${CMAKE_CURRENT_SOURCE_DIR}/../tests/ui/fixtures/world_ado"
