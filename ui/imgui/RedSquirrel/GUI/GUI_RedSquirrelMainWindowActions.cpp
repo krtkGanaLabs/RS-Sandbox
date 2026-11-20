@@ -529,7 +529,7 @@ namespace redsquirrel
 					std::filesystem::remove_all(target, failure);
 					for (int folder = 0; folder < folders && !failure; ++folder)
 					{
-						const std::filesystem::path directory = target / "src" / ("part" + std::to_string(folder));
+						const std::filesystem::path directory = target / ("part" + std::to_string(folder));
 						std::filesystem::create_directories(directory, failure);
 						for (int file = 0; file < filesPerFolder && !failure; ++file)
 							std::ofstream(directory / ("unit" + std::to_string(file) + ".cpp")) << "int Unit" << folder << "_" << file << "() { return " << file << "; }\n";

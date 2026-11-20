@@ -1,5 +1,5 @@
-# Code: a repository with a very large folder (80k sibling folders, one file each) is opened. Listing the files and building the
-# Explorer tree happen off the window's thread: the window never freezes (the runner's freeze watch fails this script otherwise),
+# Code: a repository with a very large folder (80k sibling folders, one file each) is opened. Looking for the repositories beside it
+# (the workspace pill), listing the files and building the Explorer tree all happen off the window's thread: the window never freezes (the runner's freeze watch fails this script otherwise),
 # and the tree is there once the index is done. The folder is made by the test action test.make_folders (script runs only).
 #   RedSquirrelApp.exe --script tests\ui\bigfolder.rsui --shots out\ui-shots-bigfolder
 # maker: llama
