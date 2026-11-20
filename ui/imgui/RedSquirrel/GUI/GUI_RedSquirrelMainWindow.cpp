@@ -1957,6 +1957,7 @@ namespace redsquirrel
 				const ImVec2 at = ImGui::GetCursorScreenPos();
 				const bool pressed = ImGui::InvisibleButton((std::string(item.name) + "##rail").c_str(), ImVec2(width, itemHeight));
 				const bool hovered = ImGui::IsItemHovered();
+				const float hoverAmount = HoverAmount(current, hovered);   // right after the item: 0 or 1 in the classic look
 				if (hovered)
 				{
 					ImGui::SetTooltip("%s", item.tip);
@@ -1969,11 +1970,16 @@ namespace redsquirrel
 				if (index == active)
 				{
 					drawList->AddRectFilled(boxMin, boxMax, ToU32(Mix(current.Get(Token::Surface1), accent, 0.22f)), rounding);
-					drawList->AddRectFilled(ImVec2(at.x, boxMin.y + rounding * 0.6f), ImVec2(at.x + current.metrics.Scaled(3.0f), boxMax.y - rounding * 0.6f),
-						ToU32(accent), current.metrics.Scaled(1.5f));
+					if (!current.Crisp())   // the crisp look marks the place with the tile alone, no bar at the edge
+						drawList->AddRectFilled(ImVec2(at.x, boxMin.y + rounding * 0.6f), ImVec2(at.x + current.metrics.Scaled(3.0f), boxMax.y - rounding * 0.6f),
+							ToU32(accent), current.metrics.Scaled(1.5f));
 				}
-				else if (hovered)
-					drawList->AddRectFilled(boxMin, boxMax, ToU32(current.Get(Token::Surface2)), rounding);
+				else if (hoverAmount > 0.0f)
+				{
+					Rgba fill = current.Get(Token::Surface2);
+					fill.alpha *= hoverAmount;
+					drawList->AddRectFilled(boxMin, boxMax, ToU32(fill), rounding);
+				}
 				const ImU32 ink = ToU32(index == active ? accent : current.Get(hovered ? Token::Text : Token::TextSecondary));
 				const ImVec2 iconSize = ImGui::CalcTextSize(item.icon);
 				const float iconY = at.y + itemHeight * 0.30f - iconSize.y * 0.5f;

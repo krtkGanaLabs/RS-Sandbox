@@ -153,6 +153,22 @@ namespace redsquirrel
 	float ControlHeight(const RedSquirrelTheme& theme);   // 28 px, scaled: 7 grid units
 	float ChipHeight(const RedSquirrelTheme& theme);      // 24 px: small buttons inside text (follow-ups, row actions)
 	float RowHeight(const RedSquirrelTheme& theme);       // 32 px: list rows (the tree, chats, repositories)
+	// Motion and depth, in one place, so a look is changed here and nowhere else.
+	// Eased: a value kept per id that moves towards `target` and is there after about `seconds` (the theme's motionFast
+	// when 0); with reduced motion it is the target at once. Call it every frame the thing is drawn.
+	float Eased(const RedSquirrelTheme& theme, ImGuiID id, float target, float seconds = 0.0f);
+	// 0..1 for the item just drawn (call it right after the item): eased in the crisp look, a plain 0 or 1 in the
+	// classic one, so the classic look draws exactly as it always did.
+	float HoverAmount(const RedSquirrelTheme& theme, bool hovered);
+	// A soft shadow under a raised shape: a few wider, fainter rounded rectangles. `strength` is the darkest alpha.
+	void SoftShadow(ImDrawList* drawList, ImVec2 min, ImVec2 max, float rounding, float spread, float strength);
+	// A placeholder bar for something that is still loading, in place of a "..." text: a quiet shimmer, still with
+	// reduced motion. height 0: one text line.
+	void Skeleton(const RedSquirrelTheme& theme, float width, float height = 0.0f);
+	// A short confirmation at the bottom right of the window, over everything: rises in, stays, fades out. `age` is
+	// the seconds since it was triggered; call it every frame. False once it is over (nothing drawn).
+	bool Toast(const RedSquirrelTheme& theme, const char* text, float age, float life = 2.0f);
+
 	// A small button on the grid, in place of ImGui::SmallButton (which is only as tall as the text): a neutral chip.
 	bool ChipButton(const RedSquirrelTheme& theme, const char* label, float width = 0.0f);
 
@@ -176,6 +192,9 @@ namespace redsquirrel
 	// The shape alone, for a pill with more than one label laid out by the caller (the workspace pill).
 	// `rounding` below 0: half the height; a pill that opens downwards keeps its closed roundness.
 	void DrawPillShape(ImDrawList* drawList, const RedSquirrelTheme& theme, ImVec2 min, ImVec2 max, const PillStyle& style, bool hovered,
+		float rounding = -1.0f);
+	// The same with the hover as an amount 0..1 (HoverAmount), for a pill that fades in under the mouse.
+	void DrawPillShape(ImDrawList* drawList, const RedSquirrelTheme& theme, ImVec2 min, ImVec2 max, const PillStyle& style, float hoverAmount,
 		float rounding = -1.0f);
 	ImU32 PillTextColour(const RedSquirrelTheme& theme, const PillStyle& style);
 	// A pill as one item with its label ("Ask##mode" keeps the id apart); width 0 fits the label. True when clicked.

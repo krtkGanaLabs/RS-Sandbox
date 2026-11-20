@@ -93,10 +93,11 @@ namespace redsquirrel
 		const char* icon)
 	{
 		const Metrics& metrics = theme.metrics;
-		ImGui::PushStyleColor(ImGuiCol_ChildBg, ToVec4(theme.Get(Token::Surface2)));
+		const bool crisp = theme.Crisp();   // one raised surface: no outline, no header rule, no accent bar, a quiet title
+		ImGui::PushStyleColor(ImGuiCol_ChildBg, ToVec4(theme.Get(crisp ? Token::Surface1 : Token::Surface2)));
 		ImGui::PushStyleColor(ImGuiCol_Border, ToVec4(theme.Get(Token::Border)));
-		ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, metrics.Scaled(10.0f));
-		ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, metrics.Scaled(crisp ? metrics.radiusLarge : 10.0f));
+		ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, crisp ? 0.0f : 1.0f);
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(metrics.Scaled(CardPadX), metrics.Scaled(CardPadY)));
 		const bool open = ImGui::BeginChild(id, ImVec2(0.0f, 0.0f),
 			ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
@@ -108,20 +109,27 @@ namespace redsquirrel
 		const ImVec2 windowPos = ImGui::GetWindowPos();
 		const float width = ImGui::GetWindowWidth();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		drawList->AddLine(ImVec2(windowPos.x + 1.0f, windowPos.y + header), ImVec2(windowPos.x + width - 1.0f, windowPos.y + header), ToU32(theme.Get(Token::Border)));
-		drawList->AddRectFilled(ImVec2(windowPos.x, windowPos.y + metrics.Scaled(10.0f)), ImVec2(windowPos.x + metrics.Scaled(3.0f), windowPos.y + header - metrics.Scaled(10.0f)),
-			ToU32(theme.Get(Token::Accent)), metrics.Scaled(3.0f), ImDrawFlags_RoundCornersRight);
+		if (!crisp)
+		{
+			drawList->AddLine(ImVec2(windowPos.x + 1.0f, windowPos.y + header), ImVec2(windowPos.x + width - 1.0f, windowPos.y + header), ToU32(theme.Get(Token::Border)));
+			drawList->AddRectFilled(ImVec2(windowPos.x, windowPos.y + metrics.Scaled(10.0f)), ImVec2(windowPos.x + metrics.Scaled(3.0f), windowPos.y + header - metrics.Scaled(10.0f)),
+				ToU32(theme.Get(Token::Accent)), metrics.Scaled(3.0f), ImDrawFlags_RoundCornersRight);
+		}
 		PushTextRole(theme, TextRole::Section);
 		const float lineHeight = ImGui::GetTextLineHeight();
 		ImGui::SetCursorPos(ImVec2(metrics.Scaled(CardPadX), (header - lineHeight) * 0.5f));
 		if (icon != nullptr)
 		{
-			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::Accent)));
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(crisp ? Token::TextMuted : Token::Accent)));
 			ImGui::TextUnformatted(icon);
 			ImGui::PopStyleColor();
 			ImGui::SameLine(0.0f, metrics.Space(2));
 		}
+		if (crisp)
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
 		ImGui::TextUnformatted(title);
+		if (crisp)
+			ImGui::PopStyleColor();
 		PopTextRole();
 		// Chips at the right edge, the last one outermost.
 		PushTextRole(theme, TextRole::Caption);
@@ -308,25 +316,28 @@ namespace redsquirrel
 			ImGui::EndDisabled();
 			GuideMarkItem(label);   // the target of an open Guide me step gets a soft outline
 			const bool hovered = enabled && ImGui::IsItemHovered();
+			const float hoverAmount = HoverAmount(theme, hovered);   // 0 or 1 in the classic look, eased in the crisp one
+			// The crisp look answers a press: the button draws one pixel smaller while it is held.
+			const float press = theme.Crisp() && enabled && ImGui::IsItemActive() ? metrics.Scaled(1.0f) : 0.0f;
 			if (hovered)
 				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 			const ImVec2 max(at.x + size.x, at.y + size.y);
+			const ImVec2 shapeMin(at.x + press, at.y + press);
+			const ImVec2 shapeMax(max.x - press, max.y - press);
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			const float rounding = metrics.Scaled(8.0f);
 			const float dim = enabled ? 1.0f : 0.45f;
 			if (primary)
 			{
-				Rgba fill = theme.Get(Token::Accent);
-				if (hovered)
-					fill = Mix(fill, Rgba{ 1.0f, 1.0f, 1.0f, 1.0f }, 0.12f);
+				Rgba fill = Mix(theme.Get(Token::Accent), Rgba{ 1.0f, 1.0f, 1.0f, 1.0f }, 0.12f * hoverAmount);
 				fill.alpha = dim;
-				drawList->AddRectFilled(at, max, ToU32(fill), rounding);
+				drawList->AddRectFilled(shapeMin, shapeMax, ToU32(fill), rounding);
 				ImGui::PushStyleColor(ImGuiCol_Text, theme.dark ? ImVec4(0.043f, 0.043f, 0.047f, dim) : ImVec4(1.0f, 1.0f, 1.0f, dim));
 			}
 			else
 			{
-				drawList->AddRectFilled(at, max, ToU32(hovered ? Mix(theme.Get(Token::Surface1), theme.Get(Token::Text), 0.06f) : theme.Get(Token::Surface1)), rounding);
-				drawList->AddRect(at, max, ToU32(theme.Get(Token::Border)), rounding);
+				drawList->AddRectFilled(shapeMin, shapeMax, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Text), 0.06f * hoverAmount)), rounding);
+				drawList->AddRect(shapeMin, shapeMax, ToU32(theme.Get(Token::Border)), rounding);
 				Rgba text = theme.Get(Token::Text);
 				text.alpha = dim;
 				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(text));

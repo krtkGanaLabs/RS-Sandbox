@@ -28,6 +28,11 @@ namespace redsquirrel
 
 	enum class Phase { Thinking, Planning, Building, Review, Done, Failed, Count };
 
+	// The look. Classic is the one the app has always had and stays the default. Crisp is a calmer one: one accent in
+	// every place, flat cards, neutral selections and eased hover. Chosen with `look = crisp` in ui.toml. Widgets ask
+	// the theme (Crisp()), never a setting, so a look changes in the shared widgets and nowhere else.
+	enum class Look { Classic, Crisp };
+
 	// Name used in ui.toml, e.g. "surface1", "diff_add_strong".
 	std::string_view TokenName(Token token);
 	std::string_view PhaseName(Phase phase);
@@ -66,6 +71,8 @@ namespace redsquirrel
 		float fontSmall = 12.0f;   // the caption
 		float fontMono = 13.0f;
 		float pulseSeconds = 1.5f;
+		float motionFast = 0.12f;   // hover and press
+		float motionSlow = 0.20f;   // something that appears or moves: a toast, a sliding selection
 		bool reduceMotion = false;
 
 		float Space(int level) const;        // 1..6, scaled
@@ -75,6 +82,8 @@ namespace redsquirrel
 	struct RedSquirrelTheme
 	{
 		bool dark = true;
+		Look look = Look::Classic;
+		bool Crisp() const { return (look == Look::Crisp); }
 		std::array<Rgba, static_cast<size_t>(Token::Count)> colors{};
 		std::array<PillColors, static_cast<size_t>(Phase::Count)> phases{};
 		Metrics metrics;
@@ -97,6 +106,10 @@ namespace redsquirrel
 	};
 
 	constexpr float MinimumTextContrast = 4.5f;   // WCAG AA
+
+	// How far an eased value moves towards its target in one frame of `deltaSeconds`, so that it is about 99% there
+	// after `seconds`: 0 for no time passed, 1 for no duration. The same step at any frame rate.
+	float MotionBlend(float deltaSeconds, float seconds);
 
 	RedSquirrelTheme Resolve(const HostColors& host, const Overrides& overrides = {}, float scale = 1.0f,
 		std::vector<std::string>* problems = nullptr);

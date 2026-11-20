@@ -538,6 +538,8 @@ namespace redsquirrel
 				TextDisabledWrapped("%s", TokenText(slot.tokens).c_str());
 			else if (!slot.error.empty())
 				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", slot.error.c_str());
+			else if (theme.Crisp())
+				Skeleton(theme, theme.metrics.Scaled(72.0f));   // still counting: a placeholder where the number will be
 			else
 				TextDisabledWrapped("counting ...");
 			TextDisabledWrapped(depth == 1 ? "Large: the essentials plus the code around them: callers, callee bodies, types, tests, commits, whole functions."
@@ -590,7 +592,7 @@ namespace redsquirrel
 			ImGui::EndDisabled();
 			ImGui::EndPopup();
 		}
-		if (!compact && state.copiedAt.count(buttonId) != 0 && ImGui::GetTime() - state.copiedAt[buttonId] < 2.5)
+		if (!theme.Crisp() && !compact && state.copiedAt.count(buttonId) != 0 && ImGui::GetTime() - state.copiedAt[buttonId] < 2.5)
 		{
 			ImGui::SameLine();
 			ImGui::AlignTextToFramePadding();
@@ -601,6 +603,10 @@ namespace redsquirrel
 			ImGui::SameLine();
 			AgentSendChip(theme);
 		}
+		// The crisp look confirms every copy, the icon-only buttons too, with a toast over the window.
+		if (theme.Crisp())
+			if (const auto when = state.copiedAt.find(buttonId); when != state.copiedAt.end())
+				Toast(theme, "Copied to the clipboard", static_cast<float>(ImGui::GetTime() - when->second));
 		ImGui::PopID();
 		return copied;
 	}

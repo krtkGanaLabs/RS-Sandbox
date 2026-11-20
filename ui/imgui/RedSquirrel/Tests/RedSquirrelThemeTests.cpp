@@ -133,3 +133,69 @@ TEST(RedSquirrelTheme, OverridesUpdateKeepsCommentsAndOtherLines)
 	EXPECT_EQ(parsed.values.at("accent"), "#336699");
 	EXPECT_EQ(parsed.values.at("show_mascot"), "false");
 }
+
+TEST(RedSquirrelLook, ClassicIsTheDefaultAndCrispIsChosenInUiToml)
+{
+	EXPECT_EQ(Resolve(DarkHost()).look, Look::Classic);
+	EXPECT_FALSE(Resolve(DarkHost()).Crisp());
+	EXPECT_TRUE(Resolve(DarkHost(), Overrides::Parse("look = crisp")).Crisp());
+	EXPECT_FALSE(Resolve(DarkHost(), Overrides::Parse("look = classic")).Crisp());
+	std::vector<std::string> problems;
+	EXPECT_FALSE(Resolve(DarkHost(), Overrides::Parse("look = shiny"), 1.0f, &problems).Crisp());
+	ASSERT_EQ(problems.size(), 1u);
+	EXPECT_NE(problems.front().find("look"), std::string::npos);
+	problems.clear();
+	Resolve(DarkHost(), Overrides::Parse("look = crisp\nmotion_fast = 0.1\nmotion_slow = 0.3"), 1.0f, &problems);
+	EXPECT_TRUE(problems.empty());   // the new keys are known keys
+}
+
+TEST(RedSquirrelLook, ClassicColoursDoNotMoveWhenTheLookKeyIsAbsentOrClassic)
+{
+	const RedSquirrelTheme plain = Resolve(DarkHost());
+	const RedSquirrelTheme classic = Resolve(DarkHost(), Overrides::Parse("look = classic"));
+	for (size_t index = 0; index < static_cast<size_t>(Token::Count); ++index)
+	{
+		EXPECT_FLOAT_EQ(plain.colors[index].red, classic.colors[index].red) << TokenName(static_cast<Token>(index));
+		EXPECT_FLOAT_EQ(plain.colors[index].green, classic.colors[index].green);
+		EXPECT_FLOAT_EQ(plain.colors[index].blue, classic.colors[index].blue);
+	}
+}
+
+TEST(RedSquirrelLook, CrispTextIsReadableOnEverySurfaceAndTheSurfacesStepUp)
+{
+	const RedSquirrelTheme theme = Resolve(DarkHost(), Overrides::Parse("look = crisp"));
+	for (const Token surface : { Token::Surface0, Token::Surface1, Token::Surface2 })
+		for (const Token text : { Token::Text, Token::TextSecondary, Token::TextMuted })
+			EXPECT_GE(ContrastRatio(theme.Get(text), theme.Get(surface)), MinimumTextContrast) << TokenName(text) << " on " << TokenName(surface);
+	EXPECT_LT(RelativeLuminance(theme.Get(Token::Surface0)), RelativeLuminance(theme.Get(Token::Surface1)));
+	EXPECT_LT(RelativeLuminance(theme.Get(Token::Surface1)), RelativeLuminance(theme.Get(Token::Surface2)));
+	// A token named in ui.toml still wins over the look's own colour.
+	const RedSquirrelTheme tuned = Resolve(DarkHost(), Overrides::Parse("look = crisp\naccent = #3366FF"));
+	EXPECT_NEAR(tuned.Get(Token::Accent).blue, 1.0f, 0.01f);
+}
+
+TEST(RedSquirrelLook, ALightHostKeepsItsDerivedColoursInTheCrispLook)
+{
+	const RedSquirrelTheme classic = Resolve(LightHost());
+	const RedSquirrelTheme crisp = Resolve(LightHost(), Overrides::Parse("look = crisp"));
+	EXPECT_TRUE(crisp.Crisp());
+	EXPECT_FLOAT_EQ(classic.Get(Token::Surface1).red, crisp.Get(Token::Surface1).red);
+	EXPECT_FLOAT_EQ(classic.Get(Token::Accent).red, crisp.Get(Token::Accent).red);
+}
+
+TEST(RedSquirrelMotion, BlendArrivesAfterTheDurationAtAnyFrameRate)
+{
+	EXPECT_FLOAT_EQ(MotionBlend(0.0f, 0.12f), 0.0f);    // no time passed: no movement
+	EXPECT_FLOAT_EQ(MotionBlend(0.016f, 0.0f), 1.0f);   // no duration: there at once
+	for (const float frame : { 1.0f / 30.0f, 1.0f / 60.0f, 1.0f / 144.0f })
+	{
+		float shown = 0.0f;
+		for (float elapsed = 0.0f; elapsed < 0.12f; elapsed += frame)
+			shown += (1.0f - shown) * MotionBlend(frame, 0.12f);
+		EXPECT_GT(shown, 0.97f) << "frame " << frame;
+		EXPECT_LE(shown, 1.0f);
+	}
+	// One step never overshoots, however long the frame was.
+	EXPECT_LE(MotionBlend(5.0f, 0.12f), 1.0f);
+	EXPECT_GT(MotionBlend(5.0f, 0.12f), 0.99f);
+}

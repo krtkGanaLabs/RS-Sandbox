@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 
 namespace redsquirrel
@@ -57,6 +58,21 @@ namespace redsquirrel
 		constexpr const char* MockError = "#E5534B";
 		constexpr const char* MockInfo = "#4C9AFF";
 
+		// The crisp look's dark palette: a cooler ground, a wider step between ground, card and control, a hairline
+		// that only just shows, and the same copper a little brighter. Light hosts keep the derived colours.
+		constexpr const char* CrispSurface0 = "#0D0F13";
+		constexpr const char* CrispSurface1 = "#14171C";
+		constexpr const char* CrispSurface2 = "#1C2027";
+		constexpr const char* CrispBorder = "#262B35";
+		constexpr const char* CrispText = "#E8EAEE";
+		constexpr const char* CrispTextSecondary = "#B4BCC8";
+		constexpr const char* CrispTextMuted = "#9AA3B2";
+		constexpr const char* CrispAccent = "#E8703A";
+		constexpr const char* CrispSuccess = "#4CC38A";
+		constexpr const char* CrispWarning = "#F0B24A";
+		constexpr const char* CrispError = "#F0655C";
+		constexpr const char* CrispInfo = "#5B8DEF";
+
 		Rgba FromSpec(const HueSpec& spec, bool dark, float saturation = StateSaturation)
 		{
 			return FromHsl({ spec.hue, saturation, dark ? spec.darkLightness : spec.lightLightness });
@@ -97,6 +113,16 @@ namespace redsquirrel
 
 	std::string_view TokenName(Token token) { return TokenNames[static_cast<size_t>(token)]; }
 	std::string_view PhaseName(Phase phase) { return PhaseNames[static_cast<size_t>(phase)]; }
+
+	float MotionBlend(float deltaSeconds, float seconds)
+	{
+		if (seconds <= 0.0f)
+			return 1.0f;
+		if (deltaSeconds <= 0.0f)
+			return 0.0f;
+		// 4.6 time constants: e^-4.6 is 1%, so the value is about 99% of the way after `seconds`.
+		return (1.0f - std::exp(-4.6f * deltaSeconds / seconds));
+	}
 
 	float Metrics::Space(int level) const
 	{
@@ -165,12 +191,20 @@ namespace redsquirrel
 		theme.metrics.scale = scale;
 		const bool dark = IsDark(host.windowBackground);
 		theme.dark = dark;
+		if (const auto found = overrides.values.find("look"); found != overrides.values.end())
+		{
+			if (found->second == "crisp")
+				theme.look = Look::Crisp;
+			else if (found->second != "classic")
+				Report(problems, "ui.toml: look is classic or crisp");
+		}
+		const bool crisp = theme.Crisp();
 		auto& c = theme.colors;
 		auto set = [&c](Token token, const Rgba& color) { c[static_cast<size_t>(token)] = color; };
 		auto get = [&c](Token token) { return c[static_cast<size_t>(token)]; };
 
 		// Surfaces: same hue as the host background, one and two steps "up".
-		const Rgba surface0 = dark ? Hex(MockSurface0) : host.windowBackground;
+		const Rgba surface0 = dark ? Hex(crisp ? CrispSurface0 : MockSurface0) : host.windowBackground;
 		set(Token::Surface0, surface0);
 		set(Token::Surface1, Elevate(surface0, dark, 0.04f));
 		set(Token::Surface2, Elevate(surface0, dark, 0.08f));
@@ -191,13 +225,30 @@ namespace redsquirrel
 			set(Token::TextSecondary, EnsureContrast(Hex(MockTextSecondary), get(Token::Surface1), MinimumTextContrast));
 			set(Token::TextMuted, EnsureContrast(Hex(MockTextMuted), get(Token::Surface1), 3.0f));
 		}
+		if (dark && crisp)
+		{   // the crisp palette, checked for contrast the same way; the muted text passes 4.5 here, not only 3
+			set(Token::Surface0, Hex(CrispSurface0));
+			set(Token::Surface1, Hex(CrispSurface1));
+			set(Token::Surface2, Hex(CrispSurface2));
+			set(Token::Border, Hex(CrispBorder));
+			set(Token::Text, EnsureContrast(Hex(CrispText), get(Token::Surface2), MinimumTextContrast));
+			set(Token::TextSecondary, EnsureContrast(Hex(CrispTextSecondary), get(Token::Surface2), MinimumTextContrast));
+			set(Token::TextMuted, EnsureContrast(Hex(CrispTextMuted), get(Token::Surface2), MinimumTextContrast));
+		}
 
-		const Rgba accent = host.hasAccent ? host.accent : Hex(dark ? MockAccent : DefaultAccent);
+		const Rgba accent = host.hasAccent ? host.accent : Hex(dark ? (crisp ? CrispAccent : MockAccent) : DefaultAccent);
 		set(Token::Accent, accent);
 		set(Token::Success, dark ? Hex(MockSuccess) : FromSpec(SuccessHue, dark));
 		set(Token::Warning, dark ? Hex(MockWarning) : FromSpec(WarningHue, dark));
 		set(Token::Error, dark ? Hex(MockError) : FromSpec(ErrorHue, dark));
 		set(Token::Info, dark ? Hex(MockInfo) : FromSpec(InfoHue, dark));
+		if (dark && crisp)
+		{
+			set(Token::Success, Hex(CrispSuccess));
+			set(Token::Warning, Hex(CrispWarning));
+			set(Token::Error, Hex(CrispError));
+			set(Token::Info, Hex(CrispInfo));
+		}
 
 		// Tints are solid mixes against the surface they sit on (spec section 5).
 		set(Token::UserTintStart, Mix(surface0, accent, 0.18f));
@@ -270,6 +321,8 @@ namespace redsquirrel
 		metric("font_caption", theme.metrics.fontSmall);
 		metric("font_code", theme.metrics.fontMono);
 		metric("pulse_seconds", theme.metrics.pulseSeconds);
+		metric("motion_fast", theme.metrics.motionFast);
+		metric("motion_slow", theme.metrics.motionSlow);
 		if (const auto found = overrides.values.find("reduce_motion"); found != overrides.values.end())
 			theme.metrics.reduceMotion = (found->second == "true" || found->second == "1");
 
@@ -278,7 +331,7 @@ namespace redsquirrel
 			const bool knownColor = std::find(TokenNames.begin(), TokenNames.end(), key) != TokenNames.end();
 			const bool knownMetric = key == "radius_small" || key == "radius_medium" || key == "radius_large"
 				|| key == "font_body" || key == "font_display" || key == "font_title" || key == "font_section" || key == "font_caption" || key == "font_code"
-				|| key == "pulse_seconds" || key == "reduce_motion"
+				|| key == "pulse_seconds" || key == "reduce_motion" || key == "motion_fast" || key == "motion_slow" || key == "look"
 				|| key == "show_mascot" || key == "follow_host_accent";
 			if (!knownColor && !knownMetric)
 				Report(problems, "ui.toml: unknown key " + key);

@@ -115,8 +115,16 @@ namespace redsquirrel
 		const ImVec2 max(frame.origin.x + frame.width, ImGui::GetItemRectMax().y + frame.padding);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		drawList->ChannelsSetCurrent(0);
-		GradientRoundRect(drawList, frame.origin, max, theme.metrics.Scaled(theme.metrics.radiusLarge),
-			ToU32(theme.Get(Token::CardStart)), ToU32(theme.Get(Token::CardEnd)), ToU32(theme.Get(Token::Border)));
+		if (theme.Crisp())
+		{
+			// One flat raised surface with a soft shadow: no gradient, no outline.
+			const float rounding = theme.metrics.Scaled(theme.metrics.radiusLarge);
+			SoftShadow(drawList, frame.origin, max, rounding, theme.metrics.Scaled(10.0f), 0.28f);
+			drawList->AddRectFilled(frame.origin, max, ToU32(theme.Get(Token::Surface1)), rounding);
+		}
+		else
+			GradientRoundRect(drawList, frame.origin, max, theme.metrics.Scaled(theme.metrics.radiusLarge),
+				ToU32(theme.Get(Token::CardStart)), ToU32(theme.Get(Token::CardEnd)), ToU32(theme.Get(Token::Border)));
 		drawList->ChannelsMerge();
 		ImGui::SetCursorScreenPos(ImVec2(frame.origin.x, max.y));
 		ImGui::Dummy(ImVec2(frame.width, theme.metrics.Space(2)));
@@ -157,9 +165,18 @@ namespace redsquirrel
 		const bool clicked = ImGui::InvisibleButton(id, ImVec2((std::max)(width, 1.0f), height),
 			ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
 		const bool hovered = ImGui::IsItemHovered();
+		const float hoverAmount = HoverAmount(theme, hovered);
 		const ImVec2 max(min.x + width, min.y + height);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		if (selected || hovered)
+		if (theme.Crisp())
+		{
+			// A neutral selection, and a hover that fades in over whatever the row sits on.
+			Rgba fill = theme.Get(Token::Surface2);
+			fill.alpha = selected ? 1.0f : hoverAmount * 0.7f;
+			if (fill.alpha > 0.0f)
+				drawList->AddRectFilled(min, max, ToU32(fill), theme.metrics.Scaled(theme.metrics.radiusButton));
+		}
+		else if (selected || hovered)
 			drawList->AddRectFilled(min, max, ToU32(theme.Get(selected ? Token::CardEnd : Token::Surface2)),
 				theme.metrics.Scaled(theme.metrics.radiusMedium));
 		const float textY = min.y + (height - ImGui::GetTextLineHeight()) * 0.5f;
@@ -250,6 +267,101 @@ namespace redsquirrel
 	float RowHeight(const RedSquirrelTheme& theme)
 	{
 		return (std::round(theme.metrics.Scaled(32.0f)));
+	}
+
+	float Eased(const RedSquirrelTheme& theme, ImGuiID id, float target, float seconds)
+	{
+		ImGuiStorage* storage = ImGui::GetStateStorage();
+		if (theme.metrics.reduceMotion)
+		{
+			storage->SetFloat(id, target);
+			return target;
+		}
+		const float shown = storage->GetFloat(id, target);
+		const float duration = seconds > 0.0f ? seconds : theme.metrics.motionFast;
+		float next = shown + (target - shown) * MotionBlend(ImGui::GetIO().DeltaTime, duration);
+		if (std::fabs(target - next) < 0.002f)
+			next = target;
+		storage->SetFloat(id, next);
+		return next;
+	}
+
+	float HoverAmount(const RedSquirrelTheme& theme, bool hovered)
+	{
+		const float target = hovered ? 1.0f : 0.0f;
+		const ImGuiID item = ImGui::GetItemID();
+		if (!theme.Crisp() || item == 0)
+			return target;
+		const ImGuiID key = ImHashData(&item, sizeof(item), 0x52534856U);   // the item's id, salted so it never meets the item's own state
+		return Eased(theme, key, target);
+	}
+
+	void SoftShadow(ImDrawList* drawList, ImVec2 min, ImVec2 max, float rounding, float spread, float strength)
+	{
+		constexpr int layers = 4;
+		for (int layer = layers; layer >= 1; --layer)
+		{
+			const float part = static_cast<float>(layer) / static_cast<float>(layers);
+			const float grow = spread * part;
+			const float alpha = strength * (1.0f - part + 1.0f / static_cast<float>(layers)) / static_cast<float>(layers);
+			// A little lower than the shape, as if lit from above.
+			drawList->AddRectFilled(ImVec2(min.x - grow, min.y - grow * 0.4f), ImVec2(max.x + grow, max.y + grow * 1.4f),
+				ImGui::ColorConvertFloat4ToU32(ImVec4(0.0f, 0.0f, 0.0f, alpha)), rounding + grow);
+		}
+	}
+
+	void Skeleton(const RedSquirrelTheme& theme, float width, float height)
+	{
+		const float barHeight = height > 0.0f ? height : ImGui::GetTextLineHeight();
+		const ImVec2 min = ImGui::GetCursorScreenPos();
+		const ImVec2 max(min.x + width, min.y + barHeight);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const ImU32 rest = ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Text), 0.04f));
+		const ImU32 lit = ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Text), 0.13f));
+		drawList->AddRectFilled(min, max, rest, theme.metrics.Scaled(theme.metrics.radiusSmall));
+		if (!theme.metrics.reduceMotion && width > 0.0f)
+		{
+			// A lighter band that crosses the bar every 1.2 seconds.
+			const float phase = static_cast<float>(std::fmod(ImGui::GetTime(), 1.2) / 1.2);
+			const float band = width * 0.4f;
+			const float left = min.x - band + (width + band) * phase;
+			const float inset = theme.metrics.Scaled(1.0f);
+			drawList->PushClipRect(ImVec2(min.x + inset, min.y), ImVec2(max.x - inset, max.y), true);
+			drawList->AddRectFilledMultiColor(ImVec2(left, min.y), ImVec2(left + band * 0.5f, max.y), rest, lit, lit, rest);
+			drawList->AddRectFilledMultiColor(ImVec2(left + band * 0.5f, min.y), ImVec2(left + band, max.y), lit, rest, rest, lit);
+			drawList->PopClipRect();
+		}
+		ImGui::Dummy(ImVec2(width, barHeight));
+	}
+
+	bool Toast(const RedSquirrelTheme& theme, const char* text, float age, float life)
+	{
+		if (age < 0.0f || age >= life)
+			return false;
+		const Metrics& metrics = theme.metrics;
+		const float edge = (std::max)(metrics.motionSlow, 0.001f);
+		const float fade = metrics.reduceMotion ? 1.0f : (std::min)(1.0f, (std::min)(age, life - age) / edge);
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		const ImVec2 textSize = ImGui::CalcTextSize(text);
+		const float padX = metrics.Space(4);
+		const float dot = metrics.Scaled(7.0f);
+		const float height = ControlHeight(theme) + metrics.Space(2);
+		const float width = padX * 2.0f + dot + metrics.Space(2) + textSize.x;
+		const float rise = (1.0f - fade) * metrics.Scaled(6.0f);
+		const ImVec2 max(viewport->WorkPos.x + viewport->WorkSize.x - metrics.Space(5), viewport->WorkPos.y + viewport->WorkSize.y - metrics.Space(5) + rise);
+		const ImVec2 min(max.x - width, max.y - height);
+		const auto faded = [fade](Rgba colour)
+		{
+			colour.alpha *= fade;
+			return colour;
+		};
+		ImDrawList* drawList = ImGui::GetForegroundDrawList();
+		const float rounding = metrics.Scaled(metrics.radiusButton);
+		SoftShadow(drawList, min, max, rounding, metrics.Scaled(14.0f), 0.45f * fade);
+		drawList->AddRectFilled(min, max, ToU32(faded(Mix(theme.Get(Token::Surface2), theme.Get(Token::Success), 0.16f))), rounding);
+		drawList->AddCircleFilled(ImVec2(min.x + padX + dot * 0.5f, (min.y + max.y) * 0.5f), dot * 0.5f, ToU32(faded(theme.Get(Token::Success))));
+		drawList->AddText(ImVec2(min.x + padX + dot + metrics.Space(2), min.y + (height - textSize.y) * 0.5f), ToU32(faded(theme.Get(Token::Text))), text);
+		return true;
 	}
 
 	bool ChipButton(const RedSquirrelTheme& theme, const char* label, float width)
@@ -457,7 +569,9 @@ namespace redsquirrel
 		const float trackRounding = metrics.Scaled(8.0f);
 		const float segmentRounding = metrics.Scaled(6.0f);
 		drawList->AddRectFilled(origin, ImVec2(origin.x + total, origin.y + outer), ToU32(theme.Get(Token::Surface1)), trackRounding);
-		drawList->AddRect(origin, ImVec2(origin.x + total, origin.y + outer), ToU32(theme.Get(Token::Border)), trackRounding);
+		const bool crisp = theme.Crisp();
+		if (!crisp)
+			drawList->AddRect(origin, ImVec2(origin.x + total, origin.y + outer), ToU32(theme.Get(Token::Border)), trackRounding);
 		bool changed = false;
 		ImGui::PushID(id);
 		// Where the capsule is drawn: eased towards the chosen segment, kept between frames.
@@ -484,8 +598,13 @@ namespace redsquirrel
 		{
 			const ImVec2 min(origin.x + shownX, origin.y + pad);
 			const ImVec2 max(min.x + shownW, min.y + height);
-			drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Accent), 0.22f)), segmentRounding);
-			drawList->AddRect(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Accent), 0.55f)), segmentRounding, 0, 1.0f);
+			if (crisp)   // the chosen segment is lighter, not coloured
+				drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Text), 0.10f)), segmentRounding);
+			else
+			{
+				drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Accent), 0.22f)), segmentRounding);
+				drawList->AddRect(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Accent), 0.55f)), segmentRounding, 0, 1.0f);
+			}
 		}
 		float x = origin.x + pad;
 		for (int index = 0; index < count; ++index)
@@ -506,7 +625,7 @@ namespace redsquirrel
 			if (hovered && !on)
 				drawList->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Text), 0.06f)), segmentRounding);
 			const ImVec2 textSize = ImGui::CalcTextSize(labels[index]);
-			DrawLoggedText(drawList, ImVec2(x + (widths[static_cast<std::size_t>(index)] - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f), ToU32(on ? Mix(theme.Get(Token::Text), theme.Get(Token::Accent), 0.25f) : theme.Get(Token::TextSecondary)), labels[index]);
+			DrawLoggedText(drawList, ImVec2(x + (widths[static_cast<std::size_t>(index)] - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f), ToU32(on ? (crisp ? theme.Get(Token::Text) : Mix(theme.Get(Token::Text), theme.Get(Token::Accent), 0.25f)) : theme.Get(Token::TextSecondary)), labels[index]);
 			x += widths[static_cast<std::size_t>(index)] + pad;
 		}
 		ImGui::PopID();
@@ -844,7 +963,7 @@ namespace redsquirrel
 
 	RedSquirrelTheme PlaceTheme(const RedSquirrelTheme& base, Place place, bool on)
 	{
-		if (!on || place == Place::Home || place == Place::Chat)
+		if (!on || base.Crisp() || place == Place::Home || place == Place::Chat)   // the crisp look has one accent in every place
 			return base;
 		RedSquirrelTheme themed = base;
 		themed.colors[static_cast<std::size_t>(Token::Accent)] = PlaceColour(place, base.dark);
@@ -894,10 +1013,17 @@ namespace redsquirrel
 	void DrawPillShape(ImDrawList* drawList, const RedSquirrelTheme& theme, ImVec2 min, ImVec2 max, const PillStyle& style, bool hovered,
 		float rounding)
 	{
-		if (rounding < 0.0f)   // one chip shape: a capsule, or the mockups' 6 px tag for code names
-			rounding = style.tag ? theme.metrics.Scaled(6.0f) : (max.y - min.y) * 0.5f;
-		const Rgba fill = style.solid ? (hovered ? Mix(style.tone, Rgba{ 1.0f, 1.0f, 1.0f, 1.0f }, 0.12f) : style.tone)
-			: Mix(theme.Get(style.surface), style.tone, style.fill + (hovered ? style.hoverLift : 0.0f));
+		DrawPillShape(drawList, theme, min, max, style, hovered ? 1.0f : 0.0f, rounding);
+	}
+
+	void DrawPillShape(ImDrawList* drawList, const RedSquirrelTheme& theme, ImVec2 min, ImVec2 max, const PillStyle& style, float hoverAmount,
+		float rounding)
+	{
+		if (rounding < 0.0f)   // one chip shape: a capsule, or the mockups' 6 px tag for code names; the crisp look has corners, not capsules
+			rounding = theme.Crisp() ? theme.metrics.Scaled(style.solid ? theme.metrics.radiusButton : theme.metrics.radiusSmall)
+				: style.tag ? theme.metrics.Scaled(6.0f) : (max.y - min.y) * 0.5f;
+		const Rgba fill = style.solid ? Mix(style.tone, Rgba{ 1.0f, 1.0f, 1.0f, 1.0f }, 0.12f * hoverAmount)
+			: Mix(theme.Get(style.surface), style.tone, style.fill + style.hoverLift * hoverAmount);
 		drawList->AddRectFilled(min, max, ToU32(fill), rounding);
 		if (style.outline)
 			drawList->AddRect(min, max, ToU32(Mix(theme.Get(Token::Border), style.tone, 0.7f)), rounding, 1.5f);
@@ -919,7 +1045,7 @@ namespace redsquirrel
 		const bool clicked = ImGui::InvisibleButton(label, ImVec2(shown, height));
 		const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		DrawPillShape(drawList, theme, min, max, style, hovered);
+		DrawPillShape(drawList, theme, min, max, style, HoverAmount(theme, hovered));
 		DrawLoggedText(drawList, ImVec2(min.x + (shown - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f), PillTextColour(theme, style), label, end);
 		if (hovered)
 			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
