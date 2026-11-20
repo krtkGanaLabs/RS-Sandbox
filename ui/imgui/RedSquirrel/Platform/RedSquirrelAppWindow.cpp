@@ -17,6 +17,7 @@
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "RedSquirrelClipboard.h"
+#include "RedSquirrelShare.h"
 #include "RedSquirrelThreads.h"
 #include "imgui_impl_opengl3.h"
 #include "RedSquirrelPng.h"
@@ -72,6 +73,7 @@ namespace redsquirrel
 		ImGui::CreateContext();
 		ImGui_ImplGlfw_InitForOpenGL(window, true);
 		ClipboardInstall();   // after the backend: replaces its blocking clipboard functions (Windows)
+		SetOpenLinkCopier([](const std::string& link) { ClipboardWrite(link); });   // Phase 1: an address is copied, not opened
 		ImGui_ImplOpenGL3_Init("#version 150");
 		backendsReady = true;
 		return true;

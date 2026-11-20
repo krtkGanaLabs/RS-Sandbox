@@ -52,7 +52,7 @@ rem their empty states). Only the two programs colleagues run: the app and the c
 set "BUILD=%ROOT%\out\build\x64-release-beta"
 rem Phase I (offline): TestBench is left out, so the zip holds no code that can reach a machine (its ApaceLink speaks TCP
 rem to an APACE host); the MCP server stays at its default OFF. Both come back only with IT approval in Phase II.
-cmake --preset x64-release -B "%BUILD%" -DREDSQUIRREL_DEMO_DATA=OFF -DREDSQUIRREL_WITH_TESTBENCH=OFF -DREDSQUIRREL_WITH_MCP_SERVER=OFF || exit /b 1
+cmake --preset x64-release -B "%BUILD%" -DREDSQUIRREL_DEMO_DATA=OFF -DREDSQUIRREL_WITH_TESTBENCH=OFF -DREDSQUIRREL_WITH_MCP_SERVER=OFF -DREDSQUIRREL_PHASE1=ON || exit /b 1
 cmake --build "%BUILD%" --target RedSquirrelApp RedSquirrelCli || exit /b 1
 
 rem Ninja puts each program in its own folder of the build tree; look for them rather than guess the layout.

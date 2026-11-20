@@ -331,6 +331,13 @@ if(REDSQUIRREL_WITH_MCP_SERVER)
     target_compile_definitions(RSCore PUBLIC REDSQUIRREL_WITH_MCP_SERVER=1)
 endif()
 
+# Phase 1 (IT handover) build: the app opens only folders and plain documents with the system and copies every address instead of
+# opening it (OpenWithSystem in ui/.../Platform/RedSquirrelShare.cpp). OFF by default; tools/package_beta.cmd turns it ON.
+option(REDSQUIRREL_PHASE1 "Phase 1 (IT) build: allowlist for what the app opens with the system" OFF)
+if(REDSQUIRREL_PHASE1)
+    target_compile_definitions(RSCore PUBLIC REDSQUIRREL_PHASE1=1)
+endif()
+
 # Demo data: the recorded Azure DevOps replies behind "Try with recorded data", the tour and the stand-in samples.
 # On for development (tests and click scripts use it); off for packages that leave the team, which then compile none of it
 # and show empty states instead.
