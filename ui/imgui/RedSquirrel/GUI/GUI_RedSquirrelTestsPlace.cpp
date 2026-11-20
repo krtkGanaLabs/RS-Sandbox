@@ -328,6 +328,8 @@ namespace redsquirrel
 			return;
 		}
 		scope = 0;
+		scopeTouched = true;
+		showAllNext = true;
 		ReadGroups();
 		if (enabled.empty())
 			ApplyGroups();
@@ -341,7 +343,9 @@ namespace redsquirrel
 		ReadGroups();
 		groupOn[0] = true;
 		groupOn[1] = index >= 2;
-		groupOn[2] = index >= 3;
+		groupOn[2] = true;         // risky constructs, concurrency, test design: always part of a run
+		groupOn[3] = index >= 3;   // size and complexity, hygiene: opt-in, so only "Everything" has them
+		groupOn[4] = index >= 3;
 		ApplyGroups();
 	}
 
@@ -356,15 +360,15 @@ namespace redsquirrel
 		const Json document = Json::parse(in, nullptr, false);
 		if (!document.is_object())
 			return;
-		static const char* const keys[] = { "team", "myStyle", "more" };
-		for (int index = 0; index < 3; ++index)
+		static const char* const keys[] = { "team", "myStyle", "more", "size", "hygiene" };
+		for (int index = 0; index < kRuleGroupCount; ++index)
 			if (document.contains(keys[index]) && document[keys[index]].is_boolean())
 				groupOn[index] = document[keys[index]].get<bool>();
 	}
 
 	void GUI_RedSquirrelTestsPlace::SaveGroups() const
 	{
-		const std::string text = Json{ { "team", groupOn[0] }, { "myStyle", groupOn[1] }, { "more", groupOn[2] } }.dump(2);
+		const std::string text = Json{ { "team", groupOn[0] }, { "myStyle", groupOn[1] }, { "more", groupOn[2] }, { "size", groupOn[3] }, { "hygiene", groupOn[4] } }.dump(2);
 		const std::filesystem::path file = UserDataFolder() / "static-groups.json";
 		UiBackground::Instance().Post([file, text]   // written off the UI thread, in order
 		{
@@ -391,6 +395,8 @@ namespace redsquirrel
 		if (root.empty())
 			return "No repository is open";
 		scope = scopeIndex;
+		scopeTouched = true;
+		showAllNext = true;   // a script or the command asked for this scope: it opens on All, as before
 		if (scope == 2 && scopePath.empty())
 			return "The Path scope needs a folder or file in the app first";
 		tab = 0;
@@ -860,6 +866,15 @@ namespace redsquirrel
 		return changed;
 	}
 
+	// The base the branch is compared with (origin/master, ...); empty when it cannot be read. Blocks on git.
+	static std::string BranchBaseRef(const std::string& base)
+	{
+		const GitSnapshot snapshot = GitStatus(base).Read();
+		if (!snapshot.repository || snapshot.base.empty())
+			return {};
+		return PreferRemoteBranch(base, snapshot.base);
+	}
+
 	// `git diff --name-only --diff-filter=ACMR <base>...HEAD`, C/C++ files only. Blocks on git: call off the UI thread.
 	// baseRef gets the base compared with; the list is empty when the base or the diff cannot be read.
 	static std::vector<std::string> BranchGitFiles(const std::string& base, std::string& baseRef)
@@ -1002,7 +1017,7 @@ namespace redsquirrel
 		if (scope == 1)
 		{
 			picked = BranchScopeFiles(nullptr);
-			label = "Branch " + branch + " · changed files";
+			label = "Branch " + branch + " · changed lines";
 		}
 		else if (scope == 2)
 		{
@@ -1028,6 +1043,18 @@ namespace redsquirrel
 		options.rules = &rules;   // copied into the task
 		options.cancelled = [this] { return cancel.load(); };
 		options.progress = [this](int count, int all) { done = count; total = all; };
+		options.testChecksOnTestFiles = true;   // test design looks at test files only
+		if (branchScope)
+			options.changedLines = changed;     // filled by the listing step of the task, before the first file
+		const bool openOnAll = showAllNext;
+		showAllNext = false;
+		// The checks again on the changed files as the base had them, to tell old findings from new ones (a saved baseline wins).
+		const auto rulesCopy = std::make_shared<RuleSet>(rules);
+		StaticOptions impliedOptions = options;
+		impliedOptions.rules = rulesCopy.get();
+		impliedOptions.changedLines.reset();
+		const std::string branchName = branch;
+		const std::string repositoryName = repoName;
 		// The analysers that are on, with the compile database they will use (a copy: the task owns it).
 		struct RunJoin
 		{
@@ -1036,6 +1063,8 @@ namespace redsquirrel
 			std::vector<const AnalysisProvider*> providers;
 			std::vector<AnalysisLevel> levels;
 			std::vector<AnalysisOutcome> outcomes;
+			std::shared_ptr<Baseline> implied;
+			bool impliedTried = false;
 			CompileDb db;
 			int pending = 0;
 			bool guessed = false;
@@ -1070,7 +1099,7 @@ namespace redsquirrel
 		const std::filesystem::path scratchBase = dataFolder / "Analysis" / ("run-" + Stamp());
 
 		// Both parts done: merge the analysers' findings into the run, keep it, hand it to the page.
-		const auto publish = [this, join, base, folder, listed, whole, mine, current](bool guessed)
+		const auto publish = [this, join, base, folder, listed, whole, mine, current, openOnAll](bool guessed)
 		{
 			if (current->load() != mine)
 				return;   // dropped: a newer run or another repository
@@ -1096,6 +1125,9 @@ namespace redsquirrel
 				result = run;
 				resultTools = std::move(tools);
 				resultGuessed = guessed;
+				resultImplied = join->implied;
+				resultImpliedTried = join->impliedTried;
+				resultShowAll = openOnAll;
 				resultFiles = whole ? nullptr : std::shared_ptr<const std::vector<std::string>>(listed);   // what a partial run read, for the baseline
 			}
 			runPhase = 2;
@@ -1112,13 +1144,21 @@ namespace redsquirrel
 				return *listed;
 			},
 			std::move(options),
-			[this, label, base, listed, changed, mine, current, join, ui, publish, scratchBase, guessMsvc, guessCompiler](StaticRun finished)
+			[this, label, base, listed, changed, mine, current, join, ui, publish, scratchBase, guessMsvc, guessCompiler, branchScope, impliedOptions, rulesCopy, branchName, repositoryName](StaticRun finished)
 			{
 				if (current->load() != mine)
 					return;   // dropped: a newer run or another repository
 				join->run = std::make_shared<StaticRun>(std::move(finished));
 				join->run->root = base;
 				join->run->scope = label;
+				if (branchScope && !join->run->cancelled && !listed->empty())
+				{
+					join->impliedTried = true;
+					StaticOptions atBase = impliedOptions;
+					atBase.checks = join->run->checks;
+					if (auto made = BaselineFromRef(base, BranchBaseRef(base), *listed, atBase, std::filesystem::path(scratchBase.string() + "-base"), repositoryName, branchName))
+						join->implied = std::make_shared<Baseline>(std::move(*made));
+				}
 				if (join->providers.empty() || join->run->cancelled || listed->empty())
 				{
 					publish(false);
@@ -1220,6 +1260,12 @@ namespace redsquirrel
 				resultTools.clear();
 				shownGuessed = resultGuessed;
 				shownFiles = resultFiles;
+				shownImplied = std::move(resultImplied);
+				resultImplied.reset();
+				shownImpliedRun = shown.get();
+				shownImpliedTried = resultImpliedTried;
+				runShowAll = resultShowAll;
+				showAllRows = false;
 				compared = nullptr;
 				reportsReadAt = -100.0;
 			}
@@ -1320,6 +1366,9 @@ namespace redsquirrel
 		ReadGroups();
 		if (enabledFromLevel && enabled.empty())
 			ApplyGroups();
+		// Changed lines of the branch are the default scope, as soon as the branch is known to have changes.
+		if (!scopeTouched && scope == 0 && !shown && !running.load() && !root.empty() && !branch.empty() && !BranchScopeFiles(nullptr).empty())
+			scope = 1;
 		PageHeader(theme, ICON_FA_CHECK, "Static checks", "Pick a scope and the groups of checks, then run. Results export to Markdown, SARIF or CSV.");
 		BeginSplitPane(theme, "##staticSplit", theme.metrics.Scaled(400.0f));
 		const float sideWidth = theme.metrics.Scaled(360.0f);
@@ -1330,10 +1379,16 @@ namespace redsquirrel
 				const float inner = ImGui::GetContentRegionAvail().x;
 				SectionLabel(theme, "Scope");
 				static const char* const scopes[] = { "Repository", "Branch", "Path" };
+				const int scopeBefore = scope;
 				SegmentedControl(theme, "##scope", scopes, 3, &scope, inner);
+				scopeTouched = scopeTouched || scope != scopeBefore;
 				ImGui::Spacing();
 				if (scope == 0)
+				{
 					TextDisabledWrapped("Every C and C++ file of %s, without build and third-party folders.", repoName.c_str());
+					if (!scopeTouched && !branch.empty())
+						TextDisabledWrapped("The changed lines of the branch are checked first; none were found, so this is the whole repository.");
+				}
 				else if (scope == 1)
 				{
 					const bool reviewed = changedFiles && !changedFiles().empty();
@@ -1344,22 +1399,23 @@ namespace redsquirrel
 					else if (count == 0)
 						TextDisabledWrapped("%s: no changed C/C++ files found against the base.", branch.c_str());
 					else if (reviewed || baseRef.empty())
-						TextDisabledWrapped("%s: %zu changed files.", branch.c_str(), count);
+						TextDisabledWrapped("%s: only the changed lines of %zu files.", branch.c_str(), count);
 					else
-						TextDisabledWrapped("%s: %zu changed files against %s", branch.c_str(), count, baseRef.c_str());
+						TextDisabledWrapped("%s: only the changed lines of %zu files against %s", branch.c_str(), count, baseRef.c_str());
 				}
 				else
 					InputString("##scopePath", scopePath, "a folder or file, e.g. src/planner");
 				ImGui::Spacing();
 				SectionLabel(theme, "Checks");
 				{
-					int counts[3] = { 0, 0, 0 };
+					int counts[kRuleGroupCount] = {};
 					for (const Rule& rule : rules.rules)
 						if (rule.kind != RuleKind::Pr && rule.enabled)
 							++counts[static_cast<int>(RuleGroupOf(rule))];
 					static const char* const details[] = { "APACE conventions: PascalCase files, classes and methods, camelCase members, CREATE_THREAD thread functions, the guidelines file.",
-						"Your own taste: parentheses around computed returns, descriptive names. Kept for you only.", "Checks Visual Studio does not run: test design, TODO and commented-out code, header guards, size and complexity, float ==, empty catch." };
-					for (int index = 0; index < 3; ++index)
+						"Your own taste: parentheses around computed returns, descriptive names. Kept for you only.", "Risky constructs (empty catch, float ==, goto, switch without default), concurrency (detached or unjoined threads) and test design on test files.",
+						"Long functions, complexity, deep nesting, many parameters, large files. Off by default.", "TODO and commented-out code, header guards, using namespace in headers. Off by default." };
+					for (int index = 0; index < kRuleGroupCount; ++index)
 					{
 						bool on = groupOn[index];
 						const std::string title = std::string(RuleGroupName(static_cast<RuleGroup>(index))) + " · " + std::to_string(counts[index]);
@@ -1417,7 +1473,7 @@ namespace redsquirrel
 			}
 			if (BeginSectionCard(theme, "##staticChecks", "Checks", { { std::to_string(enabled.size()) + " of " + std::to_string(shownRules) + " on", ChipState::Neutral } }, icons::Rules))
 			{
-				for (int groupIndex = 0; groupIndex < 3; ++groupIndex)
+				for (int groupIndex = 0; groupIndex < kRuleGroupCount; ++groupIndex)
 				{
 				if (groupIndex > 0)
 					GroupSeparator(theme);
@@ -1546,6 +1602,13 @@ namespace redsquirrel
 		return (branch.empty() ? std::string("default") : branch);
 	}
 
+	const Baseline* GUI_RedSquirrelTestsPlace::ActiveBaseline(const StaticRun& run)
+	{
+		if (const Baseline* saved = CurrentBaseline())
+			return saved;   // a saved baseline wins
+		return ((shownImplied && shownImpliedRun == &run) ? shownImplied.get() : nullptr);
+	}
+
 	// The baseline of the checked-out branch, read again when the branch changed or one was saved.
 	const Baseline* GUI_RedSquirrelTestsPlace::CurrentBaseline()
 	{
@@ -1592,12 +1655,41 @@ namespace redsquirrel
 	{
 		if (!shown)
 			return "Run the static checks first";
-		if (shown->scope.rfind("Repository", 0) != 0 || shown->cancelled)
-			return "A baseline is a whole-repository run that finished: run the Repository scope first";
+		const bool branchRun = shown->scope.rfind("Branch", 0) == 0;
+		if ((shown->scope.rfind("Repository", 0) != 0 && !branchRun) || shown->cancelled)
+			return "A baseline is a run of the repository or of the branch that finished: run the Repository or Branch scope first";
 		if (shown->findingKeys.size() != shown->findings.size())
 			return "A baseline is made from a run made here (an opened report has no keys of its lines): run the checks again";
 		std::string error;
-		const Baseline made = MakeBaseline(*shown, repoName, BaselineBranch());
+		Baseline made = MakeBaseline(*shown, repoName, BaselineBranch());
+		if (branchRun)
+		{
+			// A branch run saves what it scanned into the repository's baseline: the entries of other files stay, the scanned files
+			// get what the base had (the implied baseline) plus this run's findings.
+			const std::set<std::string> scanned = shownFiles ? std::set<std::string>(shownFiles->begin(), shownFiles->end()) : std::set<std::string>();
+			std::set<std::string> keys;
+			std::vector<BaselineEntry> merged;
+			const auto take = [&](const BaselineEntry& entry)
+			{
+				if (keys.insert(entry.key).second)
+					merged.push_back(entry);
+			};
+			if (const Baseline* existing = CurrentBaseline())
+			{
+				for (const BaselineEntry& entry : existing->entries)
+					if (scanned.count(entry.path) == 0)
+						take(entry);
+				for (const std::string& id : existing->checks)
+					if (std::find(made.checks.begin(), made.checks.end(), id) == made.checks.end())
+						made.checks.push_back(id);
+			}
+			if (shownImpliedRun == shown.get() && shownImplied)
+				for (const BaselineEntry& entry : shownImplied->entries)
+					take(entry);
+			for (const BaselineEntry& entry : made.entries)
+				take(entry);
+			made.entries = std::move(merged);
+		}
 		if (!SaveBaseline(BaselineFile(ReportsFolder(), BaselineBranch()), made, error))
 			return error;
 		baseline = made;
@@ -1663,7 +1755,7 @@ namespace redsquirrel
 		}
 		ImGui::SameLine();
 		{
-			const bool whole = run.scope.rfind("Repository", 0) == 0 && !run.cancelled && run.findingKeys.size() == run.findings.size();
+			const bool whole = (run.scope.rfind("Repository", 0) == 0 || run.scope.rfind("Branch", 0) == 0) && !run.cancelled && run.findingKeys.size() == run.findings.size();
 			ImGui::BeginDisabled(!whole);
 			if (ChipButton(theme, ICON_FA_BOOKMARK "  Save as baseline"))
 			{
@@ -1673,8 +1765,8 @@ namespace redsquirrel
 			}
 			ImGui::EndDisabled();
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-				ImGui::SetTooltip(whole ? "Keep this run as the baseline of %s: later runs say what is new, fixed or unchanged."
-					: "Only a whole-repository run that finished can be the baseline (of %s).", BaselineBranch().c_str());
+				ImGui::SetTooltip(whole ? "Keep this run as the baseline of %s (a branch run adds the files it scanned): later runs say what is new, fixed or unchanged."
+					: "Only a finished run of the repository or the branch can be the baseline (of %s).", BaselineBranch().c_str());
 		}
 		ImGui::SameLine();
 		CopyToAgentButton(theme, "##reportAgent", "report|" + run.scope + "|" + run.started + "|" + std::to_string(run.findings.size()),
@@ -1684,7 +1776,7 @@ namespace redsquirrel
 		ImGui::Spacing();
 
 		// Against the branch's baseline, when there is one: New, Fixed and Unchanged. Without one nothing changes here.
-		const Baseline* kept = CurrentBaseline();
+		const Baseline* kept = ActiveBaseline(run);
 		// Only a run made here: its keys were taken when it read the files, so nothing is read from the working tree now.
 		const bool keyed = run.findingKeys.size() == run.findings.size();
 		const bool comparable = kept != nullptr && keyed && (run.scope.rfind("Repository", 0) == 0 || shownFiles != nullptr);
@@ -1693,6 +1785,7 @@ namespace redsquirrel
 			const SlowScope slow("static baseline compare");
 			comparison = CompareToBaseline(*kept, run, run.scope.rfind("Repository", 0) == 0 ? nullptr : shownFiles.get());
 			compared = &run;
+			baselineFilter = runShowAll ? 0 : 1;   // old findings are hidden unless a script asked for All
 			view.keptDone = false;
 		}
 		if (comparable)
@@ -1702,12 +1795,16 @@ namespace redsquirrel
 			ImGui::SameLine();
 			ImGui::AlignTextToFramePadding();
 			TextDisabledWrapped("%s (baseline of %s, %s)", comparison.Summary().c_str(), kept->branch.c_str(), kept->created.c_str());
+			if (CurrentBaseline() == nullptr)
+				TextDisabledWrapped("No baseline for %s yet: compared with the base instead. Save as baseline keeps this run for later.", BaselineBranch().c_str());
 			ImGui::Spacing();
 		}
 		else
 		{
 			baselineFilter = 0;
-			if (kept == nullptr)
+			if (kept == nullptr && shownImpliedRun == &run && shownImpliedTried)
+				TextDisabledWrapped("No baseline for %s yet, and the base could not be read, so old findings cannot be told from new ones: showing all.", BaselineBranch().c_str());
+			else if (kept == nullptr)
 				TextDisabledWrapped("No baseline for %s yet: Save as baseline after a whole-repository run to see what is new.", BaselineBranch().c_str());
 			else if (!keyed)
 				TextDisabledWrapped("An opened report is not compared with the baseline: run the checks here to see what is new.");
@@ -1779,13 +1876,18 @@ namespace redsquirrel
 		}
 		const std::vector<const StaticFinding*>& keptRows = view.kept;
 
-		// By check: a bar each, longest first; a click shows that check alone.
-		SectionTitle(theme, "By check");
+		// By check: a bar each, longest first; a click shows that check alone. Off by default: the list below is by file.
+		if (ChipButton(theme, byCheckView ? "Hide the check bars##byCheck" : "By check##byCheck"))
+			byCheckView = !byCheckView;
 		const std::vector<std::pair<std::string, int>>& order = view.order;
 		const int most = order.empty() ? 1 : order.front().second;
 		const float barSpace = (std::max)(theme.metrics.Scaled(120.0f), ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(330.0f));
+		if (byCheckView)
+			SectionTitle(theme, "By check");
 		for (const auto& [id, count] : order)
 		{
+			if (!byCheckView)
+				break;
 			const std::string name = CheckName(run, id);
 			const ImVec2 at = ImGui::GetCursorScreenPos();
 			const float rowHeight = ImGui::GetTextLineHeightWithSpacing();
@@ -1828,7 +1930,42 @@ namespace redsquirrel
 			TextDisabledWrapped("%s", suppressNotice.c_str());
 		shownRows.assign(rows.begin(), rows.end());
 		// Rows differ in height (long messages wrap), so no clipper: the first rows are drawn and the rest is said.
-		const std::size_t drawn = (std::min<std::size_t>)(rows.size(), 600);
+		// The default list: the ten worst findings grouped by file, one sentence each; "Show all" gives the full list below.
+		const bool grouped = !showAllRows;
+		if (grouped && !rows.empty())
+		{
+			const std::string key = std::to_string(rows.size()) + "|" + std::to_string(reinterpret_cast<std::uintptr_t>(&run)) + "|" + std::to_string(baselineFilter) + "|" + filter
+				+ "|" + std::to_string(suppressedList.size());
+			if (key != summaryKey)
+			{
+				summaryCache = SummarizeFindings(run, rows, 10);
+				summaryKey = key;
+			}
+			for (const SummarizedFile& file : summaryCache.files)
+			{
+				ImGui::TextUnformatted((file.path + "  (" + std::to_string(file.total) + ")").c_str());
+				for (const StaticFinding& finding : file.shown)
+				{
+					ImGui::PushID(&finding);
+					SeverityMark(theme, FindingSeverity(finding).c_str());
+					ImGui::SameLine();
+					const std::string where = finding.path + ":" + std::to_string(finding.line);
+					if (ImGui::SmallButton(where.c_str()) && openFile)
+						openFile(finding.path, finding.line);
+					ImGui::SameLine();
+					ImGui::PushTextWrapPos(0.0f);
+					ImGui::TextUnformatted(FindingSentence(run, finding).c_str());
+					ImGui::PopTextWrapPos();
+					ImGui::PopID();
+				}
+				GroupSeparator(theme, true);
+			}
+			if (static_cast<std::size_t>(summaryCache.shownCount) < rows.size() && ChipButton(theme, ("Show all " + std::to_string(rows.size()) + "##showAll").c_str()))
+				showAllRows = true;
+		}
+		else if (!grouped && ChipButton(theme, "Top 10##topTen"))
+			showAllRows = false;
+		const std::size_t drawn = grouped ? 0 : (std::min<std::size_t>)(rows.size(), 600);
 		const float indent = theme.metrics.Scaled(24.0f);
 		for (std::size_t index = 0; index < drawn; ++index)
 		{
@@ -1908,7 +2045,7 @@ namespace redsquirrel
 			GroupSeparator(theme, true);
 			ImGui::PopID();
 		}
-		if (rows.size() > drawn)
+		if (!grouped && rows.size() > drawn)
 			TextDisabledWrapped("Showing the first %zu of %zu findings: pick a check above to narrow them.", drawn, rows.size());
 	}
 

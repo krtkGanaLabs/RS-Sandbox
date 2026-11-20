@@ -263,7 +263,24 @@ namespace redsquirrel
 		void ReadGroups();
 		void SaveGroups() const;
 		void ApplyGroups();   // enabled = the rules of the groups that are on
-		bool groupOn[3] = { true, false, false };
+		// Team, My style, Risky/concurrency/tests, Size, Hygiene: the last three that are off are opt-in (RuleGroupOnByDefault).
+		bool groupOn[kRuleGroupCount] = { true, false, true, false, false };
+		bool scopeTouched = false;   // the person picked a scope: the default (Branch when it has changes) is not applied again
+		// What the branch looked like at its base, for the changed files: tells old findings from new ones when no baseline is saved.
+		std::shared_ptr<Baseline> resultImplied;                 // under mutex, with the run it was made for
+		std::shared_ptr<const StaticRun> resultImpliedRun;
+		bool resultImpliedTried = false;                         // a Branch run that looked: nullptr implied then means the base could not be read
+		std::shared_ptr<Baseline> shownImplied;
+		const StaticRun* shownImpliedRun = nullptr;
+		bool shownImpliedTried = false;
+		bool resultShowAll = false;   // under mutex: the run came from a script or the command, so it opens on All
+		bool showAllNext = false;     // the next run opens on All (RunStatic), not on New
+		bool runShowAll = false;      // the run on screen
+		bool showAllRows = false;     // the findings list shows every row, not the top 10
+		std::string summaryKey;       // what the top-10 list was made for
+		FindingsSummary summaryCache;
+		bool byCheckView = false;     // the old By check bars are shown
+		const Baseline* ActiveBaseline(const StaticRun& run);   // the saved baseline of the branch, else the one the base ref implies for this run
 		bool groupsRead = false;
 
 		std::string repoName;
@@ -273,7 +290,7 @@ namespace redsquirrel
 		std::function<void(const std::string&, int)> openFile;
 		std::function<void()> openTestBench;
 		int tab = 0;          // Static, Integration, Reports, Nightly
-		int scope = 0;        // Repository, Branch changes, Folder or file
+		int scope = 0;        // Repository, Branch changes (the default when the branch has changes), Folder or file
 		std::string scopePath;
 		int level = 1;
 		std::set<std::string> enabled;
