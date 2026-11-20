@@ -61,6 +61,8 @@ namespace redsquirrel
 
 		bool running = false;
 		bool stopping = false;   // Stop was asked; the run ends at its next safe point
+		bool queued = false;     // in the line behind other repositories
+		int ahead = 0;           // while queued: the runs ahead of it
 		int filesParsed = 0;
 		int filesTotal = 0;
 		int done = 0;    // the current stage's count: files parsed, linked or whose links are saved

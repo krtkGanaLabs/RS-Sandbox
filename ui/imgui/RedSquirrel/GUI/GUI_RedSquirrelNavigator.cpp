@@ -808,6 +808,8 @@ namespace redsquirrel
 					index.stageSince = ImGui::GetTime();
 				index.running = true;
 				index.stopping = state.stopping;
+				index.queued = state.queued;
+				index.ahead = state.queuePosition;
 				index.stage = stage;
 				index.done = state.progress.done;
 				index.total = state.progress.total;
@@ -1504,7 +1506,7 @@ namespace redsquirrel
 		if (stage == "completed")
 			return ("Saving" + since);
 		if (stage == "queued")
-			return "Waiting to start";
+			return (queued ? "Queued (" + std::to_string(ahead) + " ahead)" : std::string("Waiting for a free worker"));
 		if (stage == "scanning")
 			return "Looking for files";
 		if (stage == "parsing")
