@@ -8,8 +8,10 @@
 #include "RedSquirrelFocusHub.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelSlowScope.h"
+#include "RedSquirrelUiBackground.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <cstdlib>
 
 #include "RedSquirrelTaskHub.h"
@@ -254,6 +256,8 @@ namespace redsquirrel
 		// no index run is active on it and it has an index.
 		state["app_ready"] = (windowsDrawn && navigator.RepositoriesLoaded()) ? "yes" : "no";
 		state["repo_open"] = navigator.RepositoryOpen() ? "yes" : "no";
+		if (*testFolderState != 0)
+			state["test_folders"] = (*testFolderState == 2 ? "ready" : *testFolderState == 3 ? "failed" : "writing");
 		state["index_ready"] = navigator.IndexReady() ? "yes" : "no";
 		state["home_loading"] = HomeCardsLoading() ? "yes" : "no";   // a Home card still shows grey bars; `expect screenshot` waits for it
 		{ const SlowScope slow("state bench"); state.update(bench.StateJson()); }   // bench_state, bench_lanes, bench_failed, bench_pushed ...
@@ -496,6 +500,43 @@ namespace redsquirrel
 			{
 				bridge.OpenRepository(Text(arguments, "path"), std::string());
 				return done("Opening " + Text(arguments, "path"));
+			} });
+		// Test only: makes a big folder for a click script that opens it (the file list and the tree of 100k+ files must not freeze the
+		// window). Registered and enabled only while a --script runs, so it is not in the action list of a normal session and no
+		// tool can call it. It writes under fx/big-folder in the run folder (the working folder of the script), nothing else.
+		hub.Register({ "test.make_folders", "Make a big test folder", "Test only (a running script): write many small source files into fx/big-folder in the run folder, in the background; "
+			"state test_folders is writing, then ready. folders: sibling folders (at most 150000); files: files in each (1 to 20, at most 300000 in all).",
+			{ argument("folders", "int", true), argument("files", "int", false) }, UiActionClass::Change, [this] { return (scriptRunning.load()); },
+			[this, done, no](const Json& arguments)
+			{
+				const auto count = [&arguments](const char* name, int fallback)
+				{
+					return (arguments.contains(name) && arguments[name].is_number_integer() ? arguments[name].get<int>() : fallback);
+				};
+				const int folders = count("folders", 0);
+				const int filesPerFolder = count("files", 1);
+				if (!scriptRunning)
+					return no("Only a running script can make test folders");
+				if (folders < 1 || folders > 150000 || filesPerFolder < 1 || filesPerFolder > 20 || static_cast<long long>(folders) * filesPerFolder > 300000)
+					return no("folders must be 1..150000, files 1..20, and at most 300000 files in all");
+				if (*testFolderState == 1)
+					return no("Already writing");
+				*testFolderState = 1;
+				const std::filesystem::path target = std::filesystem::current_path() / "fx" / "big-folder";
+				UiBackground::Instance().Post([state = testFolderState, target, folders, filesPerFolder]
+				{
+					std::error_code failure;
+					std::filesystem::remove_all(target, failure);
+					for (int folder = 0; folder < folders && !failure; ++folder)
+					{
+						const std::filesystem::path directory = target / "src" / ("part" + std::to_string(folder));
+						std::filesystem::create_directories(directory, failure);
+						for (int file = 0; file < filesPerFolder && !failure; ++file)
+							std::ofstream(directory / ("unit" + std::to_string(file) + ".cpp")) << "int Unit" << folder << "_" << file << "() { return " << file << "; }\n";
+					}
+					*state = failure ? 3 : 2;
+				});
+				return done("Writing " + std::to_string(folders) + " folders to " + target.string());
 			} });
 		hub.Register({ "code.overlay.toggle", "Code context", "Show or hide the context rail and gutter marks of the Code view and the PR diff.",
 			{ argument("state", "choice", false, { "on", "off" }) }, UiActionClass::Navigate, {},

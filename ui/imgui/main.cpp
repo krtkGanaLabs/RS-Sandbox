@@ -270,6 +270,7 @@ int main(int argc, char** argv)
 	app.SetCodeFont(fonts.mono);
 	if (!scriptFile.empty())
 	{
+		app.SetScriptRunning(true);
 		redsquirrel::RedSquirrelUiScript::Install();
 		script.SetActions({ [&app](const std::string& place) { app.ShowScriptPlace(place); },
 			[&app](const std::string& scene) { app.ShowTourScene(scene); },

@@ -1,4 +1,6 @@
 #pragma once
+
+#include <atomic>
 #include "RedSquirrelCapabilities.h"
 
 #include <vector>
@@ -53,6 +55,8 @@ namespace redsquirrel
 		void DrawWindows();           // hosted: only the RedSquirrel windows
 		// The standalone window can read its own frame: the camera and ui/screenshot work only then.
 		void SetCanCapture(bool can) { screenshots.SetAvailable(can); }
+		// RedSquirrelApp --script: the test-only actions (test.make_folders) exist only while a script runs.
+		void SetScriptRunning(bool running) { scriptRunning = running; }
 		// A screenshot to take at the end of this frame (the camera, an agent, a timer or an event).
 		std::optional<GUI_RedSquirrelScreenshots::Request> TakeScreenshot() { return screenshots.TakeRequest(); }
 		// GEAR Record (the top bar's Record button, gear.start / gear.stop): while it records, the standalone loop hands
@@ -78,6 +82,8 @@ namespace redsquirrel
 		void SetCodeFont(ImFont* font) { chat.SetCodeFont(font); code.SetCodeFont(font); diffViewer.SetCodeFont(font); atlas.SetCodeFont(font); htmlCards.SetCodeFont(font); gitPlace.SetCodeFont(font); }
 
 	private:
+		std::atomic<bool> scriptRunning{ false };
+		std::shared_ptr<std::atomic<int>> testFolderState = std::make_shared<std::atomic<int>>(0);   // test.make_folders: 0 not asked, 1 writing, 2 ready, 3 failed
 		void PumpEvents();
 		void RegisterUiActions();
 		std::string CurrentPlace() const;               // home, ask, code, pr, tests, flows, memory or settings
