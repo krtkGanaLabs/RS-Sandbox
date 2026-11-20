@@ -104,6 +104,7 @@ namespace redsquirrel
 		std::string expandName;                             // a box clicked in the picture: open this row and scroll to it
 		std::string lastOpened;                             // the function opened last in the summary, for back and forward
 		std::string appliedPlace = "\x01";                  // the place last applied; "\x01" forces the next one
+		bool summaryShowAll = false;                        // the Summary shows its lists in full (the digest stays on top)
 		int usesView = 0;                                   // who uses it and what it uses: 0 cards, 1 diagram
 		bool usesReady = false;
 		GraphFigure usesFigure;

@@ -1,0 +1,19 @@
+# A file's Summary reads at a glance: one line on what the file is for and a few short points; the long lists (the
+# jobs, who uses it, the files around it, every function) wait behind "Show all". Copy to agent stays on the file.
+#   RedSquirrelApp.exe --script tests\ui\atlassummary.rsui
+# maker: llama
+timeout 40
+wait 2
+wait ready index
+do "code.open" path=ggml/src/ggml-backend-reg.cpp
+wait 2
+expect text "Copy to agent"
+expect item "##summaryShowAll"
+expect no text "grouped by what they do"
+click "##summaryShowAll"
+wait 1
+expect text "grouped by what they do"
+expect item "##summaryShowLess"
+expect text "Copy to agent"
+click "##summaryShowLess"
+expect no text "grouped by what they do"

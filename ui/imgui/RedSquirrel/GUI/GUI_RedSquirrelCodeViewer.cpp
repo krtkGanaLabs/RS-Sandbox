@@ -1019,30 +1019,45 @@ namespace redsquirrel
 		if (tab.map.callingFiles > 0)
 			subtitle += (subtitle.empty() ? "" : " · ") + std::string("called from ") + std::to_string(tab.map.callingFiles) + " other files";
 		TextColoredWrapped(muted, "%s", subtitle.c_str());
-		// What it does: the file's own opening comment first, as its author wrote it, then what RedSquirrel read
-		// from the code. Each says where it came from, so a written summary can later replace the comment.
-		std::string facts;
-		for (const std::string& each : tab.page.sentences)
-			facts += (facts.empty() ? "" : " ") + each;
+		// In a few lines: what the file is for, then at most five short points. The lists wait behind "Show all".
+		const FileDigest digest = BuildFileDigest(tab.map, tab.page);
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
-		// The written text leads, what the file says and what was read from the code follow it.
 		const bool led = writtenLead && writtenLead(theme, tab.relPath);
-		if (!tab.map.headline.empty())
+		if (!digest.purpose.empty())
 		{
-			DrawMarkdown(theme, ParseMarkdown(tab.map.headline), width, codeFont);
-			TextColoredWrapped(muted, ICON_FA_QUOTE_LEFT "  From the file's opening comment");
-			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
-		}
-		if (!facts.empty())
-		{
-			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
-			DrawMarkdown(theme, ParseMarkdown(facts), width, codeFont);
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::Text)));
+			ImGui::TextWrapped("%s", digest.purpose.c_str());
 			ImGui::PopStyleColor();
+			if (!tab.map.headline.empty())
+				TextColoredWrapped(muted, ICON_FA_QUOTE_LEFT "  From the file's opening comment");
+		}
+		if (!digest.points.empty())
+		{
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(6.0f)));
+			std::string bullets;
+			for (const std::string& point : digest.points)
+				bullets += "- " + point + "\n";
+			const ScopedInlineCodeAction names([this, &tab](const std::string& name) { Go(tab, "fn:" + name); });
+			DrawMarkdown(theme, ParseMarkdown(bullets), width, codeFont);
 		}
 		if (tab.map.headline.empty() && !led)
 			TextColoredWrapped(muted, ICON_FA_CIRCLE_INFO "  No opening comment in this file: the line above is read from the code.");
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(16.0f)));
 		DrawAgentPage(theme, tab.relPath, width);
+
+		// Everything else waits behind "Show all"; a function asked for (a box clicked) opens it by itself.
+		const bool asked = tab.scrollToExpand || !tab.expandName.empty();
+		if (!tab.summaryShowAll && !asked)
+		{
+			if (Link(theme, "##summaryShowAll", ("Show all: " + std::to_string(tab.map.functions) + " functions, who uses it, files around it").c_str()))
+				tab.summaryShowAll = true;
+			ImGui::PopTextWrapPos();
+			ImGui::EndChild();
+			return;
+		}
+		if (!asked && Link(theme, "##summaryShowLess", "Show less"))
+			tab.summaryShowAll = false;
+		ImGui::Spacing();
 
 		// Who uses it and what it uses, side by side when there is room.
 		const AtlasSection* usedBy = nullptr;
