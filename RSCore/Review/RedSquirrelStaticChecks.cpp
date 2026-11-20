@@ -1408,6 +1408,7 @@ namespace redsquirrel
 		}
 		const auto start = std::chrono::steady_clock::now();
 		int done = 0;
+		const bool scopedToLines = options.changedLines != nullptr && !options.changedLines->empty();
 		for (const std::string& relPath : files)
 		{
 			if (options.cancelled && options.cancelled())
@@ -1423,7 +1424,22 @@ namespace redsquirrel
 				const std::string source = text.str();
 				if (source.size() < 4u * 1024u * 1024u)   // generated tables and amalgamations are not read
 				{
-					const std::vector<StaticFinding> found = CheckSource(relPath, source, run.checks, options.rules);
+					std::vector<StaticFinding> found = CheckSource(relPath, source, run.checks, options.rules);
+					if (options.testChecksOnTestFiles && !IsTestFile(relPath))
+						found.erase(std::remove_if(found.begin(), found.end(), [](const StaticFinding& finding) { return finding.check.rfind("test-", 0) == 0; }), found.end());
+					if (scopedToLines)
+					{
+						const auto ranges = options.changedLines->find(relPath);
+						if (ranges == options.changedLines->end())
+							found.clear();   // not changed in the branch
+						else
+							found.erase(std::remove_if(found.begin(), found.end(), [&ranges](const StaticFinding& finding)
+							{
+								if (finding.line <= 0)
+									return (ranges->second.empty() || ranges->second.front().first != 1);
+								return !LinesTouchRanges(finding.line, finding.endLine, ranges->second);
+							}), found.end());
+					}
 					run.findings.insert(run.findings.end(), found.begin(), found.end());
 					run.lines += static_cast<int>(std::count(source.begin(), source.end(), '\n')) + 1;
 					++run.files;
@@ -1436,12 +1452,121 @@ namespace redsquirrel
 		return run;
 	}
 
+	bool IsTestFile(const std::string& relPath)
+	{
+		std::string lower = relPath;
+		std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+		if (lower.rfind("tests/", 0) == 0 || lower.rfind("test/", 0) == 0 || lower.find("/tests/") != std::string::npos || lower.find("/test/") != std::string::npos)
+			return true;
+		const std::size_t slash = lower.find_last_of('/');
+		return (lower.find("test", slash == std::string::npos ? 0 : slash + 1) != std::string::npos);
+	}
+
+	bool LinesTouchRanges(int line, int endLine, const std::vector<std::pair<int, int>>& ranges)
+	{
+		const int last = (std::max)(line, endLine);
+		for (const auto& range : ranges)
+			if (line <= range.second && last >= range.first)
+				return true;
+		return false;
+	}
+
+	std::string FindingSentence(const StaticRun& run, const StaticFinding& finding)
+	{
+		std::string what = finding.message;
+		for (char& letter : what)
+			if (letter == '\n' || letter == '\r' || letter == '\t')
+				letter = ' ';
+		while (!what.empty() && (what.back() == '.' || what.back() == ' '))
+			what.pop_back();
+		std::string why;
+		for (const StaticCheck& info : run.checkInfo)
+			if (info.id == finding.check)
+				why = info.why;
+		if (why.empty())
+			if (const StaticCheck* check = FindStaticCheck(finding.check))
+				why = check->why;
+		while (!why.empty() && (why.back() == '.' || why.back() == ' '))
+			why.pop_back();
+		if (!why.empty() && !what.empty() && what.find(why) == std::string::npos)
+		{
+			why[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(why[0])));
+			return (what + ", because " + why + ".");
+		}
+		return (what + ".");
+	}
+
+	FindingsSummary SummarizeFindings(const StaticRun&, const std::vector<const StaticFinding*>& rows, std::size_t limit)
+	{
+		const auto rank = [](const StaticFinding& finding)
+		{
+			const std::string severity = FindingSeverity(finding);
+			return (severity == "error" ? 0 : severity == "warning" ? 1 : 2);
+		};
+		std::vector<const StaticFinding*> sorted(rows.begin(), rows.end());
+		std::stable_sort(sorted.begin(), sorted.end(), [&rank](const StaticFinding* left, const StaticFinding* right)
+		{
+			if (rank(*left) != rank(*right))
+				return (rank(*left) < rank(*right));
+			if (left->path != right->path)
+				return (left->path < right->path);
+			return (left->line < right->line);
+		});
+		FindingsSummary summary;
+		summary.total = static_cast<int>(rows.size());
+		std::map<std::string, int> totals;
+		for (const StaticFinding* finding : rows)
+			++totals[finding->path];
+		for (std::size_t index = 0; index < sorted.size() && index < limit; ++index)
+		{
+			const StaticFinding& finding = *sorted[index];
+			auto file = std::find_if(summary.files.begin(), summary.files.end(), [&finding](const SummarizedFile& entry) { return entry.path == finding.path; });
+			if (file == summary.files.end())
+			{
+				summary.files.push_back(SummarizedFile{ finding.path, totals[finding.path], {} });
+				file = summary.files.end() - 1;
+			}
+			file->shown.push_back(finding);
+			++summary.shownCount;
+		}
+		for (SummarizedFile& file : summary.files)
+			std::stable_sort(file.shown.begin(), file.shown.end(), [&rank](const StaticFinding& left, const StaticFinding& right)
+			{
+				if (rank(left) != rank(right))
+					return (rank(left) < rank(right));
+				return (left.line < right.line);
+			});
+		return summary;
+	}
+
+	std::string SummaryMarkdown(const StaticRun& run, const std::vector<const StaticFinding*>& rows, std::size_t limit)
+	{
+		const FindingsSummary summary = SummarizeFindings(run, rows, limit);
+		std::ostringstream out;
+		out << "## Top " << summary.shownCount << " of " << summary.total << " findings\n\n";
+		for (const SummarizedFile& file : summary.files)
+		{
+			out << "### " << file.path << " (" << file.total << ")\n\n";
+			for (const StaticFinding& finding : file.shown)
+				out << "- " << finding.path << ":" << finding.line << " " << FindingSentence(run, finding) << "\n";
+			out << "\n";
+		}
+		return out.str();
+	}
+
 	std::string StaticReportMarkdown(const StaticRun& run)
 	{
 		std::ostringstream out;
 		out << "# Static checks · " << run.scope << "\n\n";
 		out << run.started << " · " << run.files << " files · " << run.lines << " lines · " << run.findings.size() << " findings · "
 			<< static_cast<int>(run.seconds * 10.0) / 10.0 << " s" << (run.cancelled ? " · stopped early" : "") << "\n\n";
+		if (!run.findings.empty())
+		{
+			std::vector<const StaticFinding*> every;
+			for (const StaticFinding& finding : run.findings)
+				every.push_back(&finding);
+			out << SummaryMarkdown(run, every, 10);
+		}
 		const std::map<std::string, int> counts = CountByCheck(run);
 		out << "| Check | Category | Severity | Findings |\n|---|---|---|---|\n";
 		for (const std::string& id : run.checks)

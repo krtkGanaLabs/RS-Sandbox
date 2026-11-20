@@ -94,10 +94,14 @@ namespace redsquirrel
 	const char* RuleKindName(RuleKind kind);       // "static", "pattern", "naming", "include", "banned-api", "file-header", "pr"
 	const char* RuleSourceName(RuleSource source); // "default", "team", "personal"
 	// The switch a static rule sits under on the Tests page: Team (APACE conventions and the team's guidelines file, on), My style
-	// (the person's own taste, off, kept per user), Other checks (the generic rules, off).
-	enum class RuleGroup { Team, MyStyle, More };
+	// (the person's own taste, off, kept per user), More = risky constructs, concurrency and test design (on), Size and complexity
+	// (off), Hygiene (TODOs, commented-out code, headers and includes; off). The three that are off are opt-in.
+	enum class RuleGroup { Team, MyStyle, More, Size, Hygiene };
+	constexpr int kRuleGroupCount = 5;
+	// Whether a group is on in a fresh install.
+	bool RuleGroupOnByDefault(RuleGroup group);
 	RuleGroup RuleGroupOf(const Rule& rule);
-	const char* RuleGroupName(RuleGroup group);   // "Team", "My style", "Other checks"
+	const char* RuleGroupName(RuleGroup group);   // "Team", "My style", "Risky, concurrency, tests", "Size and complexity", "Hygiene"
 	// The checks a pr rule can name: commit-subject, subject-length, work-item, pr-description, tests-touched, branch-name, diff-content.
 	const std::vector<std::string>& PrCheckIds();
 

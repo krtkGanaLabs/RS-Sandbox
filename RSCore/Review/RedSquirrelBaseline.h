@@ -56,6 +56,12 @@ namespace redsquirrel
 	// The run should not be narrowed to changed lines; the comparison with the changed lines is a separate filter.
 	BaselineComparison CompareToBaseline(const Baseline& baseline, const StaticRun& run, const std::vector<std::string>* scannedFiles = nullptr);
 
+	// The baseline a base ref implies: the same checks run on `files` as they were at baseRef (read with git show into the scratch
+	// folder, which is emptied first). A file the base does not have (new in the branch) simply has no entries. nullopt when baseRef
+	// cannot be read. options.changedLines is ignored; the cancel and progress callbacks are used as given. Blocks: not on the UI thread.
+	std::optional<Baseline> BaselineFromRef(const std::string& root, const std::string& baseRef, const std::vector<std::string>& files,
+		const StaticOptions& options, const std::filesystem::path& scratch, const std::string& repository, const std::string& branch);
+
 	// <reports folder>/baseline/<branch>.json: in a subfolder, so the reports list does not show it.
 	std::filesystem::path BaselineFile(const std::filesystem::path& reportsFolder, const std::string& branch);
 	std::string BaselineToJson(const Baseline& baseline);

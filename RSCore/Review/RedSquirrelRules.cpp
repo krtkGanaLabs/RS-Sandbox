@@ -314,9 +314,14 @@ namespace redsquirrel
 			return RuleGroup::MyStyle;
 		// Team: the APACE conventions (PascalCase files, classes and methods, camelCase members, CREATE_THREAD thread functions)
 		// and whatever the team's guidelines file adds.
-		if (rule.source == RuleSource::Team || startsWith("naming-") || startsWith("thread-") || rule.id == "detached-thread" || rule.id == "header-guard"
-			|| rule.id == "using-namespace-header")
+		if (rule.source == RuleSource::Team || startsWith("naming-") || startsWith("thread-") || rule.id == "detached-thread")
 			return RuleGroup::Team;
+		// The rest by the catalogue's category: size and hygiene are opt-in, the risky, concurrency and test checks run.
+		const StaticCheck* check = FindStaticCheck(rule.kind == RuleKind::Static && !rule.check.empty() ? rule.check : rule.id);
+		if (check != nullptr && check->category == "Size and complexity")
+			return RuleGroup::Size;
+		if (check != nullptr && (check->category == "Hygiene" || check->category == "Headers and includes"))
+			return RuleGroup::Hygiene;
 		return RuleGroup::More;
 	}
 
@@ -326,9 +331,16 @@ namespace redsquirrel
 		{
 		case RuleGroup::Team: return "Team";
 		case RuleGroup::MyStyle: return "My style";
-		case RuleGroup::More: return "Other checks";
+		case RuleGroup::More: return "Risky, concurrency, tests";
+		case RuleGroup::Size: return "Size and complexity";
+		case RuleGroup::Hygiene: return "Hygiene";
 		}
-		return "Other checks";
+		return "Risky, concurrency, tests";
+	}
+
+	bool RuleGroupOnByDefault(RuleGroup group)
+	{
+		return (group == RuleGroup::Team || group == RuleGroup::More);
 	}
 
 	const std::vector<std::string>& PrCheckIds()

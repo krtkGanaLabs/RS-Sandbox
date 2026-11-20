@@ -3,12 +3,14 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <ctime>
 #include <fstream>
 #include <map>
 #include <sstream>
 
 #include "RedSquirrelHash.h"
+#include "RedSquirrelProcess.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelUserData.h"
 #include "nlohmann/json.hpp"
@@ -137,6 +139,41 @@ namespace redsquirrel
 			baseline.entries.push_back({ keys[index], finding.check, finding.path, finding.line, finding.symbol, finding.message });
 		}
 		return baseline;
+	}
+
+	std::optional<Baseline> BaselineFromRef(const std::string& root, const std::string& baseRef, const std::vector<std::string>& files,
+		const StaticOptions& options, const std::filesystem::path& scratch, const std::string& repository, const std::string& branch)
+	{
+		if (baseRef.empty())
+			return std::nullopt;
+		const ProcessResult known = RunProcess("git", { "rev-parse", "--verify", "--quiet", baseRef + "^{commit}" }, root, {}, std::chrono::seconds(30));
+		if (!known.Succeeded())
+			return std::nullopt;
+		std::error_code error;
+		std::filesystem::remove_all(scratch, error);
+		std::vector<std::string> present;
+		for (const std::string& file : files)
+		{
+			if (options.cancelled && options.cancelled())
+				break;
+			const ProcessResult blob = RunProcess("git", { "show", baseRef + ":" + file }, root, {}, std::chrono::seconds(30));
+			if (!blob.Succeeded())
+				continue;   // not in the base: a new file
+			const std::filesystem::path target = scratch / std::filesystem::path(file);
+			std::filesystem::create_directories(target.parent_path(), error);
+			std::ofstream out(target, std::ios::binary);
+			out << blob.output;
+			present.push_back(file);
+		}
+		StaticOptions atBase = options;
+		atBase.changedLines.reset();
+		atBase.progress = nullptr;
+		StaticRun run = RunStaticChecks(scratch.string(), present, atBase);
+		run.root = scratch.string();
+		run.findingKeys = FindingKeys(run.root, run.findings);
+		Baseline made = MakeBaseline(run, repository, branch, baseRef);
+		std::filesystem::remove_all(scratch, error);
+		return made;
 	}
 
 	std::string BaselineComparison::Summary() const

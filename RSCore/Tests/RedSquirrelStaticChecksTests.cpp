@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 
+#include "RedSquirrelBaseline.h"
 #include "RedSquirrelRules.h"
 #include "RedSquirrelStaticChecks.h"
 
@@ -297,4 +300,132 @@ TEST(StaticChecksBuiltIn, GroupsAndDefaults)
 		ASSERT_NE(rules.Find(id), nullptr) << id;
 		EXPECT_EQ(RuleGroupOf(*rules.Find(id)), RuleGroup::MyStyle) << id;
 	}
+}
+
+namespace
+{
+	std::filesystem::path TempFolder(const char* name)
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / (std::string("rs_scope_") + name);
+		std::filesystem::remove_all(folder);
+		std::filesystem::create_directories(folder / "src");
+		return folder;
+	}
+
+	void WriteText(const std::filesystem::path& file, const std::string& text)
+	{
+		std::filesystem::create_directories(file.parent_path());
+		std::ofstream(file, std::ios::binary) << text;
+	}
+
+	const char* const kTwoCatches = "void Run()\n{\n\ttry { Move(); } catch (...) { }\n\tStop();\n\ttry { Move(); } catch (...) { }\n}\n";
+}
+
+TEST(StaticScope, OnlyFindingsOnChangedLinesAreKept)
+{
+	const std::filesystem::path folder = TempFolder("lines");
+	WriteText(folder / "src/Run.cpp", kTwoCatches);
+	WriteText(folder / "src/Other.cpp", kTwoCatches);
+	StaticOptions options;
+	options.checks = { "empty-catch" };
+	const StaticRun everything = RunStaticChecks(folder.string(), { "src/Run.cpp", "src/Other.cpp" }, options);
+	ASSERT_EQ(Count(everything.findings, "empty-catch"), 4);
+	options.changedLines = std::make_shared<std::map<std::string, std::vector<std::pair<int, int>>>>();
+	(*options.changedLines)["src/Run.cpp"] = { { 5, 5 } };   // only the second catch; Other.cpp has no change at all
+	const StaticRun scoped = RunStaticChecks(folder.string(), { "src/Run.cpp", "src/Other.cpp" }, options);
+	ASSERT_EQ(scoped.findings.size(), 1u);
+	EXPECT_EQ(scoped.findings.front().path, "src/Run.cpp");
+	EXPECT_EQ(scoped.findings.front().line, 5);
+	std::filesystem::remove_all(folder);
+}
+
+TEST(StaticScope, AnEmptyChangeMapMeansEveryLine)
+{
+	const std::filesystem::path folder = TempFolder("emptymap");
+	WriteText(folder / "src/Run.cpp", kTwoCatches);
+	StaticOptions options;
+	options.checks = { "empty-catch" };
+	options.changedLines = std::make_shared<std::map<std::string, std::vector<std::pair<int, int>>>>();   // the diff could not be read
+	EXPECT_EQ(RunStaticChecks(folder.string(), { "src/Run.cpp" }, options).findings.size(), 2u);
+	std::filesystem::remove_all(folder);
+}
+
+TEST(StaticScope, TestDesignChecksLookAtTestFilesOnly)
+{
+	EXPECT_TRUE(IsTestFile("tests/Run.cpp"));
+	EXPECT_TRUE(IsTestFile("RSCore/Tests/RedSquirrelRunTests.cpp"));
+	EXPECT_TRUE(IsTestFile("src/MotionTest.cpp"));
+	EXPECT_FALSE(IsTestFile("src/Motion.cpp"));
+	const std::filesystem::path folder = TempFolder("testfiles");
+	const std::string body = "TEST(Motion, Moves)\n{\n\tMove();\n}\n";
+	WriteText(folder / "src/Motion.cpp", body);
+	WriteText(folder / "tests/MotionTests.cpp", body);
+	StaticOptions options;
+	options.checks = { "test-no-assertion" };
+	options.testChecksOnTestFiles = true;
+	const StaticRun run = RunStaticChecks(folder.string(), { "src/Motion.cpp", "tests/MotionTests.cpp" }, options);
+	for (const StaticFinding& finding : run.findings)
+		EXPECT_EQ(finding.path, "tests/MotionTests.cpp");
+	options.testChecksOnTestFiles = false;
+	EXPECT_GE(RunStaticChecks(folder.string(), { "src/Motion.cpp", "tests/MotionTests.cpp" }, options).findings.size(), run.findings.size());
+	std::filesystem::remove_all(folder);
+}
+
+TEST(StaticScope, SizeStyleAndHygieneAreOptIn)
+{
+	const RuleSet rules = DefaultRules();
+	const auto groupOf = [&rules](const char* id) { return RuleGroupOf(*rules.Find(id)); };
+	EXPECT_EQ(groupOf("empty-catch"), RuleGroup::More);
+	EXPECT_EQ(groupOf("goto"), RuleGroup::More);
+	EXPECT_EQ(groupOf("test-no-assertion"), RuleGroup::More);
+	EXPECT_EQ(groupOf("long-function"), RuleGroup::Size);
+	EXPECT_EQ(groupOf("complexity"), RuleGroup::Size);
+	EXPECT_EQ(groupOf("todo"), RuleGroup::Hygiene);
+	EXPECT_EQ(groupOf("header-guard"), RuleGroup::Hygiene);
+	EXPECT_EQ(groupOf("my-return-parens"), RuleGroup::MyStyle);
+	EXPECT_EQ(groupOf("detached-thread"), RuleGroup::Team);
+	EXPECT_TRUE(RuleGroupOnByDefault(RuleGroup::Team));
+	EXPECT_TRUE(RuleGroupOnByDefault(RuleGroup::More));
+	EXPECT_FALSE(RuleGroupOnByDefault(RuleGroup::MyStyle));
+	EXPECT_FALSE(RuleGroupOnByDefault(RuleGroup::Size));
+	EXPECT_FALSE(RuleGroupOnByDefault(RuleGroup::Hygiene));
+}
+
+TEST(StaticScope, SummaryIsTopTenByFileWithOneSentenceEach)
+{
+	StaticRun run;
+	run.checks = { "empty-catch", "todo" };
+	for (int index = 1; index <= 8; ++index)
+		run.findings.push_back(StaticFinding("todo", "src/B.cpp", index, index, "", "TODO left in the code"));
+	for (int index = 1; index <= 4; ++index)
+		run.findings.push_back(StaticFinding("empty-catch", "src/A.cpp", index * 10, index * 10, "Run", "Empty catch block swallows the error"));
+	std::vector<const StaticFinding*> rows;
+	for (const StaticFinding& finding : run.findings)
+		rows.push_back(&finding);
+	const FindingsSummary summary = SummarizeFindings(run, rows, 10);
+	EXPECT_EQ(summary.total, 12);
+	EXPECT_EQ(summary.shownCount, 10);
+	ASSERT_EQ(summary.files.size(), 2u);
+	EXPECT_EQ(summary.files.front().path, "src/A.cpp");   // the file with the worst finding first
+	EXPECT_EQ(summary.files.front().total, 4);
+	EXPECT_EQ(summary.files.back().total, 8);
+	const std::string sentence = FindingSentence(run, run.findings.back());
+	EXPECT_NE(sentence.find("because"), std::string::npos);
+	EXPECT_EQ(sentence.find('\n'), std::string::npos);
+	EXPECT_EQ(sentence.back(), '.');
+	const std::string markdown = StaticReportMarkdown(run);
+	EXPECT_NE(markdown.find("Top 10 of 12 findings"), std::string::npos);
+	EXPECT_NE(markdown.find("src/A.cpp:10 "), std::string::npos);
+	EXPECT_FALSE(StaticReportCsv(run).empty());
+	EXPECT_NE(StaticReportSarif(run).find("src/B.cpp"), std::string::npos);
+}
+
+TEST(StaticScope, NoBaseRefMeansNoImpliedBaseline)
+{
+	const std::filesystem::path folder = TempFolder("noref");
+	StaticOptions options;
+	options.checks = { "empty-catch" };
+	EXPECT_FALSE(BaselineFromRef(folder.string(), "", { "src/Run.cpp" }, options, folder / "scratch", "repo", "branch").has_value());
+	EXPECT_FALSE(BaselineFromRef(folder.string(), "no-such-ref-anywhere", { "src/Run.cpp" }, options, folder / "scratch", "repo", "branch").has_value());
+	std::filesystem::remove_all(folder);
 }

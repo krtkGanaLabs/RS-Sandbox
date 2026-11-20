@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -81,7 +82,36 @@ namespace redsquirrel
 		const RuleSet* rules = nullptr;    // limits, severities and the team's own rules; null: the catalogue as it is
 		std::function<bool()> cancelled;   // asked between files
 		std::function<void(int done, int total)> progress;
+		// path -> changed line ranges (first..last, inclusive). Set and not empty: only findings on those lines are kept, and files
+		// without a range are skipped. A file-wide finding (line 0) stays only when the file's first range starts at line 1 (a new
+		// file). A shared pointer so the task can fill it while it lists the files. Null or empty: every line counts.
+		std::shared_ptr<std::map<std::string, std::vector<std::pair<int, int>>>> changedLines;
+		bool testChecksOnTestFiles = false;   // the test-* checks look at test files only (see IsTestFile)
 	};
+
+	// A file that holds tests: under a tests/ or test/ folder, or a name with Test or Tests in it.
+	bool IsTestFile(const std::string& relPath);
+	// True when [line, endLine] touches one of the ranges.
+	bool LinesTouchRanges(int line, int endLine, const std::vector<std::pair<int, int>>& ranges);
+
+	// One human sentence for a finding: what it is and why it matters (the check's reason), no file or line.
+	std::string FindingSentence(const StaticRun& run, const StaticFinding& finding);
+	struct SummarizedFile
+	{
+		std::string path;
+		int total = 0;                       // this file's findings in the rows given
+		std::vector<StaticFinding> shown;    // the ones within the limit, worst first
+	};
+	struct FindingsSummary
+	{
+		std::vector<SummarizedFile> files;   // by file, the file with the worst finding first
+		int total = 0;                       // all rows given
+		int shownCount = 0;                  // the ones in `files`
+	};
+	// The `limit` worst rows (errors, then warnings, then notes; then path and line), grouped by file.
+	FindingsSummary SummarizeFindings(const StaticRun& run, const std::vector<const StaticFinding*>& rows, std::size_t limit = 10);
+	// Markdown for the top of a report: the summary as a list by file, "file:line  sentence".
+	std::string SummaryMarkdown(const StaticRun& run, const std::vector<const StaticFinding*>& rows, std::size_t limit = 10);
 
 	// The C/C++ files under root/relPaths (files or folders; empty: the whole root), skipping build and third-party folders.
 	std::vector<std::string> StaticFilesUnder(const std::string& root, const std::vector<std::string>& relPaths);
