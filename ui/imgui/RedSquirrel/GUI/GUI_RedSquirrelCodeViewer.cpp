@@ -1,5 +1,6 @@
 #include "GUI_RedSquirrelCodeViewer.h"
 #include "GUI_RedSquirrelAgentCopy.h"
+#include "RedSquirrelAgentContext.h"
 #include "GUI_RedSquirrelCodeOverlays.h"
 #include "RedSquirrelFileKinds.h"
 #include "RedSquirrelHtmlPage.h"
@@ -938,7 +939,11 @@ namespace redsquirrel
 	// ready to paste into any agent or a colleague. Nothing is sent from here; the person carries it over.
 	std::string AgentHandoff(const std::string& question, const std::string& context)
 	{
-		return ("Question: " + question + "\n\nContext from RedSquirrel, read from the code:\n\n" + context);
+		AgentHandoffInput input;
+		input.heading = "Context from RedSquirrel";
+		input.task = question;
+		input.items.push_back({ "The code, read from the index", context });
+		return AgentHandoffMarkdown(input);
 	}
 
 	std::string PlainText(const std::vector<MarkdownBlock>& blocks)

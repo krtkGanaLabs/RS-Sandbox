@@ -410,21 +410,13 @@ namespace redsquirrel
 	// nothing else. Put on the clipboard and returned.
 	std::string AgentCopyContext(const std::vector<std::pair<std::string, std::string>>& items, const std::string& sessionName)
 	{
-		std::size_t characters = 0;
+		AgentHandoffInput input;
+		input.heading = "Context from RedSquirrel";
+		input.task = "use the items below as the context for the next request.";
+		input.session = (sessionName != "Global" ? sessionName : std::string());
 		for (const auto& item : items)
-			characters += item.first.size() + item.second.size();
-		const int tokens = static_cast<int>(characters / 4);
-		std::string markdown = "# Context from RedSquirrel\n\n";
-		markdown += "Task: use the items below as the context for the next request.\n";
-		if (!sessionName.empty() && sessionName != "Global")
-			markdown += "Session: " + sessionName + "\n";
-		markdown += "Size: " + std::to_string(items.size()) + (items.size() == 1 ? " item, " : " items, ") + TokenText(tokens) + "\n\n## Contents\n\n";
-		for (const auto& item : items)
-			markdown += "- " + item.first + "\n";
-		markdown += "\n";
-		for (const auto& item : items)
-			markdown += "## " + item.first + "\n\n" + item.second + "\n\n";
-		markdown = RedactSecrets(markdown);
+			input.items.push_back({ item.first, item.second });
+		const std::string markdown = AgentHandoffMarkdown(input);
 		SetClipboard(markdown);
 		WorkState::Instance().RememberPrompt("agent", markdown);
 		Shared().lastKind = "context";
