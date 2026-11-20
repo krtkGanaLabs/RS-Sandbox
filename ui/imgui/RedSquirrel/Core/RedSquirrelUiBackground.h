@@ -58,7 +58,20 @@ namespace redsquirrel
 				ready.swap(results);
 			}
 			for (std::function<void()>& action : ready)
-				action();
+			{
+				try
+				{
+					action();
+				}
+				catch (const std::exception& problem)
+				{
+					Log(LogLevel::Error, std::string("A UI action stopped: ") + problem.what());
+				}
+				catch (...)
+				{
+					Log(LogLevel::Error, "A UI action stopped: unknown error");
+				}
+			}
 		}
 
 		// Blocks until the queue is empty. Tests and exit only, never from Draw.
