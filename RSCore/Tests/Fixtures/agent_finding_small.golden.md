@@ -4,7 +4,7 @@ Goal: Judge whether this finding of the static checks is right and, if it is, gi
 
 Repository: demo · branch story/1145-axis-limits · base master @ def5678 · abc1234
 Where: module `src`
-Size: Small · ≈299 tokens
+Size: Small · ≈317 tokens
 
 ## Answer format
 
@@ -31,7 +31,10 @@ Small leaves out on purpose: the whole function and similar findings. Copy Large
 Finding: std::thread is detached
 
 src/Axis.cpp:4
+In `Axis::Move`, src/Axis.cpp:1-6:
+
 ```cpp
+int Axis::Move(int target, int speed)
 {
 	Scale scale;
 	int limited = Clamp(target);

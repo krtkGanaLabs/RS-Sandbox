@@ -4,14 +4,14 @@ Goal: Review this pull request against its story and the team's rules. Everythin
 
 Repository: demo · branch story/1145-axis-limits · base master · abc1234
 Where: module `src`
-Size: Small · ≈616 tokens
+Size: Small · ≈617 tokens
 
 ## Answer format
 
 1. Findings, one per line: file:line · severity (high/medium/low) · problem · suggested fix.
 2. Story check: each acceptance criterion → met / not met / unclear, with file:line.
 3. Missing tests.
-4. Verdict: approve / approve with comments / changes needed.
+4. Verdict only on what is shown; list what is missing under Gaps.
 Gaps: what this packet did not contain that you needed, at most 3 lines, or "none".
 
 ## Contents
