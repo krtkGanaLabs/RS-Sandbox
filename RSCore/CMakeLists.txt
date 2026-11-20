@@ -554,6 +554,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelMyRunsTests.cpp
         Tests/RedSquirrelTaskHubTests.cpp
         Tests/RedSquirrelOneDefinitionTests.cpp
+        Tests/RedSquirrelUiStartsReportTests.cpp
         Tests/RedSquirrelRequestQueueTests.cpp
         Tests/RedSquirrelSessionLinksTests.cpp
         Tests/RedSquirrelRulesTests.cpp
