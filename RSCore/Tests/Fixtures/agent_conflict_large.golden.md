@@ -3,7 +3,8 @@
 Goal: Resolve every conflicting region so the file builds and keeps both intents; where both cannot be kept, say so and pick the safer side. Everything you need is below; answer in one pass and do not ask for files.
 
 Repository: demo · branch story/1145-axis-limits · base master @ def5678 · abc1234
-Size: Large · ≈367 tokens
+Where: module `src`
+Size: Large · ≈372 tokens
 
 ## Answer format
 

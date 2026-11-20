@@ -3,7 +3,8 @@
 Goal: Review this pull request against its story and the team's rules. Everything you need is below; answer in one pass and do not ask for files.
 
 Repository: demo · branch story/1145-axis-limits · base master @ def5678 · abc1234
-Size: Large · ≈745 tokens
+Where: module `src`
+Size: Large · ≈767 tokens
 
 ## Answer format
 
@@ -119,14 +120,17 @@ int Clamp(int value)
 }
 ```
 
-#### callee Scale::Apply — src/Types.h:1
+### Whole changed files (after the change)
 
-`Scale::Apply` src/Types.h:1-4:
-```cpp
-struct Scale
+#### src/Axis.cpp
+
+```
+int Axis::Move(int target, int speed)
 {
-	int value;
-};
+	Scale scale;
+	int limited = Clamp(target);
+	return (limited * speed);
+}
 ```
 
 ## C7 Tests reaching the change

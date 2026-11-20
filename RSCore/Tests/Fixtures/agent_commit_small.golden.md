@@ -3,7 +3,8 @@
 Goal: Review this commit: what it changes, whether the message matches, and what is wrong or missing. Everything you need is below; answer in one pass and do not ask for files.
 
 Repository: demo · branch story/1145-axis-limits · base master @ def5678 · abc1234
-Size: Small · ≈298 tokens
+Where: module `src`
+Size: Small · ≈303 tokens
 
 ## Answer format
 

@@ -3,7 +3,8 @@
 Goal: Review this pull request against its story and the team's rules. Everything you need is below; answer in one pass and do not ask for files.
 
 Repository: demo · branch story/1145-axis-limits · base master · abc1234
-Size: Small · ≈611 tokens
+Where: module `src`
+Size: Small · ≈616 tokens
 
 ## Answer format
 
