@@ -496,7 +496,33 @@ TEST(AgentPacketKinds, TestGoalAsksForTestsAndNamesTheChangedFunctionsNoTestReac
 	EXPECT_NE(testing.find("Suggested test cases"), std::string::npos);
 	EXPECT_NE(testing.find("Missing tests, one per line"), std::string::npos);
 	EXPECT_EQ(reviewing.find("Suggested test cases"), std::string::npos);
-	EXPECT_NE(reviewing.find("Verdict: approve"), std::string::npos);
+	EXPECT_NE(reviewing.find("Verdict only on what is shown"), std::string::npos);
+}
+
+TEST(AgentPacketKinds, PrWithoutAStoryHasNoStoryCheckNoStorySectionAndSaysSoOnce)
+{
+	AgentSources sources = MakeSources();
+	const auto inner = sources.prInput;
+	sources.prInput = [inner](const std::string& branch, const std::string& notes)
+	{
+		std::optional<AgentPrInput> input = inner(branch, notes);
+		if (input)
+			input->story = AgentPrStory();
+		return input;
+	};
+	const std::string text = BuildAgentContext(sources, AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Large).markdown;
+	EXPECT_EQ(text.find("Story check"), std::string::npos);
+	EXPECT_EQ(text.find(" Story\n"), std::string::npos);
+	const std::size_t first = text.find("No story linked");
+	ASSERT_NE(first, std::string::npos);
+	EXPECT_EQ(text.find("No story linked", first + 1), std::string::npos);
+}
+
+TEST(AgentPacketKinds, FindingPacketHoldsTheWholeEnclosingFunction)
+{
+	const std::string text = BuildAgentContext(MakeSources(), AgentKind::Finding, TargetFor(AgentKind::Finding), AgentDepth::Small).markdown;
+	EXPECT_NE(text.find("In `Axis::Move`"), std::string::npos);
+	EXPECT_NE(text.find("return (limited * speed);"), std::string::npos);
 }
 
 TEST(AgentPacketKinds, StableOrderPutsTheMostConfidentFirstThenNameFileAndLine)

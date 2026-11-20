@@ -229,10 +229,10 @@ TEST(AgentContext, FindingSmallHasRuleSourceAndLinesLargeAddsFunctionAndSimilar)
 	EXPECT_TRUE(Has(small.markdown, "Style guide \xC2\xA7" "3.2"));
 	EXPECT_TRUE(Has(small.markdown, "G-THR-01"));
 	EXPECT_TRUE(Has(small.markdown, "int limited = Clamp(target);"));
-	EXPECT_FALSE(Has(small.markdown, "whole function Axis::Move"));
+	EXPECT_TRUE(Has(small.markdown, "In `Axis::Move`"));
 	EXPECT_FALSE(Has(small.markdown, "similar src/Drive.cpp:2"));
 	const AgentContext large = BuildAgentContext(MakeSources(), AgentKind::Finding, target, AgentDepth::Large);
-	EXPECT_TRUE(Has(large.markdown, "whole function Axis::Move"));
+	EXPECT_TRUE(Has(large.markdown, "In `Axis::Move`"));
 	EXPECT_TRUE(Has(large.markdown, "similar src/Drive.cpp:2"));
 	EXPECT_FALSE(BuildAgentContext(MakeSources(), AgentKind::Finding, AgentTarget(), AgentDepth::Small).error.empty());
 }

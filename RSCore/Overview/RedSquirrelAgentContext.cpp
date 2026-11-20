@@ -544,14 +544,15 @@ namespace redsquirrel
 				const int last = (std::max)(finding.endLine, finding.line);
 				const std::vector<std::string>& lines = LinesOf(finding.path);
 				std::string where = "Finding: " + finding.message + "\n\n" + Where(finding.path, finding.line) + (last > finding.line ? "-" + std::to_string(last) : std::string()) + "\n";
-				if (!lines.empty())
-					where += Fence(Slice(lines, finding.line - 2, last + 2, 40));
+				// The whole function around the finding; 30 lines around it when no function is known.
+				const std::optional<ContextFunction> function = sources.enclosing ? sources.enclosing(finding.path, finding.line) : std::nullopt;
+				if (!lines.empty() && function && function->end >= function->start && function->start > 0)
+					where += "In `" + function->name + "`, " + Where(finding.path, function->start) + "-" + std::to_string(function->end) + ":\n\n" + Fence(Slice(lines, function->start, function->end, 150));
+				else if (!lines.empty())
+					where += Fence(Slice(lines, finding.line - 15, last + 15, 60));
 				Add(ContextGroup::Changed, "the lines", finding.path, finding.line, where);
 				if (!Large())
 					return;
-				if (const std::optional<ContextFunction> function = sources.enclosing ? sources.enclosing(finding.path, finding.line) : std::nullopt)
-					Add(ContextGroup::Changed, "whole function " + function->name, finding.path, function->start,
-						Where(finding.path, function->start) + "-" + std::to_string(function->end) + ":\n" + Fence(Slice(lines, function->start, function->end, 150)));
 				int similar = 0;
 				for (std::size_t index = 1; index < target.findings.size(); ++index)
 				{
@@ -810,12 +811,24 @@ namespace redsquirrel
 				"Gaps: what this packet did not contain that you needed, at most 3 lines, or \"none\".\n";
 		}
 
-		std::string Envelope(AgentKind kind, const std::string& subject, const AgentOrigin& origin, AgentDepth depth, int tokens, const std::string& placeLine = std::string(), bool branchOnly = false, bool testGoal = false)
+		std::string PrAnswerFormat(bool partial, bool noStory)
+		{
+			std::string text = noStory ? "No story linked.\n" : "";
+			int number = 1;
+			text += std::to_string(number++) + ". Findings, one per line: file:line \xC2\xB7 severity (high/medium/low) \xC2\xB7 problem \xC2\xB7 suggested fix.\n";
+			if (!noStory)
+				text += std::to_string(number++) + ". Story check: each acceptance criterion \xE2\x86\x92 met / not met / unclear, with file:line.\n";
+			text += std::to_string(number++) + ". Missing tests.\n";
+			text += std::to_string(number) + (partial ? ". Verdict only on what is shown; list what is missing under Gaps.\n" : ". Verdict: approve / approve with comments / changes needed.\n");
+			return text + "Gaps: what this packet did not contain that you needed, at most 3 lines, or \"none\".\n";
+		}
+
+		std::string Envelope(AgentKind kind, const std::string& subject, const AgentOrigin& origin, AgentDepth depth, int tokens, const std::string& placeLine = std::string(), bool branchOnly = false, bool testGoal = false, bool partial = false, bool noStory = false)
 		{
 			const auto orElse = [](const std::string& value, const char* none) { return (value.empty() ? std::string(none) : value); };
 			const std::string goal = (testGoal ? std::string("Write the tests this change is missing, from the tests that already reach it and the suggested cases. Everything you need is below; answer in one pass and do not ask for files.") : GoalLine(kind, branchOnly));
 			const std::string title = (testGoal ? "Test " + subject : TaskTitle(kind, subject));
-			const std::string format = (testGoal ? std::string(TestAnswerFormat()) : std::string(AnswerFormatText(kind)));
+			const std::string format = (testGoal ? std::string(TestAnswerFormat()) : (kind == AgentKind::Pr ? PrAnswerFormat(partial, noStory) : std::string(AnswerFormatText(kind))));
 			return "# " + title + "\n\nGoal: " + goal + "\n\nRepository: " + orElse(origin.repository, "?") + " \xC2\xB7 branch " + orElse(origin.branch, "?")
 				+ " \xC2\xB7 base " + orElse(origin.base, "-") + (origin.baseSha.empty() ? std::string() : " @ " + origin.baseSha) + " \xC2\xB7 " + orElse(origin.commit, "?") + (placeLine.empty() ? std::string() : "\n" + placeLine) + "\nSize: " + (depth == AgentDepth::Large ? "Large" : "Small")
 				+ " \xC2\xB7 \xE2\x89\x88" + std::to_string(tokens) + " tokens\n\n## Answer format\n\n" + format + "\n";
@@ -1167,13 +1180,14 @@ namespace redsquirrel
 			result.notIncluded = body.notIncluded;
 			result.title = (target.goal == AgentGoal::Test ? "Test " + origin.branch : "Review " + origin.branch + " against its story");
 			const std::string closing = SmallNote(kind, depth);
+			const bool partial = (depth == AgentDepth::Small || !body.notIncluded.empty());
 			std::vector<std::string> changedPaths;
 			for (const ContextChangedFile& file : input->files)
 				changedPaths.push_back(file.relPath);
 			const std::string placeLine = AgentPlaceLine(sources, changedPaths);
-			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, 0, placeLine, !input->hasPullRequest, target.goal == AgentGoal::Test) + body.markdown + closing, sources.rootPath);
+			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, 0, placeLine, !input->hasPullRequest, target.goal == AgentGoal::Test, partial, input->story.id == 0) + body.markdown + closing, sources.rootPath);
 			result.tokens = EstimateTokens(result.markdown);
-			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, result.tokens, placeLine, !input->hasPullRequest, target.goal == AgentGoal::Test) + body.markdown + closing, sources.rootPath);
+			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, result.tokens, placeLine, !input->hasPullRequest, target.goal == AgentGoal::Test, partial, input->story.id == 0) + body.markdown + closing, sources.rootPath);
 			result.tokens = EstimateTokens(result.markdown);
 			return result;
 		}

@@ -155,7 +155,8 @@ namespace redsquirrel
 		AgentPrStory story = input.story;
 		story.description = cappedPart("story description", story.description, 6000);
 		story.acceptance = cappedPart("story acceptance criteria", story.acceptance, 6000);
-		sections.push_back({ "Story", AgentPrStoryText(story, share + 64) });
+		if (story.id != 0)
+			sections.push_back({ "Story", AgentPrStoryText(story, share + 64) });
 
 		// Pull request
 		{
