@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <thread>
 
 #include "RSCore.h"
 #include "RedSquirrelAppSettings.h"
@@ -89,6 +90,41 @@ namespace
 		}
 		EXPECT_GT(checked, 0);
 	}
+}
+
+TEST(RedSquirrelUserData, OpeningAnotherFolderSavesTheOpenOneFirstAndLoadsTheNew)
+{
+	const std::filesystem::path first = TestFolder("open_first");
+	const std::filesystem::path second = TestFolder("open_second");
+	UserDataStore store;
+	store.Open(first);
+	store.Put("settings", SampleOf("settings"));
+	ASSERT_TRUE(store.Dirty());
+	store.Open(second);
+	EXPECT_EQ(store.Folder(), second);
+	EXPECT_TRUE(std::filesystem::exists(first / "settings.json") || std::filesystem::exists(first / UserDataAreas().front().file));
+	EXPECT_NE(store.Get("settings"), store.ForWriting("settings", SampleOf("settings")));   // the second folder starts empty
+	UserDataStore reread;
+	reread.Open(first);
+	EXPECT_EQ(reread.Get("settings"), reread.ForWriting("settings", SampleOf("settings")));
+}
+
+TEST(RedSquirrelUserData, AutosavesRunOnOneOwnerThreadAndEachLands)
+{
+	const std::filesystem::path folder = TestFolder("autosave");
+	UserDataStore store;
+	store.Open(folder);
+	for (int round = 0; round < 3; ++round)
+	{
+		store.Put("settings", { { "settings", { { "companion", "pill" + std::to_string(round) } } } });
+		store.SaveIfDue(std::chrono::seconds(0));
+		for (int waited = 0; store.Dirty() && waited < 5000; ++waited)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		EXPECT_FALSE(store.Dirty()) << "round " << round;
+	}
+	UserDataStore reread;
+	reread.Open(folder);
+	EXPECT_EQ(reread.Get("settings"), store.ForWriting("settings", store.Get("settings")));
 }
 
 TEST(RedSquirrelUserData, EachAreaComesBackAsWritten)

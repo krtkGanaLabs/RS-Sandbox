@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -82,15 +83,17 @@ namespace redsquirrel
 		nlohmann::json ForWriting(const std::string& area, nlohmann::json document) const;
 
 	private:
-		bool SaveLocked(const std::string& area);   // Open only: both mutexes held
+		void SaverLoop();   // the owner thread of the autosave: waits for a request, then SaveAll
 		bool SaveArea(const std::string& area);     // copies under `mutex`, writes without it; call with writeMutex held
 		nlohmann::json WritableLocked(const std::string& area, nlohmann::json document) const;
 		nlohmann::json Scrubbed(nlohmann::json value) const;
 
 		mutable std::mutex mutex;
 		std::mutex writeMutex;   // one writer at a time; taken before `mutex`
-		std::thread saver;       // the autosave of SaveIfDue
-		std::atomic<bool> saverDone{ true };
+		std::thread saver;       // one owner thread for every autosave of SaveIfDue; started by the first one
+		std::condition_variable saverWake;   // with `mutex`
+		bool saveRequested = false;          // under `mutex`
+		bool saverStopping = false;          // under `mutex`
 		std::filesystem::path folder;
 		std::map<std::string, nlohmann::json> documents;
 		std::set<std::string> dirty;

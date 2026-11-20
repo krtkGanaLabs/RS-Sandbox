@@ -179,6 +179,11 @@ namespace redsquirrel
 
 	UserDataStore::~UserDataStore()
 	{
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			saverStopping = true;
+		}
+		saverWake.notify_all();
 		if (saver.joinable())
 			saver.join();
 		SaveAll();
@@ -188,24 +193,32 @@ namespace redsquirrel
 	{
 		AssertNotUiThread("file");
 		std::lock_guard<std::mutex> writing(writeMutex);   // always before `mutex`: a background save may be writing
-		std::lock_guard<std::mutex> lock(mutex);
-		if (where == folder)
-			return;
-		for (const std::string& area : std::set<std::string>(dirty))
-			SaveLocked(area);
-		folder = where;
-		documents.clear();
-		dirty.clear();
+		std::set<std::string> unsaved;
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			if (where == folder)
+				return;
+			unsaved = dirty;
+		}
+		// The files are touched with `writeMutex` only: `mutex` is taken just to read or swap the state, so a Get never waits for the disk.
+		for (const std::string& area : unsaved)
+			SaveArea(area);   // into the folder that is open now
 		std::error_code error;
-		std::filesystem::create_directories(folder, error);
+		std::filesystem::create_directories(where, error);
+		std::map<std::string, Json> loadedDocuments;
+		std::set<std::string> unwritten;
 		for (const UserDataArea& area : UserDataAreas())
 		{
-			std::optional<Json> loaded = ReadJsonWithBackup(folder / area.file);
-			documents[area.name] = loaded && loaded->is_object() ? *loaded : Json::object();
-			if (!std::filesystem::exists(folder / area.file, error))
-				dirty.insert(area.name);   // every area has its file from the first save on, empty ones too
+			std::optional<Json> loaded = ReadJsonWithBackup(where / area.file);
+			loadedDocuments[area.name] = loaded && loaded->is_object() ? *loaded : Json::object();
+			if (!std::filesystem::exists(where / area.file, error))
+				unwritten.insert(area.name);   // every area has its file from the first save on, empty ones too
 		}
-		WriteSchemaFolder(folder / "schema");
+		WriteSchemaFolder(where / "schema");
+		std::lock_guard<std::mutex> lock(mutex);
+		folder = where;
+		documents = std::move(loadedDocuments);
+		dirty = std::move(unwritten);
 	}
 
 	bool UserDataStore::IsOpen() const
@@ -306,20 +319,31 @@ namespace redsquirrel
 			std::lock_guard<std::mutex> lock(mutex);
 			if (dirty.empty() || now - lastTry < every)
 				return;
-			if (saver.joinable())
-			{
-				if (!saverDone.load())
-					return;   // the last autosave is still writing
-				saver.join();
-			}
+			if (saveRequested)
+				return;   // the last autosave has not finished
 			lastTry = now;
-			saverDone = false;
-			// The write (a flush to the disk, a virus scanner on Windows) must not stall a frame: it runs on its own thread.
-			saver = std::thread([this]
+			saveRequested = true;
+			// The write (a flush to the disk, a virus scanner on Windows) must not stall a frame: the owner thread does it.
+			if (!saver.joinable() && !saverStopping)
+				saver = std::thread([this] { SaverLoop(); });
+		}
+		saverWake.notify_one();
+	}
+
+	void UserDataStore::SaverLoop()
+	{
+		SetThreadRoleName("user data saver");
+		for (;;)
+		{
 			{
-				SaveAll();
-				saverDone = true;
-			});
+				std::unique_lock<std::mutex> lock(mutex);
+				saverWake.wait(lock, [this] { return (saveRequested || saverStopping); });
+				if (!saveRequested)
+					return;   // stopping, nothing asked for
+			}
+			SaveAll();
+			std::lock_guard<std::mutex> lock(mutex);
+			saveRequested = false;
 		}
 	}
 
@@ -370,22 +394,6 @@ namespace redsquirrel
 		const auto document = documents.find(area);
 		if (document == documents.end() ? snapshot.empty() : document->second == snapshot)
 			dirty.erase(area);
-		savedAt = std::chrono::steady_clock::now();
-		return true;
-	}
-
-	bool UserDataStore::SaveLocked(const std::string& area)
-	{
-		const UserDataArea* found = FindUserDataArea(area);
-		if (found == nullptr || folder.empty())
-			return false;
-		const auto document = documents.find(area);
-		const Json written = WritableLocked(area, document != documents.end() ? document->second : Json::object());
-		std::string error;
-		const ActionQuietScope housekeeping;   // a save of the app's own data: kept in the action log at detail level
-		if (!WriteFileAtomic(folder / found->file, written.dump(1, '\t'), error))
-			return false;
-		dirty.erase(area);
 		savedAt = std::chrono::steady_clock::now();
 		return true;
 	}
