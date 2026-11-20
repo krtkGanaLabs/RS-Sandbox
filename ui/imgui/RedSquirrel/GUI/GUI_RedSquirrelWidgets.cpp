@@ -364,6 +364,18 @@ namespace redsquirrel
 		return true;
 	}
 
+	bool LoadingPlaceholder(const RedSquirrelTheme& theme, int lines)
+	{
+		if (!theme.Crisp())
+			return false;
+		// Bars of uneven length read as lines of text that are on their way.
+		static constexpr float shares[] = { 1.0f, 0.86f, 0.72f, 0.92f, 0.64f };
+		const float width = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(520.0f));
+		for (int line = 0; line < lines; ++line)
+			Skeleton(theme, width * shares[line % 5]);
+		return true;
+	}
+
 	bool ChipButton(const RedSquirrelTheme& theme, const char* label, float width)
 	{
 		PillStyle style = TintedPill(theme, Token::TextSecondary, 0.0f);
@@ -804,6 +816,35 @@ namespace redsquirrel
 	}
 	bool StatusChip(const RedSquirrelTheme& theme, const char* label, Token tone)
 	{
+		if (theme.Crisp())
+		{
+			// A state reads as a dot in its tone and plain words, not as one more filled pill; it is still a button,
+			// and a quiet fill fades in under the mouse to say so.
+			const Metrics& metrics = theme.metrics;
+			const char* end = ImGui::FindRenderedTextEnd(label);
+			const ImVec2 textSize = ImGui::CalcTextSize(label, end);
+			const float height = ImGui::GetFrameHeight();
+			const float dot = metrics.Scaled(7.0f);
+			const float pad = metrics.Space(2);
+			const float width = pad + dot + metrics.Space(2) + textSize.x + pad;
+			const ImVec2 min = ImGui::GetCursorScreenPos();
+			const ImVec2 max(min.x + width, min.y + height);
+			const bool clicked = ImGui::InvisibleButton(label, ImVec2(width, height));
+			const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+			const float hoverAmount = HoverAmount(theme, hovered);
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			if (hoverAmount > 0.0f)
+			{
+				Rgba fill = theme.Get(Token::Surface2);
+				fill.alpha *= hoverAmount;
+				drawList->AddRectFilled(min, max, ToU32(fill), metrics.Scaled(metrics.radiusSmall));
+			}
+			drawList->AddCircleFilled(ImVec2(min.x + pad + dot * 0.5f, (min.y + max.y) * 0.5f), dot * 0.5f, ToU32(theme.Get(tone)));
+			DrawLoggedText(drawList, ImVec2(min.x + pad + dot + metrics.Space(2), min.y + (height - textSize.y) * 0.5f), ToU32(theme.Get(Token::Text)), label, end);
+			if (hovered)
+				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+			return clicked;
+		}
 		PillStyle style = TintedPill(theme, tone, 0.18f);
 		style.surface = Token::Surface1;
 		style.hoverLift = 0.1f;

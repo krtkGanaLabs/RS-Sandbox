@@ -782,7 +782,17 @@ namespace redsquirrel
 			if (lineEnd == nullptr)
 				lineEnd = end;
 			const std::string line(text, lineEnd);
-			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(LineTone(line))));
+			const Token tone = LineTone(line);
+			if (theme.Crisp() && (tone == Token::Success || tone == Token::Error || tone == Token::Info))
+			{
+				// The crisp look tints the whole line, so an added and a removed line differ by more than the colour of their letters.
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				const Rgba tint = tone == Token::Success ? theme.Get(Token::DiffAdd) : tone == Token::Error ? theme.Get(Token::DiffRemove)
+					: Mix(theme.Get(Token::Surface1), theme.Get(Token::Info), 0.14f);
+				ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x - theme.metrics.Space(1), at.y),
+					ImVec2(at.x + ImGui::GetContentRegionAvail().x, at.y + ImGui::GetTextLineHeightWithSpacing()), ToU32(tint));
+			}
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tone)));
 			ImGui::TextUnformatted(line.empty() ? " " : line.c_str());
 			ImGui::PopStyleColor();
 			text = lineEnd + 1;

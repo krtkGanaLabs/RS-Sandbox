@@ -1378,7 +1378,8 @@ namespace redsquirrel
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", message.c_str());
 		if (explaining)
 		{
-			TextDisabledWrapped("Reading the callers...");
+			if (!LoadingPlaceholder(theme))
+				TextDisabledWrapped("Reading the callers...");
 			return;
 		}
 		ImGui::TextWrapped("%s", explained.summary.c_str());

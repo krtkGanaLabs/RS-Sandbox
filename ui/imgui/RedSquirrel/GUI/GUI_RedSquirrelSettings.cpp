@@ -1619,6 +1619,8 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		appearance.followHostAccent = FlagOr(saved, "follow_host_accent", appearance.followHostAccent);
 		appearance.showMascot = FlagOr(saved, "show_mascot", appearance.showMascot);
 		appearance.reduceMotion = FlagOr(saved, "reduce_motion", appearance.reduceMotion);
+		if (const auto look = saved.values.find("look"); look != saved.values.end())
+			appearance.crispLook = (look->second == "crisp");
 		appearance.placeColours = FlagOr(saved, "place_colours", appearance.placeColours);
 		appearance.lightTheme = FlagOr(saved, "light_theme", appearance.lightTheme);
 	}
@@ -1631,6 +1633,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			{ "follow_host_accent", Flag(appearance.followHostAccent) },
 			{ "show_mascot", Flag(appearance.showMascot) },
 			{ "reduce_motion", Flag(appearance.reduceMotion) },
+			{ "look", appearance.crispLook ? "crisp" : "classic" },
 			{ "place_colours", Flag(appearance.placeColours) },
 			{ "light_theme", Flag(appearance.lightTheme) } });
 		std::ofstream file(appearanceFile, std::ios::trunc);
@@ -1975,6 +1978,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		changed |= SwitchRow(theme, "##motion", "Reduce motion", "The squirrel and the capsules keep still; nothing glides.", &appearance.reduceMotion);
 		changed |= SwitchRow(theme, "##placeColours", "A colour for each place", "Atlas teal, PR violet, Memory amber, Chains teal; Home and the chat keep "
 			"the squirrel's copper. Off: copper everywhere.", &appearance.placeColours);
+		changed |= SwitchRow(theme, "##look", "Crisp look", "One accent in every place, flat cards and a hover that fades in. Off is the classic look.", &appearance.crispLook);
 		if (changed)
 			SaveAppearance();
 	}

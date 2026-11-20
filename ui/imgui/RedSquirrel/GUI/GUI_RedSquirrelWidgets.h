@@ -168,6 +168,10 @@ namespace redsquirrel
 	// A short confirmation at the bottom right of the window, over everything: rises in, stays, fades out. `age` is
 	// the seconds since it was triggered; call it every frame. False once it is over (nothing drawn).
 	bool Toast(const RedSquirrelTheme& theme, const char* text, float age, float life = 2.0f);
+	// Where a panel would say "Reading ..." while it waits: in the crisp look a few placeholder bars, and true; in the
+	// classic look nothing, and false, so the caller writes its sentence as before:
+	//   if (!LoadingPlaceholder(theme)) TextDisabledWrapped("Reading the callers...");
+	bool LoadingPlaceholder(const RedSquirrelTheme& theme, int lines = 3);
 
 	// A small button on the grid, in place of ImGui::SmallButton (which is only as tall as the text): a neutral chip.
 	bool ChipButton(const RedSquirrelTheme& theme, const char* label, float width = 0.0f);

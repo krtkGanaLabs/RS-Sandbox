@@ -494,7 +494,8 @@ namespace redsquirrel
 
 		if (tab.loading)
 		{
-			TextColoredWrapped(muted, "Loading...");
+			if (!LoadingPlaceholder(theme, 5))
+				TextColoredWrapped(muted, "Loading...");
 			return;
 		}
 		if (tab.detailSkipped && !tab.detailPending)
@@ -1319,7 +1320,10 @@ namespace redsquirrel
 		PageHeader(theme, ICON_FA_FOLDER_OPEN, (tab.relPath.empty() || tab.relPath == "." ? std::string("Repository") : FileName(tab.relPath)).c_str(),
 			"What this folder holds: its sub-folders, findings, main classes and biggest files.");
 		if (tab.loading)
-			TextColoredWrapped(muted, "Reading the folder...");
+		{
+			if (!LoadingPlaceholder(theme))
+				TextColoredWrapped(muted, "Reading the folder...");
+		}
 		else if (!tab.error.empty())
 			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", tab.error.c_str());
 		else

@@ -499,7 +499,7 @@ namespace redsquirrel
 				pageHistory.pop_back();
 			}
 		}
-		if (!any)
+		if (!any && (ready || !LoadingPlaceholder(theme)))
 			TextDisabledWrapped(ready ? "No branch of your own with commits yet: make one and commit." : "Reading your branches...");
 	}
 
