@@ -221,21 +221,22 @@ namespace redsquirrel
 		return out;
 	}
 
+	// The files are written on the UiBackground worker (folders, the atomic write, .git/info/exclude): never in the frame of the click.
+	// The notice says "Writing ..." until the result comes back.
 	void GUI_RedSquirrelPrStudio::Deliver(const std::string& branch, int prId, bool promptFile, bool contextFile)
 	{
-		std::string problem;
 		const std::string id = packet.value("id", PacketId(prId, branch));
-		const std::vector<std::filesystem::path> written = DeliverFiles(root, id, PacketTextNow(), promptFile, contextFile, problem);
-		if (written.empty())
+		notice = "Writing the packet ...";
+		UiBackground::Instance().Post([this, folder = root, id, text = PacketTextNow(), promptFile, contextFile]
 		{
-			notice = problem.empty() ? "Nothing was written." : problem;
-			return;
-		}
-		notice.clear();
-		for (const std::filesystem::path& file : written)
-			notice += (notice.empty() ? "" : "\n") + std::string("Wrote ") + ToUtf8(file);
-		if (promptFile)
-			notice += problem.empty() ? "\nAdded to .git/info/exclude, so git does not list it." : "\n" + problem;
+			std::string problem;
+			const std::vector<std::filesystem::path> written = DeliverFiles(folder, id, text, promptFile, contextFile, problem);
+			UiBackground::Instance().ToUi([this, folder, notice = DeliverNotice(written, problem, promptFile)]
+			{
+				if (folder == root)   // another repository meanwhile: its notice is not this one's
+					this->notice = notice;
+			});
+		});
 	}
 
 	std::string GUI_RedSquirrelPrStudio::SelectFlow(const std::string& name)

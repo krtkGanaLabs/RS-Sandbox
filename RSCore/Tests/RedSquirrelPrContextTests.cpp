@@ -342,3 +342,12 @@ TEST(PrContext, StopsAtTheTimeLimitWithAPartialResult)
 	EXPECT_FALSE(all.partial);
 	EXPECT_EQ(all.filesRead, 3);
 }
+
+TEST(RedSquirrelPrContext, TheDeliveryNoticeNamesEachFileAndTheExcludeOutcome)
+{
+	EXPECT_EQ(DeliverNotice({}, "", false), "Nothing was written.");
+	EXPECT_EQ(DeliverNotice({}, "disk full", true), "disk full");
+	EXPECT_EQ(DeliverNotice({ "a.md" }, "", false), "Wrote a.md");
+	EXPECT_EQ(DeliverNotice({ "a.md", "b.md" }, "", true), "Wrote a.md\nWrote b.md\nAdded to .git/info/exclude, so git does not list it.");
+	EXPECT_EQ(DeliverNotice({ "a.md" }, "No .git folder here", true), "Wrote a.md\nNo .git folder here");
+}

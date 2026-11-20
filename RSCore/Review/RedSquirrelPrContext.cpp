@@ -958,6 +958,18 @@ namespace redsquirrel
 		return written;
 	}
 
+	std::string DeliverNotice(const std::vector<std::filesystem::path>& written, const std::string& problem, bool promptFile)
+	{
+		if (written.empty())
+			return (problem.empty() ? std::string("Nothing was written.") : problem);
+		std::string notice;
+		for (const std::filesystem::path& file : written)
+			notice += (notice.empty() ? "" : "\n") + std::string("Wrote ") + file.string();
+		if (promptFile)
+			notice += problem.empty() ? "\nAdded to .git/info/exclude, so git does not list it." : "\n" + problem;
+		return notice;
+	}
+
 	bool IsFlowXml(const std::string& relPath, const std::string& patch)
 	{
 		if (relPath.size() < 4 || relPath.compare(relPath.size() - 4, 4, ".xml") != 0)

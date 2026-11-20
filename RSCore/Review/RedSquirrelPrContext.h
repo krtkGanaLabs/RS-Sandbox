@@ -179,6 +179,9 @@ namespace redsquirrel
 	// Writes the packet to the files asked for (identical content); returns the paths written, or empty with the reason.
 	std::vector<std::filesystem::path> DeliverFiles(const std::filesystem::path& repoRoot, const std::string& id, const std::string& packetText,
 		bool promptFile, bool contextFile, std::string& error);
+	// What the person is told after DeliverFiles: "Wrote <path>" per file, and for a prompt file that it was added to .git/info/exclude
+	// or the problem that kept it from being hidden. Empty `written`: the problem, or "Nothing was written.".
+	std::string DeliverNotice(const std::vector<std::filesystem::path>& written, const std::string& problem, bool promptFile);
 
 	// The diff hunks of every file as Markdown, for the Changes card.
 	std::string ChangesMarkdown(const std::vector<ContextChangedFile>& files);
