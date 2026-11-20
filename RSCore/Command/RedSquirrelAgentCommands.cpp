@@ -162,6 +162,20 @@ namespace redsquirrel
 				return std::nullopt;
 			return ContextSymbol{ found->name, found->relPath, found->line, found->detail };
 		};
+		agent.index.includesOf = [graph, repositoryId](const std::string& relPath)
+		{
+			std::vector<std::string> names;
+			for (const GraphRow& row : graph->IncludesOf(repositoryId, relPath, 40))
+				names.push_back(row.relPath.empty() ? row.name : row.relPath);
+			return names;
+		};
+		agent.index.includedBy = [graph, repositoryId](const std::string& relPath)
+		{
+			std::vector<std::string> names;
+			for (const GraphRow& row : graph->IncludedBy(repositoryId, relPath, 40))
+				names.push_back(row.relPath.empty() ? row.name : row.relPath);
+			return names;
+		};
 		agent.index.outline = [database, repositoryId](const std::string& relPath)
 		{
 			std::vector<ContextOutlineEntry> entries;

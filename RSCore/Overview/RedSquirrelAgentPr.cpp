@@ -250,6 +250,37 @@ namespace redsquirrel
 				sections.push_back({ "File outlines", cappedPart("file outlines", text, 12000) + "\n" });
 		}
 
+		// Includes and included-by of every changed file, names only, capped.
+		if (index.includesOf || index.includedBy)
+		{
+			std::string text;
+			const std::size_t nameLimit = (large ? 12 : 5);
+			const auto listed = [&](const char* label, const std::vector<std::string>& names)
+			{
+				std::vector<std::string> visible;
+				for (const std::string& name : names)
+					if (!LooksLikeSecretFile(name))
+						visible.push_back(name);
+				if (visible.empty())
+					return std::string();
+				std::string line = std::string("  - ") + label + ": ";
+				for (std::size_t at = 0; at < visible.size() && at < nameLimit; ++at)
+					line += (at == 0 ? "`" : ", `") + visible[at] + "`";
+				if (visible.size() > nameLimit)
+					line += " and " + std::to_string(visible.size() - nameLimit) + " more";
+				return line + "\n";
+			};
+			for (const ContextChangedFile& file : readable)
+			{
+				const std::string includes = (index.includesOf ? listed("includes", index.includesOf(file.relPath)) : std::string());
+				const std::string includedBy = (index.includedBy ? listed("included by", index.includedBy(file.relPath)) : std::string());
+				if (!includes.empty() || !includedBy.empty())
+					text += "- `" + file.relPath + "`\n" + includes + includedBy;
+			}
+			if (!text.empty())
+				sections.push_back({ "Includes", cappedPart("includes", text, 6000) + "\n" });
+		}
+
 		// Fixed sections measured first, so the diff gets what is left of the budget.
 		std::string fixed;
 		for (const Section& section : sections)

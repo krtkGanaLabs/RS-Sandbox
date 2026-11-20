@@ -471,6 +471,17 @@ TEST(AgentPacketKinds, LargePrPacketHoldsTheWholeChangedFileAndSmallDoesNot)
 	EXPECT_NE(large.find("int limited = Clamp(target);"), std::string::npos);
 }
 
+TEST(AgentPacketKinds, PrPacketNamesWhatTheChangedFilesIncludeAndWhoIncludesThem)
+{
+	AgentSources sources = MakeSources();
+	sources.index.includesOf = [](const std::string& relPath) { return (relPath == "src/Axis.cpp" ? std::vector<std::string>{ "src/Axis.h", "secrets/api.key" } : std::vector<std::string>()); };
+	sources.index.includedBy = [](const std::string& relPath) { return (relPath == "src/Axis.cpp" ? std::vector<std::string>{ "src/Main.cpp" } : std::vector<std::string>()); };
+	const std::string text = BuildAgentContext(sources, AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Small).markdown;
+	EXPECT_NE(text.find("includes: `src/Axis.h`"), std::string::npos);
+	EXPECT_NE(text.find("included by: `src/Main.cpp`"), std::string::npos);
+	EXPECT_EQ(text.find("api.key"), std::string::npos);
+}
+
 TEST(AgentPacketKinds, StableOrderPutsTheMostConfidentFirstThenNameFileAndLine)
 {
 	ContextIndex index = MakeSources(true).index;

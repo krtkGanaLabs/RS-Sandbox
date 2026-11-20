@@ -69,6 +69,8 @@ namespace redsquirrel
 		std::function<std::vector<std::string>(const std::string&)> family;             // lines: "bases: A, B", "overrides: X::f at path:12"
 		std::function<std::vector<std::string>(const std::string&)> recentCommits;      // by file: "abc1234 subject"
 		std::function<std::vector<ContextOutlineEntry>(const std::string&)> outline;    // the classes, methods and functions of a file, from the index
+		std::function<std::vector<std::string>(const std::string&)> includesOf;         // files a file includes, names only
+		std::function<std::vector<std::string>(const std::string&)> includedBy;         // files that include a file, names only
 		std::function<std::vector<std::string>()> listFiles;                            // every indexed source file, for name-only hits
 	};
 
