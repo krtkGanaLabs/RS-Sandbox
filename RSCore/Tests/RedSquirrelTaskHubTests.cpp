@@ -630,6 +630,26 @@ TEST(TaskHubParkScope, OffAWorkerThreadItDoesNothing)
 	EXPECT_EQ(hub.LiveWorkerCount(), 0);
 }
 
+TEST(TaskHub, ShutdownNamesEveryJoinedWorkerWithItsTime)
+{
+	TaskHub hub(Threads(2));
+	std::atomic<int> started{ 0 };
+	for (int index = 0; index < 2; ++index)
+		hub.Submit("job", TaskKind::Git, [&](TaskContext& context)
+		{
+			++started;
+			while (!context.Cancelled())
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		});
+	ASSERT_TRUE(WaitUntil([&] { return (started.load() >= 1); }));
+	const int workersBefore = hub.LiveWorkerCount();
+	hub.Shutdown();
+	const std::vector<std::string> joins = hub.LastShutdownJoins();
+	EXPECT_EQ(static_cast<int>(joins.size()), workersBefore);
+	for (const std::string& line : joins)
+		EXPECT_NE(line.find(" ms"), std::string::npos) << line;
+}
+
 TEST(TaskHub, ShutdownJoinsTheWorkersAndMayBeCalledAgain)
 {
 	TaskHub hub(Threads(2));

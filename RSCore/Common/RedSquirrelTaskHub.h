@@ -126,6 +126,8 @@ namespace redsquirrel
 		~TaskHub();
 		// Cancels what runs, refuses new jobs and joins every worker. The app calls it before statics are destroyed; safe to call again.
 		void Shutdown();
+		// One line per worker the last Shutdown joined ("task worker 3 joined after 12 ms"); the same lines go to the log. For tests and the exit log.
+		std::vector<std::string> LastShutdownJoins() const;
 		TaskHub(const TaskHub&) = delete;
 		TaskHub& operator=(const TaskHub&) = delete;
 
@@ -221,6 +223,7 @@ namespace redsquirrel
 		std::map<TaskId, std::shared_ptr<Entry>> active;
 		std::deque<std::shared_ptr<Entry>> queue;
 		std::deque<TaskInfo> history;
+		std::vector<std::string> shutdownJoins;   // under mutex
 		std::map<int, std::thread> workers;   // by worker number; exited ones are reaped when the pool grows again
 		std::vector<int> exitedWorkers;
 		int liveWorkers = 0;

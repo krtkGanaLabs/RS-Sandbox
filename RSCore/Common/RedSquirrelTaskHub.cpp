@@ -6,6 +6,8 @@
 #include <exception>
 #include <set>
 
+#include "RedSquirrelLog.h"
+
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -173,9 +175,26 @@ namespace redsquirrel
 			std::lock_guard<std::mutex> lock(mutex);
 			toJoin.swap(workers);
 		}
+		std::vector<std::string> joinLines;
 		for (auto& [number, worker] : toJoin)
-			if (worker.joinable())
-				worker.join();
+		{
+			if (!worker.joinable())
+				continue;
+			const auto joinStart = std::chrono::steady_clock::now();
+			worker.join();
+			const long long milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - joinStart).count();
+			const std::string line = "task worker " + std::to_string(number) + " joined after " + std::to_string(milliseconds) + " ms";
+			joinLines.push_back(line);
+			Log(LogLevel::Info, line);
+		}
+		std::lock_guard<std::mutex> lock(mutex);
+		shutdownJoins = std::move(joinLines);
+	}
+
+	std::vector<std::string> TaskHub::LastShutdownJoins() const
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		return shutdownJoins;
 	}
 
 	void TaskHub::SetClockForTests(std::function<double()> clock)
