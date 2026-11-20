@@ -294,30 +294,53 @@ namespace redsquirrel
 		const auto tab = std::find_if(tabs.begin(), tabs.end(), [&](const CodeTab& open) { return open.relPath == event.ctxStr; });
 		if (tab == tabs.end())
 			return;   // closed while loading
-		tab->loading = false;
-		tab->documentRead = false;
-		if (tab->reloadPending)
+		// ctxInt: 0 the whole answer (a folder), 1 the code text read from the disk, 2 the summary read from the last saved index.
+		const long long phase = event.ctxInt;
+		if (phase == 2)
 		{
-			// The file changed while it was being read: read it once more (the answer below may already be old).
-			tab->reloadPending = false;
-			tab->loading = true;
-			bridge.ViewFile(repoId, tab->relPath);
+			tab->detailPending = false;
+			if (!event.ok)
+				return;   // the code stays; only its summary is missing
+			if (event.payload.value("skipped", false))
+			{
+				tab->detailSkipped = true;   // a newer file was opened first: asked again when this tab is shown
+				return;
+			}
+			tab->detailSkipped = false;
+			tab->appliedPlace = "\x01";   // the outline is new: apply the place again
 		}
-		tab->appliedPlace = "\x01";   // the outline is new: apply the place again
-		if (!event.ok)
+		else
 		{
-			tab->error = event.error;
-			return;
+			tab->loading = false;
+			tab->documentRead = false;
+			if (tab->reloadPending)
+			{
+				// The file changed while it was being read: read it once more (the answer below may already be old).
+				tab->reloadPending = false;
+				tab->loading = true;
+				bridge.ViewFile(repoId, tab->relPath);
+			}
+			tab->appliedPlace = "\x01";   // the outline is new: apply the place again
+			if (!event.ok)
+			{
+				tab->error = event.error;
+				return;
+			}
+			tab->error.clear();
+			tab->folder = event.payload.contains("folder");
+			if (tab->folder)
+			{
+				tab->folderSummary = FolderSummaryFromJson(event.payload["folder"]);
+				return;
+			}
+			tab->rows = RowsFromView(event.payload);
+			tab->truncated = event.payload.value("truncated", false);
+			if (phase == 1)
+			{
+				tab->detailPending = true;   // the summary follows as the second answer
+				return;
+			}
 		}
-		tab->error.clear();
-		tab->folder = event.payload.contains("folder");
-		if (tab->folder)
-		{
-			tab->folderSummary = FolderSummaryFromJson(event.payload["folder"]);
-			return;
-		}
-		tab->rows = RowsFromView(event.payload);
-		tab->truncated = event.payload.value("truncated", false);
 		tab->outline.clear();
 		for (const Json& symbol : event.payload.value("outline", Json::array()))
 		{
@@ -472,6 +495,12 @@ namespace redsquirrel
 		{
 			TextColoredWrapped(muted, "Loading...");
 			return;
+		}
+		if (tab.detailSkipped && !tab.detailPending)
+		{
+			tab.detailSkipped = false;
+			tab.detailPending = true;
+			bridge.ViewFile(repoId, tab.relPath);   // its summary was skipped for a newer file: read it now it is shown
 		}
 		if (!tab.error.empty())
 		{

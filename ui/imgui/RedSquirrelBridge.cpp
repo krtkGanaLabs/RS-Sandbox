@@ -155,6 +155,7 @@ RedSquirrelBridge::RedSquirrelBridge(const CoreSettings& settings, StartMode mod
         StartCore(settings);
     worker_ = std::jthread([this](std::stop_token stop) { WorkerLoop(stop, Lane::Main); });
     quick_worker_ = std::jthread([this](std::stop_token stop) { WorkerLoop(stop, Lane::Quick); });
+    view_worker_ = std::jthread([this](std::stop_token stop) { WorkerLoop(stop, Lane::View); });
 }
 
 void RedSquirrelBridge::StartCore(const CoreSettings& settings) {
@@ -208,6 +209,7 @@ void RedSquirrelBridge::WaitForUserData() {
 RedSquirrelBridge::~RedSquirrelBridge() {
     worker_.request_stop();
     quick_worker_.request_stop();
+    view_worker_.request_stop();
     ready_changed_.notify_all();
     if (core_start_.valid())
         core_start_.wait();   // the core start cannot be cut short; it ends with the migrations it is in
@@ -218,11 +220,14 @@ RedSquirrelBridge::~RedSquirrelBridge() {
         settings_warmup_.join();
     worker_.request_stop();
     quick_worker_.request_stop();
+    view_worker_.request_stop();
     job_ready_.notify_all();
     if (worker_.joinable())
         worker_.join();
     if (quick_worker_.joinable())
         quick_worker_.join();
+    if (view_worker_.joinable())
+        view_worker_.join();
     session_.Close();   // stops the chat's runs while the core still runs
     if (RSCore::Instance().IsRunning())
         RSCore::Instance().Stop();
@@ -252,13 +257,13 @@ void RedSquirrelBridge::Enqueue(Job job, Lane lane) {
     in_flight_.fetch_add(1, std::memory_order_relaxed);
     {
         const std::scoped_lock lock(job_mutex_);
-        (lane == Lane::Quick ? quick_jobs_ : jobs_).push_back(std::move(job));
+        (lane == Lane::Quick ? quick_jobs_ : lane == Lane::View ? view_jobs_ : jobs_).push_back(std::move(job));
     }
     job_ready_.notify_all();   // both lanes wait on it; the other one goes back to sleep
 }
 
 void RedSquirrelBridge::WorkerLoop(std::stop_token stop, Lane lane) {
-    std::deque<Job>& queue = lane == Lane::Quick ? quick_jobs_ : jobs_;
+    std::deque<Job>& queue = lane == Lane::Quick ? quick_jobs_ : lane == Lane::View ? view_jobs_ : jobs_;
     WaitForCore(stop);   // requests made while the core starts wait here
     if (stop.stop_requested())
         return;
@@ -432,10 +437,18 @@ void RedSquirrelBridge::GetGitStatus(const std::string& repoId) {
 }
 
 void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& relPath) {
-    // Whatever goes wrong, the answer is a ViewFile event: the code panel never waits on "Loading..." for good.
-    Enqueue([repoId, relPath]() -> Event {
+    // The opened file has a lane of its own and answers twice. First the code text, read from the disk with no database
+    // (ctxInt 1), then the summary from the last saved index (ctxInt 2). A newer ViewFile makes the older one's second
+    // answer a cheap "skipped": the person is already looking at another file. Whatever goes wrong, the answer is a
+    // ViewFile event: the code panel never waits on "Loading..." for good.
+    const std::uint64_t generation = view_generation_.fetch_add(1, std::memory_order_acq_rel) + 1;
+    Enqueue([this, repoId, relPath, generation]() -> Event {
+      bool textSent = false;
+      const auto answerLate = [&](Event event) {
+        event.ctxInt = 2;
+        return event;
+      };
       try {
-        return [&]() -> Event {
         const std::optional<RepositoryRecord> repository = Repository(repoId);
         if (!repository)
             return Failure(EventType::ViewFile, "Unknown repository", repoId, relPath);
@@ -474,8 +487,19 @@ void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& r
                 spans.push_back(std::move(row));
             }
         }
+        // The first answer: the code, at once and without the database.
+        Event codeAnswer = Answer(EventType::ViewFile, { { "text", text }, { "spans", spans }, { "truncated", truncated } }, repoId, relPath);
+        codeAnswer.ctxInt = 1;
+        PushEvent(std::move(codeAnswer));
+        textSent = true;
+
+        const auto superseded = [&] { return (view_generation_.load(std::memory_order_acquire) != generation); };
+        const auto skipped = [&] { return answerLate(Answer(EventType::ViewFile, { { "skipped", true } }, repoId, relPath)); };
+        if (superseded())
+            return skipped();
         // Each class, function and data member with one line on what it does, made from the code alone (works offline).
-        // A failure here still shows the file: the summary is left empty and the reason goes to the log.
+        // A failure here still shows the file: the summary is left empty and the reason goes to the log. These reads each
+        // run to their end and hold nothing between them, so the index writer never waits on this thread.
         Json outline = Json::array();
         RSCore& core = RSCore::Instance();
         const double minConfidence = core.Settings().retrieval.minEdgeConfidence;
@@ -489,33 +513,41 @@ void RedSquirrelBridge::ViewFile(const std::string& repoId, const std::string& r
             outline.push_back({ { "name", symbol.qualifiedName }, { "kind", symbol.kind }, { "start_line", symbol.startLine },
                 { "end_line", symbol.endLine }, { "description", symbol.text }, { "source", symbol.source },
                 { "small", symbol.small } });
+        if (superseded())
+            return skipped();
         // The lines that hand work to another thread or wake one: worth a note next to the code.
         Json threads = Json::array();
-        Statement handOvers = core.GetDatabase().ForThisThread().Prepare("SELECT e.line, callee.qualified_name, e.resolution FROM files f "
-            "CROSS JOIN graph_edges e ON e.file_id = f.id JOIN symbols callee ON callee.id = e.dst_id WHERE f.repo_id = ?1 AND f.rel_path = ?2 "
-            "AND e.type = 'CALLS' AND e.resolution IN ('hands_over', 'wakes') GROUP BY e.line, callee.qualified_name ORDER BY e.line LIMIT 50");
-        handOvers.Bind(1, repoId).Bind(2, relPath);
-        while (handOvers.Step())
-            threads.push_back({ { "line", handOvers.Int(0) }, { "target", handOvers.Text(1) }, { "kind", handOvers.Text(2) } });
+        {
+            Statement handOvers = core.GetDatabase().ForThisThread().Prepare("SELECT e.line, callee.qualified_name, e.resolution FROM files f "
+                "CROSS JOIN graph_edges e ON e.file_id = f.id JOIN symbols callee ON callee.id = e.dst_id WHERE f.repo_id = ?1 AND f.rel_path = ?2 "
+                "AND e.type = 'CALLS' AND e.resolution IN ('hands_over', 'wakes') GROUP BY e.line, callee.qualified_name ORDER BY e.line LIMIT 50");
+            handOvers.Bind(1, repoId).Bind(2, relPath);
+            while (handOvers.Step())
+                threads.push_back({ { "line", handOvers.Int(0) }, { "target", handOvers.Text(1) }, { "kind", handOvers.Text(2) } });
+        }
+        if (superseded())
+            return skipped();
         // The file read for a person: its functions by role, and (from its Atlas page) who uses it and what it uses.
         Json map = Json::object();
         Json page = Json::object();
         try {
             map = FileMapToJson(BuildFileMap(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), relPath, minConfidence, described));
-            page = AtlasPageToJson(redsquirrel::ReadAtlasPage(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), "file", relPath,
-                minConfidence));
+            if (!superseded())
+                page = AtlasPageToJson(redsquirrel::ReadAtlasPage(core.GetDatabase(), repoId, FromUtf8(repository->rootPath), "file", relPath,
+                    minConfidence));
         } catch (const std::exception& problem) {
             Log(LogLevel::Warning, "The summary of " + relPath + " failed: " + problem.what());
         }
-        return Answer(EventType::ViewFile, { { "text", text }, { "spans", spans }, { "outline", outline }, { "threads", threads },
-            { "map", map }, { "page", page }, { "truncated", truncated } },
-            repoId, relPath);
-        }();
+        return answerLate(Answer(EventType::ViewFile, { { "outline", outline }, { "threads", threads }, { "map", map }, { "page", page } },
+            repoId, relPath));
       } catch (const std::exception& problem) {
         Log(LogLevel::Error, "Opening " + relPath + " failed: " + problem.what());
-        return Failure(EventType::ViewFile, std::string("Could not open it: ") + problem.what(), repoId, relPath);
+        Event failure = Failure(EventType::ViewFile, std::string("Could not open it: ") + problem.what(), repoId, relPath);
+        if (textSent)
+            failure.ctxInt = 2;   // the code is shown; only its summary failed
+        return failure;
       }
-    }, Lane::Quick);
+    }, Lane::View);
 }
 
 void RedSquirrelBridge::Undo(const std::string& repoId) {

@@ -84,6 +84,8 @@ namespace redsquirrel
 		std::vector<OutlineEntry> outline;
 		std::string error;
 		bool loading = true;
+		bool detailPending = false;   // the code is shown; its summary (outline, map, page) is still being read
+		bool detailSkipped = false;   // that read was dropped for a newer file: asked again when the tab is shown
 		bool reloadPending = false;   // the index saw it change while it was loading
 		bool truncated = false;
 		int scrollToLine = 0;

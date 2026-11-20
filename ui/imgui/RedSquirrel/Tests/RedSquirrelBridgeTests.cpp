@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <fstream>
+#include <map>
 #include <thread>
 
 #include "RedSquirrelAtlasPage.h"
@@ -91,12 +92,17 @@ TEST(RedSquirrelBridge, ThePanelsGetTheirAnswersFromRSCore)
 		EXPECT_EQ(WaitFor(bridge, EventType::FileList).payload[0].value("rel_path", ""), "motion/Axis.cpp");
 
 		bridge.ViewFile(repoId, "motion/Axis.cpp");
+		// Two answers: the code from the disk first, then the summary from the saved index.
 		const Event view = WaitFor(bridge, EventType::ViewFile);
 		ASSERT_TRUE(view.ok) << view.error;
 		EXPECT_EQ(view.ctxStr, "motion/Axis.cpp");
+		EXPECT_EQ(view.ctxInt, 1);
 		EXPECT_NE(view.payload.value("text", "").find("void Home()"), std::string::npos);
 		EXPECT_EQ(view.payload["spans"][0][0][2], "comment");
-		EXPECT_EQ(view.payload["outline"].size(), 2u);
+		const Event summary = WaitFor(bridge, EventType::ViewFile);
+		ASSERT_TRUE(summary.ok) << summary.error;
+		EXPECT_EQ(summary.ctxInt, 2);
+		EXPECT_EQ(summary.payload["outline"].size(), 2u);
 		bridge.ViewFile(repoId, "../outside.txt");
 		EXPECT_FALSE(WaitFor(bridge, EventType::ViewFile).ok);
 
@@ -244,4 +250,35 @@ TEST(RedSquirrelBridge, TheCoreCanStartInTheBackgroundAndRequestsWaitForIt)
 	}
 	EXPECT_FALSE(RSCore::Instance().IsRunning());
 	std::filesystem::remove_all(folder);
+}
+
+TEST(RedSquirrelBridge, AnOpenedFileAnswersItsTextAtOnceThenItsSummary)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_bridge_view";
+	std::filesystem::remove_all(folder);
+	std::filesystem::create_directories(folder / "repo");
+	std::ofstream(folder / "repo" / "One.cpp") << "void One() {}\n";
+	std::ofstream(folder / "repo" / "Two.cpp") << "void Two() {}\n";
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "data" / "redsquirrel.db";
+	RedSquirrelBridge bridge(settings);
+	bridge.OpenRepository(folder.string() + "/repo", "");
+	const Event opened = WaitFor(bridge, EventType::OpenRepository);
+	ASSERT_TRUE(opened.ok) << opened.error;
+	const std::string repoId = opened.ctxRepo;
+
+	// The file has a lane of its own; an older request may answer its summary as skipped.
+	const auto began = std::chrono::steady_clock::now();
+	bridge.ViewFile(repoId, "One.cpp");
+	bridge.ViewFile(repoId, "Two.cpp");
+	std::map<std::string, std::vector<long long>> phases;
+	while (phases["One.cpp"].size() < 2 || phases["Two.cpp"].size() < 2)
+	{
+		const Event answer = WaitFor(bridge, EventType::ViewFile);
+		ASSERT_TRUE(answer.ok) << answer.error;
+		phases[answer.ctxStr].push_back(answer.ctxInt);
+	}
+	EXPECT_LT(std::chrono::steady_clock::now() - began, 1s);
+	EXPECT_EQ(phases["One.cpp"], (std::vector<long long>{ 1, 2 }));
+	EXPECT_EQ(phases["Two.cpp"], (std::vector<long long>{ 1, 2 }));
 }

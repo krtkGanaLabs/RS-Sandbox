@@ -219,7 +219,7 @@ private:
     using Job = std::function<Event()>;
     // Two lanes, each in order: the quick one (repositories, file lists, the tree, a file, index state) never waits
     // behind a slow request of the other (an Atlas page, a review, a command, a model).
-    enum class Lane { Main, Quick };
+    enum class Lane { Main, Quick, View };   // View: only the file the person opened (own worker, latest wins)
     void Enqueue(Job job, Lane lane = Lane::Main);
     void WorkerLoop(std::stop_token stop, Lane lane);
     void PushEvent(Event event);
@@ -237,6 +237,8 @@ private:
     std::condition_variable_any job_ready_;
     std::deque<Job> jobs_;
     std::deque<Job> quick_jobs_;
+    std::deque<Job> view_jobs_;
+    std::atomic<std::uint64_t> view_generation_{ 0 };   // grows with every ViewFile; an older request ends early
     mutable std::mutex event_mutex_;
     std::vector<Event> events_;
     // Answers from TaskHub jobs, which may finish after the bridge is gone: they hold this weakly.
@@ -250,6 +252,7 @@ private:
     std::map<std::string, std::vector<std::string>> undone_;   // per repository, newest last; worker thread only
     std::jthread worker_;              // last: stop before what the jobs use goes away
     std::jthread quick_worker_;
+    std::jthread view_worker_;
     std::future<void> user_data_open_;  // UserDataStore::Open, started by the constructor
     std::jthread settings_warmup_;     // reads the settings the UI asks for every frame into the cache, off the UI thread
 };
