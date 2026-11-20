@@ -1,0 +1,44 @@
+# Switching the repository: the Survey and the Tests place show the new repository's data (or none), never the previous one's.
+# A whole-repository run is made on the first repository (its Survey and Reports list it), then a second repository is opened
+# (a small folder of the checkout) and both places must be empty of the first one's run.
+#   RedSquirrelApp.exe --script tests\ui\reposcope.rsui --shots out\ui-shots-reposcope
+# maker: llama
+timeout 30
+wait 2
+timeout 90
+# Ready: the window has drawn and a repository is open and indexed before the first step acts.
+wait ready index
+expect text "symbols"
+timeout 30
+
+# A static run on the first repository: its Survey shows the findings and its Reports list the run.
+click "Tests"
+do "tests.static.run" level=3
+expect text "findings"
+click "Reports"
+expect text "static-"
+click "Code"
+do "code.section" section=survey
+expect text "Files with the most findings"
+screenshot "01-first-survey"
+
+# Open the second repository from the folder field of the repository panel.
+hover "##pill" in "RedSquirrel"
+click "Open a folder"
+expect item "##path"
+click "##path"
+type "tests\ui\fixtures\seed"
+click "Open and index"
+timeout 90
+wait ready
+timeout 30
+
+# Its Survey is empty, not the first one's run; the Tests reports list none of the first one's files.
+do "code.section" section=survey
+expect text "No survey yet"
+expect no text "Files with the most findings"
+screenshot "02-second-survey"
+click "Tests"
+click "Reports"
+expect no text "static-"
+screenshot "03-second-reports"

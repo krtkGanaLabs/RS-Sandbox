@@ -620,6 +620,22 @@
    "limit": 60,
    "frozen": false,
    "purpose": "Phase 1 look: the model features stay visible but greyed with the reason (Ask composer, Chains, Settings Local model, Settings Mode)."
+  },
+  {
+   "name": "fileopen",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 90,
+   "frozen": false,
+   "purpose": "Code: an opened file shows its code within a second while an index run goes on; the summary follows."
+  },
+  {
+   "name": "reposcope",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "Switching repository: Survey and Tests show the new repository, never the previous one."
   }
  ]
 }
