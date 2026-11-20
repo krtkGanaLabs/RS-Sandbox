@@ -122,6 +122,8 @@ namespace redsquirrel
 			if (const auto found = overrides.values.find("follow_host_accent"); found != overrides.values.end())
 				followHostAccent = (found->second == "true" || found->second == "1");
 		}
+		if (overrides.values.find("look") == overrides.values.end())
+			overrides.values["look"] = "crisp";   // the crisp look is the default for now; look = classic in ui.toml goes back
 		theme = Resolve(ReadHost(ImGui::GetStyle(), followHostAccent), overrides, FontScale(), &problems);
 		hostFingerprint = fingerprint;
 		overridesStamp = stamp;

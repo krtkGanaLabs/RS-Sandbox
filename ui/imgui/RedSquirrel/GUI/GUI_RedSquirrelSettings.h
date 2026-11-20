@@ -53,7 +53,7 @@ namespace redsquirrel
 		bool followHostAccent = false;
 		bool showMascot = true;
 		bool reduceMotion = false;
-		bool crispLook = false;   // look = crisp in ui.toml: the calmer look; off is the classic one
+		bool crispLook = true;   // look in ui.toml: crisp (the default for now) or classic
 		bool lightTheme = false;   // the standalone app's colours: dark (the default) or light
 		bool placeColours = true;  // each place its own accent (Atlas teal, PR violet, ...); off: the squirrel's copper everywhere
 	};
