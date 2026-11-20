@@ -43,7 +43,7 @@ namespace redsquirrel
 			{ "ask_context_panel", "Show what the conversation uses (session, pinned and cited places, tokens) beside the Ask view", { "on", "off" }, "on" },
 			{ "index_threads", "Threads that parse files while indexing: auto (half the processor cores, 1 to 8) or 1 to 8. From the next start",
 				{ "auto", "1", "2", "3", "4", "5", "6", "7", "8" }, "auto" },
-			{ "background_threads", "Threads for background checks and Atlas work, 1 to 4", { "1", "2", "3", "4" }, "2" },
+			{ "background_threads", "Threads for background checks and Atlas work, 1 to 4", { "1", "2", "3", "4" }, "3" },
 			{ "background_priority", "Run background work (checks, indexing) at below-normal or normal priority", { "below_normal", "normal" }, "below_normal" },
 			{ "pause_when_apace_busy", "Inside APACE, hold background work while a process runs", { "on", "off" }, "on" },
 			{ "atlas_refresh", "When the index and the Atlas pick up changed files: on_change, every (atlas_refresh_minutes) or manual (Reindex only). From the next start",

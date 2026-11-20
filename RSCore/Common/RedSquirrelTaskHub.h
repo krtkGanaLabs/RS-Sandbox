@@ -86,7 +86,7 @@ namespace redsquirrel
 	// From Settings › Performance (background_threads, background_priority, activity_history, pause_when_apace_busy).
 	struct TaskHubSettings
 	{
-		int backgroundThreads = 2;         // 1 to 4
+		int backgroundThreads = 3;         // 1 to 4: one is kept free of Background work, so two index runs can go at once
 		bool belowNormalPriority = true;
 		int historyLimit = 25;
 		bool pauseWhenApaceBusy = true;    // the host reads this and calls Pause() and Resume(); the hub only holds the flag

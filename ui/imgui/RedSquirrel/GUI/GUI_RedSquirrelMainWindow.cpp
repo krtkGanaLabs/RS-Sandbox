@@ -1645,7 +1645,7 @@ namespace redsquirrel
 			const std::string value = RedSquirrelCapabilities::Setting(key);
 			return (value.empty() ? fallback : value);
 		};
-		const std::string threads = setting("background_threads", "2");
+		const std::string threads = setting("background_threads", "3");
 		const std::string priority = setting("background_priority", "below_normal");
 		const std::string history = setting("activity_history", "25");
 		const std::string pause = setting("pause_when_apace_busy", "on");
