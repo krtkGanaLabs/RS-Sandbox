@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelTestsPlace.h"
+#include "RedSquirrelStaticStartGate.h"
 #include "RedSquirrelUiBackground.h"
 
 #include <algorithm>
@@ -1041,6 +1042,9 @@ namespace redsquirrel
 	{
 		if (Running() || root.empty())
 			return;
+		// Git has not said yet which lines the branch changed: a run now would walk the whole repository. The button waits too.
+		if (StaticStartMustWait(scope, scopeTouched, !branch.empty(), BranchFilesRead()))
+			return;
 		launched.erase(std::remove_if(launched.begin(), launched.end(), [](TaskId id) { return !TaskActive(id); }), launched.end());
 		cancel = false;
 		done = 0;
@@ -1482,10 +1486,18 @@ namespace redsquirrel
 				}
 				else
 				{
-					if (PrimaryButton(theme, ICON_FA_PLAY "  Run the checks", !(enabled.empty() || (scope == 2 && scopePath.empty()))))
+					const bool waitsForBranch = StaticStartMustWait(scope, scopeTouched, !branch.empty(), BranchFilesRead());
+					if (waitsForBranch)
+						BranchScopeFiles(nullptr);   // keeps the git read going; it is started here too, not only by the default
+					if (PrimaryButton(theme, ICON_FA_PLAY "  Run the checks", !(enabled.empty() || (scope == 2 && scopePath.empty()) || waitsForBranch)))
 						Start();
 					ImGui::SameLine();
 					StateChip(theme, (std::to_string(enabled.size()) + " checks").c_str(), ChipState::Neutral);
+					if (waitsForBranch)
+					{
+						ImGui::SameLine();
+						ImGui::TextDisabled("Reading the branch" "\xE2\x80\xA6");   // on the same line: the page does not move when git answers
+					}
 				}
 				ImGui::Spacing();
 				{
