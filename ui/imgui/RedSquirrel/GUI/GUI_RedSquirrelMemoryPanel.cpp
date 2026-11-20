@@ -455,13 +455,13 @@ namespace redsquirrel
 		// Empty kinds show where they would go, so the page explains itself before anything is kept.
 		ImGui::Spacing();
 		const bool stackShown = BeginSectionCard(theme, "##memoryStack", "How every request is put together", {}, icons::Parts);
-		std::vector<PromptPart> headers;
-		std::vector<PromptPart> footers;
+		std::vector<PromptStackPart> headers;
+		std::vector<PromptStackPart> footers;
 		for (const PromptContext& context : contexts)
 			if (context.enabled)
 				(context.place == ContextPlace::Footer ? footers : headers).push_back({ std::string(context.place == ContextPlace::Footer ? "Footer" : "Header")
 					+ " · " + context.name + (context.team ? " · team" : ""), context.text });
-		std::vector<PromptPart> contextParts;
+		std::vector<PromptStackPart> contextParts;
 		for (const nlohmann::json& card : WorkState::Instance().ContextCards())
 			contextParts.push_back({ "Context · " + card.value("title", "Context"), card.value("text", "") });
 		if (headers.empty())
@@ -720,13 +720,13 @@ namespace redsquirrel
 		}
 		ImGui::Spacing();
 		SectionTitle(theme, "What a brief looks like with all enabled contexts");
-		std::vector<PromptPart> headers;
-		std::vector<PromptPart> footers;
+		std::vector<PromptStackPart> headers;
+		std::vector<PromptStackPart> footers;
 		for (const PromptContext& context : store.List())
 			if (context.enabled)
 				(context.place == ContextPlace::Footer ? footers : headers).push_back({ std::string(context.place == ContextPlace::Footer ? "Footer" : "Header")
 					+ " · " + context.name + (context.team ? " · team" : ""), context.text });
-		std::vector<PromptPart> contextParts;
+		std::vector<PromptStackPart> contextParts;
 		for (const nlohmann::json& card : WorkState::Instance().ContextCards())
 			contextParts.push_back({ "Context · " + card.value("title", "Context"), card.value("text", "") });
 		PromptStack(theme, headers, contextParts, { "The brief", "What you asked, and what RedSquirrel found." }, footers);

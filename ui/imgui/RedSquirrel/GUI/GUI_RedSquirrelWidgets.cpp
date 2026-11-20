@@ -944,15 +944,15 @@ namespace redsquirrel
 		ImGui::EndPopup();
 	}
 
-	void PromptStack(const RedSquirrelTheme& theme, const std::vector<PromptPart>& headers, const std::vector<PromptPart>& contexts, const PromptPart& body,
-		const std::vector<PromptPart>& footers)
+	void PromptStack(const RedSquirrelTheme& theme, const std::vector<PromptStackPart>& headers, const std::vector<PromptStackPart>& contexts, const PromptStackPart& body,
+		const std::vector<PromptStackPart>& footers)
 	{
 		const float width = ImGui::GetContentRegionAvail().x;
 		const float pad = theme.metrics.Scaled(12.0f);
 		const float rounding = theme.metrics.Scaled(12.0f);
 		const std::size_t count = headers.size() + contexts.size() + 1 + footers.size();
 		std::size_t index = 0;
-		const auto box = [&](const PromptPart& part, int kind)   // 0 header, 1 body, 2 footer, 3 context
+		const auto box = [&](const PromptStackPart& part, int kind)   // 0 header, 1 body, 2 footer, 3 context
 		{
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			const ImVec2 min = ImGui::GetCursorScreenPos();
@@ -985,12 +985,12 @@ namespace redsquirrel
 			++index;
 		};
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.0f));
-		for (const PromptPart& part : headers)
+		for (const PromptStackPart& part : headers)
 			box(part, 0);
-		for (const PromptPart& part : contexts)
+		for (const PromptStackPart& part : contexts)
 			box(part, 3);
 		box(body, 1);
-		for (const PromptPart& part : footers)
+		for (const PromptStackPart& part : footers)
 			box(part, 2);
 		ImGui::PopStyleVar();
 		ImGui::Spacing();

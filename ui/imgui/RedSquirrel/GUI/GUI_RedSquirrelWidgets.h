@@ -111,13 +111,15 @@ namespace redsquirrel
 
 	// One part of a prompt as it is sent: headers on top, the body, footers at the bottom. Drawn as one stack of
 	// boxes, the first header rounded on top and the last footer at the bottom, each kind in its own colour.
-	struct PromptPart
+	// (Not named PromptPart: RSCore has a PromptPart of its own, and two structs of one name in one namespace made the linker
+	// merge their vector code and corrupted the heap the first time a prompt-parts step was read.)
+	struct PromptStackPart
 	{
 		std::string label;   // "Header · House style"
 		std::string text;
 	};
-	void PromptStack(const RedSquirrelTheme& theme, const std::vector<PromptPart>& headers, const std::vector<PromptPart>& contexts, const PromptPart& body,
-		const std::vector<PromptPart>& footers);
+	void PromptStack(const RedSquirrelTheme& theme, const std::vector<PromptStackPart>& headers, const std::vector<PromptStackPart>& contexts, const PromptStackPart& body,
+		const std::vector<PromptStackPart>& footers);
 	// The colours of the two kinds, shared by the cards, the stack and the flow nodes' caps.
 	Token HeaderTone();
 	Token FooterTone();
