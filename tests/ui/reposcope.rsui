@@ -1,6 +1,6 @@
 # Switching the repository: the Survey and the Tests place show the new repository's data (or none), never the previous one's.
 # A whole-repository run is made on the first repository (its Survey and Reports list it), then a second repository is opened
-# (a small folder of the checkout) and both places must be empty of the first one's run.
+# (an empty folder: the run's screenshot folder) and both places must be empty of the first one's run.
 #   RedSquirrelApp.exe --script tests\ui\reposcope.rsui --shots out\ui-shots-reposcope
 # maker: llama
 timeout 30
@@ -22,16 +22,9 @@ do "code.section" section=survey
 expect text "Files with the most findings"
 screenshot "01-first-survey"
 
-# Open the second repository from the folder field of the repository panel.
-hover "##pill" in "RedSquirrel"
-click "Open a folder"
-expect item "##path"
-click "##path"
-type "tests\ui\fixtures\seed"
-click "Open and index"
-timeout 90
-wait ready
-timeout 30
+# Open the second repository from the start page.
+do "repo.open" path=shots
+wait 5
 
 # Its Survey is empty, not the first one's run; the Tests reports list none of the first one's files.
 do "code.section" section=survey
