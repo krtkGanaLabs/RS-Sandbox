@@ -44,9 +44,9 @@ expect text "Your work"
 expect text "Checks"
 expect text "BETA PRESETS TO TRY"
 
-# The header's Offline chip opens the same words.
+# The header's No AI chip opens the same words.
 scroll up 30
-click "Offline"
+click "No AI"
 expect item "Mode settings"
 press Escape
 expect no item "Mode settings"

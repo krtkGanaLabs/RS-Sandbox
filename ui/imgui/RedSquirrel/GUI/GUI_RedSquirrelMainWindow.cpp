@@ -699,7 +699,7 @@ namespace redsquirrel
 			if (failing)
 				status = ICON_FA_TRIANGLE_EXCLAMATION "  A request failed";
 			const bool offline = RedSquirrelCapabilities::Mode() == ModelMode::Offline;
-			const char* modeLabel = offline ? ICON_FA_PLUG_CIRCLE_XMARK "  Offline" : ICON_FA_PLUG "  Connected";
+			const char* modeLabel = offline ? ICON_FA_PLUG_CIRCLE_XMARK "  No AI" : ICON_FA_PLUG "  Connected";
 			// Measured last frame: icon widths and padding differ by font.
 			const float rightWidth = headerRightWidth > 0.0f ? headerRightWidth : current.metrics.Scaled(520.0f);
 			ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - rightWidth);
@@ -714,7 +714,7 @@ namespace redsquirrel
 					settings.OpenAt(GUI_RedSquirrelSettings::kModeSection);
 			}
 			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("%s", offline ? kOfflineMeaning : "Connected: the chat and chains use the models in Settings.");
+				ImGui::SetTooltip("%s", offline ? "No AI model is used. Git fetch and Azure DevOps reads still use the network." : "Connected: the chat and chains use the models in Settings.");
 			ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + current.metrics.Scaled(6.0f)), ImGuiCond_Appearing);
 			ImGui::SetNextWindowSize(ImVec2(current.metrics.Scaled(420.0f), 0.0f));
 			if (ImGui::BeginPopup("##offlineExplained"))
