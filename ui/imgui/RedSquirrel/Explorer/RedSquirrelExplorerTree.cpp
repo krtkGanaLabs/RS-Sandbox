@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <memory>
+#include <unordered_map>
 
 namespace redsquirrel
 {
@@ -33,94 +35,116 @@ namespace redsquirrel
 			return (slash == std::string_view::npos ? path : path.substr(slash + 1));
 		}
 
-		// The child folder-like node with this label, created when missing.
-		ExplorerNode& ChildFolder(ExplorerNode& parent, ExplorerNodeKind kind, std::string_view label)
+		// The tree while it is built: every folder finds its child by label in a hash map, so a folder with
+		// 100k sibling folders is not scanned once per file. Converted into ExplorerNode (sorted) at the end.
+		struct Scratch
 		{
-			for (ExplorerNode& child : parent.children)
-				if (child.kind == kind && child.label == label)
-					return child;
-			ExplorerNode folder;
-			folder.kind = kind;
-			folder.label = std::string(label);
-			folder.id = parent.id + "/" + std::string(label);
-			parent.children.push_back(std::move(folder));
-			return parent.children.back();
+			ExplorerNode node;   // children stay empty here
+			std::string lowerLabel;
+			std::vector<std::unique_ptr<Scratch>> kids;
+			std::unordered_map<std::string, Scratch*> folderByKey;   // kind + label of the folder-like kids
+		};
+
+		Scratch& ChildFolder(Scratch& parent, ExplorerNodeKind kind, std::string_view label)
+		{
+			std::string key(1, static_cast<char>('0' + static_cast<int>(kind)));
+			key.append(label);
+			const auto found = parent.folderByKey.find(key);
+			if (found != parent.folderByKey.end())
+				return *found->second;
+			auto folder = std::make_unique<Scratch>();
+			folder->node.kind = kind;
+			folder->node.label = std::string(label);
+			folder->node.id = parent.node.id + "/" + std::string(label);
+			folder->lowerLabel = Lower(label);
+			Scratch& added = *folder;
+			parent.folderByKey.emplace(std::move(key), &added);
+			parent.kids.push_back(std::move(folder));
+			return added;
 		}
 
-		ExplorerNode& FolderPath(ExplorerNode& parent, ExplorerNodeKind kind, std::string_view path)
+		Scratch& FolderPath(Scratch& parent, ExplorerNodeKind kind, std::string_view path)
 		{
-			ExplorerNode* node = &parent;
+			Scratch* node = &parent;
 			for (std::string_view part : Split(path))
 				node = &ChildFolder(*node, kind, part);
 			return *node;
 		}
 
-		void AddFile(ExplorerNode& parent, const std::string& relPath, bool indexed)
+		void AddFile(Scratch& parent, const std::string& relPath, bool indexed)
 		{
-			ExplorerNode file;
-			file.kind = ExplorerNodeKind::File;
-			file.label = std::string(FileName(relPath));
-			file.relPath = relPath;
-			file.id = parent.id + "/" + relPath;
-			file.indexed = indexed;
-			parent.children.push_back(std::move(file));
+			auto file = std::make_unique<Scratch>();
+			file->node.kind = ExplorerNodeKind::File;
+			file->node.label = std::string(FileName(relPath));
+			file->node.relPath = relPath;
+			file->node.id = parent.node.id + "/" + relPath;
+			file->node.indexed = indexed;
+			file->lowerLabel = Lower(file->node.label);
+			parent.kids.push_back(std::move(file));
 		}
 
-		void Sort(ExplorerNode& node)
+		// Folders before files, names without case; equal names keep the order they were added in.
+		ExplorerNode Finish(Scratch& scratch)
 		{
-			std::stable_sort(node.children.begin(), node.children.end(), [](const ExplorerNode& left, const ExplorerNode& right) {
-				const bool leftFile = left.kind == ExplorerNodeKind::File;
-				const bool rightFile = right.kind == ExplorerNodeKind::File;
+			ExplorerNode result = std::move(scratch.node);
+			std::stable_sort(scratch.kids.begin(), scratch.kids.end(), [](const std::unique_ptr<Scratch>& left, const std::unique_ptr<Scratch>& right)
+			{
+				const bool leftFile = left->node.kind == ExplorerNodeKind::File;
+				const bool rightFile = right->node.kind == ExplorerNodeKind::File;
 				if (leftFile != rightFile)
 					return rightFile;
-				return Lower(left.label) < Lower(right.label);
+				return (left->lowerLabel < right->lowerLabel);
 			});
-			for (ExplorerNode& child : node.children)
-				Sort(child);
+			result.children.reserve(scratch.kids.size());
+			result.fileCount = (result.kind == ExplorerNodeKind::File ? 1 : 0);
+			for (std::unique_ptr<Scratch>& kid : scratch.kids)
+			{
+				result.children.push_back(Finish(*kid));
+				result.fileCount += result.children.back().fileCount;
+			}
+			return result;
 		}
 	}
 
 	ExplorerNode BuildSolutionTree(const std::vector<ExplorerSolutionInput>& solutions, const std::vector<std::string>& looseFiles)
 	{
-		ExplorerNode root;
-		root.id = "solution";
+		Scratch root;
+		root.node.id = "solution";
 		for (const ExplorerSolutionInput& input : solutions)
 		{
-			ExplorerNode& solution = ChildFolder(root, ExplorerNodeKind::Solution, input.name);
-			solution.relPath = input.relPath;
+			Scratch& solution = ChildFolder(root, ExplorerNodeKind::Solution, input.name);
+			solution.node.relPath = input.relPath;
 			for (const ExplorerProjectInput& projectInput : input.projects)
 			{
-				ExplorerNode& folder = FolderPath(solution, ExplorerNodeKind::SolutionFolder, projectInput.solutionFolder);
-				ExplorerNode& project = ChildFolder(folder, ExplorerNodeKind::Project, projectInput.name);
-				project.relPath = projectInput.relPath;
+				Scratch& folder = FolderPath(solution, ExplorerNodeKind::SolutionFolder, projectInput.solutionFolder);
+				Scratch& project = ChildFolder(folder, ExplorerNodeKind::Project, projectInput.name);
+				project.node.relPath = projectInput.relPath;
 				for (const ExplorerFileInput& file : projectInput.files)
 					AddFile(FolderPath(project, ExplorerNodeKind::Filter, file.filter), file.relPath, file.indexed);
 			}
 		}
 		if (!looseFiles.empty())
 		{
-			ExplorerNode& other = ChildFolder(root, ExplorerNodeKind::Folder, "Other files");
+			Scratch& other = ChildFolder(root, ExplorerNodeKind::Folder, "Other files");
 			for (const std::string& relPath : looseFiles)
 			{
 				const size_t slash = relPath.rfind('/');
 				AddFile(FolderPath(other, ExplorerNodeKind::Folder, slash == std::string::npos ? "" : relPath.substr(0, slash)), relPath, true);
 			}
 		}
-		Sort(root);
-		return root;
+		return Finish(root);
 	}
 
 	ExplorerNode BuildFolderTree(const std::vector<std::string>& relPaths)
 	{
-		ExplorerNode root;
-		root.id = "folders";
+		Scratch root;
+		root.node.id = "folders";
 		for (const std::string& relPath : relPaths)
 		{
 			const size_t slash = relPath.rfind('/');
 			AddFile(FolderPath(root, ExplorerNodeKind::Folder, slash == std::string::npos ? "" : relPath.substr(0, slash)), relPath, true);
 		}
-		Sort(root);
-		return root;
+		return Finish(root);
 	}
 
 	ExplorerNode FilterTree(const ExplorerNode& node, std::string_view query)
@@ -140,6 +164,9 @@ namespace redsquirrel
 			if (!kept.children.empty())
 				result.children.push_back(std::move(kept));
 		}
+		result.fileCount = 0;
+		for (const ExplorerNode& kept : result.children)
+			result.fileCount += kept.fileCount;
 		return result;
 	}
 

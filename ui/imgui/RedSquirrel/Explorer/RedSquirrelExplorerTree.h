@@ -15,6 +15,7 @@ namespace redsquirrel
 		std::string relPath;     // files and projects
 		std::string id;          // stable key for remembering what is expanded
 		bool indexed = true;
+		size_t fileCount = 0;    // files at and below this node (set by the builders and FilterTree)
 		std::vector<ExplorerNode> children;
 	};
 
