@@ -762,6 +762,9 @@ namespace redsquirrel
 		return (common.generic_string());
 	}
 
+	// Looks at the workspace folder's folders for repositories: that is disk IO on a folder that may hold anything (a run folder
+	// with a folder of 100k entries took the window for 20 s), so it runs on UiBackground and the pill fills when it is done.
+	// A folder is looked at for at most 300 entries, and one level down for at most 300 as well.
 	void GUI_RedSquirrelNavigator::ScanWorkspace()
 	{
 		const std::string folder = WorkspaceFolder();
@@ -769,63 +772,83 @@ namespace redsquirrel
 		if (key == scannedFor)
 			return;
 		scannedFor = key;
-		workspace.clear();
-		const auto same = [](const std::filesystem::path& left, const std::string& right)
+		const std::uint64_t generation = ++workspaceGeneration;
+		const std::vector<RepositoryRow> known = repositories;
+		const std::weak_ptr<int> alive = lifetime;
+		UiBackground::Instance().Post([this, alive, generation, folder, known]
 		{
-			std::string a = left.lexically_normal().generic_string();
-			std::string b = std::filesystem::path(right).lexically_normal().generic_string();
-			while (!a.empty() && a.back() == '/') a.pop_back();
-			while (!b.empty() && b.back() == '/') b.pop_back();
-			return (a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(),
-				[](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); }));
-		};
-		std::set<std::string> placed;
-		const auto entry = [&](const std::filesystem::path& path)
-		{
-			WorkspaceRepository repository{ path.filename().string(), path.generic_string(), "" };
-			for (const RepositoryRow& row : repositories)
-				if (same(path, row.rootPath))
-				{
-					repository.id = row.id;
-					repository.name = row.name;
-					placed.insert(row.id);
-				}
-			return repository;
-		};
-		std::error_code error;
-		WorkspaceGroup top;
-		std::map<std::string, WorkspaceGroup> groups;
-		int looked = 0;
-		if (!folder.empty())
-			for (const auto& child : std::filesystem::directory_iterator(folder, std::filesystem::directory_options::skip_permission_denied, error))
+			std::vector<WorkspaceGroup> found;
+			const auto same = [](const std::filesystem::path& left, const std::string& right)
 			{
-				if (++looked > 300 || !child.is_directory(error) || child.path().filename().string().rfind('.', 0) == 0)
-					continue;
-				if (std::filesystem::exists(child.path() / ".git", error))
-				{
-					top.repositories.push_back(entry(child.path()));
-					continue;
-				}
-				// One level down: a folder of repositories (InternalDevTools holding RedSquirrel).
-				for (const auto& inner : std::filesystem::directory_iterator(child.path(), std::filesystem::directory_options::skip_permission_denied, error))
-					if (inner.is_directory(error) && std::filesystem::exists(inner.path() / ".git", error))
+				std::string a = left.lexically_normal().generic_string();
+				std::string b = std::filesystem::path(right).lexically_normal().generic_string();
+				while (!a.empty() && a.back() == '/') a.pop_back();
+				while (!b.empty() && b.back() == '/') b.pop_back();
+				return (a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(),
+					[](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); }));
+			};
+			std::set<std::string> placed;
+			const auto entry = [&](const std::filesystem::path& path)
+			{
+				WorkspaceRepository repository{ path.filename().string(), path.generic_string(), "" };
+				for (const RepositoryRow& row : known)
+					if (same(path, row.rootPath))
 					{
-						WorkspaceGroup& group = groups[child.path().filename().string()];
-						group.name = child.path().filename().string();
-						group.repositories.push_back(entry(inner.path()));
+						repository.id = row.id;
+						repository.name = row.name;
+						placed.insert(row.id);
 					}
-			}
-		if (!top.repositories.empty())
-			workspace.push_back(std::move(top));
-		for (auto& [name, group] : groups)
-			workspace.push_back(std::move(group));
-		// Added from somewhere else: still listed, under Elsewhere.
-		WorkspaceGroup elsewhere{ "Elsewhere", {} };
-		for (const RepositoryRow& row : repositories)
-			if (placed.count(row.id) == 0)
-				elsewhere.repositories.push_back({ row.name, row.rootPath, row.id });
-		if (!elsewhere.repositories.empty())
-			workspace.push_back(std::move(elsewhere));
+				return repository;
+			};
+			constexpr int kLookedAtMost = 300;
+			std::error_code error;
+			WorkspaceGroup top;
+			std::map<std::string, WorkspaceGroup> groups;
+			int looked = 0;
+			if (!folder.empty())
+				for (const auto& child : std::filesystem::directory_iterator(folder, std::filesystem::directory_options::skip_permission_denied, error))
+				{
+					if (++looked > kLookedAtMost)
+						break;
+					if (!child.is_directory(error) || child.path().filename().string().rfind('.', 0) == 0)
+						continue;
+					if (std::filesystem::exists(child.path() / ".git", error))
+					{
+						top.repositories.push_back(entry(child.path()));
+						continue;
+					}
+					// One level down: a folder of repositories (InternalDevTools holding RedSquirrel).
+					int lookedInside = 0;
+					for (const auto& inner : std::filesystem::directory_iterator(child.path(), std::filesystem::directory_options::skip_permission_denied, error))
+					{
+						if (++lookedInside > kLookedAtMost)
+							break;
+						if (inner.is_directory(error) && std::filesystem::exists(inner.path() / ".git", error))
+						{
+							WorkspaceGroup& group = groups[child.path().filename().string()];
+							group.name = child.path().filename().string();
+							group.repositories.push_back(entry(inner.path()));
+						}
+					}
+				}
+			if (!top.repositories.empty())
+				found.push_back(std::move(top));
+			for (auto& [name, group] : groups)
+				found.push_back(std::move(group));
+			// Added from somewhere else: still listed, under Elsewhere.
+			WorkspaceGroup elsewhere{ "Elsewhere", {} };
+			for (const RepositoryRow& row : known)
+				if (placed.count(row.id) == 0)
+					elsewhere.repositories.push_back({ row.name, row.rootPath, row.id });
+			if (!elsewhere.repositories.empty())
+				found.push_back(std::move(elsewhere));
+			UiBackground::Instance().ToUi([this, alive, generation, found = std::move(found)]() mutable
+			{
+				if (alive.expired() || generation != workspaceGeneration)
+					return;
+				workspace = std::move(found);
+			});
+		});
 	}
 
 	Token GUI_RedSquirrelNavigator::RepositoryAccent(const std::string& id) const
@@ -845,6 +868,7 @@ namespace redsquirrel
 			return false;
 		return (row->files > 0 || !row->lastIndexed.empty());
 	}
+
 
 	void GUI_RedSquirrelNavigator::QueueIndexing(const std::string& id)
 	{

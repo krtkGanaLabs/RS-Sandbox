@@ -225,6 +225,7 @@ namespace redsquirrel
 		void QueueIndexing(const std::string& id);
 		void ReadIndexState();   // from the index's in-memory snapshot, every frame; never waits on the database
 		std::vector<WorkspaceGroup> workspace;
+		std::uint64_t workspaceGeneration = 0;   // a scan that is not the latest is dropped when it arrives
 		std::string scannedFor;            // the folder and repository count the scan was made for
 		float workspaceOpen = 0.0f;        // 0 closed, 1 open: eased toward the hover
 		ImVec2 workspaceMin{}, workspaceMax{};   // the pill and its panel last frame, to stay open while the mouse is on either
