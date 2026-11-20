@@ -7,6 +7,7 @@
 
 #include "RedSquirrelProvider.h"
 #include "RSCore.h"
+#include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelDescriber.h"
 #include "RedSquirrelFileMap.h"
 #include "RedSquirrelIndexPipeline.h"
@@ -97,4 +98,62 @@ TEST(RedSquirrelDescriber, AFileMapsIntoJobsAndPaths)
 	EXPECT_EQ(paths.paths.front().names.back(), "machine::AxisBase::StartCommand");
 	EXPECT_GE(paths.paths.front().names.size(), 2u);
 	core.Stop();
+}
+
+// The top of a file's Summary: one line of purpose and at most five short points, nothing made up.
+namespace
+{
+	redsquirrel::AtlasPage HeaderPage(int typeCount, int userCount)
+	{
+		using namespace redsquirrel;
+		AtlasPage page;
+		AtlasSection inside{ "inside", "Inside", "", {}, 0, "" };
+		for (int index = 0; index < typeCount; ++index)
+			inside.rows.push_back({ "symbol", "ns::Type" + std::to_string(index), "Type" + std::to_string(index), "struct", "", "models.h", index + 1 });
+		AtlasSection usedBy{ "used_by", "Who uses this file", "", {}, 0, "" };
+		for (int index = 0; index < userCount; ++index)
+			usedBy.rows.push_back({ "file", "src/User" + std::to_string(index) + ".cpp", "User" + std::to_string(index) + ".cpp", "", "", "src/User" + std::to_string(index) + ".cpp", 0 });
+		page.sections.push_back(inside);
+		page.sections.push_back(usedBy);
+		return page;
+	}
+}
+
+TEST(RedSquirrelDescriber, AFileDigestStaysShortAndSaysWhatTheFileHolds)
+{
+	using namespace redsquirrel;
+	FileMap map;
+	map.callingFiles = 14;
+	const FileDigest header = BuildFileDigest(map, HeaderPage(6, 14));
+	EXPECT_EQ(header.purpose, "Declares 6 types used by 14 files");   // no comment and no sentence: what it holds, not an invented purpose
+	ASSERT_FALSE(header.points.empty());
+	EXPECT_LE(header.points.size(), kFileDigestPoints);
+	EXPECT_NE(header.points.front().find("Main types: `Type0`, `Type1`, `Type2` and 3 more"), std::string::npos);
+
+	// The author's opening comment wins, cut to its first sentence; threads and busy functions are the risks.
+	FileMap busy;
+	busy.functions = 30;
+	busy.callingFiles = 2;
+	busy.headline = "Drives the axis. It also owns the retry logic.";
+	FileMapGroup group{ "main", "Main work", "", {}, false };
+	for (int index = 0; index < 8; ++index)
+	{
+		FileMapRow row;
+		row.name = "ns::Axis::Move" + std::to_string(index);
+		row.callers = 12 - index;
+		row.thread = (index == 1);
+		row.comment = (index == 0 ? "Moves to a target." : "");
+		group.rows.push_back(row);
+	}
+	busy.groups.push_back(group);
+	const FileDigest digest = BuildFileDigest(busy, HeaderPage(4, 2));
+	EXPECT_EQ(digest.purpose, "Drives the axis.");
+	EXPECT_LE(digest.points.size(), kFileDigestPoints);
+	bool threads = false;
+	for (const std::string& point : digest.points)
+		threads = threads || point.find("Threads:") == 0;
+	EXPECT_TRUE(threads);
+
+	// A file nothing is known about gives no made-up line.
+	EXPECT_TRUE(BuildFileDigest(FileMap(), AtlasPage()).purpose.empty());
 }

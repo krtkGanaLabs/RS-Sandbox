@@ -72,6 +72,19 @@ namespace redsquirrel
 	// summary page, Copy for agent and exports.
 	std::string FileStoryMarkdown(const FileMap& map, const std::string& relPath);
 
+	struct AtlasPage;
+
+	// The top of a file's Summary, readable at a glance: one line on what the file is for and at most kFileDigestPoints short
+	// points (main types, main functions, who uses it, risks). Only what the index and the file's own comments say; nothing
+	// is made up. The full lists stay in the map and the page, for the view's "Show all" and for Copy to agent.
+	inline constexpr std::size_t kFileDigestPoints = 5;
+	struct FileDigest
+	{
+		std::string purpose;                // one line
+		std::vector<std::string> points;    // Markdown, `names` in code font
+	};
+	FileDigest BuildFileDigest(const FileMap& map, const AtlasPage& page);
+
 	Json FileMapToJson(const FileMap& map);
 	FileMap FileMapFromJson(const Json& json);
 	Json CallerPathsToJson(const CallerPaths& paths);

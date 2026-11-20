@@ -10,6 +10,7 @@
 #include <unordered_set>
 
 #include "RedSquirrelDescriber.h"
+#include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelGraphQueries.h"
 
 namespace redsquirrel
@@ -514,5 +515,132 @@ namespace redsquirrel
 			text += "\n";
 		}
 		return text;
+	}
+	namespace
+	{
+		std::string Plural(std::size_t count, const char* one, const char* many)
+		{
+			return (std::to_string(count) + " " + (count == 1 ? one : many));
+		}
+
+		// The first sentence of some Markdown, plain and short.
+		std::string FirstSentence(const std::string& text)
+		{
+			std::string plain;
+			for (const char letter : text)
+				if (letter != '`' && letter != '*' && letter != '#' && letter != '>')
+					plain += (letter == '\n' || letter == '\r') ? ' ' : letter;
+			const std::size_t start = plain.find_first_not_of(' ');
+			if (start == std::string::npos)
+				return {};
+			plain.erase(0, start);
+			std::size_t end = std::string::npos;
+			for (std::size_t index = 0; index + 1 < plain.size(); ++index)
+				if (plain[index] == '.' && plain[index + 1] == ' ')
+				{
+					end = index + 1;
+					break;
+				}
+			if (end != std::string::npos)
+				plain.resize(end);
+			while (!plain.empty() && plain.back() == ' ')
+				plain.pop_back();
+			if (plain.size() > 160)
+			{
+				plain.resize(157);
+				plain += "...";
+			}
+			return plain;
+		}
+
+		std::string NameList(const std::vector<std::string>& names, std::size_t total)
+		{
+			std::string text;
+			for (std::size_t index = 0; index < names.size(); ++index)
+				text += (index == 0 ? "" : ", ") + ("`" + names[index] + "`");
+			if (total > names.size())
+				text += " and " + std::to_string(total - names.size()) + " more";
+			return text;
+		}
+	}
+
+	FileDigest BuildFileDigest(const FileMap& map, const AtlasPage& page)
+	{
+		FileDigest digest;
+		// What the page lists: the types the file defines, and the files that call into it.
+		std::vector<std::string> types;
+		std::vector<std::string> users;
+		for (const AtlasSection& section : page.sections)
+		{
+			if (section.id == "inside")
+			{
+				for (const AtlasRow& row : section.rows)
+					if (row.detail == "class" || row.detail == "struct" || row.detail == "template")
+						types.push_back(LastPart(row.name));
+				// Types the trimmed view left out are in `hidden`, not here; the rows themselves stay complete.
+			}
+			else if (section.id == "used_by")
+				for (const AtlasRow& row : section.rows)
+					users.push_back(FileName(row.name));
+		}
+		const std::size_t userCount = (std::max)(users.size(), static_cast<std::size_t>((std::max)(map.callingFiles, 0)));
+
+		// The busiest functions other files call.
+		std::vector<const FileMapRow*> busiest;
+		std::vector<const FileMapRow*> threads;
+		for (const FileMapGroup& group : map.groups)
+			for (const FileMapRow& row : group.rows)
+			{
+				if (row.thread)
+					threads.push_back(&row);
+				if (row.depth == 0 && row.callers > 0 && !group.folded)
+					busiest.push_back(&row);
+			}
+		std::stable_sort(busiest.begin(), busiest.end(), [](const FileMapRow* left, const FileMapRow* right) { return (left->callers > right->callers); });
+
+		// The purpose: the author's words first, else the first sentence the page read, else what the file mainly holds.
+		digest.purpose = FirstSentence(map.headline);
+		if (digest.purpose.empty() && !page.sentences.empty())
+			digest.purpose = FirstSentence(page.sentences.front());
+		if (digest.purpose.empty())
+		{
+			const std::string by = userCount > 0 ? " used by " + Plural(userCount, "file", "files") : std::string();
+			if (!types.empty())
+				digest.purpose = "Declares " + Plural(types.size(), "type", "types") + by;
+			else if (map.functions > 0)
+				digest.purpose = "Defines " + Plural(static_cast<std::size_t>(map.functions), "function", "functions") + (userCount > 0 ? " called from " + Plural(userCount, "other file", "other files") : std::string());
+		}
+
+		if (!types.empty())
+		{
+			const std::vector<std::string> shown(types.begin(), types.begin() + (std::min)(types.size(), static_cast<std::size_t>(3)));
+			digest.points.push_back("Main types: " + NameList(shown, types.size()));
+		}
+		for (std::size_t index = 0; index < busiest.size() && index < 2; ++index)
+		{
+			const FileMapRow& row = *busiest[index];
+			std::string what = row.comment.empty() ? "called from " + Plural(static_cast<std::size_t>(row.callers), "function", "functions") : FirstSentence(row.comment);
+			digest.points.push_back("`" + LastPart(row.name) + "`: " + what);
+		}
+		if (userCount > 0)
+		{
+			const std::vector<std::string> shown(users.begin(), users.begin() + (std::min)(users.size(), static_cast<std::size_t>(3)));
+			digest.points.push_back("Used by " + Plural(userCount, "file", "files") + (shown.empty() ? std::string() : ": " + NameList(shown, userCount)));
+		}
+		else if (map.functions > 0 || !types.empty())
+			digest.points.push_back("No other file calls into it.");
+		// Risks: threads, and one function many places lean on.
+		if (!threads.empty())
+		{
+			std::vector<std::string> names;
+			for (std::size_t index = 0; index < threads.size() && index < 3; ++index)
+				names.push_back(LastPart(threads[index]->name));
+			digest.points.push_back("Threads: " + NameList(names, threads.size()) + " run or hand work to another thread.");
+		}
+		else if (!busiest.empty() && busiest.front()->callers >= 10)
+			digest.points.push_back("Risk: `" + LastPart(busiest.front()->name) + "` is called from " + Plural(static_cast<std::size_t>(busiest.front()->callers), "function", "functions") + "; a change there reaches far.");
+		if (digest.points.size() > kFileDigestPoints)
+			digest.points.resize(kFileDigestPoints);
+		return digest;
 	}
 }
