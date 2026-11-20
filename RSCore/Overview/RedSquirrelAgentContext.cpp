@@ -408,7 +408,7 @@ namespace redsquirrel
 				const int line = function ? function->start : card.line;
 				subject = (card.title.empty() ? name : card.title);
 				what = (card.title.empty() ? name : card.title) + (card.kind.empty() ? std::string() : " (" + card.kind + ")");
-				if (function || !Large())
+				if (function)
 				{
 					std::string about;
 					if (!card.signature.empty())
@@ -422,7 +422,8 @@ namespace redsquirrel
 					Add(ContextGroup::Changed, "about " + (card.title.empty() ? name : card.title), relPath, line, AnswerCardMarkdown(card));
 				if (function)
 				{
-					std::set<ContextGroup> groups = { ContextGroup::Signature };
+					// The function's own code goes into Small too: an agent cannot explain code it was not shown.
+					std::set<ContextGroup> groups = { ContextGroup::Changed, ContextGroup::Signature };
 					if (Large())
 						groups = { ContextGroup::Changed, ContextGroup::Signature, ContextGroup::CallSite, ContextGroup::CalleeBody, ContextGroup::TypeDeclaration,
 							ContextGroup::TypeBody, ContextGroup::Test, ContextGroup::Commits };
@@ -746,7 +747,7 @@ namespace redsquirrel
 			switch (kind)
 			{
 			case AgentKind::Pr: return std::string(branchOnly ? "Review this branch (it has no pull request yet) against its story and the team's rules." : "Review this pull request against its story and the team's rules.") + " Everything you need is below; answer in one pass and do not ask for files.";
-			case AgentKind::Symbol: return "Explain this code so a colleague can change it safely. Everything you need is below; answer in one pass and do not ask for files.";
+			case AgentKind::Symbol: return "Explain this code so a colleague can change it safely. Use only what is below: where the code of a caller or callee is not shown, do not guess what it does, name it under Gaps. Answer in one pass and do not ask for files.";
 			case AgentKind::Conflict: return "Resolve every conflicting region so the file builds and keeps both intents; where both cannot be kept, say so and pick the safer side. Everything you need is below; answer in one pass and do not ask for files.";
 			case AgentKind::Selection: return "Explain this selection of code so a colleague can change it safely. Everything you need is below; answer in one pass and do not ask for files.";
 			case AgentKind::Finding: return "Judge whether this finding of the static checks is right and, if it is, give the smallest fix that follows the rule. Everything you need is below; answer in one pass and do not ask for files.";

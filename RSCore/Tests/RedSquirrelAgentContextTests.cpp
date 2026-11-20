@@ -125,7 +125,7 @@ TEST(AgentContext, SymbolSmallHasSignatureLocationPurposeAndTopCallersCallees)
 	EXPECT_TRUE(Has(small.markdown, "Moves the axis to the target"));
 	EXPECT_TRUE(Has(small.markdown, "caller `void Drive::Run()`"));
 	EXPECT_TRUE(Has(small.markdown, "callee `"));
-	EXPECT_FALSE(Has(small.markdown, "Code (src/Axis.cpp"));   // the body is for Large
+	EXPECT_TRUE(Has(small.markdown, "Code (src/Axis.cpp"));    // the function's own code: an agent cannot explain what it was not shown
 	EXPECT_FALSE(Has(small.markdown, "call of `Axis::Move`"));
 	EXPECT_TRUE(Has(small.markdown, "Small leaves out on purpose: caller call sites"));
 }
