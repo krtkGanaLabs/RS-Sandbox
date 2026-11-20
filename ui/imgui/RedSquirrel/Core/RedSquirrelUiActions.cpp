@@ -1,7 +1,9 @@
 #include "RedSquirrelUiActions.h"
+#include "RedSquirrelLog.h"
 #include "RedSquirrelThreads.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <thread>
 
@@ -108,6 +110,21 @@ namespace redsquirrel
 		return {};
 	}
 
+	namespace
+	{
+		std::atomic<bool> scriptRunActive{ false };
+	}
+
+	bool ScriptRunActive()
+	{
+		return scriptRunActive.load();
+	}
+
+	void SetScriptRunActive(bool running)
+	{
+		scriptRunActive = running;
+	}
+
 	UiActionResult UiActionHub::RunNow(const std::string& id, const Json& arguments, const UiCaller& caller)
 	{
 		const UiAction* action = Find(id);
@@ -116,7 +133,10 @@ namespace redsquirrel
 		if (const std::string reason = Refusal(*action, caller); !reason.empty())
 			return UiActionResult::Failed(reason);
 		if (action->enabled && !action->enabled())
+		{
+			Log(LogLevel::Warning, "UI action " + id + " refused: not available right now (test-only actions run only during a script)");
 			return UiActionResult::Failed(id + " is not available on this screen right now");
+		}
 		Json checked = arguments.is_object() ? arguments : Json::object();
 		for (const UiActionArgument& argument : action->arguments)
 		{

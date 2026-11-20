@@ -34,6 +34,10 @@ namespace redsquirrel
 		static UiActionResult Failed(std::string text) { return { false, std::move(text) }; }
 	};
 
+	// True only while a --script run drives the app (main sets it). The test-only actions and fixtures check it, in every build.
+	bool ScriptRunActive();
+	void SetScriptRunActive(bool running);
+
 	// Who asks: a person (button, script) or a tool call. An AI caller changes nothing without an approval in the run.
 	struct UiCaller
 	{

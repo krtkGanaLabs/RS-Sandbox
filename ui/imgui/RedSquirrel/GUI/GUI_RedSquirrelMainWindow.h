@@ -56,7 +56,7 @@ namespace redsquirrel
 		// The standalone window can read its own frame: the camera and ui/screenshot work only then.
 		void SetCanCapture(bool can) { screenshots.SetAvailable(can); }
 		// RedSquirrelApp --script: the test-only actions (test.make_folders) exist only while a script runs.
-		void SetScriptRunning(bool running) { scriptRunning = running; }
+		void SetScriptRunning(bool running) { scriptRunning = running; SetScriptRunActive(running); }
 		// A screenshot to take at the end of this frame (the camera, an agent, a timer or an event).
 		std::optional<GUI_RedSquirrelScreenshots::Request> TakeScreenshot() { return screenshots.TakeRequest(); }
 		// GEAR Record (the top bar's Record button, gear.start / gear.stop): while it records, the standalone loop hands

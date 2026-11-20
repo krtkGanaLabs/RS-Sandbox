@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelJobs.h"
+#include "RedSquirrelUiActions.h"
 
 #include <algorithm>
 #include <atomic>
@@ -2068,7 +2069,7 @@ namespace redsquirrel
 
 	static bool IsFocusFixture(const std::filesystem::path& repoRoot)
 	{
-		return (repoRoot.filename().string() == "focus-demo");
+		return (ScriptRunActive() && repoRoot.filename().string() == "focus-demo");   // a fixture folder counts only during a script run
 	}
 
 	// The agent's change to src/StubConflict.cpp (the job's only step) and, just after its commit exists, the person's own commit to the same lines: no rule applies.

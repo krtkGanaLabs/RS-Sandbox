@@ -58,6 +58,22 @@ TEST(UiActions, ListsEveryRegisteredIdAndOnlyTheEnabledOnes)
 	EXPECT_EQ(listed.text.find("sample.hidden"), std::string::npos);
 }
 
+TEST(UiActions, AScriptOnlyActionIsRefusedAndUnlistedOutsideAScriptRun)
+{
+	bool ran = false;
+	UiActionHub hub;
+	hub.Register({ "test.only", "Test only", "Runs only during a script.", {}, UiActionClass::Change, [] { return ScriptRunActive(); },
+		[&ran](const Json&) { ran = true; return UiActionResult::Done("ran"); } });
+	SetScriptRunActive(false);
+	const UiCaller person{ true, true };
+	EXPECT_FALSE(hub.RunNow("test.only", Json::object(), person).ok);
+	EXPECT_FALSE(ran);
+	SetScriptRunActive(true);
+	EXPECT_TRUE(hub.RunNow("test.only", Json::object(), person).ok);
+	EXPECT_TRUE(ran);
+	SetScriptRunActive(false);
+}
+
 TEST(UiActions, AnAiCallerIsRefusedChangesWithoutApproval)
 {
 	int changed = 0;

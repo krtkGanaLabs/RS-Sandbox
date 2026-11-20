@@ -1669,6 +1669,18 @@ namespace redsquirrel
 				const std::string path = Text(arguments, "path");
 				return done(settings.ImportSettings(path.empty() ? GUI_RedSquirrelSettings::DefaultSettingsFile() : FromUtf8(path)));
 			} });
+		// Test-only actions: enabled only while a --script run drives the app, like test.make_folders, in every build. Outside a script they
+		// are not in the action list and a call is refused with a log line (UiActionHub::RunNow). They commit to the open repository, write
+		// fixtures or empty stores, so a normal session, a tool call or an AI caller must never reach them.
+		for (const char* id : { "agent.stub_task", "agent.stub_review", "agent.stub_tools", "agent.stub_tools_review", "review.eval_seed", "agent.stub_nightly_fail", "agent.stub_mcp_pending", "agent.stub_speed", "agent.stub_executor", "model.fake_server", "model.crash", "model.eval_seed", "bench.stub", "nightly.demo_world" })
+		{
+			const UiAction* found = hub.Find(id);
+			if (found == nullptr)
+				continue;
+			UiAction guarded = *found;   // a copy: Register replaces the entry of the same id
+			guarded.enabled = [this] { return (scriptRunning.load()); };
+			hub.Register(std::move(guarded));
+		}
 		(void)inPlace;
 	}
 }
