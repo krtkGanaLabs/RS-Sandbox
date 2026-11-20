@@ -506,6 +506,7 @@ namespace redsquirrel
 		const std::string* footer)
 	{
 		const SlowScope slow("pr checks rows");
+		std::vector<std::pair<std::string, std::string>> ranEvents;   // emitted after the lock is released
 		{
 			std::lock_guard<std::mutex> lock(mutex);
 			if (result)
@@ -519,7 +520,7 @@ namespace redsquirrel
 				state.checkInfo = std::move(result->checkInfo);
 				state.baselineKnown = result->baselineKnown;
 				state.baselineSummary = std::move(result->baselineSummary);
-				GuideEventBus::Instance().Emit("pr.checks.ran", { { "branch", resultFor }, { "findings", std::to_string(state.found.size()) } });   // Guide me ticks its step
+				ranEvents.emplace_back(resultFor, std::to_string(state.found.size()));
 				result.reset();
 			}
 			for (auto& [name, outcome] : hygieneResults)
@@ -533,6 +534,8 @@ namespace redsquirrel
 			}
 			hygieneResults.clear();
 		}
+		for (const auto& [eventBranch, eventFindings] : ranEvents)
+			GuideEventBus::Instance().Emit("pr.checks.ran", { { "branch", eventBranch }, { "findings", eventFindings } });   // Guide me ticks its step
 		BranchChecks& state = branches[branch];
 		if (!state.marksLoaded)
 			LoadMarks(state, branch);
