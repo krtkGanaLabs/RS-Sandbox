@@ -482,6 +482,23 @@ TEST(AgentPacketKinds, PrPacketNamesWhatTheChangedFilesIncludeAndWhoIncludesThem
 	EXPECT_EQ(text.find("api.key"), std::string::npos);
 }
 
+TEST(AgentPacketKinds, TestGoalAsksForTestsAndNamesTheChangedFunctionsNoTestReaches)
+{
+	AgentSources sources = MakeSources();
+	sources.index.testsReaching = [](const std::string&) { return std::vector<std::string>(); };
+	AgentTarget target = TargetFor(AgentKind::Pr);
+	target.goal = AgentGoal::Test;
+	const std::string testing = BuildAgentContext(sources, AgentKind::Pr, target, AgentDepth::Small).markdown;
+	const std::string reviewing = BuildAgentContext(sources, AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Small).markdown;
+	EXPECT_NE(testing.find("Goal: Write the tests this change is missing"), std::string::npos);
+	EXPECT_NE(testing.find("Missing tests per changed function"), std::string::npos);
+	EXPECT_NE(testing.find("no test reaches it"), std::string::npos);
+	EXPECT_NE(testing.find("Suggested test cases"), std::string::npos);
+	EXPECT_NE(testing.find("Missing tests, one per line"), std::string::npos);
+	EXPECT_EQ(reviewing.find("Suggested test cases"), std::string::npos);
+	EXPECT_NE(reviewing.find("Verdict: approve"), std::string::npos);
+}
+
 TEST(AgentPacketKinds, StableOrderPutsTheMostConfidentFirstThenNameFileAndLine)
 {
 	ContextIndex index = MakeSources(true).index;

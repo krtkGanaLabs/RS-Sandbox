@@ -17,7 +17,7 @@ namespace redsquirrel
 		std::vector<std::string> notIncluded;
 	};
 
-	AgentPrBody BuildAgentPrBody(const AgentPrInput& input, const ContextIndex& index, AgentDepth depth, int budgetTokens);
+	AgentPrBody BuildAgentPrBody(const AgentPrInput& input, const ContextIndex& index, AgentDepth depth, int budgetTokens, AgentGoal goal = AgentGoal::Review);
 
 	// The story section alone: the work item, or the two fixed lines when it is not synced or not linked.
 	// The plain sentence for a branch with nothing of its own, with the base and its commit.

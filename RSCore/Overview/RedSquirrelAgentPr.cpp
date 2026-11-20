@@ -115,7 +115,7 @@ namespace redsquirrel
 		return text;
 	}
 
-	AgentPrBody BuildAgentPrBody(const AgentPrInput& input, const ContextIndex& baseIndex, AgentDepth depth, int budgetTokens)
+	AgentPrBody BuildAgentPrBody(const AgentPrInput& input, const ContextIndex& baseIndex, AgentDepth depth, int budgetTokens, AgentGoal goal)
 	{
 		AgentPrBody body;
 		const bool large = (depth == AgentDepth::Large);
@@ -389,6 +389,24 @@ namespace redsquirrel
 			if (!testBodies.empty())
 				text += "\n" + testBodies;
 			sections.push_back({ "Tests reaching the change", text });
+		}
+
+		// Test goal: which changed functions no test reaches, and the cases to write for them.
+		if (goal == AgentGoal::Test)
+		{
+			std::string missing;
+			std::string cases;
+			for (const ContextChangedFile& file : readable)
+				for (const ContextFunction& function : file.functions)
+				{
+					const bool reached = (index.testsReaching && !index.testsReaching(function.name).empty());
+					const std::string where = "`" + function.name + "` (" + Where(file.relPath, function.start) + ")";
+					missing += "- " + where + (reached ? ": reached by a test" : ": no test reaches it") + (function.isNew ? " [new]" : "") + "\n";
+					if (!reached)
+						cases += "- " + where + ": the changed path with a normal input; each changed condition at and next to its boundary; the failure path; the unchanged behaviour a caller relies on.\n";
+				}
+			sections.push_back({ "Missing tests per changed function", missing.empty() ? std::string("No changed functions found.\n") : missing });
+			sections.push_back({ "Suggested test cases", cases.empty() ? std::string("Every changed function is reached by a test; check that the changed lines are asserted.\n") : cases });
 		}
 
 		// Team rules and check findings

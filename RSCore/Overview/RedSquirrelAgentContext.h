@@ -18,6 +18,7 @@ namespace redsquirrel
 	// functions, so the unit tests need no database. Never a key, a token or anything from UserData.
 	enum class AgentKind { Symbol, Selection, Finding, TestsReport, Conflict, Pr, Commit };
 	enum class AgentDepth { Small, Large };
+	enum class AgentGoal { Review, Test };   // Test: the pull request packet asks for tests, not for a review
 
 	const char* AgentKindName(AgentKind kind);     // symbol, selection, finding, tests_report, conflict, pr, commit
 	bool AgentKindFromName(const std::string& name, AgentKind& kind);
@@ -143,6 +144,7 @@ namespace redsquirrel
 
 	struct AgentTarget
 	{
+		AgentGoal goal = AgentGoal::Review;   // pr only
 		std::string notes;         // pr: the person's own notes on the branch
 		std::string key;           // symbol: "symbol:Axis::Home" or "file:motion/Axis.cpp"; commit: the hash
 		std::string relPath;       // selection and finding

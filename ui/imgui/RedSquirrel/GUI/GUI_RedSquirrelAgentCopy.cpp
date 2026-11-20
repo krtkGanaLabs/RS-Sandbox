@@ -78,6 +78,7 @@ namespace redsquirrel
 			std::set<std::string> copyWhenReady;               // slot keys the action wants on the clipboard
 			int serial = 0;
 			std::map<ImGuiID, int> depths;                     // 0 Small, 1 Large, per button
+			std::map<ImGuiID, int> goals;                      // 0 Review, 1 Test, per button (pull request packets only)
 			std::map<ImGuiID, double> copiedAt;                // per button, for its short confirmation
 			std::string lastKind;
 			AgentCopyLedger ledger;                            // how each agent.copy ended: ok, or why not
@@ -444,9 +445,11 @@ namespace redsquirrel
 		ImGui::PushID(id);
 		const ImGuiID buttonId = ImGui::GetID("##button");
 		int depth = state.depths[buttonId];
+		int goal = state.goals[buttonId];
+		const auto goalSuffix = [&] { return std::string(goal == 1 ? "|test" : ""); };
 		const auto slotFor = [&](int which) -> Slot&
 		{
-			const std::string key = cacheId + "|" + (which == 1 ? "large" : "small");
+			const std::string key = cacheId + "|" + (which == 1 ? "large" : "small") + goalSuffix();
 			Slot& slot = state.slots[key];
 			const double now = ImGui::GetTime();
 			if (!slot.waiting && now - slot.asked > kFreshSeconds && extras.local)
@@ -464,6 +467,8 @@ namespace redsquirrel
 			{
 				Json asked = arguments();
 				asked["depth"] = which == 1 ? "large" : "small";
+				if (goal == 1)
+					asked["goal"] = "test";
 				if (state.bridge != nullptr)
 				{
 					const std::string tag = "agentcopy:" + std::to_string(++state.serial);
@@ -478,7 +483,7 @@ namespace redsquirrel
 
 		const Slot* known = nullptr;
 		{
-			const auto found = state.slots.find(cacheId + "|" + (depth == 1 ? "large" : "small"));
+			const auto found = state.slots.find(cacheId + "|" + (depth == 1 ? "large" : "small") + goalSuffix());
 			known = found == state.slots.end() ? nullptr : &found->second;
 		}
 		const std::string label = compact ? std::string(ICON_FA_CLIPBOARD "##copyToAgent")
@@ -501,6 +506,13 @@ namespace redsquirrel
 		ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, 480.0f));
 		if (ImGui::BeginPopup("##copyToAgentPopover"))
 		{
+			if (arguments().value("kind", std::string()) == "pr")
+			{
+				static const char* const goals[] = { "Review", "Test" };
+				if (SegmentedControl(theme, "##agentGoal", goals, 2, &goal))
+					state.goals[buttonId] = goal;
+				TextDisabledWrapped(goal == 1 ? "Goal: Test. The tests that reach the change, the changed functions no test reaches, and suggested test cases." : "Goal: Review. The change against its story and the team's rules.");
+			}
 			static const char* const sizes[] = { "Small", "Large" };
 			if (SegmentedControl(theme, "##agentDepth", sizes, 2, &depth))
 				state.depths[buttonId] = depth;

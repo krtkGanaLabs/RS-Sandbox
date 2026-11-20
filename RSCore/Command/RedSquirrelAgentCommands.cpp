@@ -394,6 +394,7 @@ namespace redsquirrel
 				{ "new_findings", ParameterKind::List, "tests_report: the findings new since the baseline, as check|path|line", false, Json::array(), {}, {}, {} },
 				{ "baseline", ParameterKind::Toggle, "tests_report: new_findings comes from a baseline compare, even when it is empty; off: every finding counts as new", false, false, {}, {}, {} },
 				{ "notes", ParameterKind::Text, "pr: your own notes on the branch, put under Your notes", false, "", {}, {}, {} },
+				{ "goal", ParameterKind::Choice, "pr: review the change, or test: the tests it is missing", false, "review", { "review", "test" }, {}, {} },
 				{ "budget", ParameterKind::Integer, "Token budget; 0 is 6000 for small and 24000 for large", false, 0, {}, 0.0, {} } },
 			CommandTier::Navigate, [registryPointer, sources, userDataFolder](const Json& arguments)
 			{
@@ -406,6 +407,7 @@ namespace redsquirrel
 				target.firstLine = arguments["first_line"].get<int>();
 				target.lastLine = arguments["last_line"].get<int>();
 				target.notes = arguments["notes"].get<std::string>();
+				target.goal = (arguments["goal"].get<std::string>() == "test" ? AgentGoal::Test : AgentGoal::Review);
 				const std::string report = arguments["report"].get<std::string>();
 				StaticRun run;
 				// A whole-repository report can hold tens of thousands of findings (some 15 MB of JSON): the summary counts them all,

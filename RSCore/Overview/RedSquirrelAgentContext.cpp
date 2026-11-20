@@ -801,12 +801,23 @@ namespace redsquirrel
 			return "";
 		}
 
-		std::string Envelope(AgentKind kind, const std::string& subject, const AgentOrigin& origin, AgentDepth depth, int tokens, const std::string& placeLine = std::string(), bool branchOnly = false)
+		const char* TestAnswerFormat()
+		{
+			return "1. Missing tests, one per line: function \xC2\xB7 file:line \xC2\xB7 why it needs one.\n"
+				"2. Test cases: for each, the name, the setup, the call, the expected result (code in the style of the existing tests above).\n"
+				"3. Existing tests that should change, and why.\n"
+				"Gaps: what this packet did not contain that you needed, at most 3 lines, or \"none\".\n";
+		}
+
+		std::string Envelope(AgentKind kind, const std::string& subject, const AgentOrigin& origin, AgentDepth depth, int tokens, const std::string& placeLine = std::string(), bool branchOnly = false, bool testGoal = false)
 		{
 			const auto orElse = [](const std::string& value, const char* none) { return (value.empty() ? std::string(none) : value); };
-			return "# " + TaskTitle(kind, subject) + "\n\nGoal: " + GoalLine(kind, branchOnly) + "\n\nRepository: " + orElse(origin.repository, "?") + " \xC2\xB7 branch " + orElse(origin.branch, "?")
+			const std::string goal = (testGoal ? std::string("Write the tests this change is missing, from the tests that already reach it and the suggested cases. Everything you need is below; answer in one pass and do not ask for files.") : GoalLine(kind, branchOnly));
+			const std::string title = (testGoal ? "Test " + subject : TaskTitle(kind, subject));
+			const std::string format = (testGoal ? std::string(TestAnswerFormat()) : std::string(AnswerFormatText(kind)));
+			return "# " + title + "\n\nGoal: " + goal + "\n\nRepository: " + orElse(origin.repository, "?") + " \xC2\xB7 branch " + orElse(origin.branch, "?")
 				+ " \xC2\xB7 base " + orElse(origin.base, "-") + (origin.baseSha.empty() ? std::string() : " @ " + origin.baseSha) + " \xC2\xB7 " + orElse(origin.commit, "?") + (placeLine.empty() ? std::string() : "\n" + placeLine) + "\nSize: " + (depth == AgentDepth::Large ? "Large" : "Small")
-				+ " \xC2\xB7 \xE2\x89\x88" + std::to_string(tokens) + " tokens\n\n## Answer format\n\n" + AnswerFormatText(kind) + "\n";
+				+ " \xC2\xB7 \xE2\x89\x88" + std::to_string(tokens) + " tokens\n\n## Answer format\n\n" + format + "\n";
 		}
 	}
 
@@ -1151,17 +1162,17 @@ namespace redsquirrel
 				origin.branch = input->branch;
 			origin.base = input->base;
 			origin.baseSha = input->baseSha;
-			const AgentPrBody body = BuildAgentPrBody(*input, sources.index, depth, result.budgetTokens);
+			const AgentPrBody body = BuildAgentPrBody(*input, sources.index, depth, result.budgetTokens, target.goal);
 			result.notIncluded = body.notIncluded;
-			result.title = "Review " + origin.branch + " against its story";
+			result.title = (target.goal == AgentGoal::Test ? "Test " + origin.branch : "Review " + origin.branch + " against its story");
 			const std::string closing = SmallNote(kind, depth);
 			std::vector<std::string> changedPaths;
 			for (const ContextChangedFile& file : input->files)
 				changedPaths.push_back(file.relPath);
 			const std::string placeLine = AgentPlaceLine(sources, changedPaths);
-			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, 0, placeLine, !input->hasPullRequest) + body.markdown + closing, sources.rootPath);
+			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, 0, placeLine, !input->hasPullRequest, target.goal == AgentGoal::Test) + body.markdown + closing, sources.rootPath);
 			result.tokens = EstimateTokens(result.markdown);
-			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, result.tokens, placeLine, !input->hasPullRequest) + body.markdown + closing, sources.rootPath);
+			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, result.tokens, placeLine, !input->hasPullRequest, target.goal == AgentGoal::Test) + body.markdown + closing, sources.rootPath);
 			result.tokens = EstimateTokens(result.markdown);
 			return result;
 		}
