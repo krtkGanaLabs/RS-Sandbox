@@ -8,6 +8,7 @@
 #include <ctime>
 #include <mutex>
 #include <set>
+#include <sstream>
 #include <thread>
 
 #include "GUI_RedSquirrelBlocks.h"
@@ -348,6 +349,8 @@ namespace redsquirrel
 		std::string signature = snapshot.branch;
 		for (const GitBranch& candidate : snapshot.local)
 			signature += "|" + candidate.name;
+		bool launch = false;
+		std::set<std::string> names;
 		{
 			std::lock_guard<std::mutex> lock(ownCommits->mutex);
 			const bool stale = ownCommits->ready && std::chrono::steady_clock::now() - ownCommits->started > std::chrono::seconds(15);
@@ -356,18 +359,50 @@ namespace redsquirrel
 				ownCommits->running = true;
 				ownCommits->signature = signature;
 				ownCommits->started = std::chrono::steady_clock::now();
-				std::set<std::string> names;
+				launch = true;
 				for (const GitBranch& candidate : snapshot.local)
 					names.insert(candidate.name);
-				std::thread([state = ownCommits, root = repoRootFolder, names]
+			}
+		}
+		if (launch)
+		{
+			SubmitOptions options;
+			options.key = "pr.owncommits:" + repoRootFolder.generic_string();
+			TaskHub::Instance().Submit("Own commits per branch", TaskKind::Git, [state = ownCommits, root = repoRootFolder, names](TaskContext&)
 				{
 					const ProcessEnvironment environment = { { "LC_ALL", "C" } };
 					std::string base = ResolveFocusBase(root, "master");
 					if (base.empty())
 						base = ResolveFocusBase(root, "main");
 					std::vector<std::pair<std::string, int>> rows;
+					bool counted = false;
 					if (!base.empty())
 					{
+						// One git call for every branch (newest first): "<branch> <ahead> <behind>" against the base (git 2.41 or newer).
+						const ProcessResult aheadBehind = RunProcess("git", { "for-each-ref", "--sort=-committerdate", "--format=%(refname:short) %(ahead-behind:" + base + ")", "refs/heads" }, root, {}, std::chrono::seconds(30), environment);
+						if (aheadBehind.Succeeded())
+						{
+							counted = true;
+							std::istringstream lines(aheadBehind.output);
+							std::string entry;
+							while (std::getline(lines, entry))
+							{
+								if (!entry.empty() && entry.back() == '\r')
+									entry.pop_back();
+								const std::size_t behindAt = entry.rfind(' ');
+								const std::size_t aheadAt = (behindAt == std::string::npos || behindAt == 0) ? std::string::npos : entry.rfind(' ', behindAt - 1);
+								if (aheadAt == std::string::npos)
+									continue;
+								const std::string branchName = entry.substr(0, aheadAt);
+								const int ahead = std::atoi(entry.substr(aheadAt + 1, behindAt - aheadAt - 1).c_str());
+								if (ahead > 0 && names.count(branchName) != 0)
+									rows.emplace_back(branchName, ahead);
+							}
+						}
+					}
+					if (!base.empty() && !counted)
+					{
+						// Older git: one rev-list per branch.
 						const ProcessResult order = RunProcess("git", { "for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads" }, root, {}, std::chrono::seconds(30), environment);
 						std::string line;
 						for (std::size_t at = 0; at <= order.output.size(); ++at)
@@ -393,8 +428,7 @@ namespace redsquirrel
 					state->ready = true;
 					state->running = false;
 					state->started = std::chrono::steady_clock::now();
-				}).detach();
-			}
+				}, options);
 		}
 		std::lock_guard<std::mutex> lock(ownCommits->mutex);
 		rows = ownCommits->rows;
