@@ -8,7 +8,9 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <csignal>
 #include <cstdio>
+#include <exception>
 #include <cstdlib>
 #include <string>
 #include <thread>
@@ -42,10 +44,129 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <dbghelp.h>
+#pragma comment(lib, "dbghelp.lib")
+
+namespace
+{
+	// A crash (an access violation, a stack overflow, an exception nothing caught, abort) writes what happened and the
+	// stack, with names where the program's symbols are next to it, to the log before the process ends. The walk runs on a
+	// thread of its own, so a stack that is used up does not stop it.
+	struct CrashWalk
+	{
+		std::string headline;
+		CONTEXT context = {};
+		HANDLE crashedThread = nullptr;
+	};
+
+	DWORD WINAPI WalkCrashedStack(LPVOID argument)
+	{
+		CrashWalk& walk = *static_cast<CrashWalk*>(argument);
+		const HANDLE process = GetCurrentProcess();
+		SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
+		SymInitialize(process, nullptr, TRUE);
+		char line[512];
+		std::string text = "Crashed: " + walk.headline;
+		CONTEXT& context = walk.context;
+		STACKFRAME64 frame = {};
+#if defined(_M_X64)
+		const DWORD machine = IMAGE_FILE_MACHINE_AMD64;
+		frame.AddrPC.Offset = context.Rip;
+		frame.AddrFrame.Offset = context.Rbp;
+		frame.AddrStack.Offset = context.Rsp;
+#else
+		const DWORD machine = IMAGE_FILE_MACHINE_ARM64;
+		frame.AddrPC.Offset = context.Pc;
+		frame.AddrFrame.Offset = context.Fp;
+		frame.AddrStack.Offset = context.Sp;
+#endif
+		frame.AddrPC.Mode = frame.AddrFrame.Mode = frame.AddrStack.Mode = AddrModeFlat;
+		for (int depth = 0; depth < 40; ++depth)
+		{
+			if (!StackWalk64(machine, process, walk.crashedThread, &frame, &context, nullptr, SymFunctionTableAccess64, SymGetModuleBase64, nullptr) || frame.AddrPC.Offset == 0)
+				break;
+			alignas(SYMBOL_INFO) char buffer[sizeof(SYMBOL_INFO) + 256] = {};
+			SYMBOL_INFO* symbol = reinterpret_cast<SYMBOL_INFO*>(buffer);
+			symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+			symbol->MaxNameLen = 255;
+			DWORD64 displacement = 0;
+			std::string name = "?";
+			if (SymFromAddr(process, frame.AddrPC.Offset, &displacement, symbol))
+				name = symbol->Name;
+			IMAGEHLP_LINE64 where = {};
+			where.SizeOfStruct = sizeof(where);
+			DWORD lineDisplacement = 0;
+			std::string place;
+			if (SymGetLineFromAddr64(process, frame.AddrPC.Offset, &lineDisplacement, &where))
+				place = std::string(" (") + where.FileName + ":" + std::to_string(where.LineNumber) + ")";
+			std::snprintf(line, sizeof(line), "\n  #%d %p ", depth, reinterpret_cast<void*>(frame.AddrPC.Offset));
+			text += line + name + place;
+		}
+		redsquirrel::Log(redsquirrel::LogLevel::Error, text);
+		redsquirrel::LogFlush();
+		return 0;
+	}
+
+	void WriteCrashLog(const std::string& headline, const CONTEXT& context)
+	{
+		static volatile LONG writing = 0;
+		if (InterlockedExchange(&writing, 1) != 0)
+			return;
+		CrashWalk walk;
+		walk.headline = headline;
+		walk.context = context;
+		DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &walk.crashedThread, 0, FALSE, DUPLICATE_SAME_ACCESS);
+		if (const HANDLE helper = CreateThread(nullptr, 1 << 20, WalkCrashedStack, &walk, 0, nullptr))
+		{
+			WaitForSingleObject(helper, 8000);
+			CloseHandle(helper);
+		}
+	}
+
+	LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* info)
+	{
+		char line[128];
+		std::snprintf(line, sizeof(line), "exception 0x%08lX at %p", static_cast<unsigned long>(info->ExceptionRecord->ExceptionCode), info->ExceptionRecord->ExceptionAddress);
+		WriteCrashLog(line, *info->ContextRecord);
+		return EXCEPTION_CONTINUE_SEARCH;   // the system ends the process as before
+	}
+
+	// std::terminate (an exception nothing caught, one thrown out of a noexcept function or a destructor) and abort()
+	// do not reach the exception filter.
+	void OnTerminate()
+	{
+		std::string what = "terminate";
+		if (const std::exception_ptr pending = std::current_exception())
+		{
+			try { std::rethrow_exception(pending); }
+			catch (const std::exception& problem) { what += std::string(" after an uncaught exception: ") + problem.what(); }
+			catch (...) { what += " after an uncaught exception that is not a std::exception"; }
+		}
+		CONTEXT context = {};
+		RtlCaptureContext(&context);
+		WriteCrashLog(what, context);
+		std::_Exit(3);
+	}
+
+	void OnAbort(int)
+	{
+		CONTEXT context = {};
+		RtlCaptureContext(&context);
+		WriteCrashLog("abort()", context);
+		std::_Exit(3);
+	}
+}
 #endif
 
 int main(int argc, char** argv)
 {
+#ifdef _WIN32
+	ULONG stackGuarantee = 256 * 1024;   // room for the crash handler to run after a stack overflow
+	SetThreadStackGuarantee(&stackGuarantee);
+	SetUnhandledExceptionFilter(OnUnhandledException);
+	std::set_terminate(OnTerminate);
+	std::signal(SIGABRT, OnAbort);
+#endif
 	redsquirrel::MarkUiThread();   // this thread draws; the thread checks (RedSquirrelThreads.h) judge IO against it
 	bool embedded = false;
 	std::filesystem::path tourFolder;
