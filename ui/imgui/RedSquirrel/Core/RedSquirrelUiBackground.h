@@ -1,9 +1,11 @@
 #pragma once
 
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <exception>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -14,6 +16,33 @@
 
 namespace redsquirrel
 {
+	// A page owns one UiTokenSource. Capture() when a request starts and hand the UiToken to ToUi; Bump() when the page
+	// is left or a newer request starts, and every result of an older request is dropped before it runs. Copies of a
+	// token share the source's counter, so a result may outlive the page.
+	class UiToken
+	{
+	public:
+		UiToken() = default;
+		bool IsCurrent() const { return (counter && (counter->load() == captured)); }
+
+	private:
+		friend class UiTokenSource;
+		UiToken(std::shared_ptr<std::atomic<unsigned long long>> sharedCounter, unsigned long long value)
+			: counter(std::move(sharedCounter)), captured(value) {}
+		std::shared_ptr<std::atomic<unsigned long long>> counter;
+		unsigned long long captured = 0;
+	};
+
+	class UiTokenSource
+	{
+	public:
+		UiToken Capture() const { return UiToken(counter, counter->load()); }
+		void Bump() { counter->fetch_add(1); }
+
+	private:
+		std::shared_ptr<std::atomic<unsigned long long>> counter = std::make_shared<std::atomic<unsigned long long>>(0);
+	};
+
 	// Where the UI sends IO it does not wait for (threading model, rule 1): a click that saves a file or runs a query
 	// posts the work here and goes on drawing. One worker runs the jobs in the order they were posted, so two saves of
 	// the same file land in order. A job that has something to tell the screen (a save failed) calls ToUi; the window
@@ -47,6 +76,12 @@ namespace redsquirrel
 		{
 			std::lock_guard<std::mutex> lock(mutex);
 			results.push_back(std::move(action));
+		}
+
+		// As ToUi, but the action is dropped when the token went stale (page left, newer request started) before it runs.
+		void ToUi(const UiToken& token, std::function<void()> action)
+		{
+			ToUi([token, action = std::move(action)] { if (token.IsCurrent()) action(); });
 		}
 
 		// UI thread, once a frame.

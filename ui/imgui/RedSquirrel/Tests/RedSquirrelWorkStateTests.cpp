@@ -135,3 +135,28 @@ TEST(UiBackground, ShutdownFinishesQueuedJobsAndMayBeCalledAgain)
 	background.Shutdown();
 	EXPECT_EQ(ran, 2);
 }
+
+TEST(UiBackground, AResultWithAStaleTokenIsDropped)
+{
+	UiBackground background;
+	UiTokenSource source;
+	int shown = 0;
+	background.ToUi(source.Capture(), [&shown] { ++shown; });
+	source.Bump();   // the page was left, or a newer request started
+	background.ToUi(source.Capture(), [&shown] { shown += 10; });
+	background.PumpUi();
+	EXPECT_EQ(shown, 10);   // only the result of the newer request ran
+}
+
+TEST(UiBackground, AResultWithACurrentTokenRunsOnceAndAfterTheSourceIsGone)
+{
+	UiBackground background;
+	int shown = 0;
+	{
+		UiTokenSource source;
+		background.ToUi(source.Capture(), [&shown] { ++shown; });
+	}
+	background.PumpUi();
+	background.PumpUi();
+	EXPECT_EQ(shown, 1);
+}
