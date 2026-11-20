@@ -3,7 +3,7 @@
 Goal: Review this pull request against its story and the team's rules. Everything you need is below; answer in one pass and do not ask for files.
 
 Repository: demo · branch story/1145-axis-limits · base master · abc1234
-Size: Small · ≈587 tokens
+Size: Small · ≈618 tokens
 
 ## Answer format
 
@@ -115,3 +115,5 @@ Check the home move too.
 
 - .env (secret file left out)
 - whole changed functions, callee bodies and the tests' code [Small]
+
+Small leaves out on purpose: call sites, callee bodies, tests, class family, commits and small files. Copy Large to get them.
