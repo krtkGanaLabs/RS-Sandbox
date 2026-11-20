@@ -21,10 +21,13 @@ wait 3
 expect clipboard "## Contents"
 expect clipboard "Code ("
 
-# A selection: the lines and the function around them.
+# A selection: the lines and the function around them. Every kind starts with the same envelope (task, goal, answer format).
 do "agent.copy" kind=selection path=tools/perplexity/perplexity.cpp first_line=62 last_line=64 depth=small
 wait 3
+expect clipboard "# Explain lines 62-64 of tools/perplexity/perplexity.cpp"
+expect clipboard "## Answer format"
 expect clipboard "enclosing function"
+expect clipboard "Small leaves out on purpose"
 
 # The button on an Atlas page: its tooltip counts the tokens before anything is copied, the popover has Small | Large.
 do "atlas.open" name=log_softmax

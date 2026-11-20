@@ -48,6 +48,14 @@
    "purpose": "Copy to agent: the relevant context as Markdown for a symbol, a selection, the Tests report and a finding."
   },
   {
+   "name": "agentkinds",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "Copy to agent for every kind of task: the same envelope, contents and left-out list from My PRs, Reviews, the commit page, a symbol, a selection, a finding and the Tests report; no author and no path of this PC."
+  },
+  {
    "name": "agentjobs",
    "maker": "focus",
    "tier": "merge",
