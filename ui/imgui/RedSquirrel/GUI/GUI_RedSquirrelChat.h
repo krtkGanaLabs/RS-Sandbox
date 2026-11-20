@@ -22,7 +22,6 @@
 #include "RedSquirrelCoreSession.h"
 #include "RedSquirrelTaskHub.h"
 #include "RedSquirrelUiBackground.h"
-#include "RedSquirrelOpenGuard.h"
 #include "RedSquirrelLocalModelManager.h"
 
 namespace redsquirrel
@@ -215,7 +214,9 @@ namespace redsquirrel
 		RedSquirrelChatFeed feed{ timeline };
 		std::string repoId;
 		std::string conversationId;
-		OpenGuard openGuard;   // the conversation whose history is being read off the UI thread
+		UiTokenSource openToken;     // the history read of the conversation being opened; bumped by a newer click or by leaving
+		bool openLoading = false;    // true until that history is shown
+		void LeaveOpen() { openToken.Bump(); openLoading = false; }   // the person went elsewhere: the answer in flight is dropped
 		std::function<void()> sessionOpened;
 		std::string sessionError;        // why the repository could not be opened for the chat
 		std::string selectedModel;       // a provider name from the settings, empty = the default

@@ -2,7 +2,6 @@
 #include "GUI_RedSquirrelSessions.h"
 
 #include "RedSquirrelLog.h"
-#include "RedSquirrelOpenGuard.h"
 #include <chrono>
 #include <thread>
 #include "RedSquirrelUiBackground.h"
@@ -150,7 +149,7 @@ namespace redsquirrel
 	{
 		showRequested = true;
 		conversationId.clear();   // a run of the current one keeps going in the background
-		openGuard.Leave();
+		LeaveOpen();
 		ResetView();
 	}
 
@@ -164,16 +163,19 @@ namespace redsquirrel
 		if (session.IsOpen())
 		{
 			// The messages and the run state come from the database: read on the background queue, shown when they are there.
-			// Until then the question box waits (openGuard), so nothing is asked above a history that is not drawn yet.
-			openGuard.Begin(id);
-			UiBackground::Instance().Post([this, id]
+			// Until then the question box waits (openLoading), so nothing is asked above a history that is not drawn yet.
+			openToken.Bump();
+			openLoading = true;
+			const UiToken token = openToken.Capture();
+			UiBackground::Instance().Post([this, id, token]
 			{
 				std::vector<MessageRecord> messages = session.Conversations().Messages(id);
 				std::optional<ChatEvent> state = session.Chat().CurrentState(id);
 				const bool reopened = !state && session.Chat().Reopen(id);   // a run saved when the app closed carries on
-				UiBackground::Instance().ToUi([this, id, messages = std::move(messages), state = std::move(state), reopened]
+				UiBackground::Instance().ToUi(token, [this, id, messages = std::move(messages), state = std::move(state), reopened]
 				{
-					if (!openGuard.Finish(id) || conversationId != id)
+					openLoading = false;
+					if (conversationId != id)
 						return;   // another conversation was opened meanwhile
 					for (const MessageRecord& message : messages)
 					{
@@ -213,7 +215,7 @@ namespace redsquirrel
 			return;
 		repoId = newRepoId;
 		conversationId.clear();   // a conversation belongs to one repository
-		openGuard.Leave();
+		LeaveOpen();
 		ResetView();
 		sessionError.clear();
 		session.BeginOpen(FromUtf8(rootPath));   // on the session's thread; TakeSessionOpened swaps it in
@@ -284,7 +286,7 @@ namespace redsquirrel
 			RunExplainCommand(question);   // drawn from the index here; no model, no tokens
 			return;
 		}
-		if (openGuard.Loading() && openGuard.Wanted() == conversationId)
+		if (openLoading)
 		{
 			timeline.AddNotice("The conversation is still loading. Ask again in a moment; your question stays in the box.");
 			return;
