@@ -608,6 +608,21 @@ TEST(AgentPacketKinds, DemoWorldPacketsFromTheRealIndexHaveTheChangedFunctionIts
 	std::filesystem::remove_all(folder);
 }
 
+TEST(AgentPacketKinds, PrPacketOutlinesChangedFilesWithNamesWhenSmallAndSignaturesWhenLarge)
+{
+	AgentSources sources = MakeSources();
+	sources.index.outline = [](const std::string& relPath)
+	{
+		return (relPath == "src/Axis.cpp" ? std::vector<ContextOutlineEntry>{ { "method", "Axis::Move", "void Axis::Move(double target)", 1, 0 } } : std::vector<ContextOutlineEntry>());
+	};
+	const std::string small = BuildAgentContext(sources, AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Small).markdown;
+	const std::string large = BuildAgentContext(sources, AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Large).markdown;
+	EXPECT_NE(small.find("File outlines"), std::string::npos);
+	EXPECT_NE(small.find("method `Axis::Move` :1"), std::string::npos);
+	EXPECT_EQ(small.find("void Axis::Move(double target)"), std::string::npos);
+	EXPECT_NE(large.find("method `void Axis::Move(double target)` :1"), std::string::npos);
+}
+
 // ---- Goldens, for the owner to review -------------------------------------------------------------------------------------------
 TEST(AgentPacketKinds, GoldenSymbolSmall)
 {

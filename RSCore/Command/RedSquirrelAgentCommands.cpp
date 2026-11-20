@@ -162,6 +162,18 @@ namespace redsquirrel
 				return std::nullopt;
 			return ContextSymbol{ found->name, found->relPath, found->line, found->detail };
 		};
+		agent.index.outline = [database, repositoryId](const std::string& relPath)
+		{
+			std::vector<ContextOutlineEntry> entries;
+			Statement rows = database->ForThisThread().Prepare(
+				"SELECT s.kind, s.qualified_name, s.signature, s.start_line, (s.parent_symbol_id IS NOT NULL AND s.parent_symbol_id <> '') FROM symbols s "
+				"JOIN files f ON f.id = s.file_id WHERE s.repo_id = ?1 AND f.rel_path = ?2 AND s.is_definition = 1 AND s.kind IN ('class', 'struct', 'function', 'method', 'template', 'concept') "
+				"ORDER BY s.start_line, s.id");
+			rows.Bind(1, repositoryId).Bind(2, relPath);
+			while (rows.Step())
+				entries.push_back({ rows.Text(0), rows.Text(1), rows.Text(2), static_cast<int>(rows.Int(3)), (rows.Int(4) != 0 ? 1 : 0) });
+			return entries;
+		};
 		agent.index.testsReaching = [database, repositoryId, minConfidence, qualified](const std::string& name)
 		{
 			std::vector<std::string> tests;

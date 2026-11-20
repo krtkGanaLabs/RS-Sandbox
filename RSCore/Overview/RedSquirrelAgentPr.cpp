@@ -221,6 +221,35 @@ namespace redsquirrel
 			sections.push_back({ "Changed functions and callers", text.empty() ? std::string("None.\n") : text });
 		}
 
+		// File outlines from the index, changed functions marked: names and lines when Small, signatures when Large.
+		if (index.outline)
+		{
+			std::string text;
+			const std::size_t entryLimit = (large ? 80 : 30);
+			for (const ContextChangedFile& file : readable)
+			{
+				const std::vector<ContextOutlineEntry> entries = index.outline(file.relPath);
+				if (entries.empty())
+					continue;
+				text += "- `" + file.relPath + "`\n";
+				std::size_t shown = 0;
+				for (const ContextOutlineEntry& entry : entries)
+				{
+					if (shown >= entryLimit)
+						break;
+					++shown;
+					bool changed = false;
+					for (const ContextFunction& function : file.functions)
+						changed = changed || (function.name == entry.name || (entry.line == function.start && function.start > 0));
+					text += std::string(static_cast<std::size_t>(2 + 2 * entry.depth), ' ') + "- " + entry.kind + " `" + Cell((large && !entry.signature.empty()) ? entry.signature : entry.name) + "` :" + std::to_string(entry.line) + (changed ? " \xE2\x80\x94 changed" : "") + "\n";
+				}
+				if (entries.size() > shown)
+					body.notIncluded.push_back("outline of " + file.relPath + ": " + std::to_string(entries.size() - shown) + " more symbols [budget]");
+			}
+			if (!text.empty())
+				sections.push_back({ "File outlines", cappedPart("file outlines", text, 12000) + "\n" });
+		}
+
 		// Fixed sections measured first, so the diff gets what is left of the budget.
 		std::string fixed;
 		for (const Section& section : sections)

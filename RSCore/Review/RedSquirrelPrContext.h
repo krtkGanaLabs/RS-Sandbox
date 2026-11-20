@@ -49,6 +49,16 @@ namespace redsquirrel
 		std::string kind;   // function, method, class, struct, enum, ...
 	};
 
+	// One symbol of a file's outline, in file order; depth 1 is a member of a class or struct.
+	struct ContextOutlineEntry
+	{
+		std::string kind;        // class, struct, function, method, ...
+		std::string name;        // qualified
+		std::string signature;   // as the index has it; may be empty
+		int line = 0;
+		int depth = 0;
+	};
+
 	struct ContextIndex
 	{
 		std::function<std::string(const std::string&)> readFile;                        // a file of the head tree; empty when missing
@@ -58,6 +68,7 @@ namespace redsquirrel
 		std::function<std::vector<std::string>(const std::string&)> testsReaching;      // names of tests that reach the function
 		std::function<std::vector<std::string>(const std::string&)> family;             // lines: "bases: A, B", "overrides: X::f at path:12"
 		std::function<std::vector<std::string>(const std::string&)> recentCommits;      // by file: "abc1234 subject"
+		std::function<std::vector<ContextOutlineEntry>(const std::string&)> outline;    // the classes, methods and functions of a file, from the index
 		std::function<std::vector<std::string>()> listFiles;                            // every indexed source file, for name-only hits
 	};
 
