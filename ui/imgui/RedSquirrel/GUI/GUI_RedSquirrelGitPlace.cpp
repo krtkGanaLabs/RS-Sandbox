@@ -441,9 +441,14 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelGitPlace::StopFetch()
 	{
-		std::lock_guard<std::mutex> lock(shared->mutex);
-		if (shared->data.fetching && shared->task != 0)
-			TaskHub::Instance().Cancel(shared->task);
+		TaskId taskToCancel = 0;
+		{
+			std::lock_guard<std::mutex> lock(shared->mutex);
+			if (shared->data.fetching && shared->task != 0)
+				taskToCancel = shared->task;
+		}
+		if (taskToCancel != 0)
+			TaskHub::Instance().Cancel(taskToCancel);
 	}
 
 	std::string GUI_RedSquirrelGitPlace::SyncAdo()
