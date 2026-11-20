@@ -2,12 +2,14 @@
 
 #include <condition_variable>
 #include <deque>
+#include <exception>
 #include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
 #include <utility>
 
+#include "RedSquirrelLog.h"
 #include "RedSquirrelThreads.h"
 
 namespace redsquirrel
@@ -98,7 +100,18 @@ namespace redsquirrel
 				jobs.pop_front();
 				busy = true;
 				lock.unlock();
-				work();
+				try
+				{
+					work();
+				}
+				catch (const std::exception& problem)
+				{
+					Log(LogLevel::Error, std::string("A background job stopped: ") + problem.what());
+				}
+				catch (...)
+				{
+					Log(LogLevel::Error, "A background job stopped: unknown error");
+				}
 				lock.lock();
 				busy = false;
 				if (jobs.empty())
