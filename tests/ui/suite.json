@@ -655,7 +655,7 @@
   },
   {
    "name": "flowopen",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 90,
    "frozen": false,
