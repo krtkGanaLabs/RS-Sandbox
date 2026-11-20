@@ -116,8 +116,6 @@ namespace redsquirrel
 			{
 				SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES);
 				symbolsReady = (SymInitialize(process, nullptr, TRUE) != FALSE);
-				if (!symbolsReady)
-					return {};
 			}
 			void* frames[32] = {};
 			const USHORT captured = CaptureStackBackTrace(1, 32, frames, nullptr);
@@ -134,29 +132,50 @@ namespace redsquirrel
 			alignas(SYMBOL_INFO) char buffer[sizeof(SYMBOL_INFO) + 256] = {};
 			for (USHORT index = 0; index < captured && kept < 4; ++index)
 			{
+				const DWORD64 address = reinterpret_cast<DWORD64>(frames[index]);
 				SYMBOL_INFO* symbol = reinterpret_cast<SYMBOL_INFO*>(buffer);
 				symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
 				symbol->MaxNameLen = 255;
-				const DWORD64 address = reinterpret_cast<DWORD64>(frames[index]);
-				if (!SymFromAddr(process, address, nullptr, symbol))
-					continue;
-				IMAGEHLP_LINE64 lineInfo = {};
-				lineInfo.SizeOfStruct = sizeof(IMAGEHLP_LINE64);
-				DWORD displacement = 0;
+				std::string name;
 				std::string place;
-				if (SymGetLineFromAddr64(process, address, &displacement, &lineInfo) && lineInfo.FileName != nullptr)
+				if (symbolsReady && SymFromAddr(process, address, nullptr, symbol))
 				{
-					const std::string fileName = lineInfo.FileName;
-					const std::size_t slash = fileName.find_last_of("\\/");
-					place = fileName.substr(slash == std::string::npos ? 0 : slash + 1) + ":" + std::to_string(lineInfo.LineNumber);
+					name = symbol->Name;
+					IMAGEHLP_LINE64 lineInfo = {};
+					lineInfo.SizeOfStruct = sizeof(IMAGEHLP_LINE64);
+					DWORD displacement = 0;
+					if (SymGetLineFromAddr64(process, address, &displacement, &lineInfo) && lineInfo.FileName != nullptr)
+					{
+						const std::string fileName = lineInfo.FileName;
+						const std::size_t slash = fileName.find_last_of("\\/");
+						place = fileName.substr(slash == std::string::npos ? 0 : slash + 1) + ":" + std::to_string(lineInfo.LineNumber);
+					}
 				}
+				else
+				{
+					// No symbols (no PDB next to the exe): still name the frame as module+offset so the line is never blank.
+					HMODULE module = nullptr;
+					if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+							reinterpret_cast<LPCSTR>(frames[index]), &module) || module == nullptr)
+						continue;
+					char modulePath[MAX_PATH] = {};
+					GetModuleFileNameA(module, modulePath, MAX_PATH);
+					const std::string modulePathText = modulePath;
+					const std::size_t slash = modulePathText.find_last_of("\\/");
+					name = modulePathText.substr(slash == std::string::npos ? 0 : slash + 1);
+					place = "+0x" + [&] { char hex[32] = {}; std::snprintf(hex, sizeof(hex), "%llx", static_cast<unsigned long long>(address - reinterpret_cast<DWORD64>(module))); return std::string(hex); }();
+				}
+				// The check itself and the IO layer it guards are not callers; a frame without line info is judged by its name.
 				const bool checkedLayer = place.rfind("RedSquirrelThreads", 0) == 0 || place.rfind("RedSquirrelDatabase", 0) == 0 ||
-					place.rfind("RedSquirrelProcess", 0) == 0 || place.rfind("RedSquirrelUserData.cpp", 0) == 0 || place.empty();
+					place.rfind("RedSquirrelProcess", 0) == 0 || place.rfind("RedSquirrelUserData.cpp", 0) == 0 ||
+					name.find("CallerChain") != std::string::npos || name.find("::Report") != std::string::npos ||
+					name.find("AssertNotUiThread") != std::string::npos || name.find("AssertUiThread") != std::string::npos ||
+					name.find("ThreadOwner::Assert") != std::string::npos;
 				if (checkedLayer)
 					continue;
 				if (!chain.empty())
 					chain += " < ";
-				chain += std::string(symbol->Name) + " (" + place + ")";
+				chain += name + " (" + place + ")";
 				++kept;
 			}
 			known[pathKey] = chain;

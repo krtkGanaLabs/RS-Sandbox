@@ -105,6 +105,18 @@ TEST_F(ThreadsTest, AssertNotUiThreadPassesOnAWorkerAndFlagsTheUiThread)
 	EXPECT_GT(list[0].line, 0);
 }
 
+TEST_F(ThreadsTest, AViolationNamesItsCallersEvenWithoutSymbols)
+{
+	MarkUiThread();
+	AssertNotUiThread("file");
+	const std::vector<ThreadCheckViolation> list = ThreadCheckViolationList();
+	ASSERT_EQ(list.size(), 1u);
+#ifdef _WIN32
+	EXPECT_FALSE(list[0].callers.empty());   // a function name, or module+offset when the PDB is missing
+	EXPECT_EQ(list[0].callers.find("CallerChain"), std::string::npos);   // the check itself is not a caller
+#endif
+}
+
 TEST_F(ThreadsTest, AViolationNamesTheInnermostUiArea)
 {
 	MarkUiThread();
