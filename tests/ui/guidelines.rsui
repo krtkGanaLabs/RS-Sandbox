@@ -9,12 +9,16 @@ wait 2
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.
 wait ready index
 
-# Tests › Static: each finding names the team document its rule comes from; the rule list shows the kinds.
+# Tests › Static: the scope defaults to the branch's changed lines, so the sprintf the branch added is found and the strcpy it
+# inherited from main is not. Each finding names the team document its rule comes from.
 click "Tests"
 click "Static"
+# The default scope is set when git has answered; the button moves with it, so the click waits for it.
+expect text "only the changed lines of 1 files"
 click "Run the checks"
 wait 2
-expect text "strcpy is not to be used here"
+expect text "sprintf is not to be used here"
+expect no text "strcpy is not to be used here"
 expect item "Example style guide"
 screenshot "01-static-sources"
 
