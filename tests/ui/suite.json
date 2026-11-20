@@ -573,6 +573,14 @@
    "purpose": "The whole app, place by place, one screenshot each (gallery source)."
   },
   {
+   "name": "tourcrisp",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 300,
+   "frozen": false,
+   "purpose": "Tour in the crisp look, for the look tuning round."
+  },
+  {
    "name": "triage",
    "maker": "focus",
    "tier": "merge",
