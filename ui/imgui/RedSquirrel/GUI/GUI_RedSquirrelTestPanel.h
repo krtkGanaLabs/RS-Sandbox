@@ -18,6 +18,8 @@ namespace redsquirrel
 		void Draw(const RedSquirrelTheme& theme, bool* open);
 		void OnEvent(const Event& event);
 		void Refresh();
+		// Everything shown belongs to one repository: on a switch it is cleared and read again for the new one.
+		void SetRepository(const std::string& id);
 
 	private:
 		void DrawSuite(const RedSquirrelTheme& theme, const Json& suite);
@@ -25,6 +27,7 @@ namespace redsquirrel
 		void DrawStatistics(const RedSquirrelTheme& theme, const std::string& suite);
 
 		RedSquirrelBridge& bridge;
+		std::string repoId;           // answers for another repository are dropped
 		Json suites = Json::array();
 		Json statistics = Json::array();
 		Json history = Json::array();

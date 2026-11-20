@@ -971,6 +971,10 @@ namespace redsquirrel
 		if (navigator.RepositoryId() != workRepoId)
 		{
 			workRepoId = navigator.RepositoryId();
+			// The reports follow the repository whichever place is in front: the Survey and the Tests place read the same folder.
+			if (const RepositoryRow* shownRepository = navigator.CurrentRepository(); shownRepository != nullptr)
+				testsPlace.SetReportsRepository(shownRepository->id, shownRepository->name);
+			testPanel.SetRepository(workRepoId);
 			WorkState::Instance().Open(workRepoId.empty() ? std::filesystem::path() : DefaultDataFolder() / "Autosave" / workRepoId);
 			atlas.SetRepository(workRepoId);
 			atlas.RestoreWork();

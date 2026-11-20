@@ -186,6 +186,14 @@ namespace redsquirrel
 		if (newRepoId == repoId)
 			return;
 		repoId = newRepoId;
+		// The survey, like every page below, belongs to one repository: nothing of the previous one stays, and a read still
+		// running for it is dropped when it lands.
+		++surveyGeneration;
+		survey = SurveySummary();
+		surveyNotWhole.clear();
+		surveyReading = false;
+		surveyReadAt = -100.0;
+		surveyFolder.clear();
 		LoadWritten();
 		pages.clear();
 		asked.clear();

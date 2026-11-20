@@ -488,10 +488,18 @@ namespace redsquirrel
 		if (surveyReading || ImGui::GetTime() - surveyReadAt < 3.0)
 			return;
 		surveyReadAt = ImGui::GetTime();
-		surveyReading = true;
 		const std::filesystem::path folder = reportsFolder ? reportsFolder() : std::filesystem::path();
+		if (folder != surveyFolder)
+		{
+			// Other reports than the ones shown (another repository): show none until these are read.
+			survey = SurveySummary();
+			surveyNotWhole.clear();
+			surveyFolder = folder;
+		}
+		surveyReading = true;
+		const std::uint64_t generation = surveyGeneration;
 		const std::string shownFile = survey.found ? survey.file : std::string();
-		UiBackground::Instance().Post([this, folder, shownFile, notWhole = surveyNotWhole]() mutable
+		UiBackground::Instance().Post([this, generation, folder, shownFile, notWhole = surveyNotWhole]() mutable
 		{
 			std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> runs;
 			std::error_code error;
@@ -545,9 +553,13 @@ namespace redsquirrel
 				summary.topFiles = MostFirst(files, 6);
 				break;
 			}
-			UiBackground::Instance().ToUi([this, unchanged, summary = std::move(summary), notWhole = std::move(notWhole)]() mutable
+			UiBackground::Instance().ToUi([this, generation, folder, unchanged, summary = std::move(summary), notWhole = std::move(notWhole)]() mutable
 			{
+				if (generation != surveyGeneration)
+					return;   // read for another repository: not shown (surveyReading was reset with the switch)
 				surveyReading = false;
+				if (folder != surveyFolder)
+					return;   // the reports moved on while it was read: the next look reads the new folder
 				surveyNotWhole = std::move(notWhole);
 				if (!unchanged)
 					survey = std::move(summary);

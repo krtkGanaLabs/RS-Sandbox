@@ -54,10 +54,27 @@ namespace redsquirrel
 			: "simulation (no bench.json)";
 	}
 
+	void GUI_RedSquirrelTestPanel::SetRepository(const std::string& id)
+	{
+		if (id == repoId)
+			return;
+		repoId = id;
+		suites = Json::array();
+		statistics = Json::array();
+		history = Json::array();
+		lastRun = Json();
+		chosen.clear();
+		running.clear();
+		message.clear();
+		loaded = false;   // read again for this repository when drawn
+	}
+
 	void GUI_RedSquirrelTestPanel::OnEvent(const Event& event)
 	{
 		if (event.type != EventType::CommandRun || event.ctxStr.rfind("tests:", 0) != 0)
 			return;
+		if (!repoId.empty() && event.ctxRepo != repoId)
+			return;   // the answer to a question asked for the repository shown before
 		const std::string what = event.ctxStr.substr(6);
 		if (!event.ok)
 		{

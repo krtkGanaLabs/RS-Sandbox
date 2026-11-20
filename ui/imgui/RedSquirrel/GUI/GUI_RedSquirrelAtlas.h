@@ -340,6 +340,8 @@ namespace redsquirrel
 		void ReadSurvey();
 		SurveySummary survey;
 		double surveyReadAt = -100.0;
+		std::uint64_t surveyGeneration = 0;        // grows with the repository; a read for an older one is dropped
+		std::filesystem::path surveyFolder;        // the reports folder the shown survey was read from
 		bool surveyReading = false;                // a read is on the background queue
 		std::set<std::string> surveyNotWhole;      // branch and folder runs already parsed once (file@time)
 		std::function<std::filesystem::path()> reportsFolder;
