@@ -149,6 +149,8 @@ namespace redsquirrel
 		std::string branchFilesKey;
 		double branchFilesAt = -100.0;
 		std::vector<std::string> BranchScopeFiles(std::string* baseRef);   // PR review files, else the git list; empty while reading
+		bool BranchFilesRead();                                            // the git read for this branch has finished (empty or not)
+		float scopeHintHeight = 0.0f;                                      // the tallest scope hint so far: the Run button must not move when the scope default flips
 		// Suppressions of analyser findings (.redsquirrel/analysis-suppressions.json) applied to the run on show.
 		AnalysisSuppressions suppressions;
 		const StaticRun* suppressionsFor = nullptr;

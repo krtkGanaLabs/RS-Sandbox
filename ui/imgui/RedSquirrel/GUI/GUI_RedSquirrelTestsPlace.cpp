@@ -309,6 +309,8 @@ namespace redsquirrel
 		branch = name;
 		changedFiles = files;
 		testEditor.SetBranch(name, std::move(files));
+		if (!root.empty() && !branch.empty())
+			BranchScopeFiles(nullptr);   // starts the git read now, so the Static page knows its default scope when it opens
 	}
 
 	std::filesystem::path GUI_RedSquirrelTestsPlace::ReportsFolder() const
@@ -961,6 +963,16 @@ namespace redsquirrel
 		return (branchFiles->done ? branchFiles->files : std::vector<std::string>());
 	}
 
+	bool GUI_RedSquirrelTestsPlace::BranchFilesRead()
+	{
+		if (changedFiles && !changedFiles().empty())
+			return true;
+		if (root.empty() || branch.empty())
+			return false;
+		std::lock_guard<std::mutex> lock(branchFiles->mutex);
+		return (branchFiles->done && branchFiles->key == ToUtf8(root) + "|" + branch);
+	}
+
 	// Hides the analyser findings (check ids with a ':') the repository's suppressions match; read again for each new run or after a save.
 	void GUI_RedSquirrelTestsPlace::ApplySuppressions(const StaticRun& run)
 	{
@@ -1405,10 +1417,12 @@ namespace redsquirrel
 				SegmentedControl(theme, "##scope", scopes, 3, &scope, inner);
 				scopeTouched = scopeTouched || scope != scopeBefore;
 				ImGui::Spacing();
+				const float hintTop = ImGui::GetCursorPosY();
 				if (scope == 0)
 				{
 					TextDisabledWrapped("Every C and C++ file of %s, without build and third-party folders.", repoName.c_str());
-					if (!scopeTouched && !branch.empty())
+					// Said only once git has answered: before that the page must not claim "none were found" and grow, which moved the Run button under a click.
+					if (!scopeTouched && !branch.empty() && BranchFilesRead())
 						TextDisabledWrapped("The changed lines of the branch are checked first; none were found, so this is the whole repository.");
 				}
 				else if (scope == 1)
@@ -1427,6 +1441,13 @@ namespace redsquirrel
 				}
 				else
 					InputString("##scopePath", scopePath, "a folder or file, e.g. src/planner");
+				{
+					// The hint keeps the height of the tallest one seen, so the default flipping to Branch does not shift the buttons below it.
+					const float used = ImGui::GetCursorPosY() - hintTop;
+					scopeHintHeight = (std::max)(scopeHintHeight, used);
+					if (used < scopeHintHeight)
+						ImGui::Dummy(ImVec2(0.0f, scopeHintHeight - used));
+				}
 				ImGui::Spacing();
 				SectionLabel(theme, "Checks");
 				{
@@ -1982,6 +2003,12 @@ namespace redsquirrel
 					ImGui::PushTextWrapPos(0.0f);
 					ImGui::TextUnformatted(FindingSentence(run, finding).c_str());
 					ImGui::PopTextWrapPos();
+					if (!finding.citation.Empty())
+					{
+						ImGui::Indent(theme.metrics.Scaled(24.0f));
+						CitationLink(theme, finding.citation, "top" + std::to_string(reinterpret_cast<std::uintptr_t>(&finding)));   // the team document the rule comes from
+						ImGui::Unindent(theme.metrics.Scaled(24.0f));
+					}
 					ImGui::PopID();
 				}
 				GroupSeparator(theme, true);
