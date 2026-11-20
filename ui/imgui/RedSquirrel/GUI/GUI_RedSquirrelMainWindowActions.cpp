@@ -490,6 +490,13 @@ namespace redsquirrel
 				atlas.OpenFile(relPath, line);
 				return done("Opened " + relPath + ":" + std::to_string(line));
 			} });
+		hub.Register({ "repo.open", "Open a repository", "Open a folder as a repository and index it, as the folder field's Open and index does.",
+			{ argument("path", "text", true) }, UiActionClass::Change, {},
+			[this, done](const Json& arguments)
+			{
+				bridge.OpenRepository(Text(arguments, "path"), std::string());
+				return done("Opening " + Text(arguments, "path"));
+			} });
 		hub.Register({ "code.overlay.toggle", "Code context", "Show or hide the context rail and gutter marks of the Code view and the PR diff.",
 			{ argument("state", "choice", false, { "on", "off" }) }, UiActionClass::Navigate, {},
 			[this, done](const Json& arguments)
