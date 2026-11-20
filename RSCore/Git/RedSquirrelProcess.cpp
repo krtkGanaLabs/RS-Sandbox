@@ -24,6 +24,7 @@
 #include <sstream>
 
 #include "RedSquirrelActionLog.h"
+#include "RedSquirrelLog.h"
 #include "RedSquirrelThreads.h"
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 #include "TestBench/Support.h"
@@ -216,6 +217,16 @@ namespace redsquirrel
 		}
 	}
 
+	// The app is closing: every running and every later RunProcess is cut short (see StopAllProcesses).
+	static std::atomic<bool>& StopFlag()
+	{
+		static std::atomic<bool> stop{ false };
+		return stop;
+	}
+
+	void StopAllProcesses() { StopFlag() = true; }
+	void ResumeProcessesForTests() { StopFlag() = false; }
+
 	static ProcessResult RunProcessPlatform(const std::string& program, const std::vector<std::string>& arguments,
 		const std::filesystem::path& folder, const std::string& input, std::chrono::milliseconds timeout, const ProcessEnvironment& environment,
 		const std::atomic<bool>* cancel);
@@ -226,7 +237,16 @@ namespace redsquirrel
 		const std::atomic<bool>* cancel)
 	{
 		const std::chrono::steady_clock::time_point started = ActionClock();
-		ProcessResult result = RunProcessPlatform(program, arguments, folder, input, timeout, environment, cancel);
+		if (StopFlag().load())
+		{
+			// Closing: nothing new starts. One line per refusal, so a request that was cut short is visible in the log.
+			ProcessResult refused;
+			refused.errors = "stopped: the app is closing";
+			Log(LogLevel::Info, "Process refused while closing: " + ProgramName(program));
+			return refused;
+		}
+		// Always a flag: the child then lives in a job (or its own group) that StopAllProcesses can kill with what it started.
+		ProcessResult result = RunProcessPlatform(program, arguments, folder, input, timeout, environment, cancel != nullptr ? cancel : &StopFlag());
 		RecordProcessAction(program, arguments, folder, result, started);
 		return result;
 	}
@@ -499,7 +519,7 @@ namespace redsquirrel
 		const auto deadline = std::chrono::steady_clock::now() + timeout;
 		while (true)
 		{
-			if (cancel != nullptr && cancel->load())
+			if ((cancel != nullptr && cancel->load()) || StopFlag().load())
 			{
 				if (job != nullptr)
 					TerminateJobObject(job, 1);
@@ -607,7 +627,7 @@ namespace redsquirrel
 		while (open > 0)
 		{
 			const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
-			if (cancel != nullptr && cancel->load())
+			if ((cancel != nullptr && cancel->load()) || StopFlag().load())
 			{
 				kill(-child, SIGKILL);
 				kill(child, SIGKILL);

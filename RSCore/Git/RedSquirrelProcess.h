@@ -43,6 +43,11 @@ namespace redsquirrel
 		std::chrono::milliseconds timeout = std::chrono::seconds(30), const ProcessEnvironment& environment = {},
 		const std::atomic<bool>* cancel = nullptr);
 
+	// Closing the app: every RunProcess that runs is killed with its children and returns at once (exitCode -1, errors "stopped: the
+	// app is closing"), and every later one is refused with a log line. Any thread. The Resume form is for tests only.
+	void StopAllProcesses();
+	void ResumeProcessesForTests();
+
 	// A program that keeps running and talks in lines over stdin and stdout (an MCP server, a model
 	// server). stderr goes nowhere, so a chatty program cannot block. Start, WriteLine and Stop one at a
 	// time from the owner; ReadLine is safe from any thread. Stop (or the destructor) ends the program.

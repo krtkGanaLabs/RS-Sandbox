@@ -27,6 +27,7 @@
 #include "RedSquirrelAppWindow.h"
 #include "RedSquirrelVersion.h"
 #include "RedSquirrelBridge.h"
+#include "RedSquirrelProcess.h"
 #include "RedSquirrelFolderPicker.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelFocusHub.h"
@@ -429,6 +430,8 @@ int main(int argc, char** argv)
 	// seconds to stop; whatever still hangs is named in the log and the process ends anyway.
 	window.Hide();
 	redsquirrel::Log(redsquirrel::LogLevel::Info, "Closing");
+	// A git request that is still running must not hold the close: running processes are killed, later ones refused.
+	redsquirrel::StopAllProcesses();
 	// Everything the person changed since the last autosave, before anything else can hang.
 	app.SaveUserData();
 	ImGui::SaveIniSettingsToDisk(io.IniFilename);

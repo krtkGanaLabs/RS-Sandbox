@@ -549,6 +549,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelUserDataTests.cpp
         Tests/RedSquirrelActionLogTests.cpp
         Tests/RedSquirrelActionLogChokePointTests.cpp
+        Tests/RedSquirrelProcessStopTests.cpp
         Tests/RedSquirrelActionLogViewTests.cpp
         Tests/RedSquirrelMyRunsTests.cpp
         Tests/RedSquirrelTaskHubTests.cpp
