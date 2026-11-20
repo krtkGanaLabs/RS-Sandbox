@@ -564,3 +564,28 @@ TEST(RedSquirrelUserData, FollowsTheDataFolderTheEnvironmentNames)
 	EXPECT_EQ(dataFolder, override_ / "RedSquirrel");
 	EXPECT_EQ(userData, override_ / "RedSquirrel" / "UserData");
 }
+
+TEST(ReportsFolder, EachRepositoryHasItsOwnFolderEvenWithTheSameName)
+{
+	const std::filesystem::path data = std::filesystem::temp_directory_path() / "redsquirrel_reports_by_id";
+	EXPECT_NE(ReportsFolderFor(data, "id-one", "llama"), ReportsFolderFor(data, "id-two", "llama"));
+	EXPECT_EQ(ReportsFolderFor(data, "id-one", "llama"), data / "Reports" / "id-one");
+	EXPECT_EQ(ReportsFolderFor(data, "", "llama"), data / "Reports" / "llama");
+	EXPECT_EQ(ReportsFolderFor(data, "", ""), data / "Reports" / "unnamed");
+}
+
+TEST(ReportsFolder, TheOldNameFolderIsCopiedOnceAndNeverDeleted)
+{
+	const std::filesystem::path data = std::filesystem::temp_directory_path() / "redsquirrel_reports_adopt";
+	std::filesystem::remove_all(data);
+	std::filesystem::create_directories(data / "Reports" / "llama");
+	std::ofstream(data / "Reports" / "llama" / "static-1.json") << "{}";
+	std::ofstream(data / "Reports" / "llama" / "index.json") << "[]";
+
+	EXPECT_EQ(AdoptNameKeyedReports(data, "id-one", "llama"), 1);
+	EXPECT_TRUE(std::filesystem::exists(data / "Reports" / "id-one" / "static-1.json"));
+	EXPECT_TRUE(std::filesystem::exists(data / "Reports" / "llama" / "static-1.json"));   // still there: nothing deleted
+	EXPECT_EQ(AdoptNameKeyedReports(data, "id-two", "llama"), 0);                         // a second repository of that name gets none
+	EXPECT_FALSE(std::filesystem::exists(data / "Reports" / "id-two"));
+	EXPECT_EQ(AdoptNameKeyedReports(data, "id-one", "llama"), 0);                         // and nothing is copied twice
+}

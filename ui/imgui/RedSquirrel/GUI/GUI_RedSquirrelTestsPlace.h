@@ -55,6 +55,8 @@ namespace redsquirrel
 		void ShowStatic(bool run);
 		// Where the reports and each whole-repository run (static-*.json) are kept.
 		std::filesystem::path ReportsFolder() const;
+		// The reports follow the open repository by its id, whichever place is in front (the Survey reads them too).
+		void SetReportsRepository(const std::string& id, const std::string& name);
 		// The Integration editor's suites into UserData now (at exit), not at the next once-a-second keep.
 		void KeepEdits() { testEditor.Keep(true); }
 		// ui actions. Tabs: static, integration, reports.
@@ -284,6 +286,7 @@ namespace redsquirrel
 		bool groupsRead = false;
 
 		std::string repoName;
+		std::string repoId;   // the reports folder is keyed by it
 		std::filesystem::path root;
 		std::string branch;
 		std::function<std::vector<std::string>()> changedFiles;

@@ -313,7 +313,29 @@ namespace redsquirrel
 
 	std::filesystem::path GUI_RedSquirrelTestsPlace::ReportsFolder() const
 	{
-		return DefaultDataFolder() / "Reports" / (repoName.empty() ? std::string("unnamed") : repoName);
+		return ReportsFolderFor(DefaultDataFolder(), repoId, repoName);
+	}
+
+	void GUI_RedSquirrelTestsPlace::SetReportsRepository(const std::string& id, const std::string& name)
+	{
+		if (id == repoId && name == repoName)
+			return;
+		repoId = id;
+		repoName = name;
+		// What was listed belongs to the other repository; a list still being read for it is dropped when it lands.
+		reportsListing.clear();
+		reportIndex = nlohmann::json::array();
+		importPath.clear();
+		importOffered.clear();
+		reportsReadAt = -100.0;
+		if (id.empty() || name.empty())
+			return;
+		// The reports kept under the old name-keyed folder are copied once for the first repository of that name: off the UI thread.
+		const std::filesystem::path data = DefaultDataFolder();
+		UiBackground::Instance().Post([data, id, name]
+		{
+			AdoptNameKeyedReports(data, id, name);
+		});
 	}
 
 	void GUI_RedSquirrelTestsPlace::ShowStatic(bool run)
@@ -2107,6 +2129,11 @@ namespace redsquirrel
 					WriteReportIndex(folder, repository);
 				ReportDone finish = [listing, index = std::move(index), folder, unchanged](GUI_RedSquirrelTestsPlace& place)
 				{
+					if (place.ReportsFolder() != folder)
+					{
+						unchanged(place);   // read for the repository shown before: not shown now
+						return;
+					}
 					place.reportsListing = listing;
 					place.reportIndex = index;
 					// Until a path is typed, the import field offers the newest JSON exported here, so it can be read back at once.

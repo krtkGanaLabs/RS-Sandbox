@@ -22,6 +22,14 @@ namespace redsquirrel
 	// Reads a packet file's text; false when it is not one.
 	bool PacketFromJson(const std::string& text, nlohmann::json& packet);
 
+	// Where a repository's reports are kept: <data>/Reports/<repository id>. Without an id (an older caller) the folder of its
+	// name, or "unnamed". Two repositories with one name never share a folder.
+	std::filesystem::path ReportsFolderFor(const std::filesystem::path& dataFolder, const std::string& repositoryId, const std::string& repositoryName);
+	// Reports were once kept in a folder named after the repository. The first repository with that name to ask gets a COPY of
+	// those files in its own folder (the old folder is left as it is, nothing is deleted, and a marker in it says who took
+	// it). Returns how many files were copied. Slow on a big folder: call it off the UI thread.
+	int AdoptNameKeyedReports(const std::filesystem::path& dataFolder, const std::string& repositoryId, const std::string& repositoryName);
+
 	// "static", "packet" or "" for a JSON report file's text.
 	std::string ReportKindOf(const std::string& text);
 

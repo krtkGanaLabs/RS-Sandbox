@@ -249,4 +249,34 @@ namespace redsquirrel
 			text += "- ... and " + std::to_string(findings.size() - maxCount) + " more\n";
 		return text;
 	}
+
+	std::filesystem::path ReportsFolderFor(const std::filesystem::path& dataFolder, const std::string& repositoryId, const std::string& repositoryName)
+	{
+		const std::string key = (!repositoryId.empty() ? repositoryId : repositoryName.empty() ? std::string("unnamed") : repositoryName);
+		return (dataFolder / "Reports" / key);
+	}
+
+	int AdoptNameKeyedReports(const std::filesystem::path& dataFolder, const std::string& repositoryId, const std::string& repositoryName)
+	{
+		if (repositoryId.empty() || repositoryName.empty() || repositoryId == repositoryName)
+			return 0;
+		const std::filesystem::path legacy = dataFolder / "Reports" / repositoryName;
+		const std::filesystem::path target = dataFolder / "Reports" / repositoryId;
+		const std::filesystem::path marker = legacy / ".adopted-by";
+		std::error_code error;
+		if (!std::filesystem::is_directory(legacy, error) || std::filesystem::exists(marker, error) || std::filesystem::exists(target, error))
+			return 0;   // nothing to take, or already taken, or the repository has reports of its own
+		std::filesystem::create_directories(target, error);
+		int copied = 0;
+		for (const auto& entry : std::filesystem::directory_iterator(legacy, error))
+		{
+			if (!entry.is_regular_file(error) || entry.path().filename() == "index.json")
+				continue;   // the index is made again from the files
+			std::error_code copyError;
+			if (std::filesystem::copy_file(entry.path(), target / entry.path().filename(), std::filesystem::copy_options::skip_existing, copyError))
+				++copied;
+		}
+		std::ofstream(marker) << repositoryId << "\n";
+		return copied;
+	}
 }
