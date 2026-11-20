@@ -490,6 +490,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelPrContextTests.cpp
         Tests/RedSquirrelAgentContextTests.cpp
         Tests/RedSquirrelAgentPromptTests.cpp
+        Tests/RedSquirrelAgentPacketKindsTests.cpp
         Tests/RedSquirrelFlowDebugTests.cpp
         Tests/RedSquirrelFlowLoopTests.cpp
         Tests/RedSquirrelFlowEditTests.cpp

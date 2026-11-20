@@ -218,6 +218,8 @@ TEST(AgentPrompt, PrIsTheSameBytesEveryTimeAndMatchesTheGolden)
 	const std::string golden = std::string(REDSQUIRREL_FIXTURES) + "/agent_pr_small.golden.md";
 	if (std::getenv("REDSQUIRREL_UPDATE_GOLDEN") != nullptr)
 		std::ofstream(golden, std::ios::binary) << made;
+	else if (made != ReadAll(golden))
+		std::ofstream(golden + ".new", std::ios::binary) << made;   // for the owner to review; the golden itself stays
 	EXPECT_EQ(made, ReadAll(golden)) << "If the change is intended, run once with REDSQUIRREL_UPDATE_GOLDEN=1 and review the diff.";
 }
 

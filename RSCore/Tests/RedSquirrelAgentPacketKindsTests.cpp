@@ -1,0 +1,584 @@
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <nlohmann/json.hpp>
+#include <sstream>
+
+#include "RSCore.h"
+#include "RedSquirrelAgentCommands.h"
+#include "RedSquirrelAgentContext.h"
+#include "RedSquirrelIndexPipeline.h"
+#include "RedSquirrelPaths.h"
+
+using namespace redsquirrel;
+
+// What Copy to agent packs for each kind of task, on fixed fake sources and on the demo world indexed for real: the same envelope and
+// sections for every kind, the Small/Large difference named, the budget, no secret, no path of this PC, no person, the same bytes for
+// the same inputs. The goldens at the end are written for the owner to review; this file never accepts one.
+namespace
+{
+	const char* const kRoot = "C:\\Users\\jane\\work\\demo";
+	const char* const kSecretValue = "abcdef0123456789abcdef";
+
+	const char* const kShow = "0123456789abcdef0123456789abcdef01234567\x1f" "Jane Example\x1f" "2026-11-10T09:00:00+01:00\x1f" "fix(axis): clamp the target\x1f"
+		"Keeps it inside the limits.\n\nSigned-off-by: Jane Example <jane@example.invalid>\nCo-authored-by: Joe Example <joe@example.invalid>\n\x1e"
+		"diff --git a/src/Axis.cpp b/src/Axis.cpp\nindex 1..2 100644\n--- a/src/Axis.cpp\n+++ b/src/Axis.cpp\n@@ -1,3 +1,3 @@\n int Axis::Move(int target)\n {\n-\treturn target;\n+\treturn Clamp(target);\n"
+		"diff --git a/.env b/.env\nnew file mode 100644\n--- /dev/null\n+++ b/.env\n@@ -0,0 +1 @@\n+API_KEY=abcdef0123456789abcdef\n";
+
+	const char* const kAxisPatch = "@@ -1,6 +1,6 @@\n-int Axis::Move(int target)\n+int Axis::Move(int target, int speed)\n {\n \tScale scale;\n \tint limited = Clamp(target);\n"
+		"-\treturn (limited * kScale);\n+\treturn (limited * speed);\n }\n";
+
+	std::map<std::string, std::string> Files()
+	{
+		return { { "src/Axis.cpp", "int Axis::Move(int target, int speed)\n{\n\tScale scale;\n\tint limited = Clamp(target);\n\treturn (limited * speed);\n}\n" },
+			{ "src/Clamp.cpp", "// helper\nint Clamp(int value)\n{\n\treturn value;\n}\n" },
+			{ "src/Drive.cpp", "void Drive::Run()\n{\n\tAxis axis;\n\taxis.Move(5, 2);\n}\n" },
+			{ "src/Types.h", "struct Scale\n{\n\tint value;\n};\n" },
+			{ "src/AxisTest.cpp", "TEST(Axis, Moves)\n{\n\tAxis axis;\n\taxis.Move(1, 1);\n}\n" },
+			{ "src/Path.cpp", "const char* kLog = \"C:\\\\Users\\\\jane\\\\work\\\\demo\\\\log.txt\";\nconst char* kHome = \"/home/jane/cache\";\n" },
+			{ "src/Config.cpp", "void Load()\n{\n\tconst char* password = \"hunter2hunter2\";\n\tUse(password);\n}\n" },
+			{ ".env", std::string("API_KEY=") + kSecretValue + "\n" } };
+	}
+
+	AgentSources MakeSources(bool reversedIndex = false)
+	{
+		const std::map<std::string, std::string> files = Files();
+		AgentSources sources;
+		sources.origin = { "demo", "story/1145-axis-limits", "abc1234", "master", "def5678" };
+		sources.rootPath = kRoot;
+		sources.index.readFile = [files](const std::string& path) { const auto found = files.find(path); return (found == files.end() ? std::string() : found->second); };
+		sources.index.callers = [reversedIndex](const std::string& name) -> std::vector<ContextRef>
+		{
+			if (name != "Axis::Move")
+				return {};
+			std::vector<ContextRef> refs = { { "Drive::Run", "src/Drive.cpp", 4, 0.95 }, { "Axis::Home", "src/Axis.cpp", 20, 0.9 }, { "Arm::Reach", "src/Drive.cpp", 2, 0.9 } };
+			if (reversedIndex)
+				std::reverse(refs.begin(), refs.end());
+			return refs;
+		};
+		sources.index.callees = [reversedIndex](const std::string& name) -> std::vector<ContextRef>
+		{
+			if (name != "Axis::Move")
+				return {};
+			std::vector<ContextRef> refs = { { "Clamp", "src/Clamp.cpp", 2, 0.9 }, { "Scale::Apply", "src/Types.h", 1, 0.9 } };
+			if (reversedIndex)
+				std::reverse(refs.begin(), refs.end());
+			return refs;
+		};
+		sources.index.locate = [](const std::string& name) -> std::optional<ContextSymbol>
+		{
+			if (name == "Drive::Run")
+				return ContextSymbol{ name, "src/Drive.cpp", 1, "method" };
+			if (name == "Scale")
+				return ContextSymbol{ name, "src/Types.h", 1, "struct" };
+			if (name == "Axis_Moves")
+				return ContextSymbol{ name, "src/AxisTest.cpp", 1, "function" };
+			return std::nullopt;
+		};
+		sources.index.testsReaching = [](const std::string&) { return std::vector<std::string>{ "Axis_Moves" }; };
+		sources.index.recentCommits = [](const std::string&) { return std::vector<std::string>{ "abc1234 fix(axis): clamp the target" }; };
+		sources.findFunction = [](const std::string& name) -> std::optional<ContextFunction>
+		{
+			return (name == "Axis::Move" ? std::optional<ContextFunction>(ContextFunction{ "Axis::Move", "src/Axis.cpp", 1, 6, true, false }) : std::nullopt);
+		};
+		sources.enclosing = [](const std::string& relPath, int line) -> std::optional<ContextFunction>
+		{
+			return (relPath == "src/Axis.cpp" && line >= 1 && line <= 6 ? std::optional<ContextFunction>(ContextFunction{ "Axis::Move", "src/Axis.cpp", 1, 6, true, false }) : std::nullopt);
+		};
+		sources.card = [](const std::string& key) -> AnswerCard
+		{
+			AnswerCard card;
+			if (key != "symbol:Axis::Move")
+				return card;
+			card.layer = "function";
+			card.title = "Axis::Move";
+			card.kind = "function";
+			card.relPath = "src/Axis.cpp";
+			card.line = 1;
+			card.where = "src/Axis.cpp:1 \xC2\xB7 6 lines";
+			card.signature = "int Axis::Move(int target, int speed)";
+			card.purpose = "Moves the axis to the target, clamped to the limits.";
+			return card;
+		};
+		sources.rule = [](const std::string& check) { return AgentRule{ "Detached thread", "Style guide \xC2\xA7" "3.2", "G-THR-01 Join or own every thread: " + check }; };
+		sources.commit = [](const std::string& hash) -> std::optional<AgentCommit>
+		{
+			if (hash.rfind("0123456", 0) != 0)
+				return std::nullopt;
+			return ParseGitShow(kShow);
+		};
+		sources.conflicts = [](const std::string&)
+		{
+			AgentConflict file;
+			file.path = "src/Axis.cpp";
+			file.hunks.push_back({ 3, "int a = 1;", "int a = 2;", "int a = 3;" });
+			file.masterMessage = "9f8e7d6 feat(axis): limit changes";
+			file.mineMessage = "1a2b3c4 fix(axis): clamp target";
+			file.masterSide = "MASTER SIDE LINE\n";
+			file.mineSide = "MY SIDE LINE\n";
+			file.masterChanges = "-int a = 1;\n+int a = 2;\n";
+			return std::vector<AgentConflict>{ file };
+		};
+		sources.prInput = [](const std::string& branch, const std::string& notes) -> std::optional<AgentPrInput>
+		{
+			AgentPrInput input;
+			input.branch = branch.empty() ? "story/1145-axis-limits" : branch;
+			input.base = "master";
+			input.baseSha = "def5678";
+			input.story = { 1145, true, "Limit the axis target", "Active", "The axis must not move beyond its limits.", "- The target is clamped to the limits." };
+			input.hasPullRequest = true;
+			input.title = "Clamp the axis target";
+			input.source = input.branch;
+			input.target = "master";
+			ContextChangedFile axis{ "src/Axis.cpp", kAxisPatch, 2, 2, {} };
+			axis.functions.push_back({ "Axis::Move", "src/Axis.cpp", 1, 6, true, false });
+			ContextChangedFile secret{ ".env", "@@ -0,0 +1 @@\n+API_KEY=abcdef0123456789abcdef\n", 1, 0, {} };
+			input.files = { secret, axis };
+			input.commits = { "abc1234 fix(axis): clamp the target" };
+			input.rules = "- Every changed function has a test.";
+			input.checks = "1. `src/Axis.cpp:4` **Magic number** (warning): no name.\n";
+			input.notes = notes;
+			return input;
+		};
+		return sources;
+	}
+
+	StaticFinding Finding(int line, const std::string& path = "src/Axis.cpp")
+	{
+		return StaticFinding("detached-thread", path, line, line, "Axis::Move", "std::thread is detached");
+	}
+
+	AgentTarget TargetFor(AgentKind kind)
+	{
+		AgentTarget target;
+		switch (kind)
+		{
+		case AgentKind::Symbol: target.key = "symbol:Axis::Move"; break;
+		case AgentKind::Selection: target.relPath = "src/Axis.cpp"; target.firstLine = 3; target.lastLine = 4; break;
+		case AgentKind::Finding: target.findings = { Finding(4), Finding(2, "src/Drive.cpp") }; break;
+		case AgentKind::TestsReport:
+			target.run.scope = "Repository";
+			target.run.files = 6;
+			target.run.lines = 40;
+			target.run.findings = { Finding(4), Finding(5), Finding(2, "src/Drive.cpp") };
+			break;
+		case AgentKind::Conflict: break;
+		case AgentKind::Pr: target.key = "story/1145-axis-limits"; target.notes = "Check the home move too."; break;
+		case AgentKind::Commit: target.key = "0123456789abcdef0123456789abcdef01234567"; break;
+		}
+		return target;
+	}
+
+	const AgentKind kAllKinds[] = { AgentKind::Symbol, AgentKind::Selection, AgentKind::Finding, AgentKind::TestsReport, AgentKind::Conflict, AgentKind::Pr, AgentKind::Commit };
+
+	bool Has(const std::string& text, const std::string& part)
+	{
+		return (text.find(part) != std::string::npos);
+	}
+
+	std::string Describe(AgentKind kind, AgentDepth depth)
+	{
+		return std::string(AgentKindName(kind)) + " " + AgentDepthName(depth);
+	}
+
+	std::string ReadAll(const std::string& path)
+	{
+		std::ifstream stream(path, std::ios::binary);
+		std::ostringstream text;
+		text << stream.rdbuf();
+		std::string content = text.str();
+		content.erase(std::remove(content.begin(), content.end(), '\r'), content.end());
+		return content;
+	}
+
+	// Compares a packet with its golden. A golden is never written or rewritten here: the new text is put beside it as <name>.golden.md.new
+	// for the owner to read. No golden yet: the test is skipped (pending owner review). A different golden: the test fails.
+	void ExpectGolden(const std::string& name, const std::string& made)
+	{
+		const std::string golden = std::string(REDSQUIRREL_FIXTURES) + "/" + name + ".golden.md";
+		std::ofstream(golden + ".new", std::ios::binary) << made;
+		if (!std::filesystem::exists(golden))
+		{
+			GTEST_SKIP() << "golden pending owner review: " << golden << ".new";
+		}
+		EXPECT_EQ(made, ReadAll(golden)) << name << ": the packet differs from its golden. The new text is in " << golden << ".new; the owner reviews it and accepts it.";
+	}
+}
+
+TEST(AgentPacketKinds, EveryKindAndDepthStartsWithTheSameEnvelopeAndHasTheSameSections)
+{
+	for (const AgentKind kind : kAllKinds)
+		for (const AgentDepth depth : { AgentDepth::Small, AgentDepth::Large })
+		{
+			SCOPED_TRACE(Describe(kind, depth));
+			const AgentContext context = BuildAgentContext(MakeSources(), kind, TargetFor(kind), depth);
+			ASSERT_TRUE(context.error.empty()) << context.error;
+			const std::string& text = context.markdown;
+			EXPECT_EQ(text.rfind("# ", 0), 0u);
+			const std::size_t goal = text.find("\n\nGoal: ");
+			const std::size_t repository = text.find("\n\nRepository: demo \xC2\xB7 branch ");
+			const std::size_t size = text.find(std::string("\nSize: ") + (depth == AgentDepth::Large ? "Large" : "Small") + " \xC2\xB7 \xE2\x89\x88");
+			const std::size_t format = text.find("\n## Answer format\n\n");
+			const std::size_t contents = text.find("## Contents");
+			const std::size_t left = text.find("## Not included (budget)");
+			ASSERT_NE(goal, std::string::npos);
+			ASSERT_NE(repository, std::string::npos);
+			ASSERT_NE(size, std::string::npos);
+			ASSERT_NE(format, std::string::npos);
+			ASSERT_NE(contents, std::string::npos);
+			ASSERT_NE(left, std::string::npos);
+			EXPECT_LT(goal, repository);
+			EXPECT_LT(repository, size);
+			EXPECT_LT(size, format);
+			EXPECT_LT(format, contents);
+			EXPECT_LT(contents, left);
+			EXPECT_TRUE(Has(text, "Gaps: what this packet did not contain that you needed"));
+			EXPECT_FALSE(Has(text, "# Copy to agent:"));
+			EXPECT_EQ(context.tokens, EstimateTokens(text));
+		}
+}
+
+TEST(AgentPacketKinds, SmallNamesWhatItLeavesOutAndLargeDoesNot)
+{
+	for (const AgentKind kind : kAllKinds)
+	{
+		SCOPED_TRACE(AgentKindName(kind));
+		const AgentContext small = BuildAgentContext(MakeSources(), kind, TargetFor(kind), AgentDepth::Small);
+		const AgentContext large = BuildAgentContext(MakeSources(), kind, TargetFor(kind), AgentDepth::Large);
+		EXPECT_TRUE(Has(small.markdown, "Small leaves out on purpose: "));
+		EXPECT_TRUE(Has(small.markdown, "Copy Large to get them."));
+		EXPECT_FALSE(Has(large.markdown, "Small leaves out"));
+		EXPECT_GE(large.tokens + 100, small.tokens);   // Large carries more; Small carries its note of what it leaves out
+	}
+}
+
+TEST(AgentPacketKinds, TheContentsListAndTheSectionsAgreeAndWhatIsCutIsNamed)
+{
+	for (const AgentKind kind : { AgentKind::Symbol, AgentKind::Selection, AgentKind::Finding, AgentKind::TestsReport, AgentKind::Conflict, AgentKind::Commit })
+		for (const int budget : { 0, 1 })
+		{
+			SCOPED_TRACE(std::string(AgentKindName(kind)) + " budget " + std::to_string(budget));
+			const AgentContext context = BuildAgentContext(MakeSources(), kind, TargetFor(kind), AgentDepth::Large, budget);
+			ASSERT_TRUE(context.error.empty());
+			const std::size_t contentsAt = context.markdown.find("## Contents\n\n");
+			const std::size_t leftAt = context.markdown.find("\n## Not included (budget)");
+			ASSERT_NE(contentsAt, std::string::npos);
+			ASSERT_NE(leftAt, std::string::npos);
+			std::istringstream lines(context.markdown.substr(contentsAt, leftAt - contentsAt));
+			int listed = 0;
+			for (std::string line; std::getline(lines, line);)
+				if (line.rfind("- C", 0) == 0)
+				{
+					++listed;
+					const std::string id = line.substr(2, line.find(' ', 2) - 2);
+					EXPECT_TRUE(Has(context.markdown, "\n## " + id + " ")) << "no section for " << id;
+				}
+			int sections = 0;
+			for (std::size_t at = context.markdown.find("\n## C"); at != std::string::npos; at = context.markdown.find("\n## C", at + 1))
+				sections += (at + 5 < context.markdown.size() && std::isdigit(static_cast<unsigned char>(context.markdown[at + 5])) != 0 ? 1 : 0);
+			EXPECT_EQ(sections, listed);
+			if (budget == 1 && kind == AgentKind::Symbol)
+				EXPECT_FALSE(context.notIncluded.empty());
+			for (const std::string& line : context.notIncluded)
+				EXPECT_TRUE(Has(context.markdown, "- " + line)) << line;
+		}
+}
+
+TEST(AgentPacketKinds, TheSameInputsGiveTheSameBytesWhateverOrderTheIndexAnswersIn)
+{
+	for (const AgentKind kind : kAllKinds)
+		for (const AgentDepth depth : { AgentDepth::Small, AgentDepth::Large })
+		{
+			SCOPED_TRACE(Describe(kind, depth));
+			const std::string first = BuildAgentContext(MakeSources(false), kind, TargetFor(kind), depth).markdown;
+			EXPECT_EQ(first, BuildAgentContext(MakeSources(false), kind, TargetFor(kind), depth).markdown);
+			EXPECT_EQ(first, BuildAgentContext(MakeSources(true), kind, TargetFor(kind), depth).markdown);
+		}
+}
+
+TEST(AgentPacketKinds, NoSecretNoPathOfThisPcAndNoPersonInAnyPacket)
+{
+	AgentSources sources = MakeSources();
+	// The selection covers the file with the paths in it; the finding message and the notes carry one too.
+	for (const AgentKind kind : kAllKinds)
+		for (const AgentDepth depth : { AgentDepth::Small, AgentDepth::Large })
+		{
+			SCOPED_TRACE(Describe(kind, depth));
+			AgentTarget target = TargetFor(kind);
+			if (kind == AgentKind::Selection)
+			{
+				target.relPath = "src/Path.cpp";
+				target.firstLine = 1;
+				target.lastLine = 2;
+			}
+			if (kind == AgentKind::Finding)
+				target.findings.front() = StaticFinding("detached-thread", "src/Path.cpp", 1, 1, "", "opened C:\\Users\\jane\\work\\demo\\src\\Axis.cpp from /home/jane/cache");
+			if (kind == AgentKind::Pr)
+				target.notes = "Build log is in C:\\Users\\jane\\AppData\\Local\\log.txt and " + std::string(kRoot) + "\\out";
+			const AgentContext context = BuildAgentContext(sources, kind, target, depth);
+			ASSERT_TRUE(context.error.empty()) << context.error;
+			const std::string& text = context.markdown;
+			EXPECT_FALSE(Has(text, kSecretValue));
+			EXPECT_FALSE(Has(text, "hunter2hunter2"));
+			EXPECT_FALSE(Has(text, "C:\\Users\\jane"));
+			EXPECT_FALSE(Has(text, "C:\\\\Users\\\\jane"));
+			EXPECT_FALSE(Has(text, "/home/jane"));
+			EXPECT_FALSE(Has(text, "work\\demo"));
+			EXPECT_FALSE(Has(text, "Jane Example"));
+			EXPECT_FALSE(Has(text, "jane@example.invalid"));
+			EXPECT_FALSE(Has(text, "joe@example.invalid"));
+			EXPECT_FALSE(Has(text, "Author:"));
+		}
+}
+
+TEST(AgentPacketKinds, ScrubLocalPathsHidesTheRepositoryFolderAndTheUserFolderOnly)
+{
+	EXPECT_EQ(ScrubLocalPaths("see C:\\Users\\jane\\work\\demo\\src\\a.cpp:3", "C:\\Users\\jane\\work\\demo"), "see <repo>\\src\\a.cpp:3");
+	EXPECT_EQ(ScrubLocalPaths("see C:/Users/jane/work/demo/src/a.cpp", "C:\\Users\\jane\\work\\demo\\"), "see <repo>/src/a.cpp");
+	EXPECT_EQ(ScrubLocalPaths("c:\\users\\jane\\work\\demo\\a.cpp", "C:\\Users\\jane\\work\\demo"), "<repo>\\a.cpp");
+	EXPECT_EQ(ScrubLocalPaths("cl C:\\Users\\jane\\AppData\\x.obj", ""), "cl C:\\Users\\<user>\\AppData\\x.obj");
+	EXPECT_EQ(ScrubLocalPaths("in /home/jane/cache and (/Users/joe/src)", ""), "in /home/<user>/cache and (/Users/<user>/src)");
+	EXPECT_EQ(ScrubLocalPaths("/home/<user>/cache", ""), "/home/<user>/cache");
+	// Not a path of this PC: a URL and a source path that merely contain the words.
+	EXPECT_EQ(ScrubLocalPaths("https://host/home/page and src/users/list.cpp", ""), "https://host/home/page and src/users/list.cpp");
+	EXPECT_EQ(ScrubLocalPaths("plain text", "/"), "plain text");
+}
+
+TEST(AgentPacketKinds, ACommitKeepsItsIdAndDateAndDropsTheAuthorAndThePeopleInItsMessage)
+{
+	const AgentContext context = BuildAgentContext(MakeSources(), AgentKind::Commit, TargetFor(AgentKind::Commit), AgentDepth::Small);
+	ASSERT_TRUE(context.error.empty());
+	EXPECT_TRUE(Has(context.markdown, "# Review commit 0123456\n"));
+	EXPECT_TRUE(Has(context.markdown, "Commit: 0123456\nDate: 2026-11-10T09:00:00+01:00"));
+	EXPECT_TRUE(Has(context.markdown, "fix(axis): clamp the target"));
+	EXPECT_TRUE(Has(context.markdown, "Keeps it inside the limits."));
+	EXPECT_FALSE(Has(context.markdown, "Signed-off-by"));
+	EXPECT_FALSE(Has(context.markdown, "Co-authored-by"));
+	EXPECT_FALSE(Has(context.markdown, "Jane"));
+	EXPECT_TRUE(Has(context.markdown, ".env (secret file left out)"));
+	EXPECT_TRUE(Has(context.markdown, "+\treturn Clamp(target);"));
+}
+
+TEST(AgentPacketKinds, SmallPrNamesTheSignatureBeforeAndLargeShowsBothSidesOfTheChangedFunction)
+{
+	AgentTarget target = TargetFor(AgentKind::Pr);
+	const AgentContext small = BuildAgentContext(MakeSources(), AgentKind::Pr, target, AgentDepth::Small);
+	ASSERT_TRUE(small.error.empty());
+	EXPECT_TRUE(Has(small.markdown, "signature changed"));
+	EXPECT_TRUE(Has(small.markdown, "signature before: `int Axis::Move(int target)`"));
+	EXPECT_TRUE(Has(small.markdown, "+int Axis::Move(int target, int speed)"));   // the hunks stay
+	EXPECT_FALSE(Has(small.markdown, "### Whole changed functions"));
+	const AgentContext large = BuildAgentContext(MakeSources(), AgentKind::Pr, target, AgentDepth::Large);
+	ASSERT_TRUE(large.error.empty());
+	const std::size_t whole = large.markdown.find("### Whole changed functions");
+	ASSERT_NE(whole, std::string::npos);
+	const std::size_t before = large.markdown.find("Before (src/Axis.cpp:1-6)", whole);
+	const std::size_t after = large.markdown.find("After (src/Axis.cpp:1-6)", whole);
+	ASSERT_NE(before, std::string::npos);
+	ASSERT_NE(after, std::string::npos);
+	EXPECT_LT(before, after);
+	EXPECT_TRUE(Has(large.markdown.substr(before, after - before), "return (limited * kScale);"));
+	EXPECT_TRUE(Has(large.markdown.substr(after), "return (limited * speed);"));
+}
+
+TEST(AgentPacketKinds, ALargePrNamesTheBothSidesThatDoNotFitTheBudget)
+{
+	AgentSources sources = MakeSources();
+	const auto inner = sources.prInput;
+	sources.prInput = [inner](const std::string& branch, const std::string& notes)
+	{
+		std::optional<AgentPrInput> input = inner(branch, notes);
+		// Three more changed functions with long bodies, so the whole functions cannot all fit a small budget.
+		for (int function = 0; function < 3; ++function)
+		{
+			const std::string path = "src/Big" + std::to_string(function) + ".cpp";
+			input->files.push_back({ path, "@@ -1,1 +1,2 @@\n void Big()\n+{\n", 1, 0, { { "Big" + std::to_string(function), path, 1, 123, false, false } } });
+		}
+		return input;
+	};
+	const std::string big = [&] { std::string body = "void Big()\n{\n"; for (int line = 0; line < 120; ++line) body += "\tStep(" + std::to_string(line) + ");\n"; return body + "}\n"; }();
+	const auto read = sources.index.readFile;
+	sources.index.readFile = [read, big](const std::string& path) { return (path.rfind("src/Big", 0) == 0 ? big : read(path)); };
+	const AgentContext tight = BuildAgentContext(sources, AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Large, 2500);
+	ASSERT_TRUE(tight.error.empty());
+	bool named = false;
+	for (const std::string& line : tight.notIncluded)
+		named = named || (Has(line, "before and after of Big") && Has(line, "[budget]"));
+	EXPECT_TRUE(named) << tight.markdown.substr(tight.markdown.find("## Not included (budget)"));
+}
+
+TEST(AgentPacketKinds, StableOrderPutsTheMostConfidentFirstThenNameFileAndLine)
+{
+	ContextIndex index = MakeSources(true).index;
+	const ContextIndex stable = StableOrder(index);
+	const std::vector<ContextRef> callers = stable.callers("Axis::Move");
+	ASSERT_EQ(callers.size(), 3u);
+	EXPECT_EQ(callers[0].name, "Drive::Run");
+	EXPECT_EQ(callers[1].name, "Arm::Reach");
+	EXPECT_EQ(callers[2].name, "Axis::Home");
+	EXPECT_EQ(stable.callees("Axis::Move").front().name, "Clamp");
+}
+
+TEST(AgentPacketKinds, TheBudgetIsKeptByEveryKind)
+{
+	// Measures what the packet really weighs against what was asked for. A long story, rules, checks and notes in a pull request, and a
+	// commit of many long patches, must still fit the Small budget of 6000 tokens, with the envelope and the contents counted.
+	AgentSources sources = MakeSources();
+	const std::string longText = [] { std::string text; for (int line = 0; line < 3000; ++line) text += "- line " + std::to_string(line) + " of a long text that nobody can read in one go\n"; return text; }();
+	const auto inner = sources.prInput;
+	sources.prInput = [inner, longText](const std::string& branch, const std::string&)
+	{
+		std::optional<AgentPrInput> input = inner(branch, longText);
+		input->rules = longText;
+		input->checks = longText;
+		input->analysers = longText;
+		input->story.description = longText;
+		input->story.acceptance = longText;
+		input->description = longText;
+		return input;
+	};
+	sources.commit = [](const std::string&) -> std::optional<AgentCommit>
+	{
+		AgentCommit commit;
+		commit.hash = "0123456789abcdef0123456789abcdef01234567";
+		commit.subject = "feat(axis): many files";
+		for (int file = 0; file < 40; ++file)
+		{
+			AgentCommitFile entry;
+			entry.path = "src/File" + std::to_string(file) + ".cpp";
+			entry.patch = "diff --git a/" + entry.path + " b/" + entry.path + "\n@@ -1,300 +1,300 @@\n";
+			for (int line = 0; line < 300; ++line)
+				entry.patch += "+\tStatement" + std::to_string(line) + "();\n";
+			entry.added = 300;
+			commit.files.push_back(entry);
+		}
+		return commit;
+	};
+	for (const AgentKind kind : { AgentKind::Pr, AgentKind::Commit })
+		for (const AgentDepth depth : { AgentDepth::Small, AgentDepth::Large })
+		{
+			SCOPED_TRACE(Describe(kind, depth));
+			const AgentContext context = BuildAgentContext(sources, kind, TargetFor(kind), depth);
+			ASSERT_TRUE(context.error.empty());
+			EXPECT_LE(context.tokens, context.budgetTokens) << "weighs " << context.tokens << " tokens, budget " << context.budgetTokens;
+		}
+}
+
+TEST(AgentPacketKinds, AHandoffHasTheSameShapeNoSecretAndNoPath)
+{
+	AgentHandoffInput input;
+	input.heading = "Context from RedSquirrel";
+	input.task = "use the items below.";
+	input.session = "Axis work";
+	input.items = { { "Axis::Move", "password = \"hunter2hunter2\"\nsee C:\\Users\\jane\\x.cpp" }, { "Clamp", "int Clamp(int value);" } };
+	const std::string text = AgentHandoffMarkdown(input);
+	EXPECT_EQ(text.rfind("# Context from RedSquirrel\n\nTask: use the items below.\nSession: Axis work\nSize: 2 items, \xE2\x89\x88", 0), 0u);
+	EXPECT_TRUE(Has(text, "## Contents\n\n- Axis::Move\n- Clamp\n\n## Not included (budget)\n\nNothing was cut.\n"));
+	EXPECT_TRUE(Has(text, "## Clamp\n\nint Clamp(int value);"));
+	EXPECT_FALSE(Has(text, "hunter2hunter2"));
+	EXPECT_FALSE(Has(text, "C:\\Users\\jane"));
+	input.notIncluded = { "the last 300 characters [Small]" };
+	input.items.resize(1);
+	input.session.clear();
+	const std::string cut = AgentHandoffMarkdown(input);
+	EXPECT_TRUE(Has(cut, "Size: 1 item, "));
+	EXPECT_TRUE(Has(cut, "## Not included (budget)\n\n- the last 300 characters [Small]\n"));
+	EXPECT_FALSE(Has(cut, "Session:"));
+}
+
+TEST(AgentPacketKinds, DemoWorldPacketsFromTheRealIndexHaveTheChangedFunctionItsCallersAndCalleesAndNoPath)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_agent_kinds";
+	std::filesystem::remove_all(folder);
+	std::filesystem::create_directories(folder);
+	std::filesystem::copy(REDSQUIRREL_WORLD_SRC, folder / "repo", std::filesystem::copy_options::recursive);
+	std::ofstream(folder / "repo" / ".env", std::ios::binary) << "API_KEY=" << kSecretValue << "\n";
+
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "redsquirrel.db";
+	RSCore& core = RSCore::Instance();
+	core.Start(settings);
+	const RepositoryRecord repository = core.Repositories().Upsert("world", ToUtf8(folder / "repo"));
+	const IndexRun run = IndexPipeline(core.IndexingStores(), core.Settings().index).Run(repository, { true, 0 }, nullptr);
+	ASSERT_EQ(run.status, IndexStatus::Completed);
+
+	PrContextSources contextSources{ core.GetDatabase(), repository.id, folder / "repo", core.Settings().retrieval.minEdgeConfidence, nullptr, std::filesystem::path() };
+	const AgentSources sources = MakeAgentSources(contextSources, folder / "userdata", nullptr);
+	EXPECT_EQ(sources.rootPath, ToUtf8(folder / "repo"));
+
+	AgentTarget symbol;
+	symbol.key = "symbol:mach::AxisController::MoveTo";
+	const AgentContext small = BuildAgentContext(sources, AgentKind::Symbol, symbol, AgentDepth::Small);
+	const AgentContext large = BuildAgentContext(sources, AgentKind::Symbol, symbol, AgentDepth::Large);
+	ASSERT_TRUE(small.error.empty()) << small.error;
+	ASSERT_TRUE(large.error.empty()) << large.error;
+	EXPECT_TRUE(Has(small.markdown, "# Explain "));
+	EXPECT_TRUE(Has(small.markdown, "MoveAllTo"));          // a caller
+	EXPECT_TRUE(Has(small.markdown, "Contains"));           // a callee
+	EXPECT_TRUE(Has(small.markdown, "Small leaves out on purpose"));
+	EXPECT_TRUE(Has(large.markdown, "MoveAllTo"));
+	EXPECT_TRUE(Has(large.markdown, "Contains"));
+	EXPECT_TRUE(Has(large.markdown, "RefusesMoveBeforeHoming") || Has(large.markdown, "ReachesTarget"));   // a test that reaches it
+	EXPECT_GT(large.tokens, small.tokens);
+	EXPECT_LE(small.tokens, small.budgetTokens);
+	EXPECT_LE(large.tokens, large.budgetTokens);
+	EXPECT_EQ(small.markdown, BuildAgentContext(sources, AgentKind::Symbol, symbol, AgentDepth::Small).markdown);
+
+	const std::optional<ContextFunction> function = sources.findFunction("mach::AxisController::MoveTo");
+	ASSERT_TRUE(function.has_value());
+	AgentTarget selection;
+	selection.relPath = function->relPath;
+	selection.firstLine = function->start;
+	selection.lastLine = (std::min)(function->end, function->start + 2);
+	const AgentContext picked = BuildAgentContext(sources, AgentKind::Selection, selection, AgentDepth::Large);
+	ASSERT_TRUE(picked.error.empty()) << picked.error;
+	EXPECT_TRUE(Has(picked.markdown, "# Explain lines "));
+	EXPECT_TRUE(Has(picked.markdown, "MoveTo"));
+
+	AgentTarget secret;
+	secret.relPath = ".env";
+	secret.firstLine = 1;
+	secret.lastLine = 1;
+	const AgentContext refused = BuildAgentContext(sources, AgentKind::Selection, secret, AgentDepth::Small);
+	EXPECT_FALSE(refused.error.empty());
+	EXPECT_FALSE(Has(refused.markdown, kSecretValue));
+
+	for (const AgentContext* context : { &small, &large, &picked })
+	{
+		EXPECT_FALSE(Has(context->markdown, ToUtf8(folder)));
+		EXPECT_FALSE(Has(context->markdown, ToUtf8(std::filesystem::temp_directory_path())));
+		EXPECT_FALSE(Has(context->markdown, kSecretValue));
+	}
+	core.Stop();
+	std::filesystem::remove_all(folder);
+}
+
+// ---- Goldens, for the owner to review -------------------------------------------------------------------------------------------
+TEST(AgentPacketKinds, GoldenSymbolSmall)
+{
+	ExpectGolden("agent_symbol_small", BuildAgentContext(MakeSources(), AgentKind::Symbol, TargetFor(AgentKind::Symbol), AgentDepth::Small).markdown);
+}
+
+TEST(AgentPacketKinds, GoldenPrLarge)
+{
+	ExpectGolden("agent_pr_large", BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Large).markdown);
+}
+
+TEST(AgentPacketKinds, GoldenCommitSmall)
+{
+	ExpectGolden("agent_commit_small", BuildAgentContext(MakeSources(), AgentKind::Commit, TargetFor(AgentKind::Commit), AgentDepth::Small).markdown);
+}
+
+TEST(AgentPacketKinds, GoldenFindingSmall)
+{
+	ExpectGolden("agent_finding_small", BuildAgentContext(MakeSources(), AgentKind::Finding, TargetFor(AgentKind::Finding), AgentDepth::Small).markdown);
+}
+
+TEST(AgentPacketKinds, GoldenConflictLarge)
+{
+	ExpectGolden("agent_conflict_large", BuildAgentContext(MakeSources(), AgentKind::Conflict, TargetFor(AgentKind::Conflict), AgentDepth::Large).markdown);
+}
