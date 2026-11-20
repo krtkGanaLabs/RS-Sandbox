@@ -24,6 +24,7 @@
 #include "GUI_RedSquirrelGreyed.h"
 #include "RedSquirrelFolderPicker.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelUiBackground.h"
 #include "RedSquirrelUtf8.h"
 
 namespace redsquirrel
@@ -210,9 +211,9 @@ namespace redsquirrel
 		repoId = id;
 		conversations.clear();
 		memory.clear();
-		solutions.clear();
-		looseFiles.clear();
-		allFiles.clear();
+		solutions = std::make_shared<const std::vector<ExplorerSolutionInput>>();
+		looseFiles = std::make_shared<const std::vector<std::string>>();
+		allFiles = std::make_shared<const std::vector<std::string>>();
 		RebuildExplorer();
 		index = {};
 		const RepositoryRow* row = CurrentRepository();
@@ -222,7 +223,9 @@ namespace redsquirrel
 		bridge.GetIndexStatus(id);
 		bridge.Recall(id, "");
 		bridge.GetSolution(id);
+		solutionPending = true;
 		bridge.ListFiles(id, "", 200000);
+		listingFiles = true;
 	}
 
 	const RepositoryRow* GUI_RedSquirrelNavigator::CurrentRepository() const
@@ -234,10 +237,49 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelNavigator::RebuildExplorer()
 	{
-		explorerTree = folderView ? BuildFolderTree(allFiles) : BuildSolutionTree(solutions, looseFiles);
-		if (explorerTree.children.size() == 1)
-			expanded.insert(explorerTree.children[0].id);   // open the only solution
-		explorerShown = explorerQuery[0] == '\0' ? explorerTree : FilterTree(explorerTree, explorerQuery.data());
+		StartExplorerBuild(true);
+	}
+
+	void GUI_RedSquirrelNavigator::FilterExplorer()
+	{
+		StartExplorerBuild(explorerTreeStale);   // the tree of new inputs is not here yet: it has to be built before it can be filtered
+	}
+
+	// A big repository has hundreds of thousands of files: the tree and its filter are built on the UiBackground worker and
+	// adopted at the start of a frame. The tree on show stays until then; only the latest build is adopted.
+	void GUI_RedSquirrelNavigator::StartExplorerBuild(bool rebuildTree)
+	{
+		const std::uint64_t generation = ++explorerGeneration;
+		explorerBuilding = true;
+		explorerTreeStale = explorerTreeStale || rebuildTree;
+		const bool folders = folderView;
+		const std::string query = explorerQuery.data();
+		const auto solutionInputs = solutions;
+		const auto looseList = looseFiles;
+		const auto fileList = allFiles;
+		const std::shared_ptr<const ExplorerNode> currentTree = explorerTree;
+		const std::weak_ptr<int> alive = lifetime;
+		UiBackground::Instance().Post([=]
+		{
+			std::shared_ptr<const ExplorerNode> tree = currentTree;
+			if (rebuildTree)
+				tree = std::make_shared<const ExplorerNode>(folders ? BuildFolderTree(*fileList) : BuildSolutionTree(*solutionInputs, *looseList));
+			const std::shared_ptr<const ExplorerNode> shown = query.empty() ? tree : std::make_shared<const ExplorerNode>(FilterTree(*tree, query));
+			UiBackground::Instance().ToUi([this, alive, generation, rebuildTree, tree, shown]
+			{
+				if (alive.expired() || generation != explorerGeneration)
+					return;
+				explorerBuilding = false;
+				explorerTree = tree;
+				explorerShown = shown;
+				if (rebuildTree)
+				{
+					explorerTreeStale = false;
+					if (tree->children.size() == 1)
+						expanded.insert(tree->children[0].id);   // open the only solution
+				}
+			});
+		});
 	}
 
 	void GUI_RedSquirrelNavigator::OnEvent(const Event& event)
@@ -332,13 +374,19 @@ namespace redsquirrel
 			{
 				bridge.ListRepositories();   // fresh counts
 				bridge.GetSolution(repoId);   // "indexed" marks may have changed
+				solutionPending = true;
 				bridge.ListFiles(repoId, "", 200000);
+				listingFiles = true;
 			}
 			break;
 		case EventType::Solution:
-			if (event.ctxRepo != repoId || !event.ok)
+		{
+			if (event.ctxRepo != repoId)
 				break;
-			solutions.clear();
+			solutionPending = false;
+			if (!event.ok)
+				break;
+			auto solutionInputs = std::make_shared<std::vector<ExplorerSolutionInput>>();
 			for (const Json& solution : event.payload.value("solutions", Json::array()))
 			{
 				ExplorerSolutionInput input{ Text(solution, "name"), Text(solution, "rel_path"), {} };
@@ -349,23 +397,33 @@ namespace redsquirrel
 						projectInput.files.push_back({ Text(file, "rel_path"), Text(file, "filter"), file.value("indexed", true) });
 					input.projects.push_back(std::move(projectInput));
 				}
-				solutions.push_back(std::move(input));
+				solutionInputs->push_back(std::move(input));
 			}
-			looseFiles.clear();
+			auto looseList = std::make_shared<std::vector<std::string>>();
 			for (const Json& path : event.payload.value("loose", Json::array()))
 				if (path.is_string())
-					looseFiles.push_back(path.get<std::string>());
+					looseList->push_back(path.get<std::string>());
+			solutions = std::move(solutionInputs);
+			looseFiles = std::move(looseList);
 			RebuildExplorer();
 			break;
+		}
 		case EventType::FileList:
-			if (event.ctxRepo != repoId || !event.ok || !event.payload.is_array())
+		{
+			if (event.ctxRepo != repoId)
 				break;
-			allFiles.clear();
+			listingFiles = false;
+			if (!event.ok || !event.payload.is_array())
+				break;
+			auto fileList = std::make_shared<std::vector<std::string>>();
+			fileList->reserve(event.payload.size());
 			for (const Json& file : event.payload)
-				allFiles.push_back(Text(file, "rel_path"));
+				fileList->push_back(Text(file, "rel_path"));
+			allFiles = std::move(fileList);
 			if (folderView)
 				RebuildExplorer();
 			break;
+		}
 		case EventType::Recall:
 			if (event.ctxRepo != repoId || !event.ok)
 				break;
@@ -833,7 +891,9 @@ namespace redsquirrel
 				}
 				bridge.ListRepositories();   // fresh counts
 				bridge.GetSolution(repoId);   // "indexed" marks may have changed
+				solutionPending = true;
 				bridge.ListFiles(repoId, "", 200000);
+				listingFiles = true;
 				updating.erase(repoId);
 			}
 		}
@@ -1369,7 +1429,7 @@ namespace redsquirrel
 		}
 		const bool open = forceOpen || expanded.count(node.id) > 0;
 		const std::string icon = std::string(open ? ICON_FA_CHEVRON_DOWN : ICON_FA_CHEVRON_RIGHT) + "  " + IconFor(node.kind, open);
-		const std::string count = node.kind == ExplorerNodeKind::Project ? std::to_string(CountFiles(node)) : std::string();
+		const std::string count = node.kind == ExplorerNodeKind::Project ? std::to_string(node.fileCount) : std::string();
 		if (NavRow(theme, "##group", icon.c_str(), node.label.c_str(), count.c_str(), false, indent))
 		{
 			if (open)
@@ -1395,7 +1455,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelNavigator::DrawExplorer(const RedSquirrelTheme& theme)
 	{
 		// Open the folders above the file on show, once the tree has it.
-		if (revealPending && !explorerTree.children.empty())
+		if (revealPending && !explorerTree->children.empty())
 		{
 			std::vector<std::string> above;
 			const std::function<bool(const ExplorerNode&)> find = [&](const ExplorerNode& node)
@@ -1409,7 +1469,7 @@ namespace redsquirrel
 				above.pop_back();
 				return false;
 			};
-			if (find(explorerTree))
+			if (find(*explorerTree))
 			{
 				expanded.insert(above.begin(), above.end());
 				scrollToSelected = true;
@@ -1424,7 +1484,7 @@ namespace redsquirrel
 		// The search, then the tree's head: what is shown on the left, and a small Solution | Folders switch on the right.
 		ImGui::SetNextItemWidth(-1.0f);
 		if (ImGui::InputTextWithHint("##explorerSearch", ICON_FA_MAGNIFYING_GLASS "  Find a file", explorerQuery.data(), explorerQuery.size()))
-			explorerShown = explorerQuery[0] == '\0' ? explorerTree : FilterTree(explorerTree, explorerQuery.data());
+			FilterExplorer();
 		{
 			const RepositoryRow* current = CurrentRepository();
 			ImGui::AlignTextToFramePadding();
@@ -1449,10 +1509,10 @@ namespace redsquirrel
 		if (ImGui::BeginChild("##explorerTree"))
 		{
 			const bool searching = explorerQuery[0] != '\0';
-			if (explorerShown.children.empty())
-				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", searching ? "No file matches." :
+			if (explorerShown->children.empty())
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", ExplorerLoading() ? "Listing files..." : searching ? "No file matches." :
 					folderView ? "No files indexed yet." : "No Visual Studio solution found. Try Folders.");
-			for (const ExplorerNode& child : explorerShown.children)
+			for (const ExplorerNode& child : explorerShown->children)
 				DrawExplorerNode(theme, child, 0, searching);
 		}
 		ImGui::EndChild();

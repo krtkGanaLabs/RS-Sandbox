@@ -3,6 +3,7 @@
 #include <array>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <utility>
 
 #include "imgui.h"
@@ -139,7 +140,9 @@ namespace redsquirrel
 		void DrawExplorer(const RedSquirrelTheme& theme);
 		void DrawExplorerNode(const RedSquirrelTheme& theme, const ExplorerNode& node, int depth, bool forceOpen);
 		void DrawMemory(const RedSquirrelTheme& theme);
-		void RebuildExplorer();
+		void RebuildExplorer();     // new inputs or view: builds the tree again, in the background
+		void FilterExplorer();      // the search changed: filters the tree, in the background
+		void StartExplorerBuild(bool rebuildTree);
 
 		RedSquirrelBridge& bridge;
 		GUI_RedSquirrelChat& chat;
@@ -176,11 +179,20 @@ namespace redsquirrel
 		std::vector<MemoryRow> memory;
 		IndexStatusView index;
 
-		std::vector<ExplorerSolutionInput> solutions;
-		std::vector<std::string> looseFiles;
-		std::vector<std::string> allFiles;
-		ExplorerNode explorerTree;
-		ExplorerNode explorerShown;        // explorerTree, filtered by the search
+		// The inputs are shared and never changed once set, so a build on UiBackground reads them without a copy and without a lock.
+		std::shared_ptr<const std::vector<ExplorerSolutionInput>> solutions = std::make_shared<const std::vector<ExplorerSolutionInput>>();
+		std::shared_ptr<const std::vector<std::string>> looseFiles = std::make_shared<const std::vector<std::string>>();
+		std::shared_ptr<const std::vector<std::string>> allFiles = std::make_shared<const std::vector<std::string>>();
+		// The trees are built off the UI thread (UiBackground) and handed back with ToUi; the last one stays on show meanwhile.
+		std::shared_ptr<const ExplorerNode> explorerTree = std::make_shared<const ExplorerNode>();
+		std::shared_ptr<const ExplorerNode> explorerShown = explorerTree;   // explorerTree, filtered by the search
+		std::uint64_t explorerGeneration = 0;   // a build whose generation is not the latest is dropped when it arrives
+		bool explorerBuilding = false;          // a build is on its way
+		bool explorerTreeStale = false;         // the inputs changed and their tree is not here yet
+		bool listingFiles = false;              // the file list was asked for and has not arrived
+		bool solutionPending = false;           // the solution was asked for and has not arrived
+		std::shared_ptr<int> lifetime = std::make_shared<int>(0);   // jobs hold a weak copy: a result for a gone navigator is dropped
+		bool ExplorerLoading() const { return (explorerBuilding || listingFiles || solutionPending); }
 		std::unordered_set<std::string> expanded;
 
 		// The workspace: the local folder that holds the repositories (D:\Code with InternalDevTools\RedSquirrel, APACE,
