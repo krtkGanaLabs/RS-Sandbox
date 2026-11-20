@@ -154,7 +154,7 @@ TEST(AgentPrompt, PrHasTheEnvelopeThenTheSectionsInOrder)
 	ASSERT_TRUE(context.error.empty());
 	const std::string& text = context.markdown;
 	EXPECT_EQ(text.rfind("# Review story/1145-axis-limits against its story\n\nGoal: ", 0), 0u);
-	EXPECT_TRUE(Has(text, "Repository: demo \xC2\xB7 branch story/1145-axis-limits \xC2\xB7 base master \xC2\xB7 abc1234\nSize: Small \xC2\xB7 \xE2\x89\x88"));
+	EXPECT_TRUE(Has(text, "Repository: demo \xC2\xB7 branch story/1145-axis-limits \xC2\xB7 base master \xC2\xB7 abc1234\nWhere: module `src`\nSize: Small \xC2\xB7 \xE2\x89\x88"));
 	EXPECT_TRUE(Has(text, "## Answer format\n\n1. Findings, one per line: file:line"));
 	std::size_t last = 0;
 	for (const char* heading : { "## Answer format", "## Contents", "## C1 Story", "## C2 Pull request", "## C3 Files", "## C4 Commits", "## C5 Changed functions and callers", "## C6 Diff",
@@ -229,7 +229,7 @@ TEST(AgentPrompt, SymbolHasTheEnvelopeAndIsTheSameBytesEveryTime)
 	ASSERT_TRUE(first.error.empty());
 	EXPECT_EQ(first.markdown, BuildAgentContext(MakeSources(), AgentKind::Symbol, SymbolTarget(), AgentDepth::Large).markdown);
 	EXPECT_EQ(first.markdown.rfind("# Explain Axis::Move\n\nGoal: ", 0), 0u);
-	EXPECT_TRUE(Has(first.markdown, "Repository: demo \xC2\xB7 branch story/1145-axis-limits \xC2\xB7 base master \xC2\xB7 abc1234\nSize: Large"));
+	EXPECT_TRUE(Has(first.markdown, "Repository: demo \xC2\xB7 branch story/1145-axis-limits \xC2\xB7 base master \xC2\xB7 abc1234\nWhere: module `src`\nSize: Large"));
 	EXPECT_TRUE(Has(first.markdown, "2. How it is used by its callers.\n3. Risks when changing it.\n4. Tests that cover it or are missing."));
 	EXPECT_LT(At(first.markdown, "## Answer format"), At(first.markdown, "## Contents"));
 }

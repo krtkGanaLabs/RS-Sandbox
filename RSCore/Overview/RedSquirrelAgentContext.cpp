@@ -801,13 +801,51 @@ namespace redsquirrel
 			return "";
 		}
 
-		std::string Envelope(AgentKind kind, const std::string& subject, const AgentOrigin& origin, AgentDepth depth, int tokens)
+		std::string Envelope(AgentKind kind, const std::string& subject, const AgentOrigin& origin, AgentDepth depth, int tokens, const std::string& placeLine = std::string())
 		{
 			const auto orElse = [](const std::string& value, const char* none) { return (value.empty() ? std::string(none) : value); };
 			return "# " + TaskTitle(kind, subject) + "\n\nGoal: " + GoalLine(kind) + "\n\nRepository: " + orElse(origin.repository, "?") + " \xC2\xB7 branch " + orElse(origin.branch, "?")
-				+ " \xC2\xB7 base " + orElse(origin.base, "-") + (origin.baseSha.empty() ? std::string() : " @ " + origin.baseSha) + " \xC2\xB7 " + orElse(origin.commit, "?") + "\nSize: " + (depth == AgentDepth::Large ? "Large" : "Small")
+				+ " \xC2\xB7 base " + orElse(origin.base, "-") + (origin.baseSha.empty() ? std::string() : " @ " + origin.baseSha) + " \xC2\xB7 " + orElse(origin.commit, "?") + (placeLine.empty() ? std::string() : "\n" + placeLine) + "\nSize: " + (depth == AgentDepth::Large ? "Large" : "Small")
 				+ " \xC2\xB7 \xE2\x89\x88" + std::to_string(tokens) + " tokens\n\n## Answer format\n\n" + AnswerFormatText(kind) + "\n";
 		}
+	}
+
+	std::string AgentPlaceLine(const AgentSources& sources, const std::vector<std::string>& files)
+	{
+		std::vector<std::string> modules, projects, targets;
+		const auto addOnce = [](std::vector<std::string>& list, const std::string& value)
+		{
+			if (!value.empty() && std::find(list.begin(), list.end(), value) == list.end())
+				list.push_back(value);
+		};
+		for (const std::string& relPath : files)
+		{
+			if (relPath.empty() || LooksLikeSecretFile(relPath))
+				continue;
+			AgentPlace place = (sources.placeOf ? sources.placeOf(relPath) : AgentPlace());
+			if (place.module.empty())
+				place.module = (relPath.find('/') == std::string::npos ? std::string("(repository root)") : relPath.substr(0, relPath.find('/')));
+			addOnce(modules, place.module);
+			addOnce(projects, place.project);
+			addOnce(targets, place.target);
+		}
+		if (modules.empty())
+			return std::string();
+		const auto joined = [](const std::vector<std::string>& list)
+		{
+			std::string text;
+			for (std::size_t at = 0; at < list.size() && at < 3; ++at)
+				text += (at == 0 ? "`" : ", `") + list[at] + "`";
+			if (list.size() > 3)
+				text += " and " + std::to_string(list.size() - 3) + " more";
+			return text;
+		};
+		std::string line = "Where: module " + joined(modules);
+		if (!projects.empty())
+			line += " \xC2\xB7 project " + joined(projects);
+		if (!targets.empty())
+			line += " \xC2\xB7 build target " + joined(targets);
+		return line;
 	}
 
 	AgentCommit ParseGitShow(const std::string& output)
@@ -1117,9 +1155,13 @@ namespace redsquirrel
 			result.notIncluded = body.notIncluded;
 			result.title = "Review " + origin.branch + " against its story";
 			const std::string closing = SmallNote(kind, depth);
-			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, 0) + body.markdown + closing, sources.rootPath);
+			std::vector<std::string> changedPaths;
+			for (const ContextChangedFile& file : input->files)
+				changedPaths.push_back(file.relPath);
+			const std::string placeLine = AgentPlaceLine(sources, changedPaths);
+			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, 0, placeLine) + body.markdown + closing, sources.rootPath);
 			result.tokens = EstimateTokens(result.markdown);
-			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, result.tokens) + body.markdown + closing, sources.rootPath);
+			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, result.tokens, placeLine) + body.markdown + closing, sources.rootPath);
 			result.tokens = EstimateTokens(result.markdown);
 			return result;
 		}
@@ -1215,9 +1257,14 @@ namespace redsquirrel
 			result.notIncluded.push_back(line);
 
 		result.title = builder.what;
+		std::vector<std::string> changedPaths;
+		for (const ContextItem& item : builder.context.items)
+			if (item.group == ContextGroup::Changed && !item.relPath.empty())
+				changedPaths.push_back(item.relPath);
+		const std::string placeLine = AgentPlaceLine(sources, changedPaths);
 		const auto render = [&](int tokens)
 		{
-			std::string text = Envelope(kind, builder.subject.empty() ? builder.what : builder.subject, sources.origin, depth, tokens);
+			std::string text = Envelope(kind, builder.subject.empty() ? builder.what : builder.subject, sources.origin, depth, tokens, placeLine);
 			text += "## Contents\n\n";
 			for (const ContextItem& item : builder.context.items)
 				if (item.included)

@@ -115,6 +115,15 @@ namespace redsquirrel
 	// Empty hash in the result: nothing could be read.
 	AgentCommit ParseGitShow(const std::string& output);
 
+	// Where a file lives in the project: the module (a folder of the repository), the project file that lists it and the
+	// build target of that project. Each part is empty when it is not known.
+	struct AgentPlace
+	{
+		std::string module;    // "motion"
+		std::string project;   // "Motion.vcxproj"
+		std::string target;    // "Motion"
+	};
+
 	struct AgentSources
 	{
 		AgentOrigin origin;
@@ -127,6 +136,7 @@ namespace redsquirrel
 		std::function<AgentRule(const std::string& checkId)> rule;
 		std::function<std::vector<AgentConflict>(const std::string& path)> conflicts;                              // empty path: every file in conflict
 		std::function<std::optional<AgentPrInput>(const std::string& branch, const std::string& notes)> prInput;                 // the pull request prompt's parts; branch empty: the checked-out one
+		std::function<AgentPlace(const std::string& relPath)> placeOf;                                             // project and target of a file, from the project index; may be empty
 		std::function<std::string(AgentDepth depth)> prPacket;                                                     // the pull request packet's Markdown
 	};
 
@@ -152,6 +162,10 @@ namespace redsquirrel
 		std::vector<std::string> notIncluded;  // what the budget or the depth left out, one line each
 		std::string error;                     // nothing to copy: why
 	};
+
+	// The short context header line ("Where: ...") for the files a packet is about: their modules, projects and build targets.
+	// Empty when there are no files. A module falls back to the file's top folder; the project and target are named only when known.
+	std::string AgentPlaceLine(const AgentSources& sources, const std::vector<std::string>& files);
 
 	std::string AgentFindingKey(const StaticFinding& finding);   // "check|path|line"
 

@@ -401,6 +401,40 @@ TEST(AgentPacketKinds, ACalleeBodyIsShownOnlyWhenItIsTheCalleesOwnBody)
 	EXPECT_TRUE(Has(large.markdown, "`Clamp` src/Clamp.cpp"));
 }
 
+TEST(AgentPacketKinds, TheHeaderNamesTheModuleTheProjectAndTheBuildTarget)
+{
+	// No project index: the module is the top folder of the changed files, nothing is said about a project or target.
+	for (const AgentKind kind : { AgentKind::Symbol, AgentKind::Selection, AgentKind::Finding, AgentKind::Commit, AgentKind::Conflict, AgentKind::Pr })
+	{
+		SCOPED_TRACE(Describe(kind, AgentDepth::Small));
+		const AgentContext plain = BuildAgentContext(MakeSources(), kind, TargetFor(kind), AgentDepth::Small);
+		ASSERT_TRUE(plain.error.empty()) << plain.error;
+		EXPECT_TRUE(Has(plain.markdown, "\nWhere: module `src`\n")) << plain.markdown.substr(0, 600);
+		EXPECT_FALSE(Has(plain.markdown, "build target"));
+	}
+	AgentSources sources = MakeSources();
+	sources.placeOf = [](const std::string& relPath) -> AgentPlace
+	{
+		return (relPath == "src/Axis.cpp" ? AgentPlace{ "motion", "Motion.vcxproj", "Motion" } : AgentPlace());
+	};
+	const AgentContext known = BuildAgentContext(sources, AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Small);
+	ASSERT_TRUE(known.error.empty());
+	EXPECT_TRUE(Has(known.markdown, "\nWhere: module `motion`")) << known.markdown.substr(0, 600);
+	EXPECT_TRUE(Has(known.markdown, "project `Motion.vcxproj` \xC2\xB7 build target `Motion`"));
+	// The header sits between the Repository line and the Size line, in the same paragraph.
+	EXPECT_LT(known.markdown.find("Repository: "), known.markdown.find("\nWhere: "));
+	EXPECT_LT(known.markdown.find("\nWhere: "), known.markdown.find("\nSize: "));
+}
+
+TEST(AgentPacketKinds, ThePlaceLineNeverNamesASecretFileAndCutsALongList)
+{
+	AgentSources sources = MakeSources();
+	EXPECT_EQ(AgentPlaceLine(sources, { ".env" }), "");
+	EXPECT_EQ(AgentPlaceLine(sources, {}), "");
+	EXPECT_EQ(AgentPlaceLine(sources, { "README.md" }), "Where: module `(repository root)`");
+	EXPECT_EQ(AgentPlaceLine(sources, { "a/x.cpp", "b/y.cpp", "c/z.cpp", "d/w.cpp", "a/again.cpp" }), "Where: module `a`, `b`, `c` and 1 more");
+}
+
 TEST(AgentPacketKinds, ALargePrNamesTheBothSidesThatDoNotFitTheBudget)
 {
 	AgentSources sources = MakeSources();

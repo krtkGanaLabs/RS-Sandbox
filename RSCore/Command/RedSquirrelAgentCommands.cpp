@@ -22,6 +22,7 @@
 #include "RedSquirrelReportFiles.h"
 #include "RedSquirrelReview.h"
 #include "RedSquirrelRules.h"
+#include "RedSquirrelSolution.h"
 #include "RedSquirrelStoryCheck.h"
 
 namespace redsquirrel
@@ -121,6 +122,22 @@ namespace redsquirrel
 		const double minConfidence = sources.minConfidence;
 		agent.origin.repository = ToUtf8(root.filename());
 		agent.rootPath = ToUtf8(root);
+		// The project and build target of a file come from the Visual Studio solution index; read once, when a packet first asks.
+		agent.placeOf = [root, projects = std::shared_ptr<std::vector<std::pair<std::string, AgentPlace>>>()](const std::string& relPath) mutable -> AgentPlace
+		{
+			if (!projects)
+			{
+				projects = std::make_shared<std::vector<std::pair<std::string, AgentPlace>>>();
+				for (const Solution& solution : ReadSolutions(root))
+					for (const SolutionProject& project : solution.projects)
+						for (const SolutionFile& file : project.files)
+							projects->push_back({ file.relPath, AgentPlace{ std::string(), project.relPath.empty() ? project.name : project.relPath, project.name } });
+			}
+			for (const auto& entry : *projects)
+				if (entry.first == relPath)
+					return entry.second;
+			return AgentPlace();
+		};
 		agent.origin.branch = GitWorkspace(root).CurrentBranch();
 		agent.origin.base = GitStatus(root).Read().base;
 		agent.origin.commit = Trimmed(GitOut(root, { "rev-parse", "--short", "HEAD" }));
