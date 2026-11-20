@@ -27,7 +27,9 @@ namespace redsquirrel
 		// writer thread (an atexit hook calls it); later lines are written by the logging thread itself.
 		struct LogState
 		{
-			std::mutex sinkMutex;   // held while a sink or tap runs; SetLogSink waits for a call in flight
+			std::mutex sinkMutex;   // short: guards sink, tap and the in-flight count; never held while a sink or tap runs
+			std::condition_variable sinkIdle;   // signalled when a sink call ends; SetLogSink waits for a call in flight
+			int sinkCallsInFlight = 0;
 			LogSink sink;
 			LogSink tap;
 			std::atomic<int> sinkChangers{ 0 };   // SetLogSink/SetLogTap callers waiting: the writer lets them in between two lines
@@ -62,19 +64,50 @@ namespace redsquirrel
 			return "INFO";
 		}
 
+		// Copies the sink and tap under the lock and calls them after releasing it, so a sink that logs or takes its own
+		// locks cannot deadlock on ours. Calls stay one at a time, and SetLogSink still waits for a call in flight.
+		// dropIfBusy: after shutdown a line from inside a running sink is dropped instead of waiting for itself.
+		bool CallSinks(LogState& state, LogLevel level, std::string_view message, bool dropIfBusy)
+		{
+			LogSink sink;
+			LogSink tap;
+			{
+				std::unique_lock<std::mutex> lock(state.sinkMutex);
+				if (dropIfBusy && state.sinkCallsInFlight > 0)
+					return false;
+				state.sinkIdle.wait(lock, [&state] { return (state.sinkCallsInFlight == 0); });
+				sink = state.sink;
+				tap = state.tap;
+				++state.sinkCallsInFlight;
+			}
+			struct CallEnd
+			{
+				LogState& state;
+				~CallEnd()
+				{
+					{
+						std::lock_guard<std::mutex> lock(state.sinkMutex);
+						--state.sinkCallsInFlight;
+					}
+					state.sinkIdle.notify_all();
+				}
+			} callEnd{ state };
+			if (sink)
+				sink(level, message);
+			else
+				std::cerr << "[RedSquirrel] " << LevelName(level) << ": " << message << '\n';
+			if (tap)
+				tap(level, message);
+			return true;
+		}
+
 		void WriteToSinks(LogState& state, LogLevel level, std::string_view message)
 		{
 			// A std::mutex is not fair: a writer that frees and takes the lock again at once would starve a SetLogSink
 			// waiting for a slow call, and the whole queue would drain through the old sink first.
 			while (state.sinkChangers.load() > 0)
 				std::this_thread::sleep_for(std::chrono::milliseconds(1));
-			std::lock_guard<std::mutex> calling(state.sinkMutex);
-			if (state.sink)
-				state.sink(level, message);
-			else
-				std::cerr << "[RedSquirrel] " << LevelName(level) << ": " << message << '\n';
-			if (state.tap)
-				state.tap(level, message);
+			CallSinks(state, level, message, false);
 		}
 
 		void RunWriter(LogState* state)
@@ -131,7 +164,8 @@ namespace redsquirrel
 	void SetLogSink(LogSink sink)
 	{
 		State().sinkChangers.fetch_add(1);
-		std::lock_guard<std::mutex> lock(State().sinkMutex);
+		std::unique_lock<std::mutex> lock(State().sinkMutex);
+		State().sinkIdle.wait(lock, [] { return (State().sinkCallsInFlight == 0); });
 		State().sinkChangers.fetch_sub(1);
 		State().sink = std::move(sink);
 	}
@@ -139,7 +173,8 @@ namespace redsquirrel
 	void SetLogTap(LogSink tap)
 	{
 		State().sinkChangers.fetch_add(1);
-		std::lock_guard<std::mutex> lock(State().sinkMutex);
+		std::unique_lock<std::mutex> lock(State().sinkMutex);
+		State().sinkIdle.wait(lock, [] { return (State().sinkCallsInFlight == 0); });
 		State().sinkChangers.fetch_sub(1);
 		State().tap = std::move(tap);
 	}
@@ -197,15 +232,7 @@ namespace redsquirrel
 			WriteToSinks(state, level, message);
 			return;
 		}
-		std::unique_lock<std::mutex> calling(state.sinkMutex, std::try_to_lock);
-		if (!calling.owns_lock())
-			return;
-		if (state.sink)
-			state.sink(level, message);
-		else
-			std::cerr << "[RedSquirrel] " << LevelName(level) << ": " << message << '\n';
-		if (state.tap)
-			state.tap(level, message);
+		CallSinks(state, level, message, true);
 	}
 
 	void LogFlush()

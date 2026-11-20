@@ -163,6 +163,34 @@ TEST_F(SyncTest, SettingsCallsDoNotWaitForASlowLogSink)
 
 // Exit must never hang on the log: a thread that logs without end into a sink that needs 50 ms per line leaves a full queue
 // that would take minutes to drain. Shutdown drains for its deadline, drops the rest and returns.
+TEST(LogShutdownTest, SetLogSinkStillWaitsForACallInFlight)
+{
+	std::atomic<bool> entered{ false };
+	std::atomic<bool> release{ false };
+	std::atomic<bool> changed{ false };
+	struct RestoreLog
+	{
+		std::atomic<bool>& release;
+		~RestoreLog() { release = true; SetLogSink(nullptr); }
+	} restoreLog{ release };
+	SetLogSink([&](LogLevel, std::string_view)
+	{
+		entered = true;
+		for (int waited = 0; !release.load() && waited < 2000; ++waited)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	});
+	Log(LogLevel::Info, "slow sink line");
+	for (int waited = 0; !entered.load() && waited < 2000; ++waited)
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	ASSERT_TRUE(entered.load());
+	std::thread changer([&] { SetLogSink(nullptr); changed = true; });
+	std::this_thread::sleep_for(std::chrono::milliseconds(80));
+	EXPECT_FALSE(changed.load());   // the old sink is still running: the change waits, as before
+	release = true;
+	changer.join();
+	EXPECT_TRUE(changed.load());
+}
+
 TEST(LogShutdownTest, ShutdownReturnsInTimeWhileAThreadLogsWithoutEndIntoASlowSink)
 {
 	struct Restore
