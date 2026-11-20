@@ -1,0 +1,21 @@
+# Code: a repository with a very large folder (80k sibling folders, one file each) is opened. Listing the files and building the
+# Explorer tree happen off the window's thread: the window never freezes (the runner's freeze watch fails this script otherwise),
+# and the tree is there once the index is done. The folder is made by the test action test.make_folders (script runs only).
+#   RedSquirrelApp.exe --script tests\ui\bigfolder.rsui --shots out\ui-shots-bigfolder
+# maker: llama
+timeout 30
+wait 2
+wait ready index
+# The folder is written in the background of the run (a minute at most); the state says when.
+do "test.make_folders" folders=80000 files=1
+timeout 240
+expect state test_folders=ready
+# Open it as a repository: the index run, the file list and the tree follow while the window keeps drawing.
+do "repo.open" path=fx/big-folder
+timeout 60
+expect text "big-folder"
+timeout 600
+wait ready index
+timeout 60
+expect text "Other files"
+screenshot "01-big-folder"

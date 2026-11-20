@@ -652,6 +652,14 @@
    "limit": 90,
    "frozen": false,
    "purpose": "Chains: Open in editor on presets with and without a model step, no crash."
+  },
+  {
+   "name": "bigfolder",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 900,
+   "frozen": false,
+   "purpose": "Opening a repository with a very large folder (80k sibling folders): the file list and the Explorer tree are built off the window thread, no freeze."
   }
  ]
 }
