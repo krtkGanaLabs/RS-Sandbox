@@ -230,7 +230,7 @@ TEST(AgentPacketKinds, EveryKindAndDepthStartsWithTheSameEnvelopeAndHasTheSameSe
 			ASSERT_NE(size, std::string::npos);
 			ASSERT_NE(format, std::string::npos);
 			ASSERT_NE(contents, std::string::npos);
-			ASSERT_NE(left, std::string::npos);
+			EXPECT_EQ(left != std::string::npos, !context.notIncluded.empty());   // the heading only when something was cut
 			EXPECT_LT(goal, repository);
 			EXPECT_LT(repository, size);
 			EXPECT_LT(size, format);
@@ -265,7 +265,9 @@ TEST(AgentPacketKinds, TheContentsListAndTheSectionsAgreeAndWhatIsCutIsNamed)
 			const AgentContext context = BuildAgentContext(MakeSources(), kind, TargetFor(kind), AgentDepth::Large, budget);
 			ASSERT_TRUE(context.error.empty());
 			const std::size_t contentsAt = context.markdown.find("## Contents\n\n");
-			const std::size_t leftAt = context.markdown.find("\n## Not included (budget)");
+			std::size_t leftAt = context.markdown.find("\n## Not included (budget)");
+			if (leftAt == std::string::npos)
+				leftAt = context.markdown.find("\n## C", contentsAt + 1);   // nothing was cut: the contents end where the first item starts
 			ASSERT_NE(contentsAt, std::string::npos);
 			ASSERT_NE(leftAt, std::string::npos);
 			std::istringstream lines(context.markdown.substr(contentsAt, leftAt - contentsAt));
@@ -359,7 +361,7 @@ TEST(AgentPacketKinds, ACommitKeepsItsIdAndDateAndDropsTheAuthorAndThePeopleInIt
 	EXPECT_FALSE(Has(context.markdown, "Signed-off-by"));
 	EXPECT_FALSE(Has(context.markdown, "Co-authored-by"));
 	EXPECT_FALSE(Has(context.markdown, "Jane"));
-	EXPECT_TRUE(Has(context.markdown, ".env (secret file left out)"));
+	EXPECT_FALSE(Has(context.markdown, "secret file left out"));
 	EXPECT_TRUE(Has(context.markdown, "+\treturn Clamp(target);"));
 }
 
@@ -477,7 +479,8 @@ TEST(AgentPacketKinds, AHandoffHasTheSameShapeNoSecretAndNoPath)
 	input.items = { { "Axis::Move", "password = \"hunter2hunter2\"\nsee C:\\Users\\jane\\x.cpp" }, { "Clamp", "int Clamp(int value);" } };
 	const std::string text = AgentHandoffMarkdown(input);
 	EXPECT_EQ(text.rfind("# Context from RedSquirrel\n\nTask: use the items below.\nSession: Axis work\nSize: 2 items, \xE2\x89\x88", 0), 0u);
-	EXPECT_TRUE(Has(text, "## Contents\n\n- Axis::Move\n- Clamp\n\n## Not included (budget)\n\nNothing was cut.\n"));
+	EXPECT_TRUE(Has(text, "## Contents\n\n- Axis::Move\n- Clamp\n\n## Axis::Move\n\n"));
+	EXPECT_FALSE(Has(text, "Not included (budget)"));   // nothing cut: no heading
 	EXPECT_TRUE(Has(text, "## Clamp\n\nint Clamp(int value);"));
 	EXPECT_FALSE(Has(text, "hunter2hunter2"));
 	EXPECT_FALSE(Has(text, "C:\\Users\\jane"));

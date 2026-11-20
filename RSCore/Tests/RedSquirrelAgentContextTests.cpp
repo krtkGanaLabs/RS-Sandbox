@@ -153,9 +153,10 @@ TEST(AgentContext, StartsWithHeaderLineAndContentsAndNotIncludedList)
 	const std::size_t notIncluded = context.markdown.find("## Not included (budget)");
 	ASSERT_NE(header, std::string::npos);
 	ASSERT_NE(contents, std::string::npos);
-	ASSERT_NE(notIncluded, std::string::npos);
+	EXPECT_EQ(notIncluded != std::string::npos, !context.notIncluded.empty());   // the heading only when something was cut
 	EXPECT_LT(header, contents);
-	EXPECT_LT(contents, notIncluded);
+	if (notIncluded != std::string::npos)
+		EXPECT_LT(contents, notIncluded);
 	EXPECT_TRUE(Has(context.markdown, "- C1 about Axis::Move \xE2\x80\x94 src/Axis.cpp:1"));
 	EXPECT_TRUE(Has(context.markdown.substr(0, 40), "# Explain Axis::Move"));
 	EXPECT_TRUE(Has(context.markdown, "\nSize: Small \xC2\xB7 \xE2\x89\x88"));
@@ -167,7 +168,7 @@ TEST(AgentContext, BudgetCutsCalleeBodiesFirstThenCallSitesTestsAndCommitsAndKee
 {
 	const AgentContext large = BuildAgentContext(MakeSources(), AgentKind::Symbol, SymbolTarget(), AgentDepth::Large);
 	ASSERT_TRUE(large.notIncluded.empty());
-	EXPECT_TRUE(Has(large.markdown, "Nothing was cut."));
+	EXPECT_FALSE(Has(large.markdown, "Not included (budget)"));   // nothing was cut: no heading
 	// Squeeze the budget a little at a time and note which kind of item drops out first.
 	std::vector<std::string> order;
 	for (int budget = large.tokens - 1; budget > 0; budget -= 2)
@@ -402,7 +403,7 @@ TEST(AgentContext, SecretFilesAreLeftOutOfConflictsAndThePacket)
 	const AgentContext conflict = BuildAgentContext(sources, AgentKind::Conflict, AgentTarget(), AgentDepth::Large);
 	ASSERT_TRUE(conflict.error.empty());
 	EXPECT_FALSE(Has(conflict.markdown, "masterSecretValue99"));
-	EXPECT_TRUE(Has(conflict.markdown, "config/.env (secret file left out)"));
+	EXPECT_FALSE(Has(conflict.markdown, "secret file left out"));
 	EXPECT_TRUE(Has(conflict.markdown, "conflicting regions of src/Axis.cpp"));
 	sources.conflicts = [](const std::string&) { AgentConflict secret; secret.path = "a.pem"; return std::vector<AgentConflict>{ secret }; };
 	EXPECT_FALSE(BuildAgentContext(sources, AgentKind::Conflict, AgentTarget(), AgentDepth::Small).error.empty());
@@ -416,10 +417,8 @@ TEST(AgentContext, SecretFilesAreLeftOutOfConflictsAndThePacket)
 	EXPECT_FALSE(Has(pr.markdown, "server.pem:1"));
 	EXPECT_TRUE(Has(pr.markdown, "PUBLIC-BODY"));
 	EXPECT_TRUE(Has(pr.markdown, "src/Config.cpp:1"));
-	bool listed = false;
 	for (const std::string& line : pr.notIncluded)
-		listed = listed || Has(line, "secret file left out");
-	EXPECT_TRUE(listed);
+		EXPECT_FALSE(Has(line, "secret file left out"));
 }
 
 TEST(AgentContext, HugeItemsAndLongLinesAreCutWithAMarker)

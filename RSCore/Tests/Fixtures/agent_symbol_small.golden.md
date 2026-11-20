@@ -3,7 +3,7 @@
 Goal: Explain this code so a colleague can change it safely. Everything you need is below; answer in one pass and do not ask for files.
 
 Repository: demo · branch story/1145-axis-limits · base master @ def5678 · abc1234
-Size: Small · ≈438 tokens
+Size: Small · ≈427 tokens
 
 ## Answer format
 
@@ -21,10 +21,6 @@ Gaps: what this packet did not contain that you needed, at most 3 lines, or "non
 - C4 caller of Axis::Move: Axis::Home — src/Axis.cpp:20
 - C5 callee of Axis::Move: Clamp — src/Clamp.cpp:2
 - C6 callee of Axis::Move: Scale::Apply — src/Types.h:1
-
-## Not included (budget)
-
-Nothing was cut.
 
 Small leaves out on purpose: caller call sites, callee bodies, the types used, tests reaching it and recent commits. Copy Large to get them.
 

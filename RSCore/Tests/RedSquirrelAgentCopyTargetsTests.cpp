@@ -121,7 +121,7 @@ TEST(AgentCopyTargets, ACommitPacketHasTheMessageAndThePatchesAndNeverASecretFil
 	EXPECT_NE(markdown.find("fix(axis): clamp the target"), std::string::npos);
 	EXPECT_NE(markdown.find("Keeps it inside the limits."), std::string::npos);
 	EXPECT_NE(markdown.find("+\treturn Clamp(target);"), std::string::npos);
-	EXPECT_NE(markdown.find(".env (secret file left out)"), std::string::npos);
+	EXPECT_EQ(markdown.find("secret file left out"), std::string::npos);   // not named, not read
 	EXPECT_EQ(markdown.find("API_KEY"), std::string::npos);
 	EXPECT_NE(ContentIdOf(AgentCopyForCommit("ffffffff"), AgentDepth::Small).rfind("error", 0), std::string::npos);   // an unknown commit says so
 }

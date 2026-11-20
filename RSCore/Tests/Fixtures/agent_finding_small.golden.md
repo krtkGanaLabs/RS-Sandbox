@@ -3,7 +3,7 @@
 Goal: Judge whether this finding of the static checks is right and, if it is, give the smallest fix that follows the rule. Everything you need is below; answer in one pass and do not ask for files.
 
 Repository: demo · branch story/1145-axis-limits · base master @ def5678 · abc1234
-Size: Small · ≈305 tokens
+Size: Small · ≈294 tokens
 
 ## Answer format
 
@@ -16,10 +16,6 @@ Gaps: what this packet did not contain that you needed, at most 3 lines, or "non
 
 - C1 rule detached-thread — src/Axis.cpp:4
 - C2 the lines — src/Axis.cpp:4
-
-## Not included (budget)
-
-Nothing was cut.
 
 Small leaves out on purpose: the whole function and similar findings. Copy Large to get them.
 

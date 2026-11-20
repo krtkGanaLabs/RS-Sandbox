@@ -3,7 +3,7 @@
 Goal: Review this commit: what it changes, whether the message matches, and what is wrong or missing. Everything you need is below; answer in one pass and do not ask for files.
 
 Repository: demo · branch story/1145-axis-limits · base master @ def5678 · abc1234
-Size: Small · ≈312 tokens
+Size: Small · ≈298 tokens
 
 ## Answer format
 
@@ -17,10 +17,6 @@ Gaps: what this packet did not contain that you needed, at most 3 lines, or "non
 
 - C1 commit message 0123456
 - C2 patch of src/Axis.cpp (+1 -1) — src/Axis.cpp:1
-
-## Not included (budget)
-
-- .env (secret file left out)
 
 Small leaves out on purpose: the long patches of the files, cut to their first lines. Copy Large to get them.
 

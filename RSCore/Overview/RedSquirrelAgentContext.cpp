@@ -484,10 +484,7 @@ namespace redsquirrel
 				for (const AgentCommitFile& file : commit->files)
 				{
 					if (LooksLikeSecretFile(file.path))
-					{
-						extraNotIncluded.push_back(file.path + " (secret file left out)");
-						continue;
-					}
+						continue;   // never read, and not named in the packet
 					if (++shown > (Large() ? 60 : 30))
 					{
 						skippedFiles.push_back(file.path);
@@ -645,8 +642,8 @@ namespace redsquirrel
 				for (const AgentConflict& file : files)
 				{
 					if (LooksLikeSecretFile(file.path))
-						extraNotIncluded.push_back(file.path + " (secret file left out)");
-					else if (shown.size() >= 20)
+						continue;   // never read, and not named in the packet
+					if (shown.size() >= 20)
 						extraNotIncluded.push_back(file.path + " (more than 20 files in conflict)");
 					else
 						shown.push_back(file);
@@ -1086,11 +1083,12 @@ namespace redsquirrel
 		markdown += "Size: " + std::to_string(input.items.size()) + (input.items.size() == 1 ? " item, " : " items, ") + "\xE2\x89\x88" + std::to_string(tokens) + " tokens\n\n## Contents\n\n";
 		for (const AgentHandoffItem& item : input.items)
 			markdown += "- " + item.title + "\n";
-		markdown += "\n## Not included (budget)\n\n";
-		if (input.notIncluded.empty())
-			markdown += "Nothing was cut.\n";
-		for (const std::string& line : input.notIncluded)
-			markdown += "- " + line + "\n";
+		if (!input.notIncluded.empty())
+		{
+			markdown += "\n## Not included (budget)\n\n";
+			for (const std::string& line : input.notIncluded)
+				markdown += "- " + line + "\n";
+		}
 		markdown += "\n";
 		for (const AgentHandoffItem& item : input.items)
 			markdown += "## " + item.title + "\n\n" + item.text + "\n\n";
@@ -1158,8 +1156,6 @@ namespace redsquirrel
 				}
 				if (secret && heading)
 					skipLevel = level;
-				if (secret)
-					result.notIncluded.push_back(line.substr(0, 120) + " (secret file left out)");
 				if (secret || skipLevel > 0)
 					continue;
 				packet += line + "\n";
@@ -1226,11 +1222,12 @@ namespace redsquirrel
 			for (const ContextItem& item : builder.context.items)
 				if (item.included)
 					text += "- " + item.id + " " + item.title + (item.relPath.empty() ? std::string() : " — " + Where(item.relPath, item.line)) + "\n";
-			text += "\n## Not included (budget)\n\n";
-			if (result.notIncluded.empty())
-				text += "Nothing was cut.\n";
-			for (const std::string& line : result.notIncluded)
-				text += "- " + line + "\n";
+			if (!result.notIncluded.empty())
+			{
+				text += "\n## Not included (budget)\n\n";
+				for (const std::string& line : result.notIncluded)
+					text += "- " + line + "\n";
+			}
 			text += SmallNote(kind, depth);
 			for (const ContextItem& item : builder.context.items)
 				if (item.included)

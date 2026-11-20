@@ -295,7 +295,8 @@ TEST(AgentPrompt, NoKeyOrTokenReachesAnyPrompt)
 				EXPECT_FALSE(Has(context.markdown, secret)) << AgentKindName(kind) << " " << secret;
 		}
 	const std::string pr = BuildAgentContext(sources, AgentKind::Pr, PrTarget(), AgentDepth::Small).markdown;
-	EXPECT_TRUE(Has(pr, ".env (secret file left out)"));
+	EXPECT_FALSE(Has(pr, "secret file left out"));
+	EXPECT_TRUE(Has(pr, "| `.env` |"));   // its row stays in the Files table
 }
 
 // REDSQUIRREL_EXAMPLES_DIR=<folder>: writes one example of each prompt (Small for pr, Large for symbol and conflict) for the docs.

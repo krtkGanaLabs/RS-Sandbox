@@ -3,7 +3,7 @@
 Goal: Resolve every conflicting region so the file builds and keeps both intents; where both cannot be kept, say so and pick the safer side. Everything you need is below; answer in one pass and do not ask for files.
 
 Repository: demo · branch story/1145-axis-limits · base master @ def5678 · abc1234
-Size: Large · ≈378 tokens
+Size: Large · ≈367 tokens
 
 ## Answer format
 
@@ -18,10 +18,6 @@ Gaps: what this packet did not contain that you needed, at most 3 lines, or "non
 - C3 what master changed in src/Axis.cpp — src/Axis.cpp:1
 - C4 master's side of src/Axis.cpp — src/Axis.cpp:1
 - C5 my side of src/Axis.cpp — src/Axis.cpp:1
-
-## Not included (budget)
-
-Nothing was cut.
 
 ## C1 conflicting regions of src/Axis.cpp
 

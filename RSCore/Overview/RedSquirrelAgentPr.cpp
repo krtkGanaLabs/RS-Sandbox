@@ -132,9 +132,7 @@ namespace redsquirrel
 		std::vector<ContextChangedFile> readable;
 		for (const ContextChangedFile& file : files)
 		{
-			if (LooksLikeSecretFile(file.relPath))
-				body.notIncluded.push_back(file.relPath + " (secret file left out)");
-			else
+			if (!LooksLikeSecretFile(file.relPath))   // its row stays in the Files table; its content is never read
 				readable.push_back(file);
 		}
 
@@ -337,11 +335,12 @@ namespace redsquirrel
 				sectionText.pop_back();
 			text += "\n## C" + std::to_string(at + 1) + " " + sections[at].title + "\n\n" + sectionText + "\n";
 		}
-		text += "\n## Not included (budget)\n\n";
-		if (body.notIncluded.empty())
-			text += "Nothing was cut.\n";
-		for (const std::string& line : body.notIncluded)
-			text += "- " + line + "\n";
+		if (!body.notIncluded.empty())
+		{
+			text += "\n## Not included (budget)\n\n";
+			for (const std::string& line : body.notIncluded)
+				text += "- " + line + "\n";
+		}
 		body.markdown = text;
 		return body;
 	}

@@ -3,7 +3,7 @@
 Goal: Review this pull request against its story and the team's rules. Everything you need is below; answer in one pass and do not ask for files.
 
 Repository: demo · branch story/1145-axis-limits · base master @ def5678 · abc1234
-Size: Large · ≈760 tokens
+Size: Large · ≈745 tokens
 
 ## Answer format
 
@@ -157,7 +157,3 @@ Checks on the changed lines:
 ## C9 Your notes
 
 Check the home move too.
-
-## Not included (budget)
-
-- .env (secret file left out)
