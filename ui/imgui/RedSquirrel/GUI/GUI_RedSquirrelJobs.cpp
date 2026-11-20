@@ -280,25 +280,28 @@ namespace redsquirrel
 		void EnsureLoaded()
 		{
 			Store& store = Shared();
-			std::lock_guard<std::mutex> loading(store.loadLock);
 			{
+				std::lock_guard<std::mutex> loading(store.loadLock);
+				{
+					std::lock_guard<std::mutex> guard(store.lock);
+					if (store.loaded)
+						return;
+				}
+				std::vector<std::shared_ptr<Entry>> entries = ReadDisk(DataFolder(), true);
 				std::lock_guard<std::mutex> guard(store.lock);
-				if (store.loaded)
-					return;
+				if (!store.loaded)
+				{
+					entries.insert(entries.end(), store.entries.begin(), store.entries.end());
+					store.entries = std::move(entries);
+					store.loaded = true;
+				}
 			}
-			std::vector<std::shared_ptr<Entry>> entries = ReadDisk(DataFolder(), true);
+			// Registered after loadLock is released: the core call must not run under it.
 			AgentBranchSetLiveCheck([](const std::string& name)
 				{
 					const std::shared_ptr<Entry> entry = Find(name);
 					return (entry && entry->run && entry->run->Meta().Active());
 				});
-			std::lock_guard<std::mutex> guard(store.lock);
-			if (!store.loaded)
-			{
-				entries.insert(entries.end(), store.entries.begin(), store.entries.end());
-				store.entries = std::move(entries);
-				store.loaded = true;
-			}
 		}
 
 		// Jobs that an outside agent runs through the MCP server (rs mcp-agent) live in another process: their job files are read again every few seconds,
