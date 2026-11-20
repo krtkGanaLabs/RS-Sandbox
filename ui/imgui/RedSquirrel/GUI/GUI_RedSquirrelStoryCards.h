@@ -2,7 +2,9 @@
 
 #include <functional>
 #include <future>
+#include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 
@@ -47,6 +49,13 @@ namespace redsquirrel
 		std::string instructions;
 		std::string story;
 		std::string note;      // the last thing that happened: copied, reworded, why rewording failed
-		std::future<std::optional<std::string>> rewording;
+		struct RewordSlot
+		{
+			std::mutex mutex;
+			bool ready = false;
+			std::optional<std::string> answer;   // set by the task, taken by Draw
+		};
+		std::shared_ptr<RewordSlot> rewording;   // non-null while a rewording is queued or running
+		std::uint64_t rewordTask = 0;            // the TaskHub id, cancelled when the card closes
 	};
 }

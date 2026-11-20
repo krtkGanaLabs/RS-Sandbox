@@ -9,6 +9,7 @@
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelQuickModel.h"
+#include "RedSquirrelTaskHub.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 
@@ -212,11 +213,31 @@ namespace redsquirrel
 	void GUI_RedSquirrelPullRequestDraft::Draw(const RedSquirrelTheme& theme, const std::shared_ptr<const QuickModel>& quick, bool connected)
 	{
 		if (!open)
-			return;
-		// A finished rewording replaces the body; the person still reads and copies it.
-		if (rewording.valid() && rewording.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
 		{
-			const std::optional<std::string> answer = rewording.get();
+			if (rewording)   // the card was closed while a rewording ran: cancel it and drop its answer
+			{
+				TaskHub::Instance().Cancel(rewordTask);
+				rewording.reset();
+				rewordTask = 0;
+			}
+			return;
+		}
+		// A finished rewording replaces the body; the person still reads and copies it.
+		bool rewordReady = false;
+		std::optional<std::string> answer;
+		if (rewording)
+		{
+			std::lock_guard<std::mutex> lock(rewording->mutex);
+			if (rewording->ready)
+			{
+				rewordReady = true;
+				answer = std::move(rewording->answer);
+			}
+		}
+		if (rewordReady)
+		{
+			rewording.reset();
+			rewordTask = 0;
 			if (answer && !answer->empty())
 			{
 				body = *answer;
@@ -248,13 +269,24 @@ namespace redsquirrel
 				note = "Copied.";
 			}
 			ImGui::SameLine();
-			const bool busy = rewording.valid();
+			const bool busy = (rewording != nullptr);
 			const bool canReword = connected && quick != nullptr && !busy && !facts.empty();
 			ImGui::BeginDisabled(!canReword);
 			if (ImGui::Button(busy ? ICON_FA_SPINNER "  Rewording..." : ICON_FA_WAND_MAGIC_SPARKLES "  Reword with the quick model"))
 			{
 				std::shared_ptr<const QuickModel> model = quick;
-				rewording = std::async(std::launch::async, [model, instructions = instructions, facts = facts]() { return model->Ask(instructions, facts, 600); });
+				const auto slot = std::make_shared<RewordSlot>();
+				rewording = slot;
+				rewordTask = TaskHub::Instance().Submit("Reword pull request", TaskKind::Model,
+					[slot, model, instructions = instructions, facts = facts](TaskContext& context)
+					{
+						std::optional<std::string> reworded = model->Ask(instructions, facts, 600);
+						if (context.Cancelled())
+							return;
+						std::lock_guard<std::mutex> lock(slot->mutex);
+						slot->answer = std::move(reworded);
+						slot->ready = true;
+					});
 			}
 			ImGui::EndDisabled();
 			if (!canReword && !busy && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
