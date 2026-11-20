@@ -121,3 +121,17 @@ TEST(WorkStateBackgroundSave, AFailedBackgroundWriteMakesTheStateDueAgain)
 	state.SaveIfDue();   // learns the write failed
 	EXPECT_EQ(state.LastSaved().rfind("saving...", 0), 0u);
 }
+
+TEST(UiBackground, ShutdownFinishesQueuedJobsAndMayBeCalledAgain)
+{
+	UiBackground background;
+	int ran = 0;
+	background.Post([&ran] { ++ran; });
+	background.Post([&ran] { ++ran; });
+	background.Shutdown();
+	background.Shutdown();
+	EXPECT_EQ(ran, 2);   // what was posted before the shutdown has run
+	background.Post([&ran] { ++ran; });   // dropped: no worker may start again while statics are being destroyed
+	background.Shutdown();
+	EXPECT_EQ(ran, 2);
+}

@@ -629,3 +629,25 @@ TEST(TaskHubParkScope, OffAWorkerThreadItDoesNothing)
 	EXPECT_EQ(hub.ParkedCount(), 0);
 	EXPECT_EQ(hub.LiveWorkerCount(), 0);
 }
+
+TEST(TaskHub, ShutdownJoinsTheWorkersAndMayBeCalledAgain)
+{
+	TaskHub hub(Threads(2));
+	std::atomic<int> finished{ 0 };
+	for (int index = 0; index < 4; ++index)
+		hub.Submit("job", TaskKind::Git, [&](TaskContext& context)
+		{
+			while (!context.Cancelled())
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			++finished;
+		});
+	ASSERT_TRUE(WaitUntil([&] { return (!hub.Snapshot().active.empty()); }));
+	hub.Shutdown();
+	hub.Shutdown();   // again: nothing left to join
+	EXPECT_GE(finished.load(), 1);   // the running jobs saw the cancel and ended before Shutdown returned
+	// A job submitted afterwards does not start a worker again; the destructor then has nothing left to do.
+	std::atomic<bool> ran{ false };
+	hub.Submit("late", TaskKind::Git, [&](TaskContext&) { ran = true; });
+	std::this_thread::sleep_for(std::chrono::milliseconds(30));
+	EXPECT_FALSE(ran.load());
+}
