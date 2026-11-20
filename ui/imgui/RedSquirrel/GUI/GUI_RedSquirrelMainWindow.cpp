@@ -76,14 +76,12 @@ namespace redsquirrel
 	{
 		testsPlace.KeepEdits();
 		KeepUserData(true);
-		// The files are written by a thread of their own that this one joins: closing waits for the save (nothing is lost),
-		// but the write is not file IO on the UI thread. The 4 s watchdog in main still ends a save that hangs.
-		std::thread writer([]
+		// The files are written by the UI background worker, not on the UI thread. UiBackground::Shutdown (called before main
+		// returns) runs the queued save first, so closing still waits for it and nothing is lost.
+		UiBackground::Instance().Post([]
 		{
-			SetThreadRoleName("user data save");
 			UserDataStore::Instance().SaveAll();
 		});
-		writer.join();
 	}
 
 	void GUI_RedSquirrelMainWindow::KeepUserData(bool now)
