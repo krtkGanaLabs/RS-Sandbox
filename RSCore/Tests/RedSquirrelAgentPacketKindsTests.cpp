@@ -461,6 +461,16 @@ TEST(AgentPacketKinds, ALargePrNamesTheBothSidesThatDoNotFitTheBudget)
 	EXPECT_TRUE(named) << tight.markdown.substr(tight.markdown.find("## Not included (budget)"));
 }
 
+TEST(AgentPacketKinds, LargePrPacketHoldsTheWholeChangedFileAndSmallDoesNot)
+{
+	const AgentSources sources = MakeSources();
+	const std::string small = BuildAgentContext(sources, AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Small).markdown;
+	const std::string large = BuildAgentContext(sources, AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Large).markdown;
+	EXPECT_EQ(small.find("Whole changed files"), std::string::npos);
+	EXPECT_NE(large.find("### Whole changed files (after the change)"), std::string::npos);
+	EXPECT_NE(large.find("int limited = Clamp(target);"), std::string::npos);
+}
+
 TEST(AgentPacketKinds, StableOrderPutsTheMostConfidentFirstThenNameFileAndLine)
 {
 	ContextIndex index = MakeSources(true).index;

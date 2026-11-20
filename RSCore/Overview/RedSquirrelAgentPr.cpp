@@ -324,6 +324,28 @@ namespace redsquirrel
 			diff += "### Whole changed functions\n\n" + wholeFunctions;
 		if (!calleeBodies.empty())
 			diff += "### Callee bodies\n\n" + calleeBodies;
+		// Large: the changed files as they are after the change, while the budget lasts; the rest are named.
+		if (large)
+		{
+			std::string wholeFiles;
+			for (const ContextChangedFile& file : readable)
+			{
+				const std::string content = (index.readFile ? index.readFile(file.relPath) : std::string());
+				if (content.empty())
+					continue;
+				const std::string entry = "#### " + file.relPath + "\n\n```\n" + content + (content.back() != '\n' ? "\n" : "") + "```\n\n";
+				const int cost = EstimateTokens(entry);
+				if (cost > remaining)
+				{
+					body.notIncluded.push_back("whole file " + file.relPath + " [budget]");
+					continue;
+				}
+				remaining -= cost;
+				wholeFiles += entry;
+			}
+			if (!wholeFiles.empty())
+				diff += "### Whole changed files (after the change)\n\n" + wholeFiles;
+		}
 		sections.push_back({ "Diff", diff.empty() ? std::string("No diff.\n") : diff });
 
 		// Tests reaching the change
