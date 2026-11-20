@@ -280,11 +280,16 @@ namespace redsquirrel
 				if (workItem == nullptr && !pullRequest->workItems.front().title.empty())
 					workItem = &pullRequest->workItems.front();
 			}
+			bool storyFromBranchName = false;
 			if (storyId == 0)
+			{
 				storyId = StoryFromBranch(branch);
+				storyFromBranchName = (storyId != 0);
+			}
 			if (workItem == nullptr && storyId != 0 && snapshot)
 				workItem = snapshot->FindWorkItem(storyId);
 			input.story.id = storyId;
+			input.story.fromBranchName = storyFromBranchName;
 			if (workItem != nullptr)
 			{
 				input.story.synced = true;

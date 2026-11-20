@@ -70,6 +70,7 @@ namespace redsquirrel
 		std::string state;
 		std::string description;   // Markdown
 		std::string acceptance;    // Markdown
+		bool fromBranchName = false;   // the id was read from the branch name (story/1145-...), not from a linked pull request
 	};
 
 	struct AgentPrInput

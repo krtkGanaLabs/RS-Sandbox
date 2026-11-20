@@ -106,9 +106,10 @@ namespace redsquirrel
 	{
 		if (story.id == 0)
 			return "No work item linked";
+		const std::string linkedBy = (story.fromBranchName ? " (read from the branch name)" : std::string());
 		if (!story.synced)
-			return ("Story " + std::to_string(story.id) + ": not synced \xE2\x80\x94 paste it below the prompt");
-		std::string text = "**Story " + std::to_string(story.id) + ": " + story.title + "**" + (story.state.empty() ? std::string() : " \xC2\xB7 " + story.state) + "\n\n";
+			return ("Story " + std::to_string(story.id) + linkedBy + ": not synced \xE2\x80\x94 paste it below the prompt");
+		std::string text = "**Story " + std::to_string(story.id) + ": " + story.title + "**" + (story.state.empty() ? std::string() : " \xC2\xB7 " + story.state) + linkedBy + "\n\n";
 		text += "Description:\n\n" + (Trimmed(story.description).empty() ? std::string("(empty)") : CapText(Trimmed(story.description), most)) + "\n\n";
 		text += "Acceptance criteria:\n\n" + (Trimmed(story.acceptance).empty() ? std::string("(none written)") : CapText(Trimmed(story.acceptance), most));
 		return text;
@@ -159,14 +160,13 @@ namespace redsquirrel
 		// Pull request
 		{
 			std::string text;
-			if (input.hasPullRequest)
+			if (input.hasPullRequest)   // a branch without a pull request has no such section: the branch and base are in the header
 			{
 				text += "Title: " + input.title + "\nSource \xE2\x86\x92 target: " + input.source + " \xE2\x86\x92 " + input.target + "\n\nDescription:\n\n";
 				text += Trimmed(input.description).empty() ? std::string("(empty)") : cappedPart("pull request description", input.description, 6000);
 			}
-			else
-				text += "No pull request yet. Branch " + input.branch + " \xE2\x86\x92 " + (input.base.empty() ? std::string("?") : input.base) + "\n\nDescription:\n\n(empty)";
-			sections.push_back({ "Pull request", text });
+			if (input.hasPullRequest)
+				sections.push_back({ "Pull request", text });
 		}
 
 		// Files

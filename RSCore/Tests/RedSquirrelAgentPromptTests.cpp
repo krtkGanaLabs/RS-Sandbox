@@ -195,7 +195,24 @@ TEST(AgentPrompt, PrStoryWhenNotSyncedOrNotLinked)
 	};
 	const std::string text = BuildAgentContext(sources, AgentKind::Pr, PrTarget(), AgentDepth::Small).markdown;
 	EXPECT_TRUE(Has(text, "No work item linked"));
-	EXPECT_TRUE(Has(text, "No pull request yet."));
+	// A branch without a pull request: the same packet, no "Pull request" section, and the goal says so.
+	EXPECT_FALSE(Has(text, "Pull request\n\nNo pull request"));
+	EXPECT_FALSE(Has(text, "## C2 Pull request"));
+	EXPECT_FALSE(Has(text, "- C2 Pull request"));
+	EXPECT_TRUE(Has(text, "- C2 Files"));
+	EXPECT_TRUE(Has(text, "## C2 Files"));
+	EXPECT_TRUE(Has(text, "Goal: Review this branch (it has no pull request yet) against its story"));
+	// The story id read from the branch name says where it came from.
+	sources.prInput = [make](const std::string& branch, const std::string& notes)
+	{
+		std::optional<AgentPrInput> input = make(branch, notes);
+		input->story = AgentPrStory();
+		input->story.id = 1145;
+		input->story.fromBranchName = true;
+		input->hasPullRequest = false;
+		return input;
+	};
+	EXPECT_TRUE(Has(BuildAgentContext(sources, AgentKind::Pr, PrTarget(), AgentDepth::Small).markdown, "Story 1145 (read from the branch name): not synced"));
 }
 
 TEST(AgentPrompt, PrLargeAddsWholeFunctionsCalleeBodiesAndTests)
@@ -326,8 +343,8 @@ TEST(AgentPrompt, ABranchWithNoCommitsOfItsOwnSaysSoAndNamesTheBase)
 	ASSERT_TRUE(context.error.empty());
 	EXPECT_TRUE(Has(context.markdown, " \xC2\xB7 base origin/master @ 79ba2d6 \xC2\xB7 "));
 	const std::string sentence = "No commits of its own on this branch yet (compared with origin/master @ 79ba2d6).";
-	EXPECT_TRUE(Has(context.markdown, "## C3 Files\n\n" + sentence));
-	EXPECT_TRUE(Has(context.markdown, "## C4 Commits\n\n" + sentence));
+	EXPECT_TRUE(Has(context.markdown, "## C2 Files\n\n" + sentence));
+	EXPECT_TRUE(Has(context.markdown, "## C3 Commits\n\n" + sentence));
 }
 
 TEST(AgentPrompt, PrHasAnAnalyserSectionOnlyWhenThereAreFindings)

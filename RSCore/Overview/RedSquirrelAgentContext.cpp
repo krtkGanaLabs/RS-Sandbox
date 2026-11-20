@@ -741,11 +741,11 @@ namespace redsquirrel
 			}
 		}
 
-		const char* GoalLine(AgentKind kind)
+		std::string GoalLine(AgentKind kind, bool branchOnly = false)
 		{
 			switch (kind)
 			{
-			case AgentKind::Pr: return "Review this pull request against its story and the team's rules. Everything you need is below; answer in one pass and do not ask for files.";
+			case AgentKind::Pr: return std::string(branchOnly ? "Review this branch (it has no pull request yet) against its story and the team's rules." : "Review this pull request against its story and the team's rules.") + " Everything you need is below; answer in one pass and do not ask for files.";
 			case AgentKind::Symbol: return "Explain this code so a colleague can change it safely. Everything you need is below; answer in one pass and do not ask for files.";
 			case AgentKind::Conflict: return "Resolve every conflicting region so the file builds and keeps both intents; where both cannot be kept, say so and pick the safer side. Everything you need is below; answer in one pass and do not ask for files.";
 			case AgentKind::Selection: return "Explain this selection of code so a colleague can change it safely. Everything you need is below; answer in one pass and do not ask for files.";
@@ -801,10 +801,10 @@ namespace redsquirrel
 			return "";
 		}
 
-		std::string Envelope(AgentKind kind, const std::string& subject, const AgentOrigin& origin, AgentDepth depth, int tokens, const std::string& placeLine = std::string())
+		std::string Envelope(AgentKind kind, const std::string& subject, const AgentOrigin& origin, AgentDepth depth, int tokens, const std::string& placeLine = std::string(), bool branchOnly = false)
 		{
 			const auto orElse = [](const std::string& value, const char* none) { return (value.empty() ? std::string(none) : value); };
-			return "# " + TaskTitle(kind, subject) + "\n\nGoal: " + GoalLine(kind) + "\n\nRepository: " + orElse(origin.repository, "?") + " \xC2\xB7 branch " + orElse(origin.branch, "?")
+			return "# " + TaskTitle(kind, subject) + "\n\nGoal: " + GoalLine(kind, branchOnly) + "\n\nRepository: " + orElse(origin.repository, "?") + " \xC2\xB7 branch " + orElse(origin.branch, "?")
 				+ " \xC2\xB7 base " + orElse(origin.base, "-") + (origin.baseSha.empty() ? std::string() : " @ " + origin.baseSha) + " \xC2\xB7 " + orElse(origin.commit, "?") + (placeLine.empty() ? std::string() : "\n" + placeLine) + "\nSize: " + (depth == AgentDepth::Large ? "Large" : "Small")
 				+ " \xC2\xB7 \xE2\x89\x88" + std::to_string(tokens) + " tokens\n\n## Answer format\n\n" + AnswerFormatText(kind) + "\n";
 		}
@@ -1159,9 +1159,9 @@ namespace redsquirrel
 			for (const ContextChangedFile& file : input->files)
 				changedPaths.push_back(file.relPath);
 			const std::string placeLine = AgentPlaceLine(sources, changedPaths);
-			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, 0, placeLine) + body.markdown + closing, sources.rootPath);
+			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, 0, placeLine, !input->hasPullRequest) + body.markdown + closing, sources.rootPath);
 			result.tokens = EstimateTokens(result.markdown);
-			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, result.tokens, placeLine) + body.markdown + closing, sources.rootPath);
+			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, result.tokens, placeLine, !input->hasPullRequest) + body.markdown + closing, sources.rootPath);
 			result.tokens = EstimateTokens(result.markdown);
 			return result;
 		}
