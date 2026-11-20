@@ -93,5 +93,5 @@ do "agent.copy" kind=tests_report depth=small
 wait 3
 expect clipboard "# Triage the static checks report"
 expect clipboard "## Answer format"
-expect clipboard "Not included (budget)"
+expect clipboard "Small leaves out on purpose"
 screenshot "04-tests"

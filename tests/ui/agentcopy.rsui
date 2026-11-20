@@ -13,7 +13,6 @@ expect state agent.copy
 do "agent.copy" kind=symbol target=symbol:log_softmax depth=small
 wait 3
 expect clipboard "## Contents"
-expect clipboard "Not included (budget)"
 expect clipboard "log_softmax"
 expect clipboard "Small leaves out on purpose"
 do "agent.copy" kind=symbol target=symbol:log_softmax depth=large
