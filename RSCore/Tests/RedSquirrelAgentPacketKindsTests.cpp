@@ -200,12 +200,15 @@ namespace
 	void ExpectGolden(const std::string& name, const std::string& made)
 	{
 		const std::string golden = std::string(REDSQUIRREL_FIXTURES) + "/" + name + ".golden.md";
-		std::ofstream(golden + ".new", std::ios::binary) << made;
 		if (!std::filesystem::exists(golden))
 		{
+			std::ofstream(golden + ".new", std::ios::binary) << made;
 			GTEST_SKIP() << "golden pending owner review: " << golden << ".new";
 		}
-		EXPECT_EQ(made, ReadAll(golden)) << name << ": the packet differs from its golden. The new text is in " << golden << ".new; the owner reviews it and accepts it.";
+		const bool same = (made == ReadAll(golden));
+		if (!same)
+			std::ofstream(golden + ".new", std::ios::binary) << made;
+		EXPECT_TRUE(same) << name << ": the packet differs from its golden. The new text is in " << golden << ".new; the owner reviews it and accepts it.";
 	}
 }
 
@@ -385,6 +388,17 @@ TEST(AgentPacketKinds, SmallPrNamesTheSignatureBeforeAndLargeShowsBothSidesOfThe
 	EXPECT_LT(before, after);
 	EXPECT_TRUE(Has(large.markdown.substr(before, after - before), "return (limited * kScale);"));
 	EXPECT_TRUE(Has(large.markdown.substr(after), "return (limited * speed);"));
+}
+
+TEST(AgentPacketKinds, ACalleeBodyIsShownOnlyWhenItIsTheCalleesOwnBody)
+{
+	// The index line of Scale::Apply points at `struct Scale`: the label "callee Scale::Apply" must not carry that struct body.
+	const AgentContext large = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Large);
+	ASSERT_TRUE(large.error.empty());
+	EXPECT_FALSE(Has(large.markdown, "`Scale::Apply` src/Types.h"));
+	EXPECT_FALSE(Has(large.markdown, "#### callee Scale::Apply"));
+	// A callee whose line is its own function keeps its body.
+	EXPECT_TRUE(Has(large.markdown, "`Clamp` src/Clamp.cpp"));
 }
 
 TEST(AgentPacketKinds, ALargePrNamesTheBothSidesThatDoNotFitTheBudget)

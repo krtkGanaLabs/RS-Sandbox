@@ -452,7 +452,10 @@ namespace redsquirrel
 							const bool guiHelper = (callee.relPath.find("/GUI/") != std::string::npos || callee.name.rfind("ImGui::", 0) == 0);
 							int first = 0, last = 0;
 							const std::string body = guiHelper ? std::string() : bodyOf({ callee.name, callee.relPath, callee.line, "function" }, kCalleeBodyMaxLines + 1, first, last);
-							if (!body.empty() && last > first && last - first + 1 <= kCalleeBodyMaxLines)
+							// The label and the body must match: an index line that points at the enclosing type (Scale::Apply -> struct Scale) is left as a signature.
+							const std::string bodyFirstLine = body.substr(0, body.find('\n'));
+							const bool bodyIsCallee = (bodyFirstLine.find(ShortName(callee.name)) != std::string::npos);
+							if (bodyIsCallee && !body.empty() && last > first && last - first + 1 <= kCalleeBodyMaxLines)
 								add(ContextGroup::CalleeBody, "callee " + callee.name, callee.relPath, callee.line,
 									"`" + callee.name + "` " + Where(callee.relPath, first) + "-" + std::to_string(last) + ":\n" + Fence(body));
 						}
