@@ -138,7 +138,14 @@ namespace redsquirrel
 		void DrawCurrentProject(const RedSquirrelTheme& theme, const RepositoryRow& row);
 		void DrawFoot(const RedSquirrelTheme& theme);
 		void DrawExplorer(const RedSquirrelTheme& theme);
-		void DrawExplorerNode(const RedSquirrelTheme& theme, const ExplorerNode& node, int depth, bool forceOpen);
+		struct VisibleRow
+		{
+			const ExplorerNode* node = nullptr;
+			int depth = 0;
+		};
+		void DrawExplorerRow(const RedSquirrelTheme& theme, const ExplorerNode& node, int depth, bool forceOpen);
+		void CollectVisibleRows(const ExplorerNode& node, int depth, bool forceOpen, std::vector<VisibleRow>& rows) const;
+		std::vector<VisibleRow> visibleRows;   // rebuilt every frame; valid only while explorerShown is held
 		void DrawMemory(const RedSquirrelTheme& theme);
 		void RebuildExplorer();     // new inputs or view: builds the tree again, in the background
 		void FilterExplorer();      // the search changed: filters the tree, in the background

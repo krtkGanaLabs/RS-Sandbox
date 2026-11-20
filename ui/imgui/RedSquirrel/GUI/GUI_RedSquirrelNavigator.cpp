@@ -1369,7 +1369,7 @@ namespace redsquirrel
 			openSettings();
 	}
 
-	void GUI_RedSquirrelNavigator::DrawExplorerNode(const RedSquirrelTheme& theme, const ExplorerNode& node, int depth, bool forceOpen)
+	void GUI_RedSquirrelNavigator::DrawExplorerRow(const RedSquirrelTheme& theme, const ExplorerNode& node, int depth, bool forceOpen)
 	{
 		const float step = theme.metrics.Scaled(10.0f);
 		const float indent = step * static_cast<float>(depth);
@@ -1439,9 +1439,17 @@ namespace redsquirrel
 		}
 		drawGuides();
 		ImGui::PopID();
-		if (open)
-			for (const ExplorerNode& child : node.children)
-				DrawExplorerNode(theme, child, depth + 1, forceOpen);
+	}
+
+	// The rows on show in order: every node, then the children of the open ones. Pointers only, so even a folder with
+	// 100k files costs one pass; the draw below paints just the rows in view.
+	void GUI_RedSquirrelNavigator::CollectVisibleRows(const ExplorerNode& node, int depth, bool forceOpen, std::vector<VisibleRow>& rows) const
+	{
+		rows.push_back({ &node, depth });
+		if (node.kind == ExplorerNodeKind::File || !(forceOpen || expanded.count(node.id) > 0))
+			return;
+		for (const ExplorerNode& child : node.children)
+			CollectVisibleRows(child, depth + 1, forceOpen, rows);
 	}
 
 	void GUI_RedSquirrelNavigator::Reveal(const std::string& relPath)
@@ -1512,8 +1520,21 @@ namespace redsquirrel
 			if (explorerShown->children.empty())
 				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", ExplorerLoading() ? "Listing files..." : searching ? "No file matches." :
 					folderView ? "No files indexed yet." : "No Visual Studio solution found. Try Folders.");
+			visibleRows.clear();
 			for (const ExplorerNode& child : explorerShown->children)
-				DrawExplorerNode(theme, child, 0, searching);
+				CollectVisibleRows(child, 0, searching, visibleRows);
+			ImGuiListClipper clipper;
+			clipper.Begin(static_cast<int>(visibleRows.size()));
+			if (scrollToSelected)
+			{
+				// The row to scroll to must be drawn even when it is out of view.
+				for (size_t rowIndex = 0; rowIndex < visibleRows.size(); ++rowIndex)
+					if (visibleRows[rowIndex].node->kind == ExplorerNodeKind::File && visibleRows[rowIndex].node->relPath == selectedPath)
+						clipper.IncludeItemByIndex(static_cast<int>(rowIndex));
+			}
+			while (clipper.Step())
+				for (int rowIndex = clipper.DisplayStart; rowIndex < clipper.DisplayEnd; ++rowIndex)
+					DrawExplorerRow(theme, *visibleRows[static_cast<size_t>(rowIndex)].node, visibleRows[static_cast<size_t>(rowIndex)].depth, searching);
 		}
 		ImGui::EndChild();
 	}
