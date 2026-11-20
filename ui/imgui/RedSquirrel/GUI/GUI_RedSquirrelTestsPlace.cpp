@@ -1660,7 +1660,6 @@ namespace redsquirrel
 			return "A baseline is a run of the repository or of the branch that finished: run the Repository or Branch scope first";
 		if (shown->findingKeys.size() != shown->findings.size())
 			return "A baseline is made from a run made here (an opened report has no keys of its lines): run the checks again";
-		std::string error;
 		Baseline made = MakeBaseline(*shown, repoName, BaselineBranch());
 		if (branchRun)
 		{
@@ -1690,8 +1689,13 @@ namespace redsquirrel
 				take(entry);
 			made.entries = std::move(merged);
 		}
-		if (!SaveBaseline(BaselineFile(ReportsFolder(), BaselineBranch()), made, error))
-			return error;
+		// Written off the UI thread; the page takes the baseline at once and says so if the write fails.
+		UiBackground::Instance().Post([this, file = BaselineFile(ReportsFolder(), BaselineBranch()), made, branchName = BaselineBranch()]
+		{
+			std::string problem;
+			if (!SaveBaseline(file, made, problem))
+				UiBackground::Instance().ToUi([this, problem, branchName] { notice = "The baseline of " + branchName + " was not saved: " + problem; });
+		});
 		baseline = made;
 		homeRun.reset();   // Home compares again with the new baseline
 		baselineFor = repoName + "|" + BaselineBranch();
