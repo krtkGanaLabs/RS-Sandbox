@@ -1,6 +1,7 @@
 #include "RedSquirrelIndexService.h"
 
 #include <algorithm>
+#include <chrono>
 
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
@@ -109,47 +110,58 @@ namespace redsquirrel
 
 	void IndexService::SubmitNext()
 	{
-		std::string repositoryId;
-		std::string name;
-		bool full = false;
-		SeedFacts seed;
+		const int cap = RunCap();
+		for (;;)
 		{
-			std::lock_guard<std::mutex> lock(mutex);
-			if (stopping || submitted || waiting.empty())
-				return;
-			repositoryId = waiting.front();
-			waiting.pop_front();
-			Repository& entry = Entry(repositoryId);
-			entry.state.queued = false;
-			entry.turnOpen = true;
-			name = entry.name;
-			full = entry.full;
-			seed = std::move(entry.seed);
-			submitted = true;
-			++outstanding;
-			PublishStatusLocked();
-		}
-		auto ticket = std::make_shared<Ticket>();
-		ticket->service = this;
-		ticket->repositoryId = repositoryId;
-		const TaskId task = hub.Submit("Index " + name, TaskKind::Index, [this, ticket, repositoryId, full, seed](TaskContext& context)
-		{
-			ticket->ran = true;
-			RunIndex(repositoryId, full, seed, context);
-		},
-		SubmitOptions{ TaskLane::Background, std::string(), 0.0 });
-		bool cancelNow = false;
-		{
-			std::lock_guard<std::mutex> lock(mutex);
-			Repository& entry = Entry(repositoryId);
-			if (entry.turnOpen)
+			std::string repositoryId;
+			std::string name;
+			bool full = false;
+			SeedFacts seed;
 			{
-				entry.task = task;
-				cancelNow = entry.cancelAsked;   // Stop came before the task had an id
+				std::lock_guard<std::mutex> lock(mutex);
+				if (stopping || activeRuns >= cap || waiting.empty())
+					return;
+				repositoryId = waiting.front();
+				waiting.pop_front();
+				Repository& entry = Entry(repositoryId);
+				entry.state.queued = false;
+				entry.turnOpen = true;
+				name = entry.name;
+				full = entry.full;
+				seed = std::move(entry.seed);
+				++activeRuns;
+				++outstanding;
+				PublishStatusLocked();
 			}
-		}
-		if (cancelNow)
-			hub.Cancel(task);
+			auto ticket = std::make_shared<Ticket>();
+			ticket->service = this;
+			ticket->repositoryId = repositoryId;
+			const TaskId task = hub.Submit("Index " + name, TaskKind::Index, [this, ticket, repositoryId, full, seed](TaskContext& context)
+			{
+				ticket->ran = true;
+				RunIndex(repositoryId, full, seed, context);
+			},
+			SubmitOptions{ TaskLane::Background, std::string(), 0.0 });
+			bool cancelNow = false;
+			{
+				std::lock_guard<std::mutex> lock(mutex);
+				Repository& entry = Entry(repositoryId);
+				if (entry.turnOpen)
+				{
+					entry.task = task;
+					cancelNow = entry.cancelAsked;   // Stop came before the task had an id
+				}
+			}
+			if (cancelNow)
+				hub.Cancel(task);
+		}   // the next waiting repository, while there is room
+	}
+
+	int IndexService::RunCap() const
+	{
+		// The hub keeps one worker free of Background work, so the runs it can carry at once are its pool less one.
+		const int backgroundWorkers = (std::max)(1, hub.Settings().backgroundThreads - 1);
+		return (std::min)(kMaxConcurrentRuns, backgroundWorkers);
 	}
 
 	void IndexService::TurnEnded(const std::string& repositoryId, bool ran)
@@ -167,7 +179,7 @@ namespace redsquirrel
 				entry.state.progress = { "cancelled", 0, 0 };
 				PublishStatusLocked();
 			}
-			submitted = false;
+			--activeRuns;
 		}
 		SubmitNext();
 		{
@@ -189,18 +201,33 @@ namespace redsquirrel
 		}
 		else
 		{
+			{
+				// The hub has given it a worker: it no longer waits (the line shows "Queued" only for runs that have not started).
+				std::lock_guard<std::mutex> lock(mutex);
+				Entry(repositoryId).state.progress = { "scanning", 0, 0 };
+				PublishStatusLocked();
+			}
 			IndexPipeline pipeline(stores, settings);
 			pipeline.SetHub(hub);
 			pipeline.SetChangeHandler([&pending](const IndexChange& change) { pending = change; });
 			try
 			{
 				// The phase and its count go to the Activity drawer and to the state the UI reads; nothing waits on the UI.
+				auto lastPublished = std::chrono::steady_clock::now();
+				std::string lastStage = "scanning";
 				run = pipeline.Run(*repository, { full, 0, std::move(seed) }, [&](const IndexProgress& progress)
 				{
 					context.Progress(progress.done, progress.total, IndexStageLabel(progress.stage));
 					std::lock_guard<std::mutex> lock(mutex);
 					Entry(repositoryId).state.progress = progress;
-					PublishStatusLocked();
+					// The board is a copy of every repository's state: a new phase is published at once, a count at most ten times a second.
+					const auto now = std::chrono::steady_clock::now();
+					if (progress.stage != lastStage || now - lastPublished >= std::chrono::milliseconds(100))
+					{
+						lastStage = progress.stage;
+						lastPublished = now;
+						PublishStatusLocked();
+					}
 				}, context.CancelFlag());
 			}
 			catch (const std::exception& error)
@@ -313,6 +340,15 @@ namespace redsquirrel
 		auto board = std::make_shared<IndexStatusBoard>();
 		for (const auto& [id, entry] : entries)
 			board->byRepository.emplace(id, entry->state);
+		// Who is ahead of whom: the runs going now, then the line in order. Only the line moves, so only it is rewritten.
+		int ahead = activeRuns;
+		for (const std::string& id : waiting)
+		{
+			const auto found = board->byRepository.find(id);
+			if (found != board->byRepository.end())
+				found->second.queuePosition = ahead;
+			++ahead;
+		}
 		statusBoard.Publish(std::move(board));
 	}
 

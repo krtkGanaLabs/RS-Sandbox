@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -120,4 +121,52 @@ TEST_F(OverviewTest, TheWatcherReindexesChangedFilesByItself)
 	const IndexState state = WaitForIndex(1);
 	EXPECT_EQ(state.fileChanges, 1);
 	EXPECT_EQ(RSCore::Instance().Symbols().ByName(repository.id, "Extra").size(), 1u);
+}
+
+// Seven repositories queued at once (a PC with llama.cpp and ten others): every one of them must start in its turn and finish,
+// never more than the cap at the same time, and the ones waiting say how many are ahead of them.
+TEST_F(OverviewTest, ManyQueuedRepositoriesAllStartAndFinishWithinTheCap)
+{
+	IndexService& indexing = RSCore::Instance().Indexing();
+	std::vector<std::string> ids{ repository.id };
+	for (int number = 1; number < 7; ++number)
+	{
+		const std::filesystem::path root = folder / ("other" + std::to_string(number));
+		std::filesystem::create_directories(root);
+		std::ofstream(root / "Part.cpp") << "int Part" << number << "() { return " << number << "; }\n";
+		ids.push_back(RSCore::Instance().Repositories().Upsert("other" + std::to_string(number), ToUtf8(root)).id);
+	}
+	ASSERT_EQ(indexing.StartAll(ids), 7);
+
+	int mostRunningAtOnce = 0;
+	bool queueCountedDown = true;
+	int lastAheadOfLast = 7;
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(90);
+	for (;;)
+	{
+		int running = 0;
+		int finished = 0;
+		for (const std::string& id : ids)
+		{
+			const IndexState state = indexing.Snapshot(id);
+			if (state.running && !state.queued)
+				++running;
+			if (!state.running && state.lastRun && state.lastRun->status == IndexStatus::Completed)
+				++finished;
+		}
+		const IndexState last = indexing.Snapshot(ids.back());
+		if (last.queued)
+		{
+			if (last.queuePosition > lastAheadOfLast)
+				queueCountedDown = false;   // the number of runs ahead only goes down
+			lastAheadOfLast = last.queuePosition;
+		}
+		mostRunningAtOnce = (std::max)(mostRunningAtOnce, running);
+		if (finished == 7)
+			break;
+		ASSERT_LT(std::chrono::steady_clock::now(), deadline) << "repositories stayed queued: " << finished << " of 7 finished";
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+	EXPECT_LE(mostRunningAtOnce, IndexService::kMaxConcurrentRuns);
+	EXPECT_TRUE(queueCountedDown);
 }

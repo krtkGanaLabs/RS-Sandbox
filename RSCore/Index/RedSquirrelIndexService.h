@@ -25,6 +25,7 @@ namespace redsquirrel
 	{
 		bool running = false;     // queued or running
 		bool queued = false;      // waiting for the run of another repository
+		int queuePosition = 0;    // while queued: how many runs are ahead of it (the ones going and the ones queued before it)
 		bool stopping = false;    // Stop was asked; the run ends at its next safe point
 		IndexProgress progress;
 		std::optional<IndexRun> lastRun;
@@ -38,7 +39,8 @@ namespace redsquirrel
 		std::map<std::string, IndexState> byRepository;
 	};
 
-	// Runs index runs on the TaskHub, one repository at a time (the others wait in order), keeps the watcher and the
+	// Runs index runs on the TaskHub, at most kMaxConcurrentRuns at a time (and never more than the hub has Background workers
+	// for; the others wait in order), keeps the watcher and the
 	// atlas of each repository, and refreshes the profile after every run. Any thread. Snapshot never touches the
 	// database, so the UI can read it every frame while a run writes.
 	class IndexService
@@ -47,6 +49,9 @@ namespace redsquirrel
 		IndexService(Database& database, RepositoryStore& repositories, const IndexStores& stores, ProfileStore& profiles,
 			const IndexSettings& settings, TaskHub& hub = TaskHub::Instance());
 		~IndexService();
+		// How many repositories index at once. Two keep a big repository from holding the small ones back; more only fight
+		// over the database writer.
+		static constexpr int kMaxConcurrentRuns = 2;
 		IndexService(const IndexService&) = delete;
 		IndexService& operator=(const IndexService&) = delete;
 
@@ -95,6 +100,7 @@ namespace redsquirrel
 		Repository& Entry(const std::string& repositoryId);   // under the mutex
 		bool QueueLocked(const std::string& repositoryId, const std::string& name, bool full, SeedFacts seed = nullptr);   // under the mutex
 		void PublishStatusLocked();   // under the mutex, after any change to a state
+		int RunCap() const;   // kMaxConcurrentRuns, less when the hub has fewer Background workers; takes the hub's lock, so not under the mutex
 		void SubmitNext();   // without the mutex: the hub may drop a job (and end its turn) inside Submit
 		void TurnEnded(const std::string& repositoryId, bool ran);
 		void RunIndex(const std::string& repositoryId, bool full, SeedFacts seed, const TaskContext& context);
@@ -120,7 +126,7 @@ namespace redsquirrel
 		redsquirrel::Snapshot<IndexStatusBoard> statusBoard;   // qualified: the method Snapshot hides the template here
 		std::unordered_map<std::string, std::unique_ptr<Repository>> entries;
 		std::deque<std::string> waiting;   // queued repositories, in order
-		bool submitted = false;            // a run is on the hub (queued there or running)
+		int activeRuns = 0;                // runs on the hub (queued there or running), at most the cap
 		int outstanding = 0;               // tickets alive; StopAll waits for none
 		bool stopping = false;
 		std::condition_variable turnEnded;
