@@ -141,10 +141,14 @@ namespace redsquirrel
 			if (state == nullptr)
 				return;
 			const bool picked = state->SelectBranch(branch);
-			std::scoped_lock lock(mutex);
-			published = state->Current();
+			std::string focusedBranch;
+			{
+				std::scoped_lock lock(mutex);
+				published = state->Current();
+				focusedBranch = published.branch;
+			}
 			if (picked)
-				GuideEventBus::Instance().Emit("branch.focused", { { "branch", published.branch } });   // Guide me ticks its step
+				GuideEventBus::Instance().Emit("branch.focused", { { "branch", focusedBranch } });   // Guide me ticks its step
 		});
 	}
 
@@ -155,10 +159,14 @@ namespace redsquirrel
 			if (state == nullptr)
 				return;
 			const bool picked = state->SelectPullRequest(pullRequest, sourceBranch, targetBranch);
-			std::scoped_lock lock(mutex);
-			published = state->Current();
+			std::string focusedBranch;
+			{
+				std::scoped_lock lock(mutex);
+				published = state->Current();
+				focusedBranch = published.branch;
+			}
 			if (picked)
-				GuideEventBus::Instance().Emit("branch.focused", { { "branch", published.branch } });
+				GuideEventBus::Instance().Emit("branch.focused", { { "branch", focusedBranch } });
 		});
 	}
 
@@ -203,10 +211,14 @@ namespace redsquirrel
 				if (view == nullptr)
 					return;
 				const bool picked = state->SelectPullRequest(id, view->pullRequest.sourceBranch, view->pullRequest.targetBranch);
-				std::scoped_lock lock(mutex);
-				published = state->Current();
+				std::string focusedBranch;
+				{
+					std::scoped_lock lock(mutex);
+					published = state->Current();
+					focusedBranch = published.branch;
+				}
 				if (picked)
-					GuideEventBus::Instance().Emit("branch.focused", { { "branch", published.branch } });
+					GuideEventBus::Instance().Emit("branch.focused", { { "branch", focusedBranch } });
 			});
 		}
 		// "chat:<id>": nothing to do until chats remember their focus.
