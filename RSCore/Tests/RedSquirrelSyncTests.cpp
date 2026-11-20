@@ -403,10 +403,26 @@ TEST_F(SyncTest, ABulkGraphWriteKeepsTheRowsAndLeavesEveryIndex)
 	EXPECT_EQ(indexes(), 5);
 }
 
-// Update all: the service queues the repositories and the TaskHub runs them one after another, each as its own task.
+// A pool of two threads has one Background worker, so the index line holds one run at a time: for the tests that look at the line.
+struct OneIndexRunAtATime
+{
+	OneIndexRunAtATime() : usual(TaskHub::Instance().Settings())
+	{
+		TaskHubSettings narrow = usual;
+		narrow.backgroundThreads = 2;
+		TaskHub::Instance().Configure(narrow);
+	}
+	~OneIndexRunAtATime() { TaskHub::Instance().Configure(usual); }
+	TaskHubSettings usual;
+};
+
+// Update all: the service queues the repositories and the TaskHub runs them one after another, each as its own task. A pool of
+// two threads has one Background worker, so the cap is one run; with three threads two runs go at once (see
+// OverviewTest.ManyQueuedRepositoriesAllStartAndFinishWithinTheCap).
 TEST_F(SyncTest, UpdateAllRunsEachRepositoryInTurnOnTheHub)
 {
 	RSCore& core = RSCore::Instance();
+	const OneIndexRunAtATime oneAtATime;
 	Write(folder / "first" / "a.cpp", "void A() {}\n");
 	Write(folder / "second" / "b.cpp", "void B() {}\n");
 	const RepositoryRecord first = core.Repositories().Upsert("first", ToUtf8(folder / "first"));
@@ -446,6 +462,7 @@ TEST_F(SyncTest, UpdateAllRunsEachRepositoryInTurnOnTheHub)
 TEST_F(SyncTest, StopTakesAWaitingRepositoryOutOfTheLine)
 {
 	RSCore& core = RSCore::Instance();
+	const OneIndexRunAtATime oneAtATime;
 	Write(folder / "first" / "a.cpp", "void A() {}\n");
 	Write(folder / "second" / "b.cpp", "void B() {}\n");
 	const RepositoryRecord first = core.Repositories().Upsert("first", ToUtf8(folder / "first"));
