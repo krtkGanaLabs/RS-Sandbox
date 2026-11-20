@@ -947,7 +947,9 @@ namespace redsquirrel
 				branchFiles = std::make_shared<BranchFiles>();   // an older read lands in the old state and is ignored
 			const std::shared_ptr<BranchFiles> state = branchFiles;
 			const std::string folder = ToUtf8(root);
-			std::thread([state, key, folder]
+			SubmitOptions options;
+			options.key = "tests.branchfiles:" + key;
+			TaskHub::Instance().Submit("Branch files for tests", TaskKind::Git, [state, key, folder](TaskContext&)
 			{
 				std::string ref;
 				std::vector<std::string> files = BranchGitFiles(folder, ref);
@@ -956,7 +958,7 @@ namespace redsquirrel
 				state->files = std::move(files);
 				state->base = std::move(ref);
 				state->done = true;
-			}).detach();
+			}, options);
 		}
 		std::lock_guard<std::mutex> lock(branchFiles->mutex);
 		if (baseRef != nullptr)
