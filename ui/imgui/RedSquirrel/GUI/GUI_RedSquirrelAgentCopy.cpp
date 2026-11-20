@@ -409,11 +409,14 @@ namespace redsquirrel
 
 	// The "context" source: exactly the items of the Ask panel's "In context" list (title, text), in front of an envelope,
 	// nothing else. Put on the clipboard and returned.
-	std::string AgentCopyContext(const std::vector<std::pair<std::string, std::string>>& items, const std::string& sessionName)
+	std::string AgentCopyContext(const std::vector<std::pair<std::string, std::string>>& items, const std::string& sessionName, const std::string& question)
 	{
 		AgentHandoffInput input;
 		input.heading = "Context from RedSquirrel";
-		input.task = "use the items below as the context for the next request.";
+		// The question the person asked goes with the items: an agent that gets only context has nothing to answer.
+		input.task = (question.empty() ? std::string("use the items below as the context for the next request.") : "answer this question from the items below: " + question)
+			+ " Use only what the items show: an item without a code block is a summary from the index, so do not guess its code."
+			" End with \"Gaps:\" and what was missing, or \"none\".";
 		input.session = (sessionName != "Global" ? sessionName : std::string());
 		for (const auto& item : items)
 			input.items.push_back({ item.first, item.second });

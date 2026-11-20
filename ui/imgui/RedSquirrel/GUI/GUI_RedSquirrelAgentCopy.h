@@ -48,5 +48,5 @@ namespace redsquirrel
 	// agent_copy_last: "waiting", "ok" or "failed:<reason>" for the last agent.copy (absent before the first).
 	Json AgentCopyStateJson();
 	// The Ask panel's "In context" items (title, text) as one agent prompt, copied to the clipboard.
-	std::string AgentCopyContext(const std::vector<std::pair<std::string, std::string>>& items, const std::string& sessionName);
+	std::string AgentCopyContext(const std::vector<std::pair<std::string, std::string>>& items, const std::string& sessionName, const std::string& question = {});
 }

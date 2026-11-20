@@ -255,7 +255,7 @@ namespace redsquirrel
 		}
 		for (const ContextFile& file : pinnedFiles)
 		{
-			items.emplace_back(file.relPath, "Pinned file of this chat: " + file.relPath + " (read it in the repository).");
+			items.emplace_back(file.relPath, "Pinned file of this chat: " + file.relPath + ". Its content is not in this packet.");
 			characters += file.relPath.size() + 40;
 			ImGui::PushID(file.relPath.c_str());
 			if (ImGui::Selectable((ICON_FA_THUMBTACK "  " + file.relPath + "##pinned").c_str(), false, ImGuiSelectableFlags_None,
@@ -287,7 +287,12 @@ namespace redsquirrel
 		ImGui::BeginDisabled(items.empty());
 		if (SecondaryButton(theme, ICON_FA_CLIPBOARD "  Copy to agent"))
 		{
-			AgentCopyContext(items, sessionName);
+			// The last question of the chat: what the agent is asked to answer from these items.
+			std::string lastQuestion;
+			for (const ChatEntry& entry : timeline.Entries())
+				if (entry.fromUser && !entry.notice)
+					lastQuestion = entry.text;
+			AgentCopyContext(items, sessionName, lastQuestion);
 			panelNotice = "Copied: the " + std::to_string(items.size()) + (items.size() == 1 ? " item" : " items") + " in context, as Markdown.";
 			panelNoticeUntil = ImGui::GetTime() + 4.0;
 		}
