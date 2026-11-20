@@ -120,6 +120,7 @@ namespace redsquirrel
 		Database* database = &sources.database;
 		const double minConfidence = sources.minConfidence;
 		agent.origin.repository = ToUtf8(root.filename());
+		agent.rootPath = ToUtf8(root);
 		agent.origin.branch = GitWorkspace(root).CurrentBranch();
 		agent.origin.base = GitStatus(root).Read().base;
 		agent.origin.commit = Trimmed(GitOut(root, { "rev-parse", "--short", "HEAD" }));

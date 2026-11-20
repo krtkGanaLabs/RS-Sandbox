@@ -118,6 +118,7 @@ namespace redsquirrel
 	struct AgentSources
 	{
 		AgentOrigin origin;
+		std::string rootPath;   // the repository's folder on this PC; it never appears in a packet (see ScrubLocalPaths)
 		ContextIndex index;   // readFile, callers, callees, locate, testsReaching, recentCommits
 		std::function<std::optional<AgentCommit>(const std::string& hash)> commit;                                  // a commit with its patches
 		std::function<std::optional<ContextFunction>(const std::string& name)> findFunction;                       // by symbol name, with its lines
@@ -160,6 +161,32 @@ namespace redsquirrel
 	// Cuts what looks like a secret from text: values after password, secret, token, key and the like, private key
 	// blocks, and well-known token shapes.
 	std::string RedactSecrets(const std::string& text);
+	// Keeps this PC out of a packet: the repository's folder (rootPath, in either slash form, any case) becomes <repo>, and the
+	// user folder of any other absolute path (C:\\Users\\name, /Users/name, /home/name) becomes <user>.
+	std::string ScrubLocalPaths(const std::string& text, const std::string& rootPath);
+	// The index with callers and callees in one fixed order (most confident first, then name, file, line), so two runs over the
+	// same repository give the same packet whatever order the database answered in.
+	ContextIndex StableOrder(const ContextIndex& index);
+
+	// A hand-off that is not built from the index (the Ask "In context" list, one function's row, the Atlas home page): the same
+	// shape as every other packet, so it has a task, a contents list, a "Not included (budget)" list and no secrets.
+	struct AgentHandoffItem
+	{
+		std::string title;
+		std::string text;
+	};
+
+	struct AgentHandoffInput
+	{
+		std::string heading;                 // "Context from RedSquirrel"
+		std::string task;                    // what the agent is asked to do with the items
+		std::string session;                 // shown when not empty
+		std::vector<AgentHandoffItem> items;
+		std::vector<std::string> notIncluded;   // one line each; empty: "Nothing was cut."
+		std::string rootPath;
+	};
+
+	std::string AgentHandoffMarkdown(const AgentHandoffInput& input);
 	// A file that is secrets by its name (.env, *.pem, *.pfx, id_rsa, secrets.*): its content is never read.
 	bool LooksLikeSecretFile(const std::string& relPath);
 	// At most `most` bytes, cut on a character boundary (never inside a UTF-8 sequence), with a marker when something was cut.

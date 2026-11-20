@@ -102,15 +102,15 @@ namespace redsquirrel
 		return ("No commits of its own on this branch yet (compared with " + (input.base.empty() ? std::string("?") : input.base) + (input.baseSha.empty() ? std::string() : " @ " + input.baseSha) + ").");
 	}
 
-	std::string AgentPrStoryText(const AgentPrStory& story)
+	std::string AgentPrStoryText(const AgentPrStory& story, std::size_t most)
 	{
 		if (story.id == 0)
 			return "No work item linked";
 		if (!story.synced)
 			return ("Story " + std::to_string(story.id) + ": not synced \xE2\x80\x94 paste it below the prompt");
 		std::string text = "**Story " + std::to_string(story.id) + ": " + story.title + "**" + (story.state.empty() ? std::string() : " \xC2\xB7 " + story.state) + "\n\n";
-		text += "Description:\n\n" + (Trimmed(story.description).empty() ? std::string("(empty)") : CapText(Trimmed(story.description), 6000)) + "\n\n";
-		text += "Acceptance criteria:\n\n" + (Trimmed(story.acceptance).empty() ? std::string("(none written)") : CapText(Trimmed(story.acceptance), 6000));
+		text += "Description:\n\n" + (Trimmed(story.description).empty() ? std::string("(empty)") : CapText(Trimmed(story.description), most)) + "\n\n";
+		text += "Acceptance criteria:\n\n" + (Trimmed(story.acceptance).empty() ? std::string("(none written)") : CapText(Trimmed(story.acceptance), most));
 		return text;
 	}
 
@@ -126,6 +126,7 @@ namespace redsquirrel
 			const auto read = index.readFile;
 			index.readFile = [read](const std::string& relPath) { return (LooksLikeSecretFile(relPath) ? std::string() : read(relPath)); };
 		}
+		index = StableOrder(index);
 
 		std::vector<ContextChangedFile> files = Sorted(input.files);
 		std::vector<ContextChangedFile> readable;
@@ -141,7 +142,21 @@ namespace redsquirrel
 		std::vector<Section> sections;
 
 		// Story
-		sections.push_back({ "Story", AgentPrStoryText(input.story) });
+		// The text parts of the prompt share the budget: each gets at most 7% of it (4 characters to a token), so a long story, long rules
+		// or long notes cannot push the packet over the budget. A part that is cut is named under Not included.
+		const std::size_t share = static_cast<std::size_t>((std::max)(1500, budgetTokens * 28 / 100));
+		const auto cappedPart = [&](const char* name, const std::string& raw, std::size_t original)
+		{
+			const std::string trimmed = Trimmed(raw);
+			const std::size_t most = (std::min)(original, share);
+			if (trimmed.size() > most)
+				body.notIncluded.push_back(std::string(name) + " cut to " + std::to_string(most) + " characters (" + std::to_string(trimmed.size()) + " given) [budget]");
+			return CapText(trimmed, most);
+		};
+		AgentPrStory story = input.story;
+		story.description = cappedPart("story description", story.description, 6000);
+		story.acceptance = cappedPart("story acceptance criteria", story.acceptance, 6000);
+		sections.push_back({ "Story", AgentPrStoryText(story, share + 64) });
 
 		// Pull request
 		{
@@ -149,7 +164,7 @@ namespace redsquirrel
 			if (input.hasPullRequest)
 			{
 				text += "Title: " + input.title + "\nSource \xE2\x86\x92 target: " + input.source + " \xE2\x86\x92 " + input.target + "\n\nDescription:\n\n";
-				text += Trimmed(input.description).empty() ? std::string("(empty)") : CapText(Trimmed(input.description), 6000);
+				text += Trimmed(input.description).empty() ? std::string("(empty)") : cappedPart("pull request description", input.description, 6000);
 			}
 			else
 				text += "No pull request yet. Branch " + input.branch + " \xE2\x86\x92 " + (input.base.empty() ? std::string("?") : input.base) + "\n\nDescription:\n\n(empty)";
@@ -182,9 +197,17 @@ namespace redsquirrel
 			for (const ContextChangedFile& file : readable)
 			{
 				text += "- `" + file.relPath + "`\n";
+				const std::string headText = index.readFile ? index.readFile(file.relPath) : std::string();
 				for (const ContextFunction& function : file.functions)
 				{
 					text += "  - `" + function.name + "` " + Where(file.relPath, function.start) + (function.isNew ? ", new" : function.signatureChanged ? ", signature changed" : "") + "\n";
+					if (function.signatureChanged)
+					{
+						// The hunks show the new signature; the old one is named here, so Small knows what the callers were written against.
+						const std::string baseSignature = BaseSignature(headText, file.patch, function);
+						if (!baseSignature.empty())
+							text += "    - signature before: `" + Cell(baseSignature) + "`\n";
+					}
 					const std::vector<ContextRef> callers = index.callers ? SortedRefs(index.callers(function.name)) : std::vector<ContextRef>();
 					for (std::size_t at = 0; at < callers.size() && at < callerLimit; ++at)
 						text += "    - called from `" + callers[at].name + "` " + Where(callers[at].relPath, callers[at].line) + "\n";
@@ -251,7 +274,17 @@ namespace redsquirrel
 				}
 				const std::string entry = "#### " + item.title + " \xE2\x80\x94 " + Where(item.relPath, item.line) + "\n\n" + item.text + (item.text.empty() || item.text.back() != '\n' ? "\n" : "") + "\n";
 				if (item.group == ContextGroup::Changed)
+				{
+					// Both sides of a changed function (the base body, then the body after) go in while the budget lasts; one that does not fit is named.
+					const int cost = EstimateTokens(entry);
+					if (cost > remaining && !wholeFunctions.empty())
+					{
+						body.notIncluded.push_back("before and after of " + item.title + " " + Where(item.relPath, item.line) + " [budget]");
+						continue;
+					}
+					remaining -= cost;
 					wholeFunctions += entry;
+				}
 				else if (item.group == ContextGroup::CalleeBody)
 					calleeBodies += entry;
 				else if (item.group == ContextGroup::Test)
@@ -282,17 +315,17 @@ namespace redsquirrel
 		{
 			std::string text;
 			if (!Trimmed(input.rules).empty())
-				text += "Team rules:\n\n" + CapText(Trimmed(input.rules), 12000) + "\n\n";
-			text += Trimmed(input.checks).empty() ? std::string("Checks on the changed lines: nothing found.\n") : "Checks on the changed lines:\n\n" + CapText(Trimmed(input.checks), 8000) + "\n";
+				text += "Team rules:\n\n" + cappedPart("team rules", input.rules, 12000) + "\n\n";
+			text += Trimmed(input.checks).empty() ? std::string("Checks on the changed lines: nothing found.\n") : "Checks on the changed lines:\n\n" + cappedPart("check findings", input.checks, 8000) + "\n";
 			sections.push_back({ "Team rules and check findings", text });
 		}
 
 		// What the analysers (MSVC, clang-tidy, cppcheck) found in the last Tests run, only when there is something
 		if (!Trimmed(input.analysers).empty())
-			sections.push_back({ "Analyser findings", CapText(Trimmed(input.analysers), 4000) + "\n" });
+			sections.push_back({ "Analyser findings", cappedPart("analyser findings", input.analysers, 4000) + "\n" });
 
 		// Your notes
-		sections.push_back({ "Your notes", Trimmed(input.notes).empty() ? std::string("(none)\n") : CapText(Trimmed(input.notes), 6000) + "\n" });
+		sections.push_back({ "Your notes", Trimmed(input.notes).empty() ? std::string("(none)\n") : cappedPart("your notes", input.notes, 6000) + "\n" });
 
 		std::string text = "## Contents\n\n";
 		for (std::size_t at = 0; at < sections.size(); ++at)

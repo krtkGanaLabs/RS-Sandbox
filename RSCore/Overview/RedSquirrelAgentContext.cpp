@@ -300,6 +300,26 @@ namespace redsquirrel
 			return shaped;
 		}
 
+		// A commit body without the lines that name a person (Signed-off-by, Co-authored-by, Reviewed-by ...: name and e-mail).
+		std::string WithoutPersonLines(const std::string& body)
+		{
+			std::string kept;
+			for (const std::string& line : SplitLines(body))
+			{
+				const std::string lower = Lower(line);
+				const bool person = (StartsWith(lower, "signed-off-by:") || StartsWith(lower, "co-authored-by:") || StartsWith(lower, "reviewed-by:")
+					|| StartsWith(lower, "acked-by:") || StartsWith(lower, "tested-by:") || StartsWith(lower, "reported-by:") || StartsWith(lower, "author:"));
+				if (!person)
+					kept += line + "\n";
+			}
+			while (!kept.empty() && std::isspace(static_cast<unsigned char>(kept.back())))
+				kept.pop_back();
+			return kept;
+		}
+
+		// What the envelope, the contents list and the left-out list take of the budget, which the items may not use.
+		constexpr int kEnvelopeReserveTokens = 600;
+
 		struct Builder
 		{
 			const AgentSources& sources;
@@ -431,6 +451,7 @@ namespace redsquirrel
 				const int first = (std::max)(target.firstLine, 1);
 				const int last = (std::max)(target.lastLine, first);
 				what = "lines " + std::to_string(first) + "-" + std::to_string(last) + " of " + target.relPath;
+				subject = what;
 				Add(ContextGroup::Changed, "selection " + std::to_string(first) + "-" + std::to_string(last), target.relPath, first, Fence(Slice(lines, first, last, 200)));
 				const std::optional<ContextFunction> function = sources.enclosing ? sources.enclosing(target.relPath, first) : std::nullopt;
 				if (!function)
@@ -455,8 +476,11 @@ namespace redsquirrel
 				subject = shortHash;
 				what = "commit " + shortHash + " " + commit->subject;
 				Add(ContextGroup::Signature, "commit message " + shortHash, std::string(), 0,
-					commit->subject + "\n\n" + (commit->body.empty() ? std::string() : commit->body + "\n\n") + "Author: " + commit->author + "\nDate: " + commit->date + "\n");
+					commit->subject + "\n\n" + (commit->body.empty() ? std::string() : WithoutPersonLines(commit->body) + "\n\n") + "Commit: " + shortHash + "\nDate: " + commit->date + "\n");   // no author, no e-mail
 				int shown = 0;
+				int used = EstimateTokens(context.items.back().text);
+				std::vector<std::string> skippedFiles;   // named in one line, so the left-out list itself stays short
+				const int limit = context.budgetTokens - kEnvelopeReserveTokens;
 				for (const AgentCommitFile& file : commit->files)
 				{
 					if (LooksLikeSecretFile(file.path))
@@ -466,7 +490,7 @@ namespace redsquirrel
 					}
 					if (++shown > (Large() ? 60 : 30))
 					{
-						extraNotIncluded.push_back(file.path + " (more files than fit)");
+						skippedFiles.push_back(file.path);
 						continue;
 					}
 					const std::vector<std::string> patchLines = SplitLines(file.patch);
@@ -474,10 +498,24 @@ namespace redsquirrel
 					std::string text;
 					for (std::size_t at = 0; at < patchLines.size() && static_cast<int>(at) < most; ++at)
 						text += patchLines[at] + "\n";
+					const int cost = EstimateTokens(text) + 12;
+					if (shown > 1 && used + cost > limit)
+					{
+						skippedFiles.push_back(file.path);
+						continue;
+					}
 					if (static_cast<int>(patchLines.size()) > most)
 						extraNotIncluded.push_back(std::to_string(patchLines.size() - static_cast<std::size_t>(most)) + " more patch lines of " + file.path);
+					used += cost;
 					Add(ContextGroup::Changed, "patch of " + file.path + " (+" + std::to_string(file.added) + " -" + std::to_string(file.removed) + ")", file.path, 1,
 						"```diff\n" + text + "```\n");
+				}
+				if (!skippedFiles.empty())
+				{
+					std::string names;
+					for (std::size_t at = 0; at < skippedFiles.size() && at < 5; ++at)
+						names += (at == 0 ? "" : ", ") + skippedFiles[at];
+					extraNotIncluded.push_back("patches of " + std::to_string(skippedFiles.size()) + " more files [budget]: " + names + (skippedFiles.size() > 5 ? ", and " + std::to_string(skippedFiles.size() - 5) + " more" : std::string()));
 				}
 			}
 
@@ -533,6 +571,7 @@ namespace redsquirrel
 			{
 				const StaticRun& run = target.run;
 				what = run.scope.empty() ? std::string("static checks report") : run.scope;
+				subject = run.scope.empty() ? std::string("static checks report") : "static checks report (" + run.scope + ")";
 				std::map<std::string, int> perCheck;
 				int errors = 0;
 				int fresh = 0;
@@ -617,6 +656,9 @@ namespace redsquirrel
 					error = "Only secret files are in conflict: nothing to copy";
 					return;
 				}
+				int used = 0;
+				const int limit = context.budgetTokens - kEnvelopeReserveTokens;
+				std::size_t written = 0;
 				for (const AgentConflict& file : shown)
 				{
 					std::string hunks;
@@ -633,6 +675,14 @@ namespace redsquirrel
 					}
 					if (hunks.empty())
 						hunks = "No regions to show: one side deleted the file or the markers are gone.\n";
+					const int cost = EstimateTokens(hunks) + 40;
+					if (written > 0 && used + cost > limit)
+					{
+						extraNotIncluded.push_back("regions of " + file.path + " [budget]");
+						continue;
+					}
+					++written;
+					used += cost;
 					Add(ContextGroup::Changed, "conflicting regions of " + file.path, file.path, file.hunks.empty() ? 1 : file.hunks.front().line, hunks);
 					Add(ContextGroup::Signature, "both commit messages for " + file.path, file.path, 1,
 						"- Master: " + (file.masterMessage.empty() ? std::string("(not found)") : file.masterMessage) + "\n- Mine: "
@@ -667,33 +717,28 @@ namespace redsquirrel
 			return "";
 		}
 
-		const char* KindText(AgentKind kind)
+		std::string Cleaned(const std::string& text, const std::string& rootPath)
 		{
-			switch (kind)
-			{
-			case AgentKind::Symbol: return "a function, class or file";
-			case AgentKind::Selection: return "a selection of code";
-			case AgentKind::Finding: return "a finding of the static checks";
-			case AgentKind::TestsReport: return "a static checks report";
-			case AgentKind::Conflict: return "a conflict of Update branch";
-			case AgentKind::Pr: return "a pull request";
-			case AgentKind::Commit: return "a commit";
-			}
-			return "";
+			return RedactSecrets(ScrubLocalPaths(text, rootPath));
+		}
+
+		// The last lines of a Small packet: what Small leaves out on purpose.
+		std::string SmallNote(AgentKind kind, AgentDepth depth)
+		{
+			return (depth == AgentDepth::Small ? "\nSmall leaves out on purpose: " + std::string(LeftOutAtSmall(kind)) + ". Copy Large to get them.\n" : std::string());
 		}
 
 		// ---- The envelope every in-scope prompt starts with: task, goal, where, size, then the answer format ----------------
-		bool HasEnvelope(AgentKind kind)
-		{
-			return (kind == AgentKind::Pr || kind == AgentKind::Symbol || kind == AgentKind::Conflict);
-		}
-
 		std::string TaskTitle(AgentKind kind, const std::string& subject)
 		{
 			switch (kind)
 			{
 			case AgentKind::Pr: return "Review " + (subject.empty() ? std::string("the branch") : subject) + " against its story";
 			case AgentKind::Symbol: return "Explain " + subject;
+			case AgentKind::Selection: return "Explain " + subject;
+			case AgentKind::Finding: return "Judge and fix " + subject;
+			case AgentKind::TestsReport: return "Triage the " + subject;
+			case AgentKind::Commit: return "Review commit " + subject;
 			case AgentKind::Conflict: return (subject.size() > 6 && subject.compare(subject.size() - 6, 6, " files") == 0 ? "Resolve the conflicts in " + subject : "Resolve the conflict in " + subject);
 			default: return subject;
 			}
@@ -706,8 +751,12 @@ namespace redsquirrel
 			case AgentKind::Pr: return "Review this pull request against its story and the team's rules. Everything you need is below; answer in one pass and do not ask for files.";
 			case AgentKind::Symbol: return "Explain this code so a colleague can change it safely. Everything you need is below; answer in one pass and do not ask for files.";
 			case AgentKind::Conflict: return "Resolve every conflicting region so the file builds and keeps both intents; where both cannot be kept, say so and pick the safer side. Everything you need is below; answer in one pass and do not ask for files.";
-			default: return "";
+			case AgentKind::Selection: return "Explain this selection of code so a colleague can change it safely. Everything you need is below; answer in one pass and do not ask for files.";
+			case AgentKind::Finding: return "Judge whether this finding of the static checks is right and, if it is, give the smallest fix that follows the rule. Everything you need is below; answer in one pass and do not ask for files.";
+			case AgentKind::TestsReport: return "Sort the findings of this static checks report into real problems and noise, and say what to fix first. Everything you need is below; answer in one pass and do not ask for files.";
+			case AgentKind::Commit: return "Review this commit: what it changes, whether the message matches, and what is wrong or missing. Everything you need is below; answer in one pass and do not ask for files.";
 			}
+			return "";
 		}
 
 		const char* AnswerFormatText(AgentKind kind)
@@ -730,8 +779,29 @@ namespace redsquirrel
 				return "For each conflicting region: the resolved code, then one line why (what master changed, what my commit changed).\n"
 					"If both intents cannot be kept, say so, pick the safer side, and list what is lost.\n"
 					"Gaps: what this packet did not contain that you needed, at most 3 lines, or \"none\".\n";
-			default: return "";
+			case AgentKind::Selection:
+				return "1. What it does (3\xE2\x80\x93" "5 lines).\n"
+					"2. Risks when changing it.\n"
+					"3. Tests that cover it or are missing.\n"
+					"Gaps: what this packet did not contain that you needed, at most 3 lines, or \"none\".\n";
+			case AgentKind::Finding:
+				return "1. Verdict: real problem or false positive, one line why.\n"
+					"2. The fix as code, following the rule and guideline above.\n"
+					"3. Other places with the same problem, if the packet names them.\n"
+					"Gaps: what this packet did not contain that you needed, at most 3 lines, or \"none\".\n";
+			case AgentKind::TestsReport:
+				return "1. What to fix first, one per line: file:line \xC2\xB7 check \xC2\xB7 why it matters.\n"
+					"2. What is noise or a false positive, grouped by check.\n"
+					"3. One fix pattern for each check that repeats.\n"
+					"Gaps: what this packet did not contain that you needed, at most 3 lines, or \"none\".\n";
+			case AgentKind::Commit:
+				return "1. What the commit changes, in 3 lines.\n"
+					"2. Problems, one per line: file:line \xC2\xB7 severity (high/medium/low) \xC2\xB7 problem \xC2\xB7 suggested fix.\n"
+					"3. Does the message match the change?\n"
+					"4. Missing tests.\n"
+					"Gaps: what this packet did not contain that you needed, at most 3 lines, or \"none\".\n";
 			}
+			return "";
 		}
 
 		std::string Envelope(AgentKind kind, const std::string& subject, const AgentOrigin& origin, AgentDepth depth, int tokens)
@@ -740,13 +810,6 @@ namespace redsquirrel
 			return "# " + TaskTitle(kind, subject) + "\n\nGoal: " + GoalLine(kind) + "\n\nRepository: " + orElse(origin.repository, "?") + " \xC2\xB7 branch " + orElse(origin.branch, "?")
 				+ " \xC2\xB7 base " + orElse(origin.base, "-") + (origin.baseSha.empty() ? std::string() : " @ " + origin.baseSha) + " \xC2\xB7 " + orElse(origin.commit, "?") + "\nSize: " + (depth == AgentDepth::Large ? "Large" : "Small")
 				+ " \xC2\xB7 \xE2\x89\x88" + std::to_string(tokens) + " tokens\n\n## Answer format\n\n" + AnswerFormatText(kind) + "\n";
-		}
-
-		std::string Header(const AgentOrigin& origin, const std::string& what, AgentKind kind, int tokens, int budget)
-		{
-			return "> RedSquirrel context of " + std::string(KindText(kind)) + (what.empty() ? std::string() : ": " + what) + ", to paste into an external agent. From repo "
-				+ (origin.repository.empty() ? "?" : origin.repository) + ", branch " + (origin.branch.empty() ? "?" : origin.branch) + ", commit "
-				+ (origin.commit.empty() ? "?" : origin.commit) + ". About " + std::to_string(tokens) + " tokens (budget " + std::to_string(budget) + ").\n\n";
 		}
 	}
 
@@ -894,6 +957,146 @@ namespace redsquirrel
 		return out;
 	}
 
+	namespace
+	{
+		bool IsNameEnd(char letter)
+		{
+			return (std::isspace(static_cast<unsigned char>(letter)) != 0 || letter == '\\' || letter == '/' || letter == '"' || letter == '\'' || letter == '`' || letter == ')'
+				|| letter == ',' || letter == ';' || letter == ':' || letter == '<' || letter == '>' || letter == '|');
+		}
+
+		// Every `from` (any case) in `text` becomes `to`.
+		std::string ReplaceAnyCase(const std::string& text, const std::string& from, const std::string& to)
+		{
+			if (from.empty())
+				return text;
+			const std::string lowerText = Lower(text);
+			const std::string lowerFrom = Lower(from);
+			std::string out;
+			std::size_t start = 0;
+			for (std::size_t at = lowerText.find(lowerFrom); at != std::string::npos; at = lowerText.find(lowerFrom, start))
+			{
+				out += text.substr(start, at - start) + to;
+				start = at + from.size();
+			}
+			return (out + text.substr(start));
+		}
+
+		// The name after a folder marker ("\\users\\", "/users/", "/home/") becomes <user>. A drive marker needs "X:" before it; the Unix
+		// ones need the start of a word before them, so a URL path like host/home/page stays.
+		std::string HideUserNames(const std::string& text, const std::string& marker, bool afterDrive)
+		{
+			const std::string lowerText = Lower(text);
+			std::string out;
+			std::size_t start = 0;
+			for (std::size_t at = lowerText.find(marker); at != std::string::npos; at = lowerText.find(marker, start))
+			{
+				bool fits = false;
+				if (afterDrive)
+				{
+					// "C:\Users\" and, as it stands in a C++ string literal, "C:\\Users\\".
+					fits = (at >= 2 && text[at - 1] == ':' && std::isalpha(static_cast<unsigned char>(text[at - 2])) != 0)
+						|| (at >= 3 && text[at - 1] == '\\' && text[at - 2] == ':' && std::isalpha(static_cast<unsigned char>(text[at - 3])) != 0);
+				}
+				else
+				{
+					const char before = at == 0 ? ' ' : text[at - 1];
+					fits = (std::isspace(static_cast<unsigned char>(before)) != 0 || before == '"' || before == '\'' || before == '(' || before == '=' || before == '[' || before == '`'
+						|| before == '<' || before == ',' || before == ';' || before == '|');
+				}
+				std::size_t nameStart = at + marker.size();
+				if (fits && afterDrive && text[at - 1] == '\\' && nameStart < text.size() && text[nameStart] == '\\')
+					++nameStart;   // the doubled form of a string literal: C:\\Users\\name
+				std::size_t nameEnd = nameStart;
+				while (nameEnd < text.size() && !IsNameEnd(text[nameEnd]))
+					++nameEnd;
+				if (!fits || nameEnd == nameStart || text.compare(nameStart, nameEnd - nameStart, "<user>") == 0)
+				{
+					out += text.substr(start, nameStart - start);
+					start = nameStart;
+					continue;
+				}
+				out += text.substr(start, nameStart - start) + "<user>";
+				start = nameEnd;
+			}
+			return (out + text.substr(start));
+		}
+	}
+
+	std::string ScrubLocalPaths(const std::string& text, const std::string& rootPath)
+	{
+		std::string out = text;
+		std::string root = rootPath;
+		while (root.size() > 3 && (root.back() == '\\' || root.back() == '/'))
+			root.pop_back();
+		if (root.size() >= 4)
+		{
+			std::string backslashes = root;
+			std::string slashes = root;
+			std::replace(backslashes.begin(), backslashes.end(), '/', '\\');
+			std::replace(slashes.begin(), slashes.end(), '\\', '/');
+			std::string doubled;
+			for (const char letter : backslashes)
+				doubled += (letter == '\\' ? std::string("\\\\") : std::string(1, letter));   // the folder as it stands in a string literal
+			out = ReplaceAnyCase(out, doubled, "<repo>");
+			out = ReplaceAnyCase(out, backslashes, "<repo>");
+			out = ReplaceAnyCase(out, slashes, "<repo>");
+		}
+		out = HideUserNames(out, "\\users\\", true);
+		out = HideUserNames(out, "/users/", true);
+		out = HideUserNames(out, "/users/", false);
+		out = HideUserNames(out, "/home/", false);
+		return out;
+	}
+
+	ContextIndex StableOrder(const ContextIndex& index)
+	{
+		using RefLookup = std::function<std::vector<ContextRef>(const std::string&)>;
+		const auto ordered = [](const RefLookup& source) -> RefLookup
+		{
+			if (!source)
+				return source;
+			return [source](const std::string& name)
+			{
+				std::vector<ContextRef> refs = source(name);
+				std::stable_sort(refs.begin(), refs.end(), [](const ContextRef& left, const ContextRef& right)
+					{ return (left.confidence != right.confidence ? left.confidence > right.confidence : left.name != right.name ? left.name < right.name
+						: left.relPath != right.relPath ? left.relPath < right.relPath : left.line < right.line); });
+				refs.erase(std::unique(refs.begin(), refs.end(), [](const ContextRef& left, const ContextRef& right)
+					{ return (left.name == right.name && left.relPath == right.relPath && left.line == right.line); }), refs.end());
+				return refs;
+			};
+		};
+		ContextIndex stable = index;
+		stable.callers = ordered(index.callers);
+		stable.callees = ordered(index.callees);
+		return stable;
+	}
+
+	std::string AgentHandoffMarkdown(const AgentHandoffInput& input)
+	{
+		std::size_t characters = 0;
+		for (const AgentHandoffItem& item : input.items)
+			characters += item.title.size() + item.text.size();
+		const int tokens = EstimateTokens(std::string(characters, 'x'));
+		std::string markdown = "# " + input.heading + "\n\n";
+		markdown += "Task: " + input.task + "\n";
+		if (!input.session.empty())
+			markdown += "Session: " + input.session + "\n";
+		markdown += "Size: " + std::to_string(input.items.size()) + (input.items.size() == 1 ? " item, " : " items, ") + "\xE2\x89\x88" + std::to_string(tokens) + " tokens\n\n## Contents\n\n";
+		for (const AgentHandoffItem& item : input.items)
+			markdown += "- " + item.title + "\n";
+		markdown += "\n## Not included (budget)\n\n";
+		if (input.notIncluded.empty())
+			markdown += "Nothing was cut.\n";
+		for (const std::string& line : input.notIncluded)
+			markdown += "- " + line + "\n";
+		markdown += "\n";
+		for (const AgentHandoffItem& item : input.items)
+			markdown += "## " + item.title + "\n\n" + item.text + "\n\n";
+		return RedactSecrets(ScrubLocalPaths(markdown, input.rootPath));
+	}
+
 	AgentContext BuildAgentContext(const AgentSources& sources, AgentKind kind, const AgentTarget& target, AgentDepth depth, int budgetTokens)
 	{
 		AgentContext result;
@@ -915,9 +1118,10 @@ namespace redsquirrel
 			const AgentPrBody body = BuildAgentPrBody(*input, sources.index, depth, result.budgetTokens);
 			result.notIncluded = body.notIncluded;
 			result.title = "Review " + origin.branch + " against its story";
-			result.markdown = RedactSecrets(Envelope(kind, origin.branch, origin, depth, 0) + body.markdown);
+			const std::string closing = SmallNote(kind, depth);
+			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, 0) + body.markdown + closing, sources.rootPath);
 			result.tokens = EstimateTokens(result.markdown);
-			result.markdown = RedactSecrets(Envelope(kind, origin.branch, origin, depth, result.tokens) + body.markdown);
+			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, result.tokens) + body.markdown + closing, sources.rootPath);
 			result.tokens = EstimateTokens(result.markdown);
 			return result;
 		}
@@ -970,9 +1174,10 @@ namespace redsquirrel
 					result.notIncluded.push_back(line.substr(2));
 			}
 			result.title = "Pull request packet";
-			result.markdown = RedactSecrets(Envelope(kind, sources.origin.branch, sources.origin, depth, 0) + packet);
+			const std::string closing = SmallNote(kind, depth);
+			result.markdown = Cleaned(Envelope(kind, sources.origin.branch, sources.origin, depth, 0) + packet + closing, sources.rootPath);
 			result.tokens = EstimateTokens(result.markdown);
-			result.markdown = RedactSecrets(Envelope(kind, sources.origin.branch, sources.origin, depth, result.tokens) + packet);
+			result.markdown = Cleaned(Envelope(kind, sources.origin.branch, sources.origin, depth, result.tokens) + packet + closing, sources.rootPath);
 			result.tokens = EstimateTokens(result.markdown);
 			return result;
 		}
@@ -985,6 +1190,7 @@ namespace redsquirrel
 			const auto read = sources.index.readFile;
 			builder.index.readFile = [read](const std::string& relPath) { return (LooksLikeSecretFile(relPath) ? std::string() : read(relPath)); };
 		}
+		builder.index = StableOrder(builder.index);
 		switch (kind)
 		{
 		case AgentKind::Symbol: builder.Symbol(target); break;
@@ -1000,6 +1206,8 @@ namespace redsquirrel
 			result.error = builder.error;
 			return result;
 		}
+		// The envelope, the contents and the left-out list count against the budget too: the items get what is left.
+		builder.context.budgetTokens = (std::max)(result.budgetTokens - kEnvelopeReserveTokens, result.budgetTokens / 4);
 		for (std::size_t position = 0; position < builder.context.items.size(); ++position)
 			builder.context.items[position].id = "C" + std::to_string(position + 1);
 		CutToBudget(builder.context);
@@ -1013,8 +1221,7 @@ namespace redsquirrel
 		result.title = builder.what;
 		const auto render = [&](int tokens)
 		{
-			std::string text = HasEnvelope(kind) ? Envelope(kind, builder.subject, sources.origin, depth, tokens)
-				: "# Copy to agent: " + builder.what + " (" + AgentDepthName(depth) + ")\n\n" + Header(sources.origin, builder.what, kind, tokens, result.budgetTokens);
+			std::string text = Envelope(kind, builder.subject.empty() ? builder.what : builder.subject, sources.origin, depth, tokens);
 			text += "## Contents\n\n";
 			for (const ContextItem& item : builder.context.items)
 				if (item.included)
@@ -1024,12 +1231,11 @@ namespace redsquirrel
 				text += "Nothing was cut.\n";
 			for (const std::string& line : result.notIncluded)
 				text += "- " + line + "\n";
-			if (depth == AgentDepth::Small)
-				text += "\nSmall leaves out on purpose: " + std::string(LeftOutAtSmall(kind)) + ". Copy Large to get them.\n";
+			text += SmallNote(kind, depth);
 			for (const ContextItem& item : builder.context.items)
 				if (item.included)
 					text += "\n## " + item.id + " " + item.title + "\n\n" + item.text + (item.text.empty() || item.text.back() != '\n' ? "\n" : "");
-			return RedactSecrets(text);
+			return Cleaned(text, sources.rootPath);
 		};
 		result.markdown = render(0);
 		result.tokens = EstimateTokens(result.markdown);

@@ -311,6 +311,20 @@ namespace redsquirrel
 		return out;
 	}
 
+	std::string BaseSignature(const std::string& newText, const std::string& patch, const ContextFunction& function)
+	{
+		if (function.isNew || function.start <= 0)
+			return std::string();
+		const std::vector<Hunk> hunks = ParseHunks(patch);
+		if (hunks.empty())
+			return std::string();
+		const std::vector<std::string> oldLines = SplitLines(OldSideText(newText, patch));
+		const int oldFirst = function.start + OldOffset(hunks, function.start, false);
+		if (oldFirst < 1 || oldFirst > static_cast<int>(oldLines.size()))
+			return std::string();
+		return Declaration(oldLines, oldFirst);
+	}
+
 	PrContext GatherContext(const std::vector<ContextChangedFile>& files, const ContextIndex& index, ContextDepth depth, int budgetTokens, std::chrono::seconds timeLimit)
 	{
 		const auto startedAt = std::chrono::steady_clock::now();

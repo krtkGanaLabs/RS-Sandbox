@@ -131,6 +131,9 @@ namespace redsquirrel
 
 	// The old side of a file, made by undoing the diff on the new text.
 	std::string OldSideText(const std::string& newText, const std::string& patch);
+	// The declaration of a changed function as it was before the change (up to its '{' or ';'); empty when it is new, the patch does
+	// not reach it or the old side cannot be made.
+	std::string BaseSignature(const std::string& newText, const std::string& patch, const ContextFunction& function);
 
 	// ---- The packet: the cards of a flow ----------------------------------------------------------------------------
 	struct PacketCard
