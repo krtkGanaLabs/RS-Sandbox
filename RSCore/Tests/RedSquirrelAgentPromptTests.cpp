@@ -200,8 +200,8 @@ TEST(AgentPrompt, PrStoryWhenNotSyncedOrNotLinked)
 	EXPECT_FALSE(Has(text, "Pull request\n\nNo pull request"));
 	EXPECT_FALSE(Has(text, "## C2 Pull request"));
 	EXPECT_FALSE(Has(text, "- C2 Pull request"));
-	EXPECT_TRUE(Has(text, "- C2 Files"));
-	EXPECT_TRUE(Has(text, "## C2 Files"));
+	EXPECT_TRUE(Has(text, "- C1 Files"));
+	EXPECT_TRUE(Has(text, "## C1 Files"));
 	EXPECT_TRUE(Has(text, "Goal: Review this branch (it has no pull request yet) against its story"));
 	// The story id read from the branch name says where it came from.
 	sources.prInput = [make](const std::string& branch, const std::string& notes)
