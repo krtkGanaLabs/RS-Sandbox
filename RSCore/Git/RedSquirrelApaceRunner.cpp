@@ -58,15 +58,26 @@ namespace redsquirrel
 			RecordApace(program, "refused: " + error, ActionClock());
 			return false;
 		}
+		std::thread previousRun;
+		{
+			std::scoped_lock lock(mutex);
+			if (snapshot.phase == Phase::Starting || snapshot.phase == Phase::Running)
+			{
+				error = "APACE is already running; stop it first.";
+				RecordApace(program, "refused: " + error, ActionClock());
+				return false;
+			}
+			previousRun = std::move(supervisor);   // the last run is over (its phase is not Starting or Running)
+		}
+		if (previousRun.joinable())
+			previousRun.join();   // joined with no lock held: the thread's last lines may take the mutex
 		std::scoped_lock lock(mutex);
 		if (snapshot.phase == Phase::Starting || snapshot.phase == Phase::Running)
 		{
-			error = "APACE is already running; stop it first.";
+			error = "APACE is already running; stop it first.";   // another Run started while this one joined
 			RecordApace(program, "refused: " + error, ActionClock());
 			return false;
 		}
-		if (supervisor.joinable())
-			supervisor.join();   // the last run is over (its phase is not Starting or Running)
 		stopRequested = false;
 		snapshot = Snapshot{};
 		snapshot.phase = Phase::Starting;
