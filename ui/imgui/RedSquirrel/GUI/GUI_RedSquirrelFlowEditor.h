@@ -150,6 +150,7 @@ namespace redsquirrel
 		void DrawSelectedLink(const RedSquirrelTheme& theme);
 		void DrawEditButtons();   // Undo, Redo, Delete
 		void Save(FlowOrigin where);
+		void ForgetOpenFlow();   // the run, breakpoints, selection and drags of the chain that was open
 		void ResetEdits();     // a flow opened: nothing to undo, nothing selected
 		void CommitEdits();    // once an edit is over (no mouse button, no field active): one undo step
 		void Note(const std::string& text);   // a short message on the canvas (a refused link, a removed one)

@@ -322,17 +322,12 @@ namespace redsquirrel
 	void GUI_RedSquirrelFlowEditor::Open(const std::string& name)
 	{
 		std::vector<std::string> warnings;
-		// A note and a refusal belong to the flow they were said on, not to the next one opened.
-		canvasNote.clear();
-		refusalText.clear();
+		ForgetOpenFlow();
 		flow = session.FlowFiles().Load(name, &warnings);
 		openName = flow ? name : std::string();
 		presetId.clear();
 		runKey = flow ? "flow:" + name : std::string();
 		dirty = false;
-		ResetRun();
-		breakpoints.clear();
-		selected = dragging = linkFrom = 0;
 		status = warnings.empty() ? std::string() : warnings.front();
 		if (!flow)
 			return;
@@ -342,6 +337,22 @@ namespace redsquirrel
 		centerView = true;
 		centerFrames = 0;
 		ResetEdits();
+	}
+
+	// Everything that belonged to the chain that was open: the run, the breakpoints, what was chosen or being dragged, the
+	// undo of its edits. One place, so a chain opened next (a card, a preset, a new one) never meets a left-over id.
+	void GUI_RedSquirrelFlowEditor::ForgetOpenFlow()
+	{
+		canvasNote.clear();   // a note and a refusal belong to the flow they were said on
+		refusalText.clear();
+		ResetRun();
+		breakpoints.clear();
+		selected = dragging = linkFrom = 0;
+		selection.clear();
+		linkSelected = movingLink = false;
+		dataDrag = false;
+		editsPending = false;
+		laidOut = false;
 	}
 
 	void GUI_RedSquirrelFlowEditor::ResetEdits()
@@ -749,15 +760,13 @@ namespace redsquirrel
 	{
 		if (!session.IsOpen())
 			return;
+		ForgetOpenFlow();
 		flow = std::make_unique<FlowGraph>(session.FlowFiles().Registry());
 		flow->name = "New chain";
 		openName.clear();
 		presetId.clear();
 		runKey.clear();
-		ResetRun();
-		breakpoints.clear();
 		dirty = true;
-		selected = dragging = linkFrom = 0;
 		status.clear();
 		// Start and End sit where the flow is drawn, not off-screen: tidy and fit the canvas to them.
 		TidySideways(*flow);
@@ -3681,13 +3690,11 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelFlowEditor::LoadGraph(std::unique_ptr<FlowGraph> graph, const std::string& name)
 	{
+		ForgetOpenFlow();
 		flow = std::move(graph);
 		openName = name;
 		dirty = false;
-		selected = dragging = linkFrom = 0;
 		status.clear();
-		ResetRun();
-		breakpoints.clear();
 		ResetEdits();
 		if (!flow)
 			return;
