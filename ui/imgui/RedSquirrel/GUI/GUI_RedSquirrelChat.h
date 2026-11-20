@@ -20,6 +20,8 @@
 #include "RedSquirrelChatFeed.h"
 #include "RedSquirrelChatTimeline.h"
 #include "RedSquirrelCoreSession.h"
+#include "RedSquirrelTaskHub.h"
+#include "RedSquirrelUiBackground.h"
 #include "RedSquirrelOpenGuard.h"
 #include "RedSquirrelLocalModelManager.h"
 
@@ -40,6 +42,7 @@ namespace redsquirrel
 	{
 	public:
 		GUI_RedSquirrelChat(RedSquirrelBridge& bridge, const GUI_RedSquirrelSettings& settings, RedSquirrelCoreSession& session);
+		~GUI_RedSquirrelChat();   // drops the answers still on their way and waits for the quick tasks that use this chat
 
 		// The repository and its folder; the session opens the folder for the chat.
 		// Returns at once: the session opens on its own thread. sessionOpened runs (UI thread) when it is in, or has failed.
@@ -170,8 +173,7 @@ namespace redsquirrel
 			LocalAnswer answer;
 			std::atomic<bool> stop{ false };
 			std::string conversationId;
-			std::future<void> task;
-			~LocalRun() { stop = true; }   // the thread ends within a piece; the future then waits for it
+			~LocalRun() { stop = true; }   // the task ends within a piece
 		};
 		std::shared_ptr<LocalRun> localRun;
 		std::string answerState;     // "", Streaming, Done, Stopped, Error
@@ -194,7 +196,8 @@ namespace redsquirrel
 		void TakeQuickResults();
 		std::mutex quickMutex;
 		std::vector<QuickResult> quickResults;
-		std::vector<std::future<void>> quickTasks;
+		std::vector<TaskId> quickTaskIds;   // quick tasks that may still run; the destructor waits for them (some use this chat)
+		UiTokenSource quickToken;           // bumped by the destructor: an answer that arrives later is dropped
 		void Decide(const char* decision);
 		void TryAgain();
 		void TakeChatEvents();

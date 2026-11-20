@@ -3,6 +3,8 @@
 
 #include "RedSquirrelLog.h"
 #include "RedSquirrelOpenGuard.h"
+#include <chrono>
+#include <thread>
 #include "RedSquirrelUiBackground.h"
 #include "RedSquirrelWorkState.h"
 
@@ -399,7 +401,9 @@ namespace redsquirrel
 		answerSource = "local";
 		auto run = std::make_shared<LocalRun>();
 		run->conversationId = conversationId;
-		run->task = std::async(std::launch::async, [run, question]
+		SubmitOptions options;
+		options.lane = TaskLane::Interactive;
+		TaskHub::Instance().Submit("Local model answer", TaskKind::Model, [run, question](TaskContext&)
 		{
 			LocalAnswer answer = LocalModelManager::Shared().Ask(question, [run](std::string_view piece)
 			{
@@ -409,7 +413,7 @@ namespace redsquirrel
 			const std::scoped_lock lock(run->mutex);
 			run->answer = std::move(answer);
 			run->finished = true;
-		});
+		}, options);
 		localRun = std::move(run);
 	}
 
@@ -480,9 +484,15 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelChat::RunQuick(std::function<QuickResult()> task)
 	{
-		for (auto done = quickTasks.begin(); done != quickTasks.end();)   // drop the finished ones
-			done = done->wait_for(std::chrono::seconds(0)) == std::future_status::ready ? quickTasks.erase(done) : std::next(done);
-		quickTasks.push_back(std::async(std::launch::async, [this, task = std::move(task)] {
+		for (auto done = quickTaskIds.begin(); done != quickTaskIds.end();)   // drop the finished ones
+		{
+			TaskInfo info;
+			done = (!TaskHub::Instance().Find(*done, info) || IsFinished(info.state)) ? quickTaskIds.erase(done) : std::next(done);
+		}
+		const UiToken token = quickToken.Capture();
+		SubmitOptions options;
+		options.lane = TaskLane::Interactive;
+		quickTaskIds.push_back(TaskHub::Instance().Submit("Chat quick task", TaskKind::Model, [this, token, task = std::move(task)](TaskContext&) {
 			QuickResult result;
 			try
 			{
@@ -492,9 +502,26 @@ namespace redsquirrel
 			{   // said in the chat on the next frame instead of lost in the task
 				result = QuickResult{ "error", {}, {}, problem.what() };
 			}
-			std::scoped_lock lock(quickMutex);
-			quickResults.push_back(std::move(result));
-		}));
+			// Back to the UI thread; dropped when the chat is gone (token).
+			UiBackground::Instance().ToUi(token, [this, result = std::move(result)]() mutable
+			{
+				std::scoped_lock lock(quickMutex);
+				quickResults.push_back(std::move(result));
+			});
+		}, options));
+	}
+
+	GUI_RedSquirrelChat::~GUI_RedSquirrelChat()
+	{
+		quickToken.Bump();
+		for (const TaskId id : quickTaskIds)
+			TaskHub::Instance().Cancel(id);
+		for (const TaskId id : quickTaskIds)   // the tasks use this chat (session, timeline): they end before it goes
+		{
+			TaskInfo info;
+			while (TaskHub::Instance().Find(id, info) && !IsFinished(info.state))
+				std::this_thread::sleep_for(std::chrono::milliseconds(2));
+		}
 	}
 
 	void GUI_RedSquirrelChat::TakeQuickResults()
