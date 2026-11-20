@@ -248,14 +248,14 @@ namespace redsquirrel
 
 	std::optional<std::vector<SarifFinding>> AnalysisCache::Get(const std::string& key)
 	{
-		std::lock_guard<std::mutex> lock(mutex);
+		if (database == nullptr)
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			const auto found = memory.find(key);
+			return ((found == memory.end()) ? std::nullopt : FindingsFromJson(found->second));
+		}
 		try
 		{
-			if (database == nullptr)
-			{
-				const auto found = memory.find(key);
-				return ((found == memory.end()) ? std::nullopt : FindingsFromJson(found->second));
-			}
 			EnsureTable();
 			Statement statement = database->ForThisThread().Prepare("SELECT findings FROM analysis_cache WHERE key = ?1;");
 			statement.Bind(1, key);
@@ -273,14 +273,14 @@ namespace redsquirrel
 	void AnalysisCache::Put(const std::string& key, const std::vector<SarifFinding>& findings)
 	{
 		const std::string json = FindingsToJson(findings);
-		std::lock_guard<std::mutex> lock(mutex);
+		if (database == nullptr)
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			memory[key] = json;
+			return;
+		}
 		try
 		{
-			if (database == nullptr)
-			{
-				memory[key] = json;
-				return;
-			}
 			EnsureTable();
 			Statement statement = database->ForThisThread().Prepare(
 				"INSERT OR REPLACE INTO analysis_cache(key, findings, updated) VALUES(?1, ?2, ?3);");
@@ -294,14 +294,14 @@ namespace redsquirrel
 
 	void AnalysisCache::Clear()
 	{
-		std::lock_guard<std::mutex> lock(mutex);
+		if (database == nullptr)
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			memory.clear();
+			return;
+		}
 		try
 		{
-			if (database == nullptr)
-			{
-				memory.clear();
-				return;
-			}
 			EnsureTable();
 			database->ForThisThread().Execute("DELETE FROM analysis_cache;");
 		}
@@ -345,15 +345,13 @@ namespace redsquirrel
 			}
 		}
 		const int total = static_cast<int>(units.size());
-		int finished = 0;
-		std::mutex progressMutex;
+		std::atomic<int> finished{ 0 };
 		const auto reportDone = [&]
 		{
-			std::lock_guard<std::mutex> lock(progressMutex);
-			++finished;
+			const int doneCount = ++finished;   // the counter is copied; the callback runs with no lock held
 			if (request.progress)
 			{
-				request.progress(finished, total);
+				request.progress(doneCount, total);
 			}
 		};
 

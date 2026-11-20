@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <atomic>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -31,11 +32,11 @@ namespace redsquirrel
 
 	private:
 		AnalysisCache() = default;
-		void EnsureTable();   // under the mutex
+		void EnsureTable();   // idempotent: safe from several threads
 
-		std::mutex mutex;
+		std::mutex mutex;     // guards only the in-memory map; no database call runs under it
 		Database* database = nullptr;
-		bool tableReady = false;
+		std::atomic<bool> tableReady{ false };
 		std::map<std::string, std::string> memory;   // in-memory mode: key -> findings JSON
 	};
 
