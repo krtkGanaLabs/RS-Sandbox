@@ -636,6 +636,22 @@
    "limit": 120,
    "frozen": false,
    "purpose": "Switching repository: Survey and Tests show the new repository, never the previous one."
+  },
+  {
+   "name": "atlassummary",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 90,
+   "frozen": false,
+   "purpose": "Atlas file Summary: a short digest, Show all and Show less, Copy to agent kept."
+  },
+  {
+   "name": "flowopen",
+   "maker": "llama",
+   "tier": "full",
+   "limit": 90,
+   "frozen": false,
+   "purpose": "Chains: Open in editor on presets with and without a model step, no crash."
   }
  ]
 }
