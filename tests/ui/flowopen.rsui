@@ -1,0 +1,63 @@
+# "Open in editor" on a card's preview sheet opens the chain on the editor page without running it: a preset that needs
+# no model, a preset that asks a model (none connected here), a preset with a prompt-parts step, and the chains that come with the program.
+#   RedSquirrelApp.exe --script tests\ui\flowopen.rsui
+# maker: focus
+timeout 60
+wait 2
+wait ready
+click "Chains"
+expect state view=library
+
+# A preset without a model step.
+do "flowlib.filter" tag=any search=analysis-per-file
+click "Changed files overview"
+expect state sheet=preset=analysis-per-file-overview
+click "Open in editor"
+wait 2
+expect state view=editor
+expect state preset=analysis-per-file-overview
+click "Palette"
+click "Palette"
+click "##flowsBack"
+expect state view=library
+
+# A preset that asks a model; none is connected, so only the editor opens.
+do "flowlib.filter" tag=any search=pr-blast-model
+do "flowlib.preview" preset=pr-blast-model
+expect state sheet=preset=pr-blast-model
+click "Open in editor"
+wait 2
+expect state view=editor
+expect state preset=pr-blast-model
+click "Inspector"
+click "Inspector"
+click "##flowsBack"
+expect state view=library
+
+# A preset with a prompt-parts step (its Problems read the built-in parts: this crashed the app once).
+do "flowlib.filter" tag=any search=pr-blast-full
+do "flowlib.preview" preset=pr-blast-full
+click "Open in editor"
+wait 2
+expect state view=editor
+expect state preset=pr-blast-full
+click "##flowsBack"
+expect state view=library
+
+# The chains that come with the program (the name-keyed path, not a preset): one with a model step, one without.
+do "flowlib.filter" tag=any search=
+wait 1
+do "flowlib.preview" flow=Review
+click "Open in editor"
+wait 2
+expect state view=editor
+expect item "Add step"
+click "##flowsBack"
+expect state view=library
+do "flowlib.preview" flow=Build
+click "Open in editor"
+wait 2
+expect state view=editor
+expect item "Add step"
+click "##flowsBack"
+expect state view=library
