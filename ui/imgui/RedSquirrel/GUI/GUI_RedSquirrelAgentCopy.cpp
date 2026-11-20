@@ -489,21 +489,31 @@ namespace redsquirrel
 			const auto found = state.slots.find(cacheId + "|" + (depth == 1 ? "large" : "small") + goalSuffix());
 			known = found == state.slots.end() ? nullptr : &found->second;
 		}
-		const std::string label = compact ? std::string(ICON_FA_CLIPBOARD "##copyToAgent")
+		const bool justCopied = (state.copiedAt.count(buttonId) != 0 && ImGui::GetTime() - state.copiedAt[buttonId] < 2.5);
+		const std::string label = compact ? std::string(justCopied ? ICON_FA_CHECK "##copyToAgent" : ICON_FA_CLIPBOARD "##copyToAgent")
 			: std::string(ICON_FA_CLIPBOARD "  Copy to agent") + (known != nullptr && known->ok ? "  " + TokenText(known->tokens) : std::string());
 		const bool clicked = compact ? IconOnlyButton(label.c_str(), ImVec2(ImGui::GetFrameHeight(), 0.0f)) : StatusChip(theme, label.c_str(), Token::Accent);
+		const bool rightClicked = (compact && ImGui::IsItemClicked(ImGuiMouseButton_Right));
 		if (ImGui::IsItemHovered())
 		{
 			const Slot& slot = slotFor(depth);
-			if (slot.ok)
-				ImGui::SetTooltip("Copies the %s context as Markdown for an external agent: %s, %d left out by the budget.\nNothing is sent from here; no keys or tokens.",
-					depth == 1 ? "Large" : "Small", TokenText(slot.tokens).c_str(), static_cast<int>(slot.notIncluded.size()));
+			if (justCopied)
+				ImGui::SetTooltip("Copied");
+			else if (slot.ok)
+				ImGui::SetTooltip("Copies the %s context as Markdown for an external agent: %s, %d left out by the budget.\nNothing is sent from here; no keys or tokens.%s",
+					depth == 1 ? "Large" : "Small", TokenText(slot.tokens).c_str(), static_cast<int>(slot.notIncluded.size()), compact ? "\nRight-click for size and goal." : "");
 			else if (!slot.error.empty())
 				ImGui::SetTooltip("Nothing to copy: %s", slot.error.c_str());
 			else
 				ImGui::SetTooltip("Copy to agent: counting the tokens ...");
 		}
-		if (clicked)
+		if (compact && clicked && slotFor(depth).ok)
+		{
+			const Slot& ready = slotFor(depth);
+			Put(ready, ready.kind.empty() ? std::string("button") : ready.kind, buttonId);
+			copied = true;
+		}
+		else if (clicked || rightClicked)
 			ImGui::OpenPopup("##copyToAgentPopover");
 		const float width = theme.metrics.Scaled(420.0f);
 		ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, 480.0f));
