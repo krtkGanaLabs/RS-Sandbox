@@ -292,6 +292,14 @@ int main(int argc, char** argv)
 		// the frame's open windows are closed again, so the app keeps running instead of ending.
 		ImGuiErrorRecoveryState recovery;
 		ImGui::ErrorRecoveryStoreState(&recovery);
+		const auto recoverFrame = [&recovery]
+		{
+			ImGuiIO& recoveryIo = ImGui::GetIO();
+			const bool assertBefore = recoveryIo.ConfigErrorRecoveryEnableAssert;
+			recoveryIo.ConfigErrorRecoveryEnableAssert = false;   // closing what the frame left open is expected here
+			ImGui::ErrorRecoveryTryToRecoverState(&recovery);
+			recoveryIo.ConfigErrorRecoveryEnableAssert = assertBefore;
+		};
 		redsquirrel::SlowFrames::Begin();   // names what a slow frame spent its time on
 		try
 		{
@@ -302,12 +310,15 @@ int main(int argc, char** argv)
 		}
 		catch (const std::exception& problem)
 		{
-			redsquirrel::Log(redsquirrel::LogLevel::Error, std::string("A frame stopped: ") + problem.what());
-			ImGuiIO& recoveryIo = ImGui::GetIO();
-			const bool assertBefore = recoveryIo.ConfigErrorRecoveryEnableAssert;
-			recoveryIo.ConfigErrorRecoveryEnableAssert = false;   // closing what the frame left open is expected here
-			ImGui::ErrorRecoveryTryToRecoverState(&recovery);
-			recoveryIo.ConfigErrorRecoveryEnableAssert = assertBefore;
+			if (app.MarkPageFailed(problem.what()))
+				redsquirrel::Log(redsquirrel::LogLevel::Error, std::string("A frame stopped: ") + problem.what());
+			recoverFrame();
+		}
+		catch (...)
+		{
+			if (app.MarkPageFailed("unknown error"))
+				redsquirrel::Log(redsquirrel::LogLevel::Error, "A frame stopped: unknown error");
+			recoverFrame();
 		}
 		if (app.GearRecording())
 		{

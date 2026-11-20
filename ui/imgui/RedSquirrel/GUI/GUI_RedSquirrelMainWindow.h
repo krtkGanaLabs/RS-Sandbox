@@ -65,6 +65,16 @@ namespace redsquirrel
 		std::optional<std::filesystem::path> GearAfterFrame(const std::vector<GearItem>& items) { return gearRecord.AfterFrame(items); }
 		void DrawMenuContents();      // items for a "RedSquirrel" menu, inside the caller's BeginMenu
 		bool WantQuit() const { return quitRequested; }
+		// A frame threw while this page was in front: the page is replaced by an error card until the person leaves it.
+		// Returns true the first time for that page (the caller logs once).
+		bool MarkPageFailed(const std::string& text)
+		{
+			const std::string place = CurrentPlace();
+			const bool firstTime = (place != failedPlace);
+			failedPlace = place;
+			failedText = text;
+			return firstTime;
+		}
 		// The tour (RedSquirrelApp --tour): the scenes it shows, one after another, and what each one opens.
 		// GUI_RedSquirrelTour.cpp. A scene that has nothing to show (no recent page, no branch) shows its place empty.
 		static const std::vector<std::string>& TourScenes();
@@ -98,6 +108,9 @@ namespace redsquirrel
 		void DrawActivityDrawer();
 		void DrawActivityBadge(float railWidth, float room);   // the squirrel face above Settings in the rail
 		bool activityOpen = false;
+		std::string failedPlace;   // the page whose drawing threw, until the person switches page
+		std::string failedText;
+		void DrawPageErrorCard();
 		unsigned int dockspace = 0;   // the standalone dockspace, for pages whose host panel is not docked yet
 		GUI_RedSquirrelTestsPlace testsPlace;   // the Tests place (frontPanel 6)
 		GUI_RedSquirrelGitPlace gitPlace;       // the Git place (frontPanel 7)

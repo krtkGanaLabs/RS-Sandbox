@@ -1478,7 +1478,18 @@ namespace redsquirrel
 #endif
 		guideMe.SetRepository(navigator.RepositoryId());
 		{ const SlowScope slow("frame guide me tick"); guideMe.Frame(theme->Current()); }   // the app events of the last frame tick the open route; the target control is outlined while it draws
-		{ const SlowScope slow("frame windows"); DrawWindows(); }
+		if (!failedPlace.empty() && failedPlace != CurrentPlace())
+			failedPlace.clear();
+		if (!failedPlace.empty())
+		{
+			const SlowScope slow("frame page error");
+			DrawPageErrorCard();
+		}
+		else
+		{
+			const SlowScope slow("frame windows");
+			DrawWindows();
+		}
 		windowsDrawn = true;
 		{
 			const SlowScope slow("frame activity");
@@ -1510,6 +1521,27 @@ namespace redsquirrel
 			places.push_back(window->DockId);
 		}
 #endif
+	}
+
+	void GUI_RedSquirrelMainWindow::DrawPageErrorCard()
+	{
+		const RedSquirrelTheme& current = theme->Current();
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(viewport->WorkPos);
+		ImGui::SetNextWindowSize(viewport->WorkSize);
+		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToVec4(current.Get(Token::Surface0)));
+		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBringToFrontOnFocus;
+		if (ImGui::Begin("###RedSquirrel/PageError", nullptr, flags))
+		{
+			ImGui::Dummy(ImVec2(0.0f, 24.0f));
+			ImGui::Indent(24.0f);
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(current.Get(Token::Error)));
+			ImGui::TextWrapped("This page stopped: %s. Switch page to retry.", failedText.c_str());
+			ImGui::PopStyleColor();
+			ImGui::Unindent(24.0f);
+		}
+		ImGui::End();
+		ImGui::PopStyleColor();
 	}
 
 	void GUI_RedSquirrelMainWindow::OpenKey(const std::string& key)
