@@ -17,5 +17,6 @@ expect text "big-folder"
 timeout 600
 wait ready index
 timeout 60
+click "Code"
 expect text "Other files"
 screenshot "01-big-folder"
