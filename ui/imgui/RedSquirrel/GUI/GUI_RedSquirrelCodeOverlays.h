@@ -3,6 +3,8 @@
 #include <filesystem>
 #include <functional>
 #include <future>
+#include <memory>
+#include <mutex>
 #include <map>
 #include <memory>
 #include <optional>
@@ -93,11 +95,17 @@ namespace redsquirrel
 			std::vector<StaticFinding> findings;
 			std::filesystem::file_time_type written{};
 		};
+		struct CheckedSlot
+		{
+			std::mutex mutex;
+			bool ready = false;
+			CheckedFile value;   // set by the task, taken by TakeChecked
+		};
 		struct Pending
 		{
 			std::string key;
 			std::string relPath;
-			std::future<CheckedFile> result;
+			std::shared_ptr<CheckedSlot> result;
 		};
 		std::string Key(const std::string& relPath) const { return (root.generic_string() + "|" + relPath); }
 		bool SameRoot(const std::string& folder) const;

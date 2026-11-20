@@ -11,6 +11,7 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelRules.h"
+#include "RedSquirrelTaskHub.h"
 #include "RedSquirrelUserData.h"
 
 namespace redsquirrel
@@ -86,9 +87,15 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelCodeOverlays::TakeChecked()
 	{
-		if (!checking || checking->result.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+		if (!checking)
 			return;
-		CheckedFile checked = checking->result.get();
+		CheckedFile checked;
+		{
+			std::lock_guard<std::mutex> lock(checking->result->mutex);
+			if (!checking->result->ready)
+				return;
+			checked = std::move(checking->result->value);
+		}
 		const std::string key = checking->key;
 		const bool sameFolder = (key == Key(checking->relPath));   // a repository switched meanwhile drops the answer
 		checking.reset();
@@ -199,8 +206,13 @@ namespace redsquirrel
 		checkMessages.erase(key);
 		// Everything that touches the disk runs on the worker, so the click never stops the frame: the size and time of the
 		// file, the merged rules (built-in, team, personal, at the Team level) and the file itself. The rail says "checking..." meanwhile.
-		checking = Pending{ key, relPath, std::async(std::launch::async, [file, relPath, projectRoot]
+		const auto slot = std::make_shared<CheckedSlot>();
+		SubmitOptions options;
+		options.key = "overlays.check:" + key;
+		TaskHub::Instance().Submit("Check file", TaskKind::Checks, [slot, file, relPath, projectRoot](TaskContext&)
 		{
+			const auto check = [&]
+			{
 			CheckedFile checked;
 			std::error_code error;
 			const std::uintmax_t size = std::filesystem::file_size(file, error);
@@ -221,7 +233,13 @@ namespace redsquirrel
 			text << in.rdbuf();
 			checked.findings = CheckSource(relPath, text.str(), rules.ChecksUpTo(1), &rules);
 			return checked;
-		}) };
+			};
+			CheckedFile outcome = check();
+			std::lock_guard<std::mutex> lock(slot->mutex);
+			slot->value = std::move(outcome);
+			slot->ready = true;
+		}, options);
+		checking = Pending{ key, relPath, slot };
 		return {};
 	}
 
