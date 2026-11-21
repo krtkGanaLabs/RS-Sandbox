@@ -458,7 +458,7 @@ namespace redsquirrel
 			}
 			FlowGraph outer(MergeNodes());
 			outer.name = title;
-			FlowNode* call = outer.Add("NodeSubflow", "Run chain: Merge agent branch");
+			FlowNode* call = outer.Add("NodeSubflow", "Run playbook: Merge agent branch");
 			call->Property("flow")->value = "Merge agent branch";
 			call->Property("inputs")->value = "agent_branch";
 			call->Property("outputs")->value = "merge_status\nmerge_branch\nmerge_tip\nmerge_reason\nend_reason";
