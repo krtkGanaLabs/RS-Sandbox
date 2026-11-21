@@ -756,6 +756,20 @@ namespace redsquirrel
 					activityOpen = !activityOpen;
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip(failing ? "%s\nThe log has the details. Click for Activity." : "Activity: what runs in the background. Click to open.", lastFailure.c_str());
+				{
+					// A slot of steady width for the chip: room for the widest usual text, and never narrower than it has
+					// been. The chip keeps its left edge, so while the index counts up nothing in the top bar moves.
+					static float widestSlot = 0.0f;
+					const float chipWidth = ImGui::GetItemRectSize().x;
+					const float chrome = chipWidth - ImGui::CalcTextSize(chip.c_str()).x;   // the padding (and dot) around the words
+					const float usual = ImGui::CalcTextSize(ICON_FA_SIGNAL "  99999 files  \xC2\xB7  999999 symbols").x + chrome;
+					widestSlot = (std::max)(widestSlot, (std::max)(usual, chipWidth));
+					if (widestSlot - chipWidth >= 1.0f)
+					{
+						ImGui::SameLine(0.0f, 0.0f);
+						ImGui::Dummy(ImVec2(widestSlot - chipWidth, 0.0f));
+					}
+				}
 			}
 			divider();
 			ImGui::SetCursorPosY(frameY);
