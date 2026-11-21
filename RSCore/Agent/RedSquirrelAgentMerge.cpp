@@ -974,10 +974,11 @@ namespace redsquirrel
 		const std::string agentNow = Rev(repo, "refs/heads/" + request.agentBranch);
 		if (secondParent.empty() || secondParent != agentNow || (!request.agentTip.empty() && agentNow != request.agentTip))
 			return refuse("The agent branch changed after the merge was prepared. Run the merge again.");
-		// 3. The person's working copy is clean, untracked files included.
+		// 3. The person's tracked files are clean. Untracked files do not block the move: a fast-forward never touches them, and when
+		// the merge would overwrite one, git itself refuses and the refusal below says so.
 		if (checkedOut)
 		{
-			const AgentGitRun status = AgentGit(repo, { "--no-optional-locks", "status", "--porcelain" });
+			const AgentGitRun status = AgentGit(repo, { "--no-optional-locks", "status", "--porcelain", "--untracked-files=no" });
 			if (!status.ok || !status.output.empty())
 				return refuse("Your working copy has changes. Commit or stash them, then confirm again.");
 		}

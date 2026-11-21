@@ -394,19 +394,29 @@ TEST_F(AgentMergeTest, TheSameChangeOnBothSidesMergesCleanlyAndDeletedVersusModi
 
 // ---- the Confirm card's checks -------------------------------------------------------------------------------------------------
 
-TEST_F(AgentMergeTest, ADirtyWorkingCopyRefusesTheMoveUntrackedFilesCountAndAConfirmAfterCleaningWorks)
+TEST_F(AgentMergeTest, UntrackedFilesDoNotBlockTheMove)
+{
+	const Prepared prepared = CleanMergeReady();
+	Write(repo, "notes-untracked.txt", "scratch\n");   // untracked only
+	const AgentMoveResult moved = AgentMoveBranch(MoveOf(prepared.context, prepared.check, prepared.mergeTip));
+	EXPECT_TRUE(moved.moved) << moved.refusal;
+	EXPECT_EQ(Tip("main"), prepared.mergeTip);
+	EXPECT_TRUE(std::filesystem::exists(repo / "notes-untracked.txt"));   // still there, not touched
+}
+
+TEST_F(AgentMergeTest, ATrackedChangeRefusesTheMoveAndAConfirmAfterCleaningWorks)
 {
 	const Prepared prepared = CleanMergeReady();
 	const std::string personTip = Tip("main");
-	Write(repo, "notes-dirty.txt", "scratch\n");   // untracked
+	Write(repo, "README.txt", "start\nchanged by the person\n");   // a tracked file, not committed
 	const AgentMoveResult refused = AgentMoveBranch(MoveOf(prepared.context, prepared.check, prepared.mergeTip));
 	EXPECT_FALSE(refused.moved);
 	EXPECT_EQ(refused.refusal.rfind("Your working copy has changes", 0), 0u) << refused.refusal;
 	EXPECT_NE(refused.refusal.find("Commit or stash them, then confirm again."), std::string::npos);
 	EXPECT_EQ(AgentMoveFirstSentence(refused.refusal), "Your working copy has changes");
 	EXPECT_EQ(Tip("main"), personTip);
-	EXPECT_TRUE(std::filesystem::exists(repo / "notes-dirty.txt"));   // not touched
-	std::filesystem::remove(repo / "notes-dirty.txt");
+	EXPECT_NE(Git(repo, { "status", "--porcelain" }).find("README.txt"), std::string::npos);   // the change is still there
+	Git(repo, { "checkout", "--", "README.txt" });
 	const AgentMoveResult moved = AgentMoveBranch(MoveOf(prepared.context, prepared.check, prepared.mergeTip));
 	EXPECT_TRUE(moved.moved) << moved.refusal;
 	EXPECT_EQ(Tip("main"), prepared.mergeTip);
@@ -649,7 +659,7 @@ TEST_F(AgentMergeFlowTest, ARefusedClickIsARowTheCardStaysAndAnUnresolvableConfl
 		AgentJobRecord record = NewJob();
 		for (const AgentTaskStep& step : AgentStubSteps(1))
 			ASSERT_TRUE(AgentMakeCommit(record, step.commit).ok);
-		const FlowRun flow = Run(record, 1, [this] { Write(repo, "notes-dirty.txt", "x\n"); });
+		const FlowRun flow = Run(record, 1, [this] { Write(repo, "README.txt", "start\nchanged\n"); });
 		EXPECT_EQ(flow.confirmsAsked, 2);
 		EXPECT_EQ(flow.info.confirm, "declined");   // the dirty file stays, so the second ask is refused as well and the test declines
 		int refusedRows = 0;
@@ -657,7 +667,6 @@ TEST_F(AgentMergeFlowTest, ARefusedClickIsARowTheCardStaysAndAnUnresolvableConfl
 			refusedRows += (row.step == "Confirm move" && row.outcome == "refused") ? 1 : 0;
 		EXPECT_GE(refusedRows, 1);
 		EXPECT_EQ(flow.info.refusedReason, "Your working copy has changes");
-		std::filesystem::remove(repo / "notes-dirty.txt");
 	}
 	std::filesystem::remove_all(folder);
 	SetUp();

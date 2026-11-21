@@ -41,7 +41,7 @@ namespace redsquirrel
 
 	// The scripted jobs, on the repository the agent branch page works on. Both run on the Background lane.
 	JobsStartResult JobsStartStubTask(const std::string& repositoryName, const std::string& branch, const JobsStubTask& options);
-	// do "agent.stub_dirty": writes (make) or deletes notes-dirty.txt, an untracked file, in the person's repository. Focus fixture only; returns "" or why not.
+	// do "agent.stub_dirty": appends a line to a tracked file (make) or restores it (clean) in the person's repository, so the working copy has a tracked change (untracked files do not block Confirm move). Focus fixture only; returns "" or why not.
 	std::string JobsStubDirty(bool make);
 	JobsStartResult JobsStartStubReview(const std::string& repositoryName, const std::string& branch, const std::string& name);
 	// Phase 3 step 3, do "agent.stub_tools" / "agent.stub_tools_review": a scripted job whose planned steps make tool calls through the one registry and its sandbox

@@ -173,7 +173,7 @@ namespace redsquirrel
 	};
 	// Re-checks at click time, in this order, the first that fails refuses: (1) the target is still checked out (or not) as when the card was made
 	// and the merge tip descends from its current tip; (2) the merge commit's second parent is still the agent branch's tip; (3) the person's
-	// working copy is clean, untracked files included; then (4) "merge --ff-only" in the person's folder (or update-ref with the old tip as the
+	// tracked files are clean (untracked files do not block); then (4) "merge --ff-only" in the person's folder (or update-ref with the old tip as the
 	// guard when the branch is not checked out). Never push, fetch, reset, rebase, stash or checkout.
 	AgentMoveResult AgentMoveBranch(const AgentMoveRequest& request);
 	std::string AgentMoveFirstSentence(const std::string& refusal);   // "Your working copy has changes. Commit ..." -> "Your working copy has changes"

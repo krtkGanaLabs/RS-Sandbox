@@ -2109,18 +2109,22 @@ namespace redsquirrel
 			return "Open a repository first";
 		if (!IsFocusFixture(repoRoot))
 			return "agent.stub_dirty works only in the focus fixture repository (folder focus-demo)";
-		std::error_code error;
-		const std::filesystem::path file = repoRoot / "notes-dirty.txt";
+		// A change to a tracked file (the first one git lists): untracked files no longer block Confirm move, so only a tracked change
+		// makes the working copy "dirty" for the click walk. mode=clean puts the file back as committed.
+		const AgentGitRun listed = AgentGit(repoRoot, { "ls-files" });
+		const std::string trackedFile = listed.output.substr(0, listed.output.find_first_of("\r\n"));
+		if (!listed.ok || trackedFile.empty())
+			return "the repository has no tracked file to change";
 		if (make)
 		{
-			std::ofstream out(file, std::ios::binary | std::ios::trunc);
+			std::ofstream out(repoRoot / trackedFile, std::ios::binary | std::ios::app);
 			if (!out)
-				return "notes-dirty.txt could not be written";
-			out << "scratch notes that are not committed\n";
+				return trackedFile + " could not be written";
+			out << "\nscratch edit that is not committed\n";
+			return std::string();
 		}
-		else
-			std::filesystem::remove(file, error);
-		return std::string();
+		const AgentGitRun restored = AgentGit(repoRoot, { "checkout", "--", trackedFile });
+		return (restored.ok ? std::string() : restored.Text());
 	}
 
 	// ---- starting ---------------------------------------------------------------------------------------------------------------------

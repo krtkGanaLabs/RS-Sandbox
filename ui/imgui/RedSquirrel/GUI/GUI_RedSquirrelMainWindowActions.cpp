@@ -960,8 +960,8 @@ namespace redsquirrel
 				JobsOpen(started.id);
 				return done("A Task job started; it will end at a merge conflict");
 			} });
-		hub.Register({ "agent.stub_dirty", "Make or clean an untracked file", "mode=make writes the untracked file notes-dirty.txt into your checked-out repository, mode=clean deletes it "
-			"again. Nothing else is touched. Only in the focus fixture repository (folder focus-demo); refused elsewhere.",
+		hub.Register({ "agent.stub_dirty", "Make or clean a tracked change", "mode=make appends a line to a tracked file of your checked-out repository (so the working copy has a change), "
+			"mode=clean restores that file with git checkout. Nothing else is touched. Only in the focus fixture repository (folder focus-demo); refused elsewhere.",
 			{ argument("mode", "text", true) }, UiActionClass::Change, {},
 			[done, no](const Json& arguments)
 			{
