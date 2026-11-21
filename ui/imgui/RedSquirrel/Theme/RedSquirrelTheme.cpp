@@ -325,13 +325,21 @@ namespace redsquirrel
 		metric("motion_slow", theme.metrics.motionSlow);
 		if (const auto found = overrides.values.find("reduce_motion"); found != overrides.values.end())
 			theme.metrics.reduceMotion = (found->second == "true" || found->second == "1");
+		// motion = off: the same switch under a plainer name (the test runs set it). It only ever switches motion off.
+		if (const auto found = overrides.values.find("motion"); found != overrides.values.end())
+		{
+			if (found->second == "off")
+				theme.metrics.reduceMotion = true;
+			else if (found->second != "on")
+				Report(problems, "ui.toml: motion is on or off, not " + found->second);
+		}
 
 		for (const auto& [key, value] : overrides.values)
 		{
 			const bool knownColor = std::find(TokenNames.begin(), TokenNames.end(), key) != TokenNames.end();
 			const bool knownMetric = key == "radius_small" || key == "radius_medium" || key == "radius_large"
 				|| key == "font_body" || key == "font_display" || key == "font_title" || key == "font_section" || key == "font_caption" || key == "font_code"
-				|| key == "pulse_seconds" || key == "reduce_motion" || key == "motion_fast" || key == "motion_slow" || key == "look"
+				|| key == "pulse_seconds" || key == "reduce_motion" || key == "motion_fast" || key == "motion_slow" || key == "look" || key == "motion"
 				|| key == "show_mascot" || key == "follow_host_accent";
 			if (!knownColor && !knownMetric)
 				Report(problems, "ui.toml: unknown key " + key);

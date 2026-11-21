@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "GUI_RedSquirrelMotion.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "RedSquirrelChartMath.h"
@@ -119,6 +120,7 @@ namespace redsquirrel
 			const float slot = width / static_cast<float>(values.size());
 			const float barWidth = (std::min)(slot * 0.66f, theme.metrics.Scaled(76.0f));
 			const bool windowHovered = ImGui::IsWindowHovered();
+			const float grown = motion::Appear(theme, ImGui::GetID("##weekBarsGrow"), theme.metrics.motionSlow * 1.5f);   // the bars rise once
 			drawList->AddLine(ImVec2(origin.x, plotBottom), ImVec2(origin.x + width, plotBottom), ToU32(theme.Get(Token::Border)));
 			for (std::size_t index = 0; index < values.size(); ++index)
 			{
@@ -132,7 +134,7 @@ namespace redsquirrel
 						ToU32(theme.Get(Token::Surface2)), 2.0f);
 				else
 				{
-					const float barHeight = (std::max)(theme.metrics.Scaled(4.0f), (plotBottom - plotTop) * chart::Share(count, axisTop));
+					const float barHeight = (std::max)(theme.metrics.Scaled(4.0f), (plotBottom - plotTop) * chart::Share(count, axisTop) * grown);
 					const Rgba colour = chart::Heat(0.34f + 0.66f * chart::HeatAmount(count, most));
 					drawList->AddRectFilled(ImVec2(centre - barWidth * 0.5f, plotBottom - barHeight), ImVec2(centre + barWidth * 0.5f, plotBottom),
 						ToU32(hovered ? Mix(colour, theme.Get(Token::Text), 0.18f) : colour), theme.metrics.Scaled(4.0f), ImDrawFlags_RoundCornersTop);
@@ -194,8 +196,9 @@ namespace redsquirrel
 				return ImVec2(plotMin.x + (plotMax.x - plotMin.x) * std::clamp(bubble.x / static_cast<float>(axisX), 0.0f, 1.0f),
 					plotMax.y - (plotMax.y - plotMin.y) * std::clamp(bubble.y / static_cast<float>(axisY), 0.0f, 1.0f));
 			};
-			const float firstRadius = theme.metrics.Scaled(7.0f);
-			const float restRadius = theme.metrics.Scaled(4.5f);
+			const float grown = 0.4f + 0.6f * motion::Appear(theme, ImGui::GetID("##bubblesGrow"), theme.metrics.motionSlow * 1.5f);   // the dots swell once
+			const float firstRadius = theme.metrics.Scaled(7.0f) * grown;
+			const float restRadius = theme.metrics.Scaled(4.5f) * grown;
 			const ImVec2 mouse = ImGui::GetMousePos();
 			const bool windowHovered = ImGui::IsWindowHovered();
 			int hovered = -1;

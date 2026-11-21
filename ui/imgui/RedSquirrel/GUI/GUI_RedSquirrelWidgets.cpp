@@ -402,7 +402,7 @@ namespace redsquirrel
 		{
 			static int frame = -1;
 			static StockMotion motion{ 0.0f, 0.0f };
-			if (!theme.Crisp() || theme.metrics.motionFast <= 0.0f)
+			if (!theme.Crisp() || theme.metrics.motionFast <= 0.0f || theme.metrics.reduceMotion)
 				return StockMotion{};
 			const ImGuiContext& context = *GImGui;
 			if (frame != context.FrameCount)   // several scopes open in a frame: step once

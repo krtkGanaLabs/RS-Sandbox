@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelMotion.h"
 #include "GUI_RedSquirrelGuideMe.h"
 #include "GUI_RedSquirrelIcons.h"
 
@@ -109,6 +110,18 @@ namespace redsquirrel
 		ImGui::SetCursorScreenPos(ImVec2(origin.x, (std::max)(ImGui::GetCursorScreenPos().y, origin.y + badge) + metrics.Space(5)));
 	}
 
+	namespace
+	{
+		// The veil each open card still has to draw over itself when it ends: the card's own colour, thinner every
+		// frame, so its content arrives instead of popping in. 0: nothing to draw. One entry per BeginSectionCard.
+		struct CardVeil
+		{
+			ImU32 colour = 0;
+			float rounding = 0.0f;
+		};
+		std::vector<CardVeil> cardVeils;
+	}
+
 	bool BeginSectionCard(const RedSquirrelTheme& theme, const char* id, const char* title, const std::vector<HeaderChip>& chips,
 		const char* icon)
 	{
@@ -123,6 +136,13 @@ namespace redsquirrel
 			ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
 		ImGui::PopStyleVar(3);
 		ImGui::PopStyleColor(2);
+		{
+			// Pushed whether the card is open or not: EndSectionCard always follows.
+			const float shown = motion::Appear(theme, ImGui::GetCurrentContext()->CurrentWindow->ID, metrics.motionSlow, true);
+			Rgba veil = theme.Get(Token::Surface1);
+			veil.alpha = 1.0f - shown;
+			cardVeils.push_back(CardVeil{ shown < 1.0f ? ToU32(veil) : 0, metrics.Scaled(metrics.radiusLarge) });
+		}
 		if (!open)
 			return false;
 		const float header = metrics.Scaled(HeaderHeight);
@@ -173,6 +193,20 @@ namespace redsquirrel
 		// An empty body leaves the cursor moved by SetCursorPos without an item: Dear ImGui reports that as an error.
 		if (ImGui::GetCurrentContext()->CurrentWindow->DC.IsSetPos)
 			ImGui::Dummy(ImVec2(0.0f, 0.0f));
+		if (!cardVeils.empty())
+		{
+			const CardVeil veil = cardVeils.back();
+			cardVeils.pop_back();
+			if (veil.colour != 0)
+			{
+				// Last on the card's own list, so over its content; drawing only, nothing under it is blocked.
+				const ImGuiWindow* card = ImGui::GetCurrentContext()->CurrentWindow;
+				const ImVec2 max(card->Pos.x + card->Size.x, card->Pos.y + card->Size.y);
+				card->DrawList->PushClipRect(card->Pos, max, false);
+				card->DrawList->AddRectFilled(card->Pos, max, veil.colour, veil.rounding);
+				card->DrawList->PopClipRect();
+			}
+		}
 		ImGui::EndChild();
 	}
 

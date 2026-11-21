@@ -224,6 +224,7 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelMascot.cpp
     RedSquirrel/GUI/GUI_RedSquirrelSquirrel.cpp
     RedSquirrel/GUI/GUI_RedSquirrelCharts.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelMotion.cpp
     RedSquirrel/GUI/GUI_RedSquirrelReviewCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelChangeSetCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelStoryCards.cpp
