@@ -6,9 +6,11 @@
 #include <map>
 
 #include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelCharts.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "imgui.h"
+#include "RedSquirrelChartMath.h"
 
 // The Atlas pages as dashboards: the overview's numbers, module map, entry points, hotspots and recent changes, and a
 // module's numbers, how it connects and its main classes. Drawn from the page the core read; nothing asked again.
@@ -116,6 +118,10 @@ namespace redsquirrel
 			Token tone = Token::Text;
 			std::string note;              // muted, under the number
 			const std::vector<int>* spark = nullptr;
+			// The crisp look's small graphic between the number and the note: a bar in parts, or thin bars.
+			std::vector<int> split;
+			std::vector<Rgba> splitColours;
+			std::vector<int> bars;
 		};
 
 		// A row of number tiles as wide as the page: the label small on top, the number large under it.
@@ -127,7 +133,12 @@ namespace redsquirrel
 			const float tileWidth = (std::max)(1.0f, (width - gap * static_cast<float>(tiles.size() - 1)) / static_cast<float>(tiles.size()));
 			const float numberSize = RoleSize(theme, TextRole::Display);
 			const float pad = theme.metrics.Scaled(14.0f);
-			const float tileHeight = pad * 2.0f + ImGui::GetTextLineHeight() + numberSize + theme.metrics.Scaled(22.0f);
+			// Room for the graphics, in every tile of the row when one has any, so the notes stay on one line.
+			bool graphics = false;
+			for (const StatTile& tile : tiles)
+				graphics = graphics || (theme.Crisp() && (!tile.split.empty() || !tile.bars.empty()));
+			const float extra = graphics ? theme.metrics.Scaled(14.0f) : 0.0f;
+			const float tileHeight = pad * 2.0f + ImGui::GetTextLineHeight() + numberSize + theme.metrics.Scaled(22.0f) + extra;
 			const float rounding = theme.metrics.Scaled(theme.metrics.radiusMedium);
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			for (std::size_t index = 0; index < tiles.size(); ++index)
@@ -150,10 +161,21 @@ namespace redsquirrel
 				number.bold = true;
 				DrawFittedText(drawList, ImVec2(min.x + pad, numberTop), ImVec2(right, numberTop + numberSize + 2.0f), tile.value, ToU32(theme.Get(tile.tone)), number);
 				const float below = numberTop + numberSize + theme.metrics.Scaled(6.0f);
-				if (tile.spark != nullptr && tile.spark->size() >= 2)
+				if (tile.spark != nullptr && tile.spark->size() >= 2 && theme.Crisp())
+					AreaSparkline(drawList, theme, ImVec2(min.x + pad, below), ImVec2((std::max)(min.x + pad, right), below + theme.metrics.Scaled(14.0f) + extra), *tile.spark);
+				else if (tile.spark != nullptr && tile.spark->size() >= 2)
 					Sparkline(drawList, theme, ImVec2(min.x + pad, below), ImVec2((std::max)(min.x + pad, right), below + theme.metrics.Scaled(14.0f)), *tile.spark);
-				else if (!tile.note.empty())
-					DrawFittedText(drawList, ImVec2(min.x + pad, below), ImVec2(right, max.y - 2.0f), tile.note, ToU32(theme.Get(Token::TextMuted)));
+				else
+				{
+					if (extra > 0.0f && !tile.split.empty())
+						SplitBar(drawList, ImVec2(min.x + pad, below + theme.metrics.Scaled(2.0f)), ImVec2((std::max)(min.x + pad, right), below + theme.metrics.Scaled(8.0f)),
+							tile.split, tile.splitColours);
+					else if (extra > 0.0f && !tile.bars.empty())
+						MiniBars(drawList, theme, ImVec2(min.x + pad, below - theme.metrics.Scaled(2.0f)), ImVec2((std::max)(min.x + pad, right), below + theme.metrics.Scaled(10.0f)),
+							tile.bars);
+					if (!tile.note.empty())
+						DrawFittedText(drawList, ImVec2(min.x + pad, below + extra), ImVec2(right, max.y - 2.0f), tile.note, ToU32(theme.Get(Token::TextMuted)));
+				}
 				ImGui::Dummy(ImVec2(tileWidth, tileHeight));
 			}
 		}
@@ -250,6 +272,46 @@ namespace redsquirrel
 				page.history.capped ? "more than were read" : "", &page.history.weekly });
 		else
 			tiles.push_back({ "Changed, 30 days", "-", Token::TextMuted, "no git history" });
+		if (theme.Crisp())
+		{
+			// What the numbers are made of: the kinds of file, the parts that hold the most classes, the parts by role.
+			const std::vector<Rgba> partColours = { theme.Get(Token::Info), chart::Heat(0.66f), theme.Get(Token::Warning),
+				Mix(theme.Get(Token::Surface2), theme.Get(Token::Text), 0.30f), Mix(theme.Get(Token::Surface2), theme.Get(Token::Text), 0.14f) };
+			for (const auto& [kind, files] : page.languageMix)
+				tiles[0].split.push_back(files);
+			tiles[0].splitColours = partColours;
+			std::vector<int> classes;
+			std::map<std::string, int> roles;
+			for (const AtlasModuleTile& tile : page.moduleMap)
+			{
+				if (tile.classes > 0)
+					classes.push_back(tile.classes);
+				++roles[tile.role.empty() ? std::string("other") : tile.role];
+			}
+			std::sort(classes.begin(), classes.end(), [](int first, int second) { return (first > second); });
+			classes.resize((std::min)(classes.size(), static_cast<std::size_t>(8)));
+			if (classes.size() >= 2)
+			{
+				tiles[1].bars = classes;
+				tiles[1].note = "the parts with the most";
+			}
+			std::string roleNote;
+			for (const char* role : { "library", "program", "tooling", "tests", "other" })
+			{
+				const auto found = roles.find(role);
+				if (found == roles.end())
+					continue;
+				tiles[2].split.push_back(found->second);
+				roleNote += (roleNote.empty() ? "" : kDot) + std::string(role) + " " + std::to_string(found->second);
+			}
+			if (tiles[2].split.size() >= 2)
+			{
+				tiles[2].splitColours = partColours;
+				tiles[2].note = roleNote;
+			}
+			else
+				tiles[2].split.clear();
+		}
 		ImGui::Spacing();
 		StatTiles(theme, tiles, width);
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
@@ -265,6 +327,17 @@ namespace redsquirrel
 			DrawModuleMap(theme, page, theme.metrics.Scaled(twoColumns ? 420.0f : 300.0f));
 		}
 		EndSizedCard();
+		if (theme.Crisp() && page.history.weekly.size() >= 2)
+		{
+			// The weekly counts the "Changed" tile shows as a line, as bars with their numbers. A fixed height: nothing
+			// under it moves while the mouse is over a week.
+			ImGui::Dummy(ImVec2(0.0f, gap - ImGui::GetStyle().ItemSpacing.y));
+			if (BeginSizedCard(theme, "##changeTimeline", "Change timeline", leftWidth, "commits per week"))
+			{
+				WeekBars(theme, page.history.weekly, theme.metrics.Scaled(150.0f));
+			}
+			EndSizedCard();
+		}
 		ImGui::EndGroup();
 		if (twoColumns)
 			ImGui::SameLine(0.0f, gap);
@@ -409,8 +482,12 @@ namespace redsquirrel
 			// Tinted by how often it changed lately: the hottest part in the accent, quiet ones in the surface.
 			const float heat = tile == nullptr ? 0.0f : std::sqrt(static_cast<float>(tile->changes) / static_cast<float>(mostChanges));
 			const Rgba surface = theme.Get(hovered ? Token::Surface2 : Token::Surface0);
-			drawList->AddRectFilled(min, max, ToU32(Mix(surface, theme.Get(Token::Accent), heat * 0.28f)), rounding);
-			drawList->AddRect(min, max, ToU32(Mix(theme.Get(Token::Border), theme.Get(Token::Accent), heat * 0.55f)), rounding, 0,
+			// Crisp: the charts' own scale (slate to amber) instead of the accent, the same colours as the timeline and
+			// the hotspot plot. Copper stays for what can be pressed.
+			const Rgba hot = theme.Crisp() ? chart::Heat(heat) : theme.Get(Token::Accent);
+			const float tint = theme.Crisp() ? (heat > 0.0f ? 0.22f + heat * 0.40f : 0.0f) : heat * 0.28f;
+			drawList->AddRectFilled(min, max, ToU32(Mix(surface, hot, tint)), rounding);
+			drawList->AddRect(min, max, ToU32(Mix(theme.Get(Token::Border), hot, heat * 0.55f)), rounding, 0,
 				hovered ? theme.metrics.Scaled(1.5f) : 1.0f);
 			// What fits the tile: the name and its numbers when there is room, the name alone (cut, or on two lines) when
 			// small, nothing when tiny (the tooltip has it all). Never outside the tile.
@@ -481,6 +558,35 @@ namespace redsquirrel
 		{
 			TextDisabledWrapped(page.history.commits == 0 ? "No git history here, so nothing to weigh." : "No file changed often lately.");
 			return;
+		}
+		if (theme.Crisp() && page.history.hotLines.size() == page.history.hotFiles.size())
+		{
+			// Size against change: a large file that changes often sits top right. The ranked list under it stays, with
+			// its links.
+			std::vector<Bubble> bubbles;
+			std::vector<std::string> paths;
+			for (std::size_t index = 0; index < page.history.hotFiles.size() && bubbles.size() < 40; ++index)
+			{
+				const std::string& path = page.history.hotFiles[index].first;
+				if (path.find('.') == std::string::npos)
+					continue;
+				const int changes = page.history.hotFiles[index].second;
+				const int lines = page.history.hotLines[index];
+				Bubble bubble;
+				bubble.x = static_cast<float>(lines);
+				bubble.y = static_cast<float>(changes);
+				bubble.label = path.substr(path.find_last_of('/') == std::string::npos ? 0 : path.find_last_of('/') + 1);
+				bubble.detail = std::to_string(changes) + (changes == 1 ? " commit" : " commits") + kDot + Grouped(lines) + " lines";
+				bubbles.push_back(bubble);
+				paths.push_back(path);
+			}
+			if (bubbles.size() >= 2)
+			{
+				const int picked = BubblePlot(theme, bubbles, "lines", "commits, 8 weeks", theme.metrics.Scaled(170.0f));
+				if (picked >= 0)
+					OpenFile(paths[static_cast<std::size_t>(picked)], 0);
+				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+			}
 		}
 		const double top = -ranked.front().first;
 		const float barWidth = (std::max)(1.0f, ImGui::GetContentRegionAvail().x * 0.42f);
