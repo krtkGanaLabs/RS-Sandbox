@@ -1597,6 +1597,27 @@ namespace redsquirrel
 				return no("This build has no stand-in program");
 #endif
 			} });
+		// Test only: the stand-in program copied into the run folder with an Application folder beside it, as APACE has one, so
+		// the Run APACE page offers that folder as the working folder (tests/ui/runapace.rsui).
+		hub.Register({ "test.apace_program_with_workspace", "Use a test APACE program that has a workspace folder", "Test only (a running script): copies the stand-in "
+			"program to fx/apace/_Release in the run folder, makes fx/apace/Application beside it and sets it as the APACE program.", {}, UiActionClass::Change,
+			[this] { return (scriptRunning.load()); },
+			[this, done, no](const Json&)
+			{
+#ifdef REDSQUIRREL_FAKE_APACE
+				std::error_code error;
+				const std::filesystem::path base = std::filesystem::absolute(std::filesystem::path("fx") / "apace", error);
+				std::filesystem::create_directories(base / "_Release", error);
+				std::filesystem::create_directories(base / "Application", error);
+				std::filesystem::copy_file(FromUtf8(REDSQUIRREL_FAKE_APACE), base / "_Release" / "standin.exe", std::filesystem::copy_options::overwrite_existing, error);
+				if (error)
+					return no("The stand-in could not be copied: " + error.message());
+				settings.SetApaceProgram(ToUtf8(base / "_Release" / "standin.exe"));
+				return done("The APACE program is the stand-in with an Application folder beside it");
+#else
+				return no("This build has no stand-in program");
+#endif
+			} });
 		// The local model, for the acceptance walk (tests/ui/localmodel.rsui): a stand-in server in the app, a crash, the model slot, an earlier AnswerEval result.
 		hub.Register({ "model.fake_server", "Use a stand-in model server", "Test hook: a stand-in for llama-server inside the app answers with canned, deterministic, streamed text "
 			"(no socket, nothing leaves the PC). Writes a tiny model file, fills in Program, Model file and Port of Settings > Local model and shows the model pages (Connected).",
@@ -1669,6 +1690,73 @@ namespace redsquirrel
 				const std::string path = Text(arguments, "path");
 				return done(settings.ImportSettings(path.empty() ? GUI_RedSquirrelSettings::DefaultSettingsFile() : FromUtf8(path)));
 			} });
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		// The APACE link. apace.run is what the Run button of the card does: an action of a person (Approve), never of a tool.
+		hub.Register({ "apace.run", "Run a process in APACE", "Start a process in APACE in simulation only, after checking the state of APACE: it answers, the process "
+			"exists, somebody is logged in, the licence is valid, global simulation is on (it is switched on when off) and nothing is on hardware.",
+			{ argument("process", "text", true) }, UiActionClass::Approve, {},
+			[done](const Json& arguments)
+			{
+				const std::string process = Text(arguments, "process");
+				GUI_RedSquirrelApaceLink::Instance().Ask([process](ApaceLinkService& link) { link.RequestRun(process); });
+				return done("Asked APACE to run " + process + "; the card and the APACE page show how it goes");
+			} });
+		// Test only (a running script): the stand-in APACE ("SIMULATOR, not APACE") becomes the APACE program, headless, on the port the
+		// script names, and the link talks to that port. Nothing else can be set this way.
+		hub.Register({ "test.apace_simulator", "Use the APACE simulator", "Test only (a running script): Settings > Run APACE points at the simulator the test build has; "
+			"it runs headless on the given port with the given time per node.", { argument("port", "int", true), argument("node_ms", "int", false) },
+			UiActionClass::Change, [this] { return (scriptRunning.load()); },
+			[this, done, no](const Json& arguments)
+			{
+#ifdef REDSQUIRREL_APACE_SIMULATOR
+				const auto number = [&arguments](const char* name, int fallback)
+				{
+					return (arguments.contains(name) && arguments[name].is_number_integer() ? arguments[name].get<int>() : fallback);
+				};
+				const int port = number("port", 0);
+				if (port < 1024 || port > 65535)
+					return no("port must be 1024 to 65535");
+				const auto set = [](const char* name, const std::string& value)
+				{
+#ifdef _WIN32
+					_putenv_s(name, value.c_str());
+#else
+					setenv(name, value.c_str(), 1);
+#endif
+				};
+				set("APACE_REMOTE_CONTROL_PORT", std::to_string(port));   // the simulator inherits these when Run APACE starts it
+				set("APACE_SIMULATOR_HEADLESS", "1");
+				set("APACE_SIMULATOR_NODE_MS", std::to_string(number("node_ms", 1000)));
+				settings.SetApaceProgram(ToUtf8(FromUtf8(REDSQUIRREL_APACE_SIMULATOR)));
+				RedSquirrelCapabilities::SetSetting("apace_port", std::to_string(port));   // the saved port wins, so it is saved too
+				GUI_RedSquirrelApaceLink::Instance().UsePort(port);
+				return done("The APACE program is the simulator on port " + std::to_string(port));
+#else
+				(void)arguments;
+				return no("This build has no APACE simulator");
+#endif
+			} });
+		// Test only: the Integration tab opens one of the two link sample suites in Link mode ("Link: all pass", "Link: second fails").
+		hub.Register({ "test.apace_link_suite", "Open a link test suite", "Test only (a running script): adds the two sample suites that run APACE processes through the link, "
+			"opens the named one and switches the Integration tab to Link.", { argument("suite", "text", true) }, UiActionClass::Change, [this] { return (scriptRunning.load()); },
+			[this, done, no](const Json& arguments)
+			{
+				ShowPlace(6);
+				testsPlace.SetTab(1);
+				const std::string problem = testsPlace.Editor().UseLinkSuite(Text(arguments, "suite"));
+				return (problem.empty() ? done("Opened " + Text(arguments, "suite") + " in Link mode") : no(problem));
+			} });
+		// Test only: flips what the simulator reports (simulation, login, licence, hardware, newverbs, slow), over its own short connection.
+		hub.Register({ "test.apace_simulator_set", "Set a simulator switch", "Test only (a running script): what the APACE simulator reports.",
+			{ argument("switch", "text", true), argument("value", "int", true) }, UiActionClass::Change, [this] { return (scriptRunning.load()); },
+			[done](const Json& arguments)
+			{
+				const std::string line = "simulator.set " + Text(arguments, "switch") + " " + ((arguments.contains("value") && arguments["value"].is_number_integer() && arguments["value"].get<int>() != 0) ? "1" : "0");
+				const int port = GUI_RedSquirrelApaceLink::Instance().Port();
+				UiBackground::Instance().Post([line, port] { MakeApaceTcpTransport(port)->Exchange(line, std::chrono::seconds(2)); });
+				return done("Sent " + line);
+			} });
+#endif
 		// Test-only actions: enabled only while a --script run drives the app, like test.make_folders, in every build. Outside a script they
 		// are not in the action list and a call is refused with a log line (UiActionHub::RunNow). They commit to the open repository, write
 		// fixtures or empty stores, so a normal session, a tool call or an AI caller must never reach them.

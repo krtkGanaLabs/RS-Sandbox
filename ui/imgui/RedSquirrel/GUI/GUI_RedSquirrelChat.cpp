@@ -24,6 +24,7 @@
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelShare.h"
 #include "GUI_RedSquirrelGreyed.h"
+#include "GUI_RedSquirrelApaceLink.h"
 
 namespace redsquirrel
 {
@@ -1796,6 +1797,10 @@ namespace redsquirrel
 		ImGui::Spacing();
 		if (hasCard)
 			DrawAnswerCard(theme, answer.card, index);
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		if (answer.entry == "apace_run")
+			GUI_RedSquirrelApaceLink::Instance().DrawRunCard(theme, answer.subject, index);
+#endif
 		if (hasCard)
 			DrawAtlasMiniCards(theme, index);
 

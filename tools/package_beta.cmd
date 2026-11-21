@@ -52,7 +52,7 @@ rem their empty states). Only the two programs colleagues run: the app and the c
 set "BUILD=%ROOT%\out\build\x64-release-beta"
 rem Phase I (offline): TestBench is left out, so the zip holds no code that can reach a machine (its ApaceLink speaks TCP
 rem to an APACE host); the MCP server stays at its default OFF. Both come back only with IT approval in Phase II.
-cmake --preset x64-release -B "%BUILD%" -DREDSQUIRREL_DEMO_DATA=OFF -DREDSQUIRREL_WITH_TESTBENCH=OFF -DREDSQUIRREL_WITH_MCP_SERVER=OFF -DREDSQUIRREL_PHASE1=ON || exit /b 1
+cmake --preset x64-release -B "%BUILD%" -DREDSQUIRREL_DEMO_DATA=OFF -DREDSQUIRREL_WITH_TESTBENCH=OFF -DREDSQUIRREL_WITH_MCP_SERVER=OFF -DREDSQUIRREL_WITH_APACE_LINK=OFF -DREDSQUIRREL_PHASE1=ON || exit /b 1
 cmake --build "%BUILD%" --target RedSquirrelApp RedSquirrelCli || exit /b 1
 
 rem Ninja puts each program in its own folder of the build tree; look for them rather than guess the layout.
@@ -70,6 +70,9 @@ mkdir "%STAGE%" || exit /b 1
 mkdir "%STAGE%\docs" || exit /b 1
 copy /y "%APP%" "%STAGE%\" >nul || exit /b 1
 copy /y "%CLI%" "%STAGE%\" >nul || exit /b 1
+rem The APACE link is never part of this package: it is configured OFF above, and its simulator must not be staged.
+findstr /c:"REDSQUIRREL_WITH_APACE_LINK:BOOL=OFF" "%BUILD%\CMakeCache.txt" >nul || (echo The package build has the APACE link on. & exit /b 1)
+if exist "%STAGE%\apace_simulator.exe" (echo apace_simulator.exe must not be in the package. & exit /b 1)
 
 rem DLLs the build put next to either program (none today: the libraries are linked in, but a new dependency would be).
 for %%D in ("%APP%" "%CLI%") do if exist "%%~dpD*.dll" copy /y "%%~dpD*.dll" "%STAGE%\" >nul

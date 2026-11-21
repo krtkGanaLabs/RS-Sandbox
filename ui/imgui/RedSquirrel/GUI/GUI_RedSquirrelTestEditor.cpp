@@ -713,6 +713,204 @@ namespace redsquirrel
 		changedFiles = std::move(files);
 	}
 
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+	namespace
+	{
+		// A property of any node of the test: "Process" on its Call, "Event" and "Timeout" on its WaitEvent.
+		std::string LinkProperty(const IntegrationTest& test, const char* name)
+		{
+			for (const IntegrationNode& node : test.nodes)
+				for (const auto& [key, value] : node.properties)
+					if (key == name)
+						return value;
+			return {};
+		}
+
+		// A test that runs one APACE process through the link and judges it by how it ends.
+		IntegrationTest LinkTest(const std::string& process, bool expectError, const std::string& errorText)
+		{
+			IntegrationTest test;
+			test.name = process + (expectError ? " reports its error" : " reaches Done");
+			test.tags = { "link" };
+			std::vector<std::pair<std::string, std::string>> wait = { { "Event", expectError ? "Error" : "Done" }, { "Timeout", "60 s" } };
+			if (expectError)
+				wait.push_back({ "ErrorText", errorText });
+			test.nodes = { Node("Setup", "APACE ready, simulation on", "", { { "Mode", "Link" } }),
+				Node("Call", "process.run " + process, "", { { "Verb", "process.run" }, { "Process", process } }),
+				Node("WaitEvent", process + " until " + (expectError ? "Error" : "Done") + ", timeout 60 s", "", wait),
+				Node("And", "1 assert"), Assert(expectError ? "error text contains " + errorText : process + ".state == Done"),
+				Node("Teardown", "Reset all") };
+			test.verbs = { "process.run" };
+			return test;
+		}
+
+		IntegrationSuite LinkSuite(const std::string& name, const std::vector<std::string>& processes)
+		{
+			IntegrationSuite suite;
+			suite.name = name;
+			suite.source = "link sample";
+			for (const std::string& process : processes)
+				suite.tests.push_back(LinkTest(process, false, ""));
+			return suite;
+		}
+	}
+
+	std::string GUI_RedSquirrelTestEditor::UseLinkSuite(const std::string& suiteName)
+	{
+		linkSuiteWanted = suiteName;
+		if (!loaded)
+			Load();   // applies it at its end
+		return (ApplyLinkSuite() ? std::string() : "There is no suite called " + suiteName);
+	}
+
+	bool GUI_RedSquirrelTestEditor::ApplyLinkSuite()
+	{
+		const std::vector<IntegrationSuite> samples = { LinkSuite("Link: all pass", { "SuitePassA", "SuitePassB", "SuitePassC" }),
+			LinkSuite("Link: second fails", { "SuitePassA", "SuiteFailB", "SuitePassC" }) };
+		for (const IntegrationSuite& sample : samples)
+			if (std::none_of(suites.begin(), suites.end(), [&sample](const IntegrationSuite& suite) { return suite.name == sample.name; }))
+				suites.push_back(sample);
+		for (std::size_t index = 0; index < suites.size(); ++index)
+			if (suites[index].name == linkSuiteWanted)
+			{
+				suiteIndex = static_cast<int>(index);
+				testIndex = 0;
+				mode = 2;
+				notice.clear();
+				return true;
+			}
+		return false;
+	}
+
+	bool GUI_RedSquirrelTestEditor::TickLink()
+	{
+		GUI_RedSquirrelApaceLink& link = GUI_RedSquirrelApaceLink::Instance();
+		ApaceLinkService& service = link.Service();
+		service.Show();   // keeps the state polled while the run goes
+		if (linkRun.at >= current.tests.size())
+			return true;
+		const double now = ImGui::GetTime();
+		const int suiteAt = current.tests[linkRun.at].first;
+		const int testAt = current.tests[linkRun.at].second;
+		const IntegrationTest& test = suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)];
+		const std::string process = linkRun.process;
+		const auto record = [this, suiteAt, testAt, now](const std::string& text, const char* result, double since, bool timed)
+		{
+			RunStep step;
+			step.suite = suiteAt;
+			step.test = testAt;
+			step.text = text;
+			step.result = result;
+			step.milliseconds = static_cast<int>((now - since) * 1000.0);
+			step.timed = timed;
+			current.steps.push_back(step);
+		};
+		const auto nextTest = [this]
+		{
+			++linkRun.at;
+			linkRun.phase = 0;
+		};
+		const std::shared_ptr<const ApaceLinkSnapshot> snapshot = service.Snapshot();
+		const ApaceProcessRow* row = nullptr;
+		for (const ApaceProcessRow& listed : snapshot->processes)
+			if (listed.name == process)
+				row = &listed;
+
+		if (linkRun.phase == 0)
+		{
+			linkRun.process = LinkProperty(test, "Process");
+			linkRun.phaseStarted = now;
+			if (linkRun.process.empty())
+			{
+				record("No step of this test names an APACE process (property Process)", "fail", now, false);
+				nextTest();
+				return (linkRun.at >= current.tests.size());
+			}
+			linkRun.reportBefore = service.RunReport();
+			link.Ask([wanted = linkRun.process](ApaceLinkService& linkService) { linkService.RequestRun(wanted); });
+			linkRun.phase = 1;
+		}
+		else if (linkRun.phase == 1)
+		{
+			// The checked chain: APACE answers, the process exists, login, licence, simulation, nothing on hardware, start.
+			const std::shared_ptr<const ApaceRunReport> report = service.RunReport();
+			const bool answered = report != linkRun.reportBefore && (report->started || !report->failure.empty());
+			if (!answered)
+			{
+				if (now - linkRun.phaseStarted < 90.0)
+					return false;
+				record("Setup: the APACE link did not answer", "fail", linkRun.phaseStarted, false);
+				notice = "The suite stopped: the APACE link did not answer.";
+				noticeWarns = true;
+				return true;
+			}
+			if (!report->started)
+			{
+				std::size_t failedAt = 0;
+				while (failedAt < report->steps.size() && report->steps[failedAt].state != ApaceRunStep::State::Failed)
+					++failedAt;
+				record("Setup: " + report->failure, "fail", linkRun.phaseStarted, false);
+				if (failedAt != 1 && failedAt != 4)
+				{
+					// A precondition (APACE not running, no login, licence, simulation, hardware): no test can run, so none is tried.
+					notice = "The suite stopped: " + report->failure;
+					noticeWarns = true;
+					return true;
+				}
+				nextTest();   // this test's own process is missing or was refused: the next one still runs
+				return (linkRun.at >= current.tests.size());
+			}
+			record("Setup: APACE ready, simulation on, nothing on hardware", "pass", linkRun.phaseStarted, false);
+			record("Call: process.run " + process + ", confirmed by the state", "pass", now, false);
+			service.Watch(process);
+			linkRun.phase = 2;
+			linkRun.phaseStarted = now;
+		}
+		else if (linkRun.phase == 2)
+		{
+			const int timeoutSeconds = (std::max)(1, std::atoi(LinkProperty(test, "Timeout").c_str()) > 0 ? std::atoi(LinkProperty(test, "Timeout").c_str()) : 60);
+			const bool over = row != nullptr && ApaceStateIsOver(row->state);
+			const bool detailShown = snapshot->watched.name == process && snapshot->watched.state == (row != nullptr ? row->state : std::string());
+			if (!over || !detailShown)
+			{
+				if (now - linkRun.phaseStarted < timeoutSeconds)
+					return false;
+				record("Wait: " + process + " was not over after " + std::to_string(timeoutSeconds) + " s", "fail", linkRun.phaseStarted, true);
+				service.RequestCommand("process.pause " + process);
+			}
+			else
+			{
+				std::string failing;
+				for (const ApaceNodeRow& node : snapshot->watched.nodes)
+					if (node.state == "State_Error")
+						failing = "node " + node.name + " (" + node.type + ") is in Error: " + (node.error.empty() ? std::string("no text") : node.error);
+				const bool ended = row->state == "State_Error";
+				const bool expectError = LinkProperty(test, "Event") == "Error";
+				const std::string wantedText = LinkProperty(test, "ErrorText");
+				if (!expectError)
+					record(ended ? "Wait: " + process + ", " + failing : "Wait: " + process + " reached Done", ended ? "fail" : "pass", linkRun.phaseStarted, true);
+				else if (!ended)
+					record("Wait: " + process + " reached Done, an error was expected", "fail", linkRun.phaseStarted, true);
+				else
+					record("Wait: " + process + ", " + failing, (wantedText.empty() || failing.find(wantedText) != std::string::npos) ? "pass" : "fail", linkRun.phaseStarted, true);
+			}
+			service.RequestCommand("process.resetall");
+			linkRun.phase = 3;
+			linkRun.phaseStarted = now;
+		}
+		else
+		{
+			// Teardown: everything idle again before the next test, or three seconds at most.
+			const bool idle = row != nullptr && row->state == "State_Idle" && now - linkRun.phaseStarted > 0.3;
+			if (!idle && now - linkRun.phaseStarted < 3.0)
+				return false;
+			record(idle ? "Teardown: reset all, idle again" : "Teardown: reset all asked, " + process + " is not idle yet", "info", linkRun.phaseStarted, false);
+			nextTest();
+		}
+		return (linkRun.at >= current.tests.size());
+	}
+#endif
+
 	void GUI_RedSquirrelTestEditor::Load()
 	{
 		loaded = true;
@@ -759,6 +957,10 @@ namespace redsquirrel
 		testIndex = 0;
 		nodeIndex = 0;
 		hasRun = false;
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		if (!linkSuiteWanted.empty())
+			ApplyLinkSuite();   // a reload keeps the link suite that was opened
+#endif
 	}
 
 	IntegrationTest* GUI_RedSquirrelTestEditor::Selected()
@@ -881,6 +1083,28 @@ namespace redsquirrel
 		}
 		if (tests.empty() || (hasRun && !current.finished))
 			return;
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		if (mode == 2)
+		{
+			current = RunRecord();
+			current.link = true;
+			current.label = label;
+			current.tests = tests;
+			current.number = ++runs;
+			current.startedAt = ImGui::GetTime();
+			hasRun = true;
+			runQueue.clear();
+			runQueueAt = 0;
+			queueStarted = false;
+			for (const auto& [suiteAt, testAt] : tests)
+				suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)].status = "running";
+			linkRun = LinkRun();
+			linkRun.active = true;
+			notice = "Link run #" + std::to_string(current.number) + " · " + label + ": through the APACE link, in simulation only.";
+			noticeWarns = false;
+			return;
+		}
+#endif
 		current = Plan(tests, label, false);
 		runQueue = (testFlow && session != nullptr && session->IsOpen()) ? tests : std::vector<std::pair<int, int>>();
 		runQueueAt = 0;
@@ -898,6 +1122,16 @@ namespace redsquirrel
 	{
 		if (!hasRun || current.finished)
 			return;
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		const bool wasLinkRun = linkRun.active;
+		if (linkRun.active)
+		{
+			if (!TickLink())
+				return;
+			linkRun.active = false;
+		}
+		else
+#endif
 		if (!runQueue.empty())
 		{
 			PumpRunQueue();
@@ -918,6 +1152,15 @@ namespace redsquirrel
 				failed = failed || (step.suite == suiteAt && step.test == testAt && step.result == "fail");
 			suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)].status = failed ? "fail" : "pass";
 		}
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		// A link run that stopped at a precondition leaves the tests after it untouched: they did not run.
+		for (const auto& [suiteAt, testAt] : current.tests)
+		{
+			const bool ran = std::any_of(current.steps.begin(), current.steps.end(), [suiteAt, testAt](const RunStep& step) { return step.suite == suiteAt && step.test == testAt; });
+			if (wasLinkRun && !ran)
+				suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)].status = "not run";
+		}
+#endif
 	}
 
 	void GUI_RedSquirrelTestEditor::DraftFromTemplate(const IntegrationVerb& verb)
@@ -1066,8 +1309,14 @@ namespace redsquirrel
 	void GUI_RedSquirrelTestEditor::DrawSets(const RedSquirrelTheme& theme)
 	{
 		SectionTitle(theme, "Test Sets");
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		static const char* const modes[] = { "Sim", "Real", "Link" };   // Link: through the APACE link, only in a build that has it
+		const int modeCount = 3;
+#else
 		static const char* const modes[] = { "Sim", "Real" };
-		if (SegmentedControl(theme, "##simReal", modes, 2, &mode, ImGui::GetContentRegionAvail().x))
+		const int modeCount = 2;
+#endif
+		if (SegmentedControl(theme, "##simReal", modes, modeCount, &mode, ImGui::GetContentRegionAvail().x))
 			notice.clear();
 		ImGui::Spacing();
 		InputString("##tagFilter", tagFilter, "Filter · tag or name");
@@ -1545,6 +1794,10 @@ namespace redsquirrel
 			TextColoredWrapped(ToVec4(theme.Get(noticeWarns ? Token::Warning : Token::TextMuted)), "%s", notice.c_str());
 		else if (mode == 1)
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_HAND "  Real: runs need the APACE hook (0.10); every motion step would wait for an Approval.");
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		else if (mode == 2)
+			NoteWrapped(theme, icons::Note, "Link: each test runs its APACE process through the link, in simulation only. A refused precondition stops the suite.");
+#endif
 		else
 			NoteWrapped(theme, icons::Note, "Sim: the run is simulated on stub data and never touches a machine.");
 		EndFlatCard();
@@ -1609,7 +1862,7 @@ namespace redsquirrel
 				failed += status == "fail";
 			}
 			const int pending = static_cast<int>(current.tests.size()) - passed - failed;
-			TitleText(theme, ("Run #" + std::to_string(current.number) + " · Sim").c_str());
+			TitleText(theme, ("Run #" + std::to_string(current.number) + (current.link ? " · Link" : " · Sim")).c_str());
 			std::string line = current.label + " · " + std::to_string(current.tests.size()) + " tests · " + std::to_string(passed) + " pass · " + std::to_string(failed) +
 				" fail · " + std::to_string(pending) + " pending";
 			if (current.finished)

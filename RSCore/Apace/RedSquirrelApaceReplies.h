@@ -1,0 +1,83 @@
+#pragma once
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "RedSquirrelApaceTransport.h"
+
+namespace redsquirrel
+{
+	// What APACE's replies mean. All parsing of the link lives here, so a changed reply shape is one small fix.
+	// Every parser tolerates missing fields, unknown keys and extra columns.
+	enum class ApaceReplyKind
+	{
+		Ok,            // starts "ok" (or is "pong")
+		Refused,       // starts "err": APACE said no ("err refused <reason>") or could not ("err <problem>")
+		Unsupported,   // "err unknown ...": this APACE build does not have the verb
+		Nothing,       // no reply arrived: nothing is known about what APACE did
+	};
+	ApaceReplyKind KindOfApaceReply(const ApaceReply& reply);
+	// The reason of a refusal without "err refused " or "err ", or why nothing arrived.
+	std::string ApaceReplyReason(const ApaceReply& reply);
+	inline constexpr std::string_view kApaceUnsupportedText = "not supported by this APACE build";
+
+	struct ApaceAppState
+	{
+		bool known = false;              // false: app.state was not read (older APACE, or not reachable)
+		bool loggedIn = false;
+		std::string user;
+		bool simulation = false;
+		int resourcesSimulated = 0;
+		int resourcesOnHardware = 0;
+		std::string hardware;            // the names of what is not simulated, comma separated
+		int axes = 0;                    // how many axes APACE lists
+		std::vector<std::string> axisNames;
+		std::string licence;             // "licensed", "demo" or "expired"
+		bool licenceValid = false;       // licensed or demo
+		bool executionActive = false;    // some process has an active execution
+		std::vector<std::string> executing;   // the processes with an active execution
+		std::vector<std::string> running;     // the processes with a running node
+	};
+
+	struct ApaceProcessRow
+	{
+		std::string name;
+		std::string state;     // "State_Running"
+		std::string flags;     // the text after exec=: "active,running", "active,paused", "paused", "-"
+		bool active = false;   // exec holds "active": started and not over. "paused" alone may stay behind after Done
+		bool paused = false;
+		int errors = 0;
+		bool open = false;
+	};
+
+	struct ApaceNodeRow
+	{
+		std::string path;
+		std::string id;
+		std::string name;
+		std::string type;
+		std::string state;
+		bool breakpoint = false;
+		std::string error;
+	};
+
+	struct ApaceProcessDetail
+	{
+		bool known = false;
+		std::string name;
+		std::string state;     // "State_Running", without the exec and err fields
+		bool active = false;
+		bool resettable = false;
+		std::vector<ApaceNodeRow> nodes;
+	};
+
+	bool ParseApaceAppState(std::string_view text, ApaceAppState& state);
+	bool ParseApaceProcessList(std::string_view text, std::vector<ApaceProcessRow>& rows);
+	bool ParseApaceProcessState(std::string_view text, ApaceProcessDetail& detail);
+
+	// "State_Running" -> "Running"; anything else as it is.
+	std::string ApaceStateLabel(std::string_view state);
+	bool ApaceProcessIsRunning(std::string_view state, bool active);   // execution active and not Done or Error
+	bool ApaceStateIsOver(std::string_view state);       // Done or Error
+}

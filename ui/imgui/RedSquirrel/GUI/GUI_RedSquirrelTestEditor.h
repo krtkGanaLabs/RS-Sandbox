@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "GUI_RedSquirrelUiCall.h"
+#include "GUI_RedSquirrelApaceLink.h"   // empty without the APACE link
 #include "nlohmann/json.hpp"
 
 #include "GUI_RedSquirrelFlowEditor.h"
@@ -85,6 +86,11 @@ namespace redsquirrel
 		void SetUiCall(UiCall call) { uiCall = std::move(call); }
 		int Page() const { return page; }
 		bool RealMode() const { return mode == 1; }
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		// Link mode (only in a build with the APACE link): the two sample suites that run APACE processes are added when
+		// missing, the named one is opened and the mode becomes Link. Returns why not, or nothing.
+		std::string UseLinkSuite(const std::string& suiteName);
+#endif
 		std::string RunSuite();
 		std::size_t SuiteCount() const { return suites.size(); }
 		bool RunFinished() const { return hasRun && current.finished; }
@@ -107,6 +113,7 @@ namespace redsquirrel
 			int number = 0;
 			std::string label;
 			bool real = false;      // a plan for Real: nothing ran
+			bool link = false;      // ran through the APACE link (only in a build with it)
 			std::vector<RunStep> steps;
 			double startedAt = 0.0;
 			double seconds = 0.0;
@@ -132,6 +139,22 @@ namespace redsquirrel
 		void StartRun(const std::vector<std::pair<int, int>>& tests, const std::string& label);
 		RunRecord Plan(const std::vector<std::pair<int, int>>& tests, const std::string& label, bool real) const;
 		void Tick();
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		// A run through the APACE link: one test at a time, a step of the machine per frame, nothing blocks.
+		struct LinkRun
+		{
+			bool active = false;
+			std::size_t at = 0;            // which of current.tests
+			int phase = 0;                 // 0 start, 1 the checked run, 2 wait for the end, 3 reset
+			double phaseStarted = 0.0;
+			std::string process;
+			std::shared_ptr<const ApaceRunReport> reportBefore;   // the chain's report before this test asked for its own
+		};
+		LinkRun linkRun;
+		std::string linkSuiteWanted;   // the link sample suite to open; kept so a reload of the suites opens it again
+		bool ApplyLinkSuite();
+		bool TickLink();   // true when the link run is over
+#endif
 		void DraftFromTemplate(const IntegrationVerb& verb);
 		std::vector<std::pair<int, int>> Affected() const;
 		IntegrationTest* Selected();
@@ -159,7 +182,7 @@ namespace redsquirrel
 		int page = 0;            // Editor, Run, Coverage, Processes
 		GUI_RedSquirrelTestProcesses processes;   // the APACE process catalog and Draft tests
 		int centreTab = 0;       // Canvas, Data Table
-		int mode = 0;            // Sim, Real
+		int mode = 0;            // Sim, Real; Link (2) only in a build with the APACE link
 		int suiteIndex = 0;
 		int testIndex = 0;
 		int nodeIndex = 0;

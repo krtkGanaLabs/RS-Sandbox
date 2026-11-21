@@ -228,6 +228,7 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelReviewCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelChangeSetCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelStoryCards.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelApaceLink.cpp
     RedSquirrel/GUI/GUI_RedSquirrelTestPanel.cpp
     RedSquirrel/GUI/GUI_RedSquirrelHtmlCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMarkdown.cpp
@@ -324,6 +325,39 @@ foreach(target RedSquirrelApp RedSquirrelHostStub)
         target_link_options(${target} PRIVATE /ENTRY:mainCRTStartup)   # a window app with a plain main()
     endif()
 endforeach()
+
+# apace_simulator: the stand-in APACE for the APACE link's tests and demos, with a window ("SIMULATOR, not APACE") or
+# --headless. A console program; it is not installed and never part of a package.
+add_executable(apace_simulator "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/apace_simulator/apace_simulator_main.cpp" ${REDSQUIRREL_IMGUI_SOURCES})
+target_include_directories(apace_simulator PRIVATE "${IMGUI_BACKENDS_DIR}")
+target_link_libraries(apace_simulator PRIVATE ApaceSimulatorCore RedSquirrelUI glfw OpenGL::GL)
+if(WIN32)
+    target_link_libraries(apace_simulator PRIVATE dwmapi)
+endif()
+if(REDSQUIRREL_WITH_APACE_LINK)
+    add_dependencies(RedSquirrelApp apace_simulator)   # the click script of the link starts it (test.apace_simulator)
+    set_property(SOURCE RedSquirrel/GUI/GUI_RedSquirrelMainWindowActions.cpp APPEND PROPERTY
+        COMPILE_DEFINITIONS "REDSQUIRREL_APACE_SIMULATOR=\"$<TARGET_FILE:apace_simulator>\"")
+endif()
+if(TARGET RSCoreTests)
+    add_dependencies(RSCoreTests apace_simulator)   # the runner's tests start it in a workspace folder
+    target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_APACE_SIMULATOR="$<TARGET_FILE:apace_simulator>")
+endif()
+
+# The APACE link reaches the app only with REDSQUIRREL_WITH_APACE_LINK=ON. With it OFF (the default, and always in the IT
+# package) no target of the product may link the link library or the simulator: checked here, at configure time.
+if(REDSQUIRREL_WITH_APACE_LINK)
+    target_link_libraries(RedSquirrelUI PUBLIC RedSquirrelApaceLink)
+else()
+    foreach(productTarget RSCore RedSquirrelCli RedSquirrelUI RedSquirrelApp)
+        foreach(property LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+            get_target_property(linked ${productTarget} ${property})
+            if(linked MATCHES "RedSquirrelApaceLink|ApaceSimulatorCore|ws2_32|wsock32")
+                message(FATAL_ERROR "${productTarget} links socket code (${linked}) although REDSQUIRREL_WITH_APACE_LINK is OFF")
+            endif()
+        endforeach()
+    endforeach()
+endif()
 
 if(MSVC)
     # /utf-8 matters: this source contains no non-ASCII text, but MSVC's default
