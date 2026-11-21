@@ -1585,11 +1585,47 @@ namespace redsquirrel
 
 	int RedSquirrelUiScript::Failed() const
 	{
-		return (static_cast<int>(outcomes.size()) - Passed() + static_cast<int>(steps.size() - (std::min)(steps.size(), outcomes.size())) + (freezes.empty() ? 0 : 1) + (imguiErrors.empty() ? 0 : 1));
+		return (static_cast<int>(outcomes.size()) - Passed() + static_cast<int>(steps.size() - (std::min)(steps.size(), outcomes.size())) + (freezes.empty() ? 0 : 1) + (imguiErrors.empty() ? 0 : 1) + (ThreadCheckFailed() ? 1 : 0));
+	}
+
+	bool RedSquirrelUiScript::ThreadCheckWarnRequested()
+	{
+		std::string text;
+#ifdef _WIN32
+		char* value = nullptr;
+		std::size_t length = 0;
+		if (_dupenv_s(&value, &length, "REDSQUIRREL_THREADCHECK_WARN") == 0 && value != nullptr)
+		{
+			text = value;
+			std::free(value);
+		}
+#else
+		if (const char* value = std::getenv("REDSQUIRREL_THREADCHECK_WARN"))
+			text = value;
+#endif
+		// Warning by default until the startup callers are moved off the UI thread; REDSQUIRREL_THREADCHECK_WARN=0 makes it a FAIL.
+		return (text.empty() || (text != "0" && text != "off" && text != "false"));
+	}
+
+	void RedSquirrelUiScript::NoteThreadChecks(const std::vector<ThreadCheckViolation>& violations, bool warnOnly)
+	{
+		threadCheckFirst.clear();
+		threadCheckCount = 0;
+		threadCheckDistinct = violations.size();
+		threadCheckWarnOnly = warnOnly;
+		for (const ThreadCheckViolation& violation : violations)
+			threadCheckCount += violation.count;
+		if (violations.empty())
+			return;
+		const ThreadCheckViolation& first = violations.front();
+		// The same words as the log line the app prints, so the report and the log can be searched alike.
+		threadCheckFirst = "thread-check: " + first.what + " on " + first.role + (first.area.empty() ? std::string() : " in " + first.area) + " at " + first.file + ":" +
+			std::to_string(first.line) + (first.callers.empty() ? std::string() : " from " + first.callers);
 	}
 
 	void RedSquirrelUiScript::CompareScreenshots()
 	{
+		NoteThreadChecks(ThreadCheckViolationList(), ThreadCheckWarnRequested());   // the end of the run: everything that ran is known
 		const std::filesystem::path folder = goldenFolder.empty() ? (scriptFile.parent_path() / "golden" / scriptFile.stem()) : goldenFolder;
 		for (const GoldenCheck& check : goldenChecks)
 		{
@@ -1659,6 +1695,15 @@ namespace redsquirrel
 			report["steps"].push_back({ { "line", steps[index].line }, { "step", steps[index].source }, { "passed", false }, { "detail", "not reached" } });
 			markdown << "| " << steps[index].line << " | `" << steps[index].source << "` | **not reached** | | |\n";
 		}
+		if (threadCheckCount > 0)
+		{
+			// One row for the whole run: a failing step (or a warning with REDSQUIRREL_THREADCHECK_WARN=1), the first line and the count.
+			const std::string detail = threadCheckFirst + " (" + std::to_string(threadCheckCount) + " times, " + std::to_string(threadCheckDistinct) + " distinct)";
+			std::string markdownDetail = detail;
+			std::replace(markdownDetail.begin(), markdownDetail.end(), '|', '/');
+			report["steps"].push_back({ { "line", 0 }, { "step", "thread-check" }, { "passed", threadCheckWarnOnly }, { "warning", threadCheckWarnOnly }, { "detail", detail } });
+			markdown << "| - | `thread-check` | " << (threadCheckWarnOnly ? "warn" : "**FAIL**") << " | " << markdownDetail << " | |\n";
+		}
 		if (!freezes.empty())
 		{
 			markdown << "\n## Freezes\n\nThe window stopped answering (a frame over " << static_cast<int>(kFreezeAnyMilliseconds) << " ms, or over "
@@ -1713,7 +1758,7 @@ namespace redsquirrel
 		}
 		else
 		{
-			markdown << "Work that belongs off the UI thread ran on it (reporting only, not a FAIL yet): " << threadViolations.size() << " distinct place(s).\n\n"
+			markdown << "Work that belongs off the UI thread ran on it (a warning row above for now; REDSQUIRREL_THREADCHECK_WARN=0 makes it a FAIL): " << threadViolations.size() << " distinct place(s).\n\n"
 					 << "| What | Thread | UI area | Where | Count | Called from |\n|---|---|---|---|---|---|\n";
 			for (const ThreadCheckViolation& violation : threadViolations)
 				markdown << "| " << violation.what << " | " << violation.role << " | " << (violation.area.empty() ? "-" : violation.area) << " | `" << violation.file << ":" << violation.line << "` | " << violation.count << " | " << (violation.callers.empty() ? "-" : violation.callers) << " |\n";

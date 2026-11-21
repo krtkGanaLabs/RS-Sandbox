@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -681,4 +683,72 @@ TEST(UiScriptWords, OldFlowAndChainWordsReadAsPlaybook)
 	EXPECT_EQ(RedSquirrelUiScript::PlaybookWords("flow or chain"), "playbook or playbook");
 	EXPECT_EQ(RedSquirrelUiScript::PlaybookWords("playbooks"), "");
 	EXPECT_EQ(RedSquirrelUiScript::PlaybookWords("home"), "");
+}
+
+namespace
+{
+	ThreadCheckViolation DatabaseViolation(std::uint64_t count)
+	{
+		ThreadCheckViolation violation;
+		violation.what = "database";
+		violation.role = "UI thread";
+		violation.area = "Window";
+		violation.file = "RedSquirrelDatabase.cpp";
+		violation.line = 51;
+		violation.count = count;
+		return violation;
+	}
+
+}
+
+TEST(UiScriptThreadChecks, ACleanRunHasNoThreadCheckFailure)
+{
+	RedSquirrelUiScript script;
+	script.NoteThreadChecks({}, false);
+	EXPECT_FALSE(script.ThreadCheckFailed());
+	EXPECT_EQ(script.Failed(), 0);
+}
+
+TEST(UiScriptThreadChecks, ALogLineMakesTheRunFailWithTheFirstLineAndTheCount)
+{
+	RedSquirrelUiScript script;
+	script.NoteThreadChecks({ DatabaseViolation(3), DatabaseViolation(2) }, false);
+	EXPECT_TRUE(script.ThreadCheckFailed());
+	EXPECT_EQ(script.Failed(), 1);
+	EXPECT_EQ(script.ThreadCheckCount(), 5u);
+	EXPECT_EQ(script.ThreadCheckFirstLine(), "thread-check: database on UI thread in Window at RedSquirrelDatabase.cpp:51");
+}
+
+TEST(UiScriptThreadChecks, TheWarnValveShowsTheRowButDoesNotFail)
+{
+	RedSquirrelUiScript script;
+	script.NoteThreadChecks({ DatabaseViolation(1) }, true);
+	EXPECT_FALSE(script.ThreadCheckFailed());
+	EXPECT_EQ(script.Failed(), 0);
+	EXPECT_EQ(script.ThreadCheckCount(), 1u);
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_threadcheck_warn";
+	script.SetShotsFolder(folder);
+	const std::filesystem::path report = script.WriteReport();
+	std::ifstream in(report);
+	const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	EXPECT_NE(text.find("| `thread-check` | warn |"), std::string::npos);
+	EXPECT_EQ(text.find("**FAIL**"), std::string::npos);
+	std::error_code ignored;
+	std::filesystem::remove_all(folder, ignored);
+}
+
+TEST(UiScriptThreadChecks, AFailingRunWritesAFailRowIntoTheReport)
+{
+	RedSquirrelUiScript script;
+	script.NoteThreadChecks({ DatabaseViolation(4) }, false);
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_threadcheck_fail";
+	script.SetShotsFolder(folder);
+	const std::filesystem::path report = script.WriteReport();
+	std::ifstream in(report);
+	const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	EXPECT_NE(text.find("| `thread-check` | **FAIL** |"), std::string::npos);
+	EXPECT_NE(text.find("(4 times, 1 distinct)"), std::string::npos);
+	EXPECT_NE(text.find("1 failed"), std::string::npos);
+	std::error_code ignored;
+	std::filesystem::remove_all(folder, ignored);
 }

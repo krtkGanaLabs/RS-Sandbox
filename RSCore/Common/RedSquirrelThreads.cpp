@@ -103,6 +103,10 @@ namespace redsquirrel
 			return (CallerIsUiThread() ? "UI thread" : "worker thread");
 		}
 
+		// Without a PDB the check's own frames cannot be told from the callers (they are only module+offset), so more frames are kept: the
+		// first few are the check itself and the IO layer, the ones after them are the UI code that asked.
+		[[maybe_unused]] constexpr int kCallerFramesMax = 8;
+
 		// The nearest callers of the checked call, skipping the check itself and the IO layer it guards (Storage, Process, UserData,
 		// Threads), so one database line reached from several places is told apart. Symbols come from the PDB next to the exe.
 		std::string CallerChain()
@@ -130,7 +134,7 @@ namespace redsquirrel
 			std::string chain;
 			int kept = 0;
 			alignas(SYMBOL_INFO) char buffer[sizeof(SYMBOL_INFO) + 256] = {};
-			for (USHORT index = 0; index < captured && kept < 4; ++index)
+			for (USHORT index = 0; index < captured && kept < kCallerFramesMax; ++index)
 			{
 				const DWORD64 address = reinterpret_cast<DWORD64>(frames[index]);
 				SYMBOL_INFO* symbol = reinterpret_cast<SYMBOL_INFO*>(buffer);
