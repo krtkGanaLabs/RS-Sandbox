@@ -97,7 +97,7 @@ namespace redsquirrel
 			const std::string detailFit = Fit(detail, width * 0.4f);
 			const float detailWidth = detailFit.empty() ? 0.0f : ImGui::CalcTextSize(detailFit.c_str()).x + theme.metrics.Scaled(12.0f);
 			const std::string text = Fit(std::string(icon) + "  " + label, width - detailWidth - theme.metrics.Scaled(8.0f));
-			const bool clicked = ImGui::Selectable((text + "##" + id).c_str(), false, ImGuiSelectableFlags_None, ImVec2(width, 0.0f));
+			const bool clicked = MotionSelectable((text + "##" + id).c_str(), false, ImGuiSelectableFlags_None, ImVec2(width, 0.0f));
 			if (!detailFit.empty())
 				ImGui::GetWindowDrawList()->AddText(ImVec2(ImGui::GetItemRectMax().x - ImGui::CalcTextSize(detailFit.c_str()).x, ImGui::GetItemRectMin().y),
 					ToU32(theme.Get(Token::TextMuted)), detailFit.c_str());

@@ -491,7 +491,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		if (HasFolderPicker())
 		{
 			ImGui::SameLine();
-			if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Browse##apaceBrowse"))
+			if (MotionButton(ICON_FA_FOLDER_OPEN "  Browse##apaceBrowse"))
 				if (const std::optional<std::string> picked = PickFile("Choose the APACE program", "exe"))
 					SetApaceProgram(*picked);
 		}
@@ -508,14 +508,14 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		const bool active = (now.phase == ApaceRunner::Phase::Starting || now.phase == ApaceRunner::Phase::Running);
 		const bool waiting = apaceNotice->requested.load();
 		ImGui::BeginDisabled(active || waiting);
-		if (ImGui::Button(ICON_FA_PLAY "  Run##apaceRun"))
+		if (MotionButton(ICON_FA_PLAY "  Run##apaceRun"))
 		{
 			StartApace();
 		}
 		ImGui::EndDisabled();
 		ImGui::SameLine();
 		ImGui::BeginDisabled(!active);
-		if (ImGui::Button(ICON_FA_STOP "  Stop##apaceStop"))
+		if (MotionButton(ICON_FA_STOP "  Stop##apaceStop"))
 			UiBackground::Instance().Post([runner = apaceRunner] { runner->Stop(); });
 		ImGui::EndDisabled();
 		ImGui::SameLine();
@@ -588,10 +588,10 @@ LeadIcon(theme, icons::Tip, Token::TextMuted);
 		part("Small", "titles, commit messages");
 		if (ImGui::BeginCombo("##smallPart", small.empty() ? "nothing (rules only)" : small.c_str()))
 		{
-			if (ImGui::Selectable("nothing (rules only)", small.empty()))
+			if (MotionSelectable("nothing (rules only)", small.empty()))
 				bridge.SetQuickModel("");
 			for (const ProviderRow& provider : providers)
-				if (ImGui::Selectable(provider.name.c_str(), provider.name == small))
+				if (MotionSelectable(provider.name.c_str(), provider.name == small))
 					bridge.SetQuickModel(provider.name);
 			ImGui::EndCombo();
 		}
@@ -604,7 +604,7 @@ LeadIcon(theme, icons::Tip, Token::TextMuted);
 		if (ImGui::BeginCombo("##standardPart", standard.empty() ? "add a model below" : standard.c_str()))
 		{
 			for (size_t index = 0; index < edits.size(); ++index)
-				if (ImGui::Selectable(edits[index].name.data(), index == 0) && index > 0)
+				if (MotionSelectable(edits[index].name.data(), index == 0) && index > 0)
 				{
 					std::rotate(edits.begin(), edits.begin() + static_cast<std::ptrdiff_t>(index), edits.begin() + static_cast<std::ptrdiff_t>(index) + 1);
 					SaveModels();   // the first model is the chat's default
@@ -622,10 +622,10 @@ LeadIcon(theme, icons::Tip, Token::TextMuted);
 		part("Strong", "plans, reviews");
 		if (ImGui::BeginCombo("##strongPart", strong.empty() ? "same as Standard" : strong.c_str()))
 		{
-			if (ImGui::Selectable("same as Standard", strong.empty()))
+			if (MotionSelectable("same as Standard", strong.empty()))
 				bridge.SetStrongModel("");
 			for (const ProviderRow& provider : providers)
-				if (ImGui::Selectable(provider.name.c_str(), provider.name == strong))
+				if (MotionSelectable(provider.name.c_str(), provider.name == strong))
 					bridge.SetStrongModel(provider.name);
 			ImGui::EndCombo();
 		}
@@ -719,7 +719,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			edits.erase(edits.begin() + removeAt);
 			editsChanged = true;
 		}
-		if (ImGui::Button(ICON_FA_PLUS "  Add model"))
+		if (MotionButton(ICON_FA_PLUS "  Add model"))
 		{
 			ProviderEdit edit;
 			std::snprintf(edit.name.data(), edit.name.size(), "Local");
@@ -730,10 +730,10 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		}
 		ImGui::SameLine();
 		ImGui::BeginDisabled(!editsChanged);
-		if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save"))
+		if (MotionButton(ICON_FA_FLOPPY_DISK "  Save"))
 			SaveModels();
 		ImGui::SameLine();
-		if (ImGui::Button("Undo changes"))
+		if (MotionButton("Undo changes"))
 		{
 			editsChanged = false;
 			bridge.GetProviders();   // reloads the saved list into the table
@@ -852,7 +852,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			if (ImGui::BeginCombo("##choice", labels[chosen].c_str()))
 			{
 				for (std::size_t index = 0; index < values.size(); ++index)
-					if (ImGui::Selectable(labels[index].c_str(), index == chosen))
+					if (MotionSelectable(labels[index].c_str(), index == chosen))
 						RedSquirrelCapabilities::SetSetting(key, values[index]);
 				ImGui::EndCombo();
 			}
@@ -1668,7 +1668,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			"Scores a few questions against the facts a right answer names (tests/eval/answers.json). The local model answers when it is Ready, else the rules; every row says which.");
 		const AnswerEvalService::State evalState = eval.GetState();
 		ImGui::BeginDisabled(evalState == AnswerEvalService::State::Running);
-		if (ImGui::Button(ICON_FA_LIST_CHECK "  Run AnswerEval"))
+		if (MotionButton(ICON_FA_LIST_CHECK "  Run AnswerEval"))
 		{
 			const std::function<std::string(const std::string&)> rules = rulesAnswer;
 			eval.Start([rules](const AnswerCase& question, const std::atomic<bool>* cancel)
@@ -1804,7 +1804,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		ImGui::SameLine();
 		// One model at a time. While it loads the button stops the load.
 		const bool running = (state == LocalModelManager::Status::Starting || state == LocalModelManager::Status::Ready);
-		if (running ? ImGui::Button(ICON_FA_STOP "  Stop") : ImGui::Button(ICON_FA_PLAY "  Start"))
+		if (running ? MotionButton(ICON_FA_STOP "  Stop") : MotionButton(ICON_FA_PLAY "  Start"))
 		{
 			localModelMessage.clear();
 			if (running)
@@ -1816,7 +1816,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			ImGui::Text("Model: %s", loaded.c_str());
 		if (state == LocalModelManager::Status::Ready)
 		{
-			if (ImGui::Button(ICON_FA_PLUS "  Add to models"))
+			if (MotionButton(ICON_FA_PLUS "  Add to models"))
 			{
 				ProviderEdit edit;
 				std::snprintf(edit.name.data(), edit.name.size(), "Local");
@@ -1853,7 +1853,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
 			"Tokens this week, so the small model's summaries and the agents' runs are never a surprise.");
-		if (!usageRead || ImGui::Button(ICON_FA_ARROWS_ROTATE "  Read again"))
+		if (!usageRead || MotionButton(ICON_FA_ARROWS_ROTATE "  Read again"))
 		{
 			usageRead = true;
 			usageDays.clear();

@@ -834,10 +834,10 @@ namespace redsquirrel
 		ImGui::SetNextItemWidth(comboWidth);
 		if (ImGui::BeginCombo("##flowSection", section.empty() ? "All sections" : section.c_str()))
 		{
-			if (ImGui::Selectable("All sections", section.empty()))
+			if (MotionSelectable("All sections", section.empty()))
 				section.clear();
 			for (const char* name : kShownSections)
-				if (std::any_of(all.begin(), all.end(), [&](const FlowCardInfo& card) { return (card.section == name); }) && ImGui::Selectable(name, section == name))
+				if (std::any_of(all.begin(), all.end(), [&](const FlowCardInfo& card) { return (card.section == name); }) && MotionSelectable(name, section == name))
 					section = name;
 			ImGui::EndCombo();
 		}
@@ -845,10 +845,10 @@ namespace redsquirrel
 		ImGui::SetNextItemWidth(comboWidth);
 		if (ImGui::BeginCombo("##flowTag", tag.empty() ? "Any tag" : tag.c_str()))
 		{
-			if (ImGui::Selectable("Any tag", tag.empty()))
+			if (MotionSelectable("Any tag", tag.empty()))
 				tag.clear();
 			for (const std::string& name : presets->Tags())
-				if (name.rfind("future:", 0) != 0 && ImGui::Selectable(name.c_str(), name == tag))
+				if (name.rfind("future:", 0) != 0 && MotionSelectable(name.c_str(), name == tag))
 					tag = name;
 			ImGui::EndCombo();
 		}

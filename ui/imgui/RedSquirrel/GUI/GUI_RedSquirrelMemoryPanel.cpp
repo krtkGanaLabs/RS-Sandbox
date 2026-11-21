@@ -401,7 +401,7 @@ namespace redsquirrel
 				const std::function<void()>& open = {}) {
 				ImGui::PushID((std::string("kept") + std::to_string(static_cast<int>(what)) + id).c_str());
 				const std::string text = std::string(icon) + "  " + (title.empty() ? std::string("Untitled") : title) + (detail.empty() ? "" : "   " + detail);
-				if (ImGui::Selectable((text + "##item").c_str(), false))
+				if (MotionSelectable((text + "##item").c_str(), false))
 				{
 					if (open)
 						open();
@@ -637,11 +637,11 @@ namespace redsquirrel
 				cardTitle.data(), cardTitle.size());
 			ImGui::TextUnformatted("Text");
 			MarkdownEditor(theme, "##cardText", cardText, { theme.metrics.Scaled(160.0f), GUI_RedSquirrelScreenshots::NewestShot() });
-			if (!prompts.empty() && ImGui::Button(ICON_FA_CLOCK_ROTATE_LEFT "  Use the last prompt"))
+			if (!prompts.empty() && MotionButton(ICON_FA_CLOCK_ROTATE_LEFT "  Use the last prompt"))
 				cardText = prompts[0].value("text", "");
 			ImGui::Spacing();
 			ImGui::BeginDisabled(cardText.empty());
-			if (ImGui::Button(ICON_FA_PLUS "  Add"))
+			if (MotionButton(ICON_FA_PLUS "  Add"))
 			{
 				const std::string title = cardTitle[0] == '\0' ? firstLine(cardText) : std::string(cardTitle.data());
 				if (cardKind == 0)
@@ -663,7 +663,7 @@ namespace redsquirrel
 			}
 			ImGui::EndDisabled();
 			ImGui::SameLine();
-			if (ImGui::Button("Cancel"))
+			if (MotionButton("Cancel"))
 				ImGui::CloseCurrentPopup();
 			ImGui::EndPopup();
 		}
@@ -695,7 +695,7 @@ namespace redsquirrel
 		MarkdownEditor(theme, "##text", editing.text, { theme.metrics.Scaled(200.0f), GUI_RedSquirrelScreenshots::NewestShot() });
 		ImGui::Spacing();
 		PromptContextStore store = Contexts();
-		if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save"))
+		if (MotionButton(ICON_FA_FLOPPY_DISK "  Save"))
 		{
 			const std::string id = store.Save(editing);
 			message = id.empty() ? "Could not save." : "Saved.";
@@ -705,7 +705,7 @@ namespace redsquirrel
 		if (!editing.id.empty())
 		{
 			ImGui::SameLine();
-			if (ImGui::Button(ICON_FA_TRASH "  Remove"))
+			if (MotionButton(ICON_FA_TRASH "  Remove"))
 			{
 				store.Remove(editing.id);
 				Select(Kind::None, "");
@@ -751,21 +751,21 @@ namespace redsquirrel
 			noteBlocks = ParseMarkdown(noteText);
 		}
 		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_MAP "  Open in Atlas") && openKey && !shared)
+		if (MotionButton(ICON_FA_MAP "  Open in Atlas") && openKey && !shared)
 			openKey("note:" + selected);
 		ImGui::SameLine();
-		if (!shared && ImGui::Button(ICON_FA_USERS "  Share with the team"))
+		if (!shared && MotionButton(ICON_FA_USERS "  Share with the team"))
 		{
 			const std::string id = SharedNotes().Save("shared", noteText, title);
 			message = id.empty() ? "Could not share." : "Shared: it is in .redsquirrel/atlas; commit it for the team.";
 		}
 		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_TRASH "  Remove"))
+		if (MotionButton(ICON_FA_TRASH "  Remove"))
 			ImGui::OpenPopup("##removeNote");
 		if (ImGui::BeginPopup("##removeNote"))
 		{
 			ImGui::TextUnformatted("Remove this page for good?");
-			if (ImGui::Button("Remove"))
+			if (MotionButton("Remove"))
 			{
 				store.Remove(selected);
 				ImGui::CloseCurrentPopup();
@@ -774,7 +774,7 @@ namespace redsquirrel
 				return;
 			}
 			ImGui::SameLine();
-			if (ImGui::Button("Keep"))
+			if (MotionButton("Keep"))
 				ImGui::CloseCurrentPopup();
 			ImGui::EndPopup();
 		}
@@ -824,7 +824,7 @@ namespace redsquirrel
 		ImGui::Spacing();
 		ImGui::TextWrapped("%s", entry->content.c_str());
 		ImGui::Spacing();
-		if (ImGui::Button(ICON_FA_TRASH "  Forget"))
+		if (MotionButton(ICON_FA_TRASH "  Forget"))
 		{
 			// Forgotten on a worker; the fact leaves the list when the next read comes back.
 			UiBackground::Instance().Post([id = selected]
@@ -859,7 +859,7 @@ namespace redsquirrel
 		if (conversation)
 			TextDisabledWrapped("started %s · last %s", conversation->createdAt.c_str(), conversation->updatedAt.c_str());
 		ImGui::Spacing();
-		if (ImGui::Button(ICON_FA_COMMENTS "  Ask with this chat") && openKey)
+		if (MotionButton(ICON_FA_COMMENTS "  Ask with this chat") && openKey)
 			openKey("chat:" + selected);
 		ImGui::Spacing();
 		DrawMarkdown(theme, chatBlocks, ImGui::GetContentRegionAvail().x, codeFont);

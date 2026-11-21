@@ -791,7 +791,7 @@ namespace redsquirrel
 				ImGui::SameLine(0.0f, gap * 0.6f);
 				ImGui::SetCursorPosY(frameY);
 			}
-			if (ImGui::Button(ICON_FA_BARS "  View"))
+			if (MotionButton(ICON_FA_BARS "  View"))
 				ImGui::OpenPopup("##viewMenu");
 			if (ImGui::BeginPopup("##viewMenu"))
 			{

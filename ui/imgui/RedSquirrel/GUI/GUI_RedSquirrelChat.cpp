@@ -1078,7 +1078,7 @@ namespace redsquirrel
 				const std::scoped_lock lock(localRun->mutex);
 				writing = !localRun->finished;
 			}
-			if (writing && ImGui::Button(ICON_FA_STOP "  Stop##localanswer"))
+			if (writing && MotionButton(ICON_FA_STOP "  Stop##localanswer"))
 				localRun->stop = true;   // closes the connection; what was written stays, marked Stopped
 		}
 		if (scrollToBottom || scrollSettle > 0)
@@ -1234,7 +1234,7 @@ namespace redsquirrel
 			"  \xC2\xB7  " + std::to_string(entry.contextTokens) + " tokens";
 		ImGui::PushID(static_cast<int>(index));
 		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
-		if (ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_None, ImVec2(ImGui::CalcTextSize(label.c_str()).x, 0.0f)))
+		if (MotionSelectable(label.c_str(), false, ImGuiSelectableFlags_None, ImVec2(ImGui::CalcTextSize(label.c_str()).x, 0.0f)))
 		{
 			if (open)
 				openContext.erase(index);
@@ -1510,7 +1510,7 @@ namespace redsquirrel
 		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(Mix(accent, theme.Get(Token::Text), 0.15f)));
 		ImGui::PushStyleColor(ImGuiCol_ButtonActive, ToVec4(Mix(accent, theme.Get(Token::Surface0), 0.15f)));
 		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-		if (ImGui::Button(ICON_FA_CHECK "  Approve"))
+		if (MotionButton(ICON_FA_CHECK "  Approve"))
 			Decide("approve");
 		ImGui::PopStyleColor(4);
 		ImGui::SameLine();
@@ -1518,12 +1518,12 @@ namespace redsquirrel
 		ImGui::InputTextWithHint("##note", "What should change?", revisionNote.data(), revisionNote.size());
 		ImGui::SameLine();
 		ImGui::BeginDisabled(revisionNote[0] == '\0');
-		if (ImGui::Button(ICON_FA_PEN "  Revise"))
+		if (MotionButton(ICON_FA_PEN "  Revise"))
 			Decide("revise");
 		ImGui::EndDisabled();
 		ImGui::SameLine();
 		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-		if (ImGui::Button(ICON_FA_XMARK "  Reject"))
+		if (MotionButton(ICON_FA_XMARK "  Reject"))
 			Decide("reject");
 		ImGui::PopStyleColor();
 		EndFlatCard();
@@ -1537,7 +1537,7 @@ namespace redsquirrel
 		if (canTryAgain && !timeline.IsBusy())
 		{
 			ImGui::SameLine(0.0f, theme.metrics.Space(4));
-			if (ImGui::Button(pausedByPerson ? ICON_FA_PLAY "  Carry on" : ICON_FA_ROTATE_RIGHT "  Try again"))
+			if (MotionButton(pausedByPerson ? ICON_FA_PLAY "  Carry on" : ICON_FA_ROTATE_RIGHT "  Try again"))
 				TryAgain();
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip(pausedByPerson ? "Runs the next step; the steps before it are kept."
@@ -1579,16 +1579,16 @@ namespace redsquirrel
 		ImGui::SetNextItemWidth(ImGui::CalcTextSize(label.c_str()).x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2);
 		if (ImGui::BeginCombo("##RedSquirrelModel", label.c_str()))
 		{
-			if (ImGui::Selectable("Local model", slot == "local"))
+			if (MotionSelectable("Local model", slot == "local"))
 				RedSquirrelCapabilities::SetSetting("model_slot", "local");
-			if (ImGui::Selectable("default model", slot.empty() && selectedModel.empty()))
+			if (MotionSelectable("default model", slot.empty() && selectedModel.empty()))
 			{
 				RedSquirrelCapabilities::SetSetting("model_slot", "");
 				selectedModel.clear();
 			}
 			if (session.IsOpen())
 				for (const std::string& name : session.ProviderNames())
-					if (ImGui::Selectable(name.c_str(), slot.empty() && name == selectedModel))
+					if (MotionSelectable(name.c_str(), slot.empty() && name == selectedModel))
 					{
 						RedSquirrelCapabilities::SetSetting("model_slot", "");
 						selectedModel = name;
@@ -1949,7 +1949,7 @@ namespace redsquirrel
 		// Not understood: teach it once. The question becomes a shape with its subject as {x}.
 		if (!answer.understood && answer.entry.rfind("tool:", 0) != 0)
 		{
-			if (teaching != index && ImGui::Button(ICON_FA_GRADUATION_CAP "  Teach this question"))
+			if (teaching != index && MotionButton(ICON_FA_GRADUATION_CAP "  Teach this question"))
 			{
 				teaching = index;
 				teachSubject[0] = '\0';
@@ -1969,7 +1969,7 @@ namespace redsquirrel
 				ImGui::TextUnformatted("The name or words in the question it is about (left empty: none)");
 				ImGui::SetNextItemWidth(-1.0f);
 				ImGui::InputText("##teachSubject", teachSubject.data(), teachSubject.size());
-				if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save to my phrasebook"))
+				if (MotionButton(ICON_FA_FLOPPY_DISK "  Save to my phrasebook"))
 				{
 					std::string pattern;
 					for (const char letter : answer.question)

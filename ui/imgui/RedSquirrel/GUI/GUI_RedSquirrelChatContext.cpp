@@ -167,7 +167,7 @@ namespace redsquirrel
 		if (!open)
 		{
 			// Folded: one button that opens it again.
-			if (ImGui::Button(ICON_FA_ANGLES_LEFT "##askContextShow", ImVec2(ImGui::GetFrameHeight(), 0.0f)))
+			if (MotionButton(ICON_FA_ANGLES_LEFT "##askContextShow", ImVec2(ImGui::GetFrameHeight(), 0.0f)))
 				RedSquirrelCapabilities::SetSetting("ask_context_panel", "on");
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Show the context for this chat");
@@ -219,7 +219,7 @@ namespace redsquirrel
 		ImGui::AlignTextToFramePadding();
 		SectionLabel(theme, ("In context \xC2\xB7 " + std::to_string(itemCount)).c_str());
 		ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
-		if (ImGui::Button(ICON_FA_ANGLES_RIGHT "##askContextHide", ImVec2(ImGui::GetFrameHeight(), 0.0f)))
+		if (MotionButton(ICON_FA_ANGLES_RIGHT "##askContextHide", ImVec2(ImGui::GetFrameHeight(), 0.0f)))
 			RedSquirrelCapabilities::SetSetting("ask_context_panel", "off");
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Hide the context panel");
@@ -243,7 +243,7 @@ namespace redsquirrel
 			items.emplace_back(title, text);
 			characters += title.size() + text.size();
 			ImGui::PushID(static_cast<int>(index));
-			if (ImGui::Selectable((ICON_FA_LAYER_GROUP "  " + title + "##card").c_str(), false, ImGuiSelectableFlags_None,
+			if (MotionSelectable((ICON_FA_LAYER_GROUP "  " + title + "##card").c_str(), false, ImGuiSelectableFlags_None,
 				ImVec2(ImGui::GetContentRegionAvail().x - removeWidth, 0.0f)) && openKey && !key.empty() && key.rfind("typed:", 0) != 0)
 				openKey(key);
 			ImGui::SameLine();
@@ -258,7 +258,7 @@ namespace redsquirrel
 			items.emplace_back(file.relPath, "Pinned file of this chat: " + file.relPath + ". Its content is not in this packet.");
 			characters += file.relPath.size() + 40;
 			ImGui::PushID(file.relPath.c_str());
-			if (ImGui::Selectable((ICON_FA_THUMBTACK "  " + file.relPath + "##pinned").c_str(), false, ImGuiSelectableFlags_None,
+			if (MotionSelectable((ICON_FA_THUMBTACK "  " + file.relPath + "##pinned").c_str(), false, ImGuiSelectableFlags_None,
 				ImVec2(ImGui::GetContentRegionAvail().x - removeWidth, 0.0f)) && openFile)
 				openFile(file.relPath, 0);
 			ImGui::SameLine();

@@ -344,7 +344,7 @@ namespace redsquirrel
 			if (index > 0)
 				ImGui::SameLine();
 			const bool clicked = index == 0 ? PillButton(theme, labels[index], placeTheme.Get(Token::Accent), widths[0])
-				: ImGui::Button(labels[index], ImVec2(widths[static_cast<std::size_t>(index)], 0.0f));
+				: MotionButton(labels[index], ImVec2(widths[static_cast<std::size_t>(index)], 0.0f));
 			if (clicked)
 			{
 				Ask(panel, whens[index]);
@@ -414,7 +414,7 @@ namespace redsquirrel
 				if (ImGui::ImageButton("##shot", thumbnail.texture->GetTexRef(), ImVec2(tile, height)))
 					ImGui::SetClipboardText(MarkdownFor(recent[index]).c_str());
 			}
-			else if (ImGui::Button(recent[index].stem().string().c_str(), ImVec2(tile, 0.0f)))
+			else if (MotionButton(recent[index].stem().string().c_str(), ImVec2(tile, 0.0f)))
 				ImGui::SetClipboardText(MarkdownFor(recent[index]).c_str());
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("%s\nClick to copy it as Markdown", recent[index].filename().string().c_str());
