@@ -31,6 +31,8 @@ if [ -f "$(dirname "$0")/demo_repo.sh" ] && { [ -n "$RS_UI_SCRIPT" ] || [ "$(bas
   if [ -f "$file" ]; then
     branch="$(sed -n 's/^# fixture: branch \([^ \r]*\).*$/\1/p' "$file" | head -1)"
     if [ -n "$branch" ]; then git -C "$1/focus-demo" switch -q "$branch"; echo "demo repo: on $branch for $script"; fi
+    # "# fixture: clean" takes the untracked files away (a script that moves the checked-out branch needs a clean working copy).
+    if grep -q '^# fixture: clean' "$file"; then git -C "$1/focus-demo" clean -fdq; echo "demo repo: clean working copy for $script"; fi
   fi
   exit 0
 fi

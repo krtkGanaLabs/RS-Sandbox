@@ -53,6 +53,7 @@
 #     merge_pushed=no   merge_network=no   merge_ado=no
 # maker: focus
 # fixture: branch story/1114-mine
+# fixture: clean
 timeout 60
 wait ready
 do "agent.stub_dirty" mode=clean
