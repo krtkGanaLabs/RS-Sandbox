@@ -972,7 +972,7 @@ namespace redsquirrel
 		ImGui::InvisibleButton("##pill", ImVec2(width, height));
 		PillStyle pill = TintedPill(theme, Token::Accent, 0.06f + 0.06f * workspaceOpen);
 		pill.surface = Token::Surface1;
-		pill.outline = true;
+		pill.outline = !theme.Crisp();   // crisp: the tint alone marks it
 		DrawPillShape(drawList, theme, min, ImVec2(min.x + width, min.y + height), pill, false);
 		const float textY = min.y + (height - ImGui::GetTextLineHeight()) * 0.5f;
 		const float padding = theme.metrics.Scaled(12.0f);
@@ -1244,7 +1244,7 @@ namespace redsquirrel
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		PillStyle pill = TintedPill(theme, accent, 0.14f);
 		pill.surface = Token::Surface1;
-		pill.outline = true;
+		pill.outline = !theme.Crisp();   // crisp: the tint alone marks it
 		DrawPillShape(drawList, theme, min, max, pill, false, closed * 0.5f);   // keeps its closed roundness while it opens
 		// A thread from the workspace pill down to this one: the loaded repository hangs from it.
 		drawList->AddLine(ImVec2(min.x - inset * 0.5f, min.y - theme.metrics.Space(1) - theme.metrics.Scaled(2.0f)), ImVec2(min.x - inset * 0.5f, min.y + closed * 0.5f),

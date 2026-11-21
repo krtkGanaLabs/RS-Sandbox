@@ -660,6 +660,15 @@ namespace redsquirrel
 			ImGui::AlignTextToFramePadding();
 			if (repository == nullptr)
 				TextColoredWrapped(muted, "No project open");
+			else if (!branch.empty() && uncommitted > 0 && current.Crisp())
+			{
+				// The crisp look colours only what needs a look: the count. The repository and the branch stay quiet.
+				TextColoredWrapped(muted, "%s  ·  %s  ·", repository->name.c_str(), branch.c_str());
+				ImGui::SameLine(0.0f, ImGui::CalcTextSize("  ").x);
+				ImGui::SetCursorPosY(frameY);
+				ImGui::AlignTextToFramePadding();
+				TextColoredWrapped(ToVec4(current.Get(Token::Warning)), "%d uncommitted", uncommitted);
+			}
 			else if (!branch.empty() && uncommitted > 0)
 				TextColoredWrapped(ToVec4(current.Get(Token::Warning)), "%s  ·  %s  ·  %d uncommitted", repository->name.c_str(), branch.c_str(), uncommitted);
 			else
@@ -2018,7 +2027,9 @@ namespace redsquirrel
 		failed = failed || chatMood == MascotMood::Failed;
 		waiting = waiting || chatMood == MascotMood::Waiting;
 		const double now = ImGui::GetTime();
-		const float diameter = look.metrics.Scaled(32.0f);   // the picture's own 32 px at 1x, 64 at 2x
+		// The picture's own 32 px at 1x, 64 at 2x. The crisp look draws the mark as lines, and at 32 its ears and eye close
+		// up, so it gets a little more room.
+		const float diameter = look.metrics.Scaled(look.Crisp() ? 38.0f : 32.0f);
 		const ImVec2 slot = ImGui::GetCursorScreenPos();
 		// Whole pixels at the centre, so the circle edges stay crisp at 1x and 2x.
 		const ImVec2 centre(std::floor(slot.x + railWidth * 0.5f) + 0.5f, std::floor(slot.y + room * 0.5f) + 0.5f);

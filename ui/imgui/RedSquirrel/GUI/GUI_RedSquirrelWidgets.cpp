@@ -738,7 +738,11 @@ namespace redsquirrel
 		const ImVec2 origin(top.x, top.y + baseline);
 		const bool clicked = ImGui::InvisibleButton(id, ImVec2((std::max)(size.x, 1.0f), size.y + baseline));
 		const bool hovered = ImGui::IsItemHovered();
-		const ImU32 color = ToU32(hovered ? Mix(theme.Get(Token::Accent), theme.Get(Token::Text), 0.3f) : theme.Get(Token::Accent));
+		// Crisp: a list of links in the full accent read as one orange block, so a link rests as warm text and takes the
+		// accent under the mouse.
+		const ImU32 color = theme.Crisp()
+			? ToU32(hovered ? theme.Get(Token::Accent) : Mix(theme.Get(Token::Text), theme.Get(Token::Accent), 0.35f))
+			: ToU32(hovered ? Mix(theme.Get(Token::Accent), theme.Get(Token::Text), 0.3f) : theme.Get(Token::Accent));
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		DrawLoggedText(drawList, origin, color, text);
 		if (hovered)
