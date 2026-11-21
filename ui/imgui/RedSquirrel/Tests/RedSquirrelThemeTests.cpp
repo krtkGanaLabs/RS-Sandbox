@@ -199,3 +199,44 @@ TEST(RedSquirrelMotion, BlendArrivesAfterTheDurationAtAnyFrameRate)
 	EXPECT_LE(MotionBlend(5.0f, 0.12f), 1.0f);
 	EXPECT_GT(MotionBlend(5.0f, 0.12f), 0.99f);
 }
+
+TEST(RedSquirrelTheme, StartScaleTakesTheMonitorsUnlessUiTomlSaysOtherwise)
+{
+	Overrides none;
+	EXPECT_FLOAT_EQ(StartScale(none, 1.0f), 1.0f);
+	EXPECT_FLOAT_EQ(StartScale(none, 1.25f), 1.25f);
+	EXPECT_FLOAT_EQ(StartScale(none, 1.5f), 1.5f);
+	EXPECT_FLOAT_EQ(StartScale(none, 1.75f), 1.75f);   // any scale Windows offers, not only the usual three
+	// Nothing sensible detected: as designed. Far out of range: held to the range.
+	EXPECT_FLOAT_EQ(StartScale(none, 0.0f), 1.0f);
+	EXPECT_FLOAT_EQ(StartScale(none, -2.0f), 1.0f);
+	EXPECT_FLOAT_EQ(StartScale(none, 9.0f), kLargestScale);
+
+	// ui.toml wins over the monitor, so one PC can run the suite at 100, 125 and 150 %.
+	Overrides chosen;
+	chosen.values["scale"] = "1.25";
+	EXPECT_FLOAT_EQ(StartScale(chosen, 1.0f), 1.25f);
+	chosen.values["scale"] = "1.0";
+	EXPECT_FLOAT_EQ(StartScale(chosen, 1.5f), 1.0f);
+}
+
+TEST(RedSquirrelTheme, AWrongScaleIsReportedAndTheMonitorsIsUsed)
+{
+	for (const char* wrong : { "big", "", "0.2", "4", "1.25x" })
+	{
+		Overrides chosen;
+		chosen.values["scale"] = wrong;
+		std::vector<std::string> problems;
+		EXPECT_FLOAT_EQ(StartScale(chosen, 1.5f, &problems), 1.5f) << wrong;
+		EXPECT_EQ(problems.size(), 1u) << wrong;
+	}
+	// Known to the theme too: a good value is no "unknown key", a wrong one is named once.
+	Overrides chosen;
+	chosen.values["scale"] = "1.5";
+	std::vector<std::string> problems;
+	Resolve(DarkHost(), chosen, 1.0f, &problems);
+	EXPECT_TRUE(problems.empty());
+	chosen.values["scale"] = "huge";
+	Resolve(DarkHost(), chosen, 1.0f, &problems);
+	EXPECT_EQ(problems.size(), 1u);
+}

@@ -100,6 +100,17 @@ namespace redsquirrel
 				problems->push_back(std::move(message));
 		}
 
+		// The value of `scale` in ui.toml: true and the number when it is one within the range.
+		bool ReadScale(const std::string& text, float& scale)
+		{
+			char* end = nullptr;
+			const float value = std::strtof(text.c_str(), &end);
+			if (end == text.c_str() || *end != '\0' || !(value >= kSmallestScale && value <= kLargestScale))
+				return false;
+			scale = value;
+			return true;
+		}
+
 		bool ParseNumber(const std::string& text, float& out)
 		{
 			char* end = nullptr;
@@ -325,6 +336,13 @@ namespace redsquirrel
 		metric("motion_slow", theme.metrics.motionSlow);
 		if (const auto found = overrides.values.find("reduce_motion"); found != overrides.values.end())
 			theme.metrics.reduceMotion = (found->second == "true" || found->second == "1");
+		// scale: used once, at start, by the app (StartScale); here only checked, so a wrong value is reported.
+		if (const auto found = overrides.values.find("scale"); found != overrides.values.end())
+		{
+			float ignored = 1.0f;
+			if (!ReadScale(found->second, ignored))
+				Report(problems, "ui.toml: scale is a number from 0.5 to 3, not " + found->second);
+		}
 		// motion = off: the same switch under a plainer name (the test runs set it). It only ever switches motion off.
 		if (const auto found = overrides.values.find("motion"); found != overrides.values.end())
 		{
@@ -339,11 +357,25 @@ namespace redsquirrel
 			const bool knownColor = std::find(TokenNames.begin(), TokenNames.end(), key) != TokenNames.end();
 			const bool knownMetric = key == "radius_small" || key == "radius_medium" || key == "radius_large"
 				|| key == "font_body" || key == "font_display" || key == "font_title" || key == "font_section" || key == "font_caption" || key == "font_code"
-				|| key == "pulse_seconds" || key == "reduce_motion" || key == "motion_fast" || key == "motion_slow" || key == "look" || key == "motion"
+				|| key == "pulse_seconds" || key == "reduce_motion" || key == "motion_fast" || key == "motion_slow" || key == "look" || key == "motion" || key == "scale"
 				|| key == "show_mascot" || key == "follow_host_accent";
 			if (!knownColor && !knownMetric)
 				Report(problems, "ui.toml: unknown key " + key);
 		}
 		return theme;
+	}
+
+	float StartScale(const Overrides& overrides, float detected, std::vector<std::string>* problems)
+	{
+		float scale = 1.0f;
+		if (const auto found = overrides.values.find("scale"); found != overrides.values.end())
+		{
+			if (ReadScale(found->second, scale))
+				return scale;
+			Report(problems, "ui.toml: scale is a number from 0.5 to 3, not " + found->second);
+		}
+		if (!(detected > 0.0f))   // nothing detected (or not a number): as designed
+			return 1.0f;
+		return std::clamp(detected, kSmallestScale, kLargestScale);
 	}
 }

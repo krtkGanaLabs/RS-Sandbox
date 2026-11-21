@@ -214,6 +214,15 @@ namespace redsquirrel
 #endif
 	}
 
+	float RedSquirrelAppWindow::ContentScale() const
+	{
+		float horizontal = 1.0f;
+		float vertical = 1.0f;
+		if (window != nullptr)
+			glfwGetWindowContentScale(window, &horizontal, &vertical);
+		return (horizontal > 0.0f ? horizontal : 1.0f);
+	}
+
 	void RedSquirrelAppWindow::RequestClose()
 	{
 		glfwSetWindowShouldClose(window, GLFW_TRUE);
