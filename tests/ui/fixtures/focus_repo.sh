@@ -5,7 +5,18 @@
 #   30 filler branches. The repository is <folder>/focus-demo.
 set -e
 # The demo repository replaces this fixture once it is there (same folder name, focus-demo): one repository for almost every click script.
-if [ -f "$(dirname "$0")/demo_repo.sh" ]; then exec bash "$(dirname "$0")/demo_repo.sh" "$@"; fi
+if [ -f "$(dirname "$0")/demo_repo.sh" ]; then
+  bash "$(dirname "$0")/demo_repo.sh" "$@"
+  # A script that works on another branch than feature/replay-demo says so in its header ("# fixture: branch <name>"). The queue
+  # names the script in RS_UI_SCRIPT or runs it in a folder "<id>-<script>/fx"; the branch is checked out before the index is made.
+  script="${RS_UI_SCRIPT:-$(basename "$(dirname "$1")" | sed 's/^.*[0-9]-//')}"
+  file="$(dirname "$0")/../$script.rsui"
+  if [ -f "$file" ]; then
+    branch="$(sed -n 's/^# fixture: branch \([^ \r]*\).*$/\1/p' "$file" | head -1)"
+    if [ -n "$branch" ]; then git -C "$1/focus-demo" switch -q "$branch"; echo "demo repo: on $branch for $script"; fi
+  fi
+  exit 0
+fi
 folder="$1"
 [ -n "$folder" ] || { echo "usage: focus_repo.sh <folder>" >&2; exit 2; }
 repo="$folder/focus-demo"
