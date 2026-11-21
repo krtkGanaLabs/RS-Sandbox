@@ -919,7 +919,11 @@ namespace redsquirrel
 	void PushTextRole(const RedSquirrelTheme& theme, TextRole role)
 	{
 #if IMGUI_VERSION_NUM >= 19200
-		ImGui::PushFont(nullptr, RoleSize(theme, role));
+		// PushFont takes the size before the global scale and applies the scale itself; RoleSize is in pixels as
+		// drawn (it starts from GetFontSize), so the scale is taken out here, or a title at 150 % comes out at 225 %.
+		const ImGuiStyle& style = ImGui::GetStyle();
+		const float globalScale = style.FontScaleMain * style.FontScaleDpi;
+		ImGui::PushFont(nullptr, globalScale > 0.0f ? RoleSize(theme, role) / globalScale : RoleSize(theme, role));
 #else
 		ImGui::SetWindowFontScale(RoleSize(theme, role) / ImGui::GetFontSize());
 #endif
