@@ -205,6 +205,7 @@ screenshot "crisp-35-settings-models"
 do "settings.open" page=local_model
 screenshot "crisp-36-settings-local-model"
 do "place.open" place=home
+expect state place=home
 
 # The crisp look off again, so the switch is left as it was found.
 do "settings.open" page=appearance
