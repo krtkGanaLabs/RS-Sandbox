@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <vector>
 
+#include "GUI_RedSquirrelSquirrel.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
@@ -231,6 +232,18 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMascot::Draw(ImDrawList* drawList, ImVec2 topLeft, float size, const RedSquirrelTheme& theme, double timeSeconds, bool label)
 	{
+		if (theme.Crisp())
+		{
+			// The crisp look: the mark itself, and one signal for each state (the figure's own motion, the ring when it
+			// needs you). No aura, no orbs, no light; the phase's name still shows when asked for.
+			const squirrel::State state = mood == MascotMood::Done ? squirrel::State::Done : mood == MascotMood::Failed ? squirrel::State::Failed
+				: mood == MascotMood::Waiting ? squirrel::State::Needs : mood == MascotMood::Building ? squirrel::State::Working
+				: mood == MascotMood::Paused ? squirrel::State::Still : mood == MascotMood::Idle ? squirrel::State::Idle : squirrel::State::Reading;
+			DrawSquirrel(drawList, topLeft, size, state, theme, timeSeconds, static_cast<float>(timeSeconds - moodStart));
+			if (label)
+				DrawPhaseLabel(drawList, topLeft, size, theme, timeSeconds);
+			return;
+		}
 		DrawAura(drawList, topLeft, size, theme, timeSeconds);
 		DrawFigure(drawList, topLeft, size, theme, timeSeconds);
 		if (mood == MascotMood::Thinking || mood == MascotMood::Planning || mood == MascotMood::Review)
@@ -696,47 +709,60 @@ namespace redsquirrel
 		const bool reduceMotion = theme.metrics.reduceMotion;
 		const float clock = static_cast<float>(timeSeconds);
 		const float dim = state == MascotHead::Queued ? 0.35f : 0.0f;   // only what has not started is pale
-		// The head's own frame: x 128..214, y 0..96 of the full drawing.
-		Transform head;
-		head.origin = topLeft;
-		head.frameMin = ImVec2(132.0f, 0.0f);   // the head and its ear fill the box
-		head.scale = size / 80.0f;
-		head.pivot = kHeadPivot;
-		head.degrees = state == MascotHead::Thinking && !reduceMotion ? -4.0f + 3.0f * std::sin(2.0f * kPi * 0.6f * clock) : state == MascotHead::Failed ? 8.0f : 0.0f;
-		Transform ear = head;
-		ear.parent = nullptr;
-		ear.pivot = kEarPivot;
-		ear.degrees = state == MascotHead::Waiting ? -12.0f : (reduceMotion ? 0.0f : -8.0f * Every(timeSeconds, 3.0f, 0.25f));
-		const Figure& figure = TheFigure();
-		const ImU32 ink = Colour(0x3A140A, dim);
-		const float line = (std::max)(1.0f, 4.0f * head.scale);
+		if (theme.Crisp())
+		{
+			// The crisp look: the whole mark, small. Its tail flicks while something works and the ring opens when it waits
+			// for the person; the marks below (done, failed, paused, the dots) stay as they are.
+			const squirrel::State shown = state == MascotHead::Waiting ? squirrel::State::Needs : state == MascotHead::Failed ? squirrel::State::Failed
+				: state == MascotHead::Working || state == MascotHead::Agent || state == MascotHead::Thinking ? squirrel::State::Working
+				: state == MascotHead::Reading ? squirrel::State::Reading : state == MascotHead::Queued || state == MascotHead::Paused ? squirrel::State::Still
+				: squirrel::State::Idle;
+			DrawSquirrel(drawList, topLeft, size, shown, theme, timeSeconds, 1000.0f);
+		}
+		else
+		{
+			// The head's own frame: x 128..214, y 0..96 of the full drawing.
+			Transform head;
+			head.origin = topLeft;
+			head.frameMin = ImVec2(132.0f, 0.0f);   // the head and its ear fill the box
+			head.scale = size / 80.0f;
+			head.pivot = kHeadPivot;
+			head.degrees = state == MascotHead::Thinking && !reduceMotion ? -4.0f + 3.0f * std::sin(2.0f * kPi * 0.6f * clock) : state == MascotHead::Failed ? 8.0f : 0.0f;
+			Transform ear = head;
+			ear.parent = nullptr;
+			ear.pivot = kEarPivot;
+			ear.degrees = state == MascotHead::Waiting ? -12.0f : (reduceMotion ? 0.0f : -8.0f * Every(timeSeconds, 3.0f, 0.25f));
+			const Figure& figure = TheFigure();
+			const ImU32 ink = Colour(0x3A140A, dim);
+			const float line = (std::max)(1.0f, 4.0f * head.scale);
 
-		// Rings that say the state at a glance: amber for "needs you", a turning arc for work in progress.
-		const ImVec2 centre(topLeft.x + size * 0.5f, topLeft.y + size * 0.55f);
-		if (state == MascotHead::Waiting)
-		{
-			const float pulse = reduceMotion ? 0.5f : 0.5f + 0.5f * std::sin(2.0f * kPi * 1.0f * clock);
-			drawList->AddCircle(centre, size * (0.55f + 0.08f * pulse), ToU32(theme.Get(Token::Warning)), 32, 1.5f);
+			// Rings that say the state at a glance: amber for "needs you", a turning arc for work in progress.
+			const ImVec2 centre(topLeft.x + size * 0.5f, topLeft.y + size * 0.55f);
+			if (state == MascotHead::Waiting)
+			{
+				const float pulse = reduceMotion ? 0.5f : 0.5f + 0.5f * std::sin(2.0f * kPi * 1.0f * clock);
+				drawList->AddCircle(centre, size * (0.55f + 0.08f * pulse), ToU32(theme.Get(Token::Warning)), 32, 1.5f);
+			}
+			if (state == MascotHead::Working || state == MascotHead::Agent)
+			{
+				const float start = reduceMotion ? 0.0f : clock * 4.0f;
+				drawList->PathArcTo(centre, size * 0.6f, start, start + kPi * 1.2f, 24);
+				drawList->PathStroke(ToU32(theme.Get(Token::Accent)), ImDrawFlags_None, 1.6f);
+			}
+			Transform farEar = ear;
+			farEar.offset = ImVec2(-15.0f, 4.0f);
+			farEar.degrees = ear.degrees - 16.0f;
+			Fill(drawList, figure.ear, farEar, Colour(0x8E2F17, dim));
+			Outline(drawList, figure.ear, farEar, ink, line);
+			Fill(drawList, figure.ear, ear, Colour(0xB8431F, dim));
+			Outline(drawList, figure.ear, ear, ink, line);
+			Fill(drawList, figure.head, head, Colour(0xD2552B, dim));
+			Outline(drawList, figure.head, head, ink, line);
+			Fill(drawList, figure.snout, head, Colour(0xF6D9BE, dim));
+			const float scan = state == MascotHead::Reading && !reduceMotion ? 3.0f * std::sin(2.0f * kPi * 0.8f * clock) : 0.0f;
+			const float blink = reduceMotion ? 1.0f : 1.0f - 0.9f * Every(timeSeconds + size, 4.3f, 0.14f);
+			drawList->AddEllipseFilled(head(ImVec2(176.0f + scan, 55.0f)), ImVec2(7.5f * head.scale, 9.0f * head.scale * blink), Colour(0x1A0D08, dim));
 		}
-		if (state == MascotHead::Working || state == MascotHead::Agent)
-		{
-			const float start = reduceMotion ? 0.0f : clock * 4.0f;
-			drawList->PathArcTo(centre, size * 0.6f, start, start + kPi * 1.2f, 24);
-			drawList->PathStroke(ToU32(theme.Get(Token::Accent)), ImDrawFlags_None, 1.6f);
-		}
-		Transform farEar = ear;
-		farEar.offset = ImVec2(-15.0f, 4.0f);
-		farEar.degrees = ear.degrees - 16.0f;
-		Fill(drawList, figure.ear, farEar, Colour(0x8E2F17, dim));
-		Outline(drawList, figure.ear, farEar, ink, line);
-		Fill(drawList, figure.ear, ear, Colour(0xB8431F, dim));
-		Outline(drawList, figure.ear, ear, ink, line);
-		Fill(drawList, figure.head, head, Colour(0xD2552B, dim));
-		Outline(drawList, figure.head, head, ink, line);
-		Fill(drawList, figure.snout, head, Colour(0xF6D9BE, dim));
-		const float scan = state == MascotHead::Reading && !reduceMotion ? 3.0f * std::sin(2.0f * kPi * 0.8f * clock) : 0.0f;
-		const float blink = reduceMotion ? 1.0f : 1.0f - 0.9f * Every(timeSeconds + size, 4.3f, 0.14f);
-		drawList->AddEllipseFilled(head(ImVec2(176.0f + scan, 55.0f)), ImVec2(7.5f * head.scale, 9.0f * head.scale * blink), Colour(0x1A0D08, dim));
 
 		// A small mark at the bottom right: done, failed, paused, queued, or the agent's model size.
 		const ImVec2 corner(topLeft.x + size * 0.92f, topLeft.y + size * 0.92f);

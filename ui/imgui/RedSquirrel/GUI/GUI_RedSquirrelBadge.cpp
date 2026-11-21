@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "GUI_RedSquirrelPictureFile.h"
+#include "GUI_RedSquirrelSquirrel.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "imgui_internal.h"
 #include "RedSquirrelBadge128.h"
@@ -42,6 +43,16 @@ namespace redsquirrel
 
 	bool DrawRailBadge(ImDrawList* drawList, ImVec2 topLeft, float size, BadgeState state, const RedSquirrelTheme& theme, double timeSeconds)
 	{
+		if (theme.Crisp())
+		{
+			// The crisp look draws the mark itself, the same figure as everywhere else, and lets it carry the state: it
+			// flicks its tail while work runs, the ring opens when it waits for the person, it fades when something failed
+			// or the app is offline. No dot: a green dot beside "offline" said two things at once.
+			const squirrel::State shown = state == BadgeState::Working ? squirrel::State::Working : state == BadgeState::Waiting ? squirrel::State::Needs
+				: state == BadgeState::Failed ? squirrel::State::Failed : state == BadgeState::Offline ? squirrel::State::Still : squirrel::State::Idle;
+			DrawSquirrel(drawList, ImVec2(std::floor(topLeft.x), std::floor(topLeft.y)), size, shown, theme, timeSeconds, 1000.0f);
+			return true;
+		}
 		// The smallest picture at least as large as the pixels it covers: sharp at 1x and 2x alike.
 		const float pixels = size * ImGui::GetIO().DisplayFramebufferScale.x;
 		const int which = pixels <= 32.5f ? 0 : pixels <= 64.5f ? 1 : 2;
