@@ -1241,9 +1241,20 @@ namespace redsquirrel
 				// The item can turn disabled between the look and the press (a task starts after the page opened): a person waits
 				// for it to become active, so the press is taken back to the look. From phase 2 the button is down already: the release is still due, then the click starts again. Not checked after the release (phase 3): the click has fired then, and what it opened (a popup over the button) must not count as a lost click.
 				bool active = false;
+				bool moved = false;
 				for (const SeenItem& seenItem : Seen().items)
 					if (seenItem.id == targetId && seenItem.coveredBy.empty())
+					{
 						active = active || !seenItem.disabled;
+						// A page that fills in after it opened (rows arrive from a worker) pushes the target away: a person aims again.
+						moved = moved || std::fabs((seenItem.rect.Min.x + seenItem.rect.Max.x) * 0.5f - targetX) > 1.0f
+							|| std::fabs((seenItem.rect.Min.y + seenItem.rect.Max.y) * 0.5f - targetY) > 1.0f;
+					}
+				if (active && moved && phase < 2)
+				{
+					phase = 0;
+					return std::nullopt;
+				}
 				if (!active)
 				{
 					if (phase >= 2)
