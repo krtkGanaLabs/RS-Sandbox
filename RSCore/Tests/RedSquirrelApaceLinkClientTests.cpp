@@ -180,6 +180,14 @@ TEST(RedSquirrelApaceLinkClient, NothingIsSentWhileAResourceIsOnHardwareButStopp
 	EXPECT_FALSE(link.WasSent("process.run DemoRun"));
 	link.client.Send("axes.cmd AxisZ Stop");
 	EXPECT_TRUE(link.WasSent("axes.cmd AxisZ Stop"));
+	// Abort is what people read; both words are accepted and the wire carries the one APACE is reported to expect.
+	EXPECT_EQ(link.client.Send("axes.cmd AxisZ Abort").outcome, ApaceCommandOutcome::Confirmed);
+	EXPECT_EQ(link.client.Send("axes.cmd AxisZ Atop").outcome, ApaceCommandOutcome::Confirmed);
+	EXPECT_TRUE(link.WasSent("axes.cmd AxisZ " + std::string(kApaceAbortOnWire)));
+	EXPECT_EQ(ApaceWireLine("axes.cmd AxisZ Abort"), "axes.cmd AxisZ " + std::string(kApaceAbortOnWire));
+	EXPECT_EQ(ApaceWireLine("axes.cmd Abort Stop"), "axes.cmd Abort Stop");   // an axis that happens to be called Abort
+	EXPECT_EQ(ApaceWireLine("process.run Abort"), "process.run Abort");
+	EXPECT_EQ(link.client.Snapshot()->log.back().sent, "axes.cmd AxisZ Atop");   // the log shows what was asked
 	link.client.Send("process.pause DemoRun");
 	EXPECT_TRUE(link.WasSent("process.pause DemoRun"));
 	EXPECT_EQ(link.client.Send("axes.cmd AxisZ StartAbs 100").outcome, ApaceCommandOutcome::Refused);   // motion: not a link command

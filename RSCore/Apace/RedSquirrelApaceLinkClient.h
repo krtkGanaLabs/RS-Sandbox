@@ -48,6 +48,14 @@ namespace redsquirrel
 	// Anything else is "refuse".
 	const VerbTable& ApaceLinkVerbTable();
 
+	// The abort command of an axis. People read and type "Abort"; "Atop" is accepted as well. On the wire goes the word
+	// APACE accepts: a review of APACE's command list found it spelled "Atop" there, with "Abort" rejected. That has NOT
+	// been verified against a running APACE; if APACE expects "Abort", this one constant is the change.
+	inline constexpr std::string_view kApaceAbortShown = "Abort";
+	inline constexpr std::string_view kApaceAbortOnWire = "Atop";
+	// The line as it is sent: "axes.cmd <axis> Abort" (or Atop) carries the wire word; every other line is unchanged.
+	std::string ApaceWireLine(const std::string& line);
+
 	// Why a line may not be sent in this state, empty when it may. Reads always; "stop" always; "simulation" and
 	// "config" only when APACE reports global simulation on and no resource on hardware. "sim.on" itself needs only
 	// that nothing runs: with simulation off APACE counts every resource as on hardware. The link never switches simulation off.

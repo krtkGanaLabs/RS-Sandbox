@@ -11,7 +11,7 @@
 namespace redsquirrel
 {
 	// How much each tool of another MCP server may do, from .redsquirrel/mcp-servers.json:
-	//   "always":   Navigate, for everyone (Stop, Atop: stopping must never wait for a question)
+	//   "always":   Navigate, for everyone (Stop, Abort: stopping must never wait for a question)
 	//   "navigate": Navigate (reads), "change": Change, "approve": Approve (a person only)
 	// Patterns use '*' as a wildcard; a tool that matches nothing is Approve, so it is denied by
 	// default to models and AI hosts. "always" wins, then the order above.

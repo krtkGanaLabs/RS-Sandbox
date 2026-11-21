@@ -1,5 +1,6 @@
 {
   "axisCommands": {
+    "Abort": "stop",
     "Atop": "stop",
     "BrakeEng": "sim_else_ask",
     "BrakeRel": "ask",

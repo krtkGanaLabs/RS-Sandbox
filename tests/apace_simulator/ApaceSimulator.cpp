@@ -248,7 +248,7 @@ namespace redsquirrel
 		if (verb == "axes.list")
 			return "ok\nAxisX\tsim\tpower=1\nAxisY\tsim\tpower=1\nAxisZ\t" + std::string(switches.resourceOnHardware ? "hw" : "sim") + "\tpower=1";
 		if (verb == "axes.cmd")
-			return (words.size() >= 3 && (words[2] == "Stop" || words[2] == "Atop" || words[2] == "PwrOn" || words[2] == "PwrOff")) ? "ok" : "err unknown axis command";
+			return (words.size() >= 3 && (words[2] == "Stop" || words[2] == "Abort" || words[2] == "Atop" || words[2] == "PwrOn" || words[2] == "PwrOff")) ? "ok" : "err unknown axis command";
 		if (verb == "quit")
 		{
 			if (AnyRunning() || !switches.loggedIn)

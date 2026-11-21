@@ -35,10 +35,25 @@ namespace redsquirrel
 				verbs.verbs[verb] = "simulation";
 			verbs.verbs["process.pause"] = "stop";
 			verbs.verbs["quit"] = "config";
-			verbs.axisCommands = { { "Stop", "stop" }, { "Atop", "stop" }, { "PwrOn", "simulation" } };
+			verbs.axisCommands = { { "Stop", "stop" }, { "Abort", "stop" }, { "Atop", "stop" }, { "PwrOn", "simulation" } };
 			return verbs;
 		}();
 		return table;
+	}
+
+	std::string ApaceWireLine(const std::string& line)
+	{
+		const std::string verb = ApaceLinkVerbTable().axisVerb + " ";
+		if (line.rfind(verb, 0) != 0)
+			return line;
+		const std::size_t command = line.find(' ', verb.size());   // after the axis name
+		if (command == std::string::npos)
+			return line;
+		const std::size_t end = line.find(' ', command + 1);
+		const std::string word = line.substr(command + 1, end == std::string::npos ? std::string::npos : end - command - 1);
+		if (word != "Abort" && word != "Atop")
+			return line;
+		return (line.substr(0, command + 1) + std::string(kApaceAbortOnWire) + (end == std::string::npos ? std::string() : line.substr(end)));
 	}
 
 	std::string ApaceLinkRefusal(const std::string& line, const ApaceAppState& app)
@@ -157,7 +172,7 @@ namespace redsquirrel
 			return record;
 		}
 
-		const ApaceReply reply = transport->Exchange(line, timing.reply);
+		const ApaceReply reply = transport->Exchange(ApaceWireLine(line), timing.reply);
 		const ApaceReplyKind kind = KindOfApaceReply(reply);
 		if (kind == ApaceReplyKind::Refused || kind == ApaceReplyKind::Unsupported)
 		{
