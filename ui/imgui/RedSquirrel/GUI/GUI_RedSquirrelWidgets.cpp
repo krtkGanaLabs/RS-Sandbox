@@ -826,7 +826,11 @@ namespace redsquirrel
 			const float height = ImGui::GetFrameHeight();
 			const float dot = metrics.Scaled(7.0f);
 			const float pad = metrics.Space(2);
-			const float width = pad + dot + metrics.Space(2) + textSize.x + pad;
+			// The dot is for a state (ready, working, failed, the accent of the mode). A neutral chip has no state to show,
+			// and a grey dot in front of its icon said nothing.
+			const bool hasDot = tone != Token::TextMuted && tone != Token::TextSecondary && tone != Token::Text;
+			const float lead = hasDot ? dot + metrics.Space(2) : 0.0f;
+			const float width = pad + lead + textSize.x + pad;
 			const ImVec2 min = ImGui::GetCursorScreenPos();
 			const ImVec2 max(min.x + width, min.y + height);
 			const bool clicked = ImGui::InvisibleButton(label, ImVec2(width, height));
@@ -839,8 +843,9 @@ namespace redsquirrel
 				fill.alpha *= hoverAmount;
 				drawList->AddRectFilled(min, max, ToU32(fill), metrics.Scaled(metrics.radiusSmall));
 			}
-			drawList->AddCircleFilled(ImVec2(min.x + pad + dot * 0.5f, (min.y + max.y) * 0.5f), dot * 0.5f, ToU32(theme.Get(tone)));
-			DrawLoggedText(drawList, ImVec2(min.x + pad + dot + metrics.Space(2), min.y + (height - textSize.y) * 0.5f), ToU32(theme.Get(Token::Text)), label, end);
+			if (hasDot)
+				drawList->AddCircleFilled(ImVec2(min.x + pad + dot * 0.5f, (min.y + max.y) * 0.5f), dot * 0.5f, ToU32(theme.Get(tone)));
+			DrawLoggedText(drawList, ImVec2(min.x + pad + lead, min.y + (height - textSize.y) * 0.5f), ToU32(theme.Get(Token::Text)), label, end);
 			if (hovered)
 				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 			return clicked;

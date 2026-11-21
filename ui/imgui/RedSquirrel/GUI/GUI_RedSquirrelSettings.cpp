@@ -1977,7 +1977,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		changed |= SwitchRow(theme, "##mascot", "Show the red squirrel", "The companion in the side bar and on Home.", &appearance.showMascot);
 		changed |= SwitchRow(theme, "##motion", "Reduce motion", "The squirrel and the capsules keep still; nothing glides.", &appearance.reduceMotion);
 		changed |= SwitchRow(theme, "##placeColours", "A colour for each place", "Atlas teal, PR violet, Memory amber, Chains teal; Home and the chat keep "
-			"the squirrel's copper. Off: copper everywhere.", &appearance.placeColours);
+			"the squirrel's copper. Off: copper everywhere.", &appearance.placeColours, !appearance.crispLook);   // the crisp look has one accent: nothing to switch
 		changed |= SwitchRow(theme, "##look", "Crisp look", "One accent in every place, flat cards and a hover that fades in. Off is the classic look.", &appearance.crispLook);
 		if (changed)
 			SaveAppearance();

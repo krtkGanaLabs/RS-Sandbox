@@ -44,8 +44,28 @@ namespace redsquirrel
 			const float height = metrics.Scaled(20.0f);
 			const float width = ChipWidth(metrics, text, icon);
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
-			drawList->AddRectFilled(at, ImVec2(at.x + width, at.y + height), Tinted(tone, 0.16f), metrics.Scaled(12.0f));
 			const ImVec2 textSize = ImGui::CalcTextSize(text);
+			if (theme.Crisp())
+			{
+				// A quiet chip: no fill, the words one step down; the dot or the icon keeps the tone, so a state is still
+				// a colour. Same size and the same text as the classic chip, so nothing around it moves.
+				float wordsX = at.x + metrics.Scaled(20.0f);
+				if (icon != nullptr)
+				{
+					const ImVec2 iconSize = ImGui::CalcTextSize(icon);
+					ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(tone));
+					ImGui::RenderText(ImVec2(at.x + metrics.Scaled(9.0f), at.y + (height - iconSize.y) * 0.5f), icon);
+					ImGui::PopStyleColor();
+					wordsX = at.x + metrics.Scaled(9.0f) + iconSize.x + metrics.Scaled(5.0f);
+				}
+				else
+					drawList->AddCircleFilled(ImVec2(at.x + metrics.Scaled(9.0f) + metrics.Scaled(3.0f), at.y + height * 0.5f), metrics.Scaled(3.0f), ToU32(tone));
+				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
+				ImGui::RenderText(ImVec2(wordsX, at.y + (height - textSize.y) * 0.5f), text);
+				ImGui::PopStyleColor();
+				return;
+			}
+			drawList->AddRectFilled(at, ImVec2(at.x + width, at.y + height), Tinted(tone, 0.16f), metrics.Scaled(12.0f));
 			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(tone));
 			float textX = at.x + metrics.Scaled(20.0f);
 			if (icon != nullptr)

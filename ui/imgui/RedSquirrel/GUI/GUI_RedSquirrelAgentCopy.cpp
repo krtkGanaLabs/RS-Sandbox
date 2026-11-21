@@ -492,7 +492,10 @@ namespace redsquirrel
 		const bool justCopied = (state.copiedAt.count(buttonId) != 0 && ImGui::GetTime() - state.copiedAt[buttonId] < 2.5);
 		const std::string label = compact ? std::string(justCopied ? ICON_FA_CHECK "##copyToAgent" : ICON_FA_CLIPBOARD "##copyToAgent")
 			: std::string(ICON_FA_CLIPBOARD "  Copy to agent") + (known != nullptr && known->ok ? "  " + TokenText(known->tokens) : std::string());
-		const bool clicked = compact ? IconOnlyButton(label.c_str(), ImVec2(ImGui::GetFrameHeight(), 0.0f)) : StatusChip(theme, label.c_str(), Token::Accent);
+		// In the crisp look a state chip is a dot and words, which would hide this among the states: Copy to agent is the
+		// page's main action there, so it is the one filled button.
+		const bool clicked = compact ? IconOnlyButton(label.c_str(), ImVec2(ImGui::GetFrameHeight(), 0.0f))
+			: theme.Crisp() ? PrimaryButton(theme, label.c_str()) : StatusChip(theme, label.c_str(), Token::Accent);
 		const bool rightClicked = (compact && ImGui::IsItemClicked(ImGuiMouseButton_Right));
 		if (ImGui::IsItemHovered())
 		{

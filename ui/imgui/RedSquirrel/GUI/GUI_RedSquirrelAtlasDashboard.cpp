@@ -138,7 +138,8 @@ namespace redsquirrel
 				const ImVec2 min = ImGui::GetCursorScreenPos();
 				const ImVec2 max(min.x + tileWidth, min.y + tileHeight);
 				drawList->AddRectFilled(min, max, ToU32(theme.Get(Token::Surface1)), rounding);
-				drawList->AddRect(min, max, ToU32(theme.Get(Token::Border)), rounding);
+				if (!theme.Crisp())   // the crisp look's tiles are flat, like its cards
+					drawList->AddRect(min, max, ToU32(theme.Get(Token::Border)), rounding);
 				// Label, number and note each cut to the tile with an ellipsis (the whole text on hover).
 				const float right = max.x - pad;
 				DrawFittedText(drawList, ImVec2(min.x + pad, min.y + pad), ImVec2(right, min.y + pad + ImGui::GetTextLineHeight()), tile.label,

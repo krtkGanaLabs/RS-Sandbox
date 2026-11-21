@@ -651,7 +651,8 @@ namespace redsquirrel
 			const ImVec2 min(origin.x + (tileWidth + gap) * static_cast<float>(index), origin.y);
 			const ImVec2 max(min.x + tileWidth, min.y + height);
 			draw->AddRectFilled(min, max, ToU32(theme.Get(Token::Surface1)), theme.metrics.Scaled(8.0f));
-			draw->AddRect(min, max, ToU32(theme.Get(Token::Border)), theme.metrics.Scaled(8.0f));
+			if (!theme.Crisp())   // the crisp look's tiles are flat, like its cards
+				draw->AddRect(min, max, ToU32(theme.Get(Token::Border)), theme.metrics.Scaled(8.0f));
 			// Text items (not AddText) so a click script can read the labels.
 			ImGui::SetCursorScreenPos(ImVec2(min.x + pad, min.y + pad));
 			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
