@@ -2,7 +2,7 @@
 # The action agent.copy takes the same path as the buttons: a symbol, a code selection, the Tests report and a finding.
 # Offline: the text is built from the index and the files, nothing is sent (the clipboard is written).
 #   RedSquirrelApp.exe --script tests\ui\agentcopy.rsui --shots out\ui-shots-agentcopy
-# maker: llama
+# maker: focus
 timeout 30
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.
 wait ready index
@@ -18,8 +18,8 @@ expect clipboard "## Contents"
 expect clipboard "Code ("
 
 # A selection: the lines and the function around them. Every kind starts with the same envelope (task, goal, answer format).
-do "agent.copy" kind=selection path=tools/perplexity/perplexity.cpp first_line=62 last_line=64 depth=small
-expect clipboard "# Explain lines 62-64 of tools/perplexity/perplexity.cpp"
+do "agent.copy" kind=selection path=src/Axis.cpp first_line=3 last_line=5 depth=small
+expect clipboard "# Explain lines 3-5 of src/Axis.cpp"
 expect clipboard "## Answer format"
 expect clipboard "enclosing function"
 expect clipboard "Small leaves out on purpose"

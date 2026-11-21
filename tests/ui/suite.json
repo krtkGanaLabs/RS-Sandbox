@@ -41,7 +41,7 @@
   },
   {
    "name": "agentcopy",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 120,
    "frozen": false,
@@ -124,7 +124,7 @@
   },
   {
    "name": "askcontext",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 60,
    "frozen": true,
@@ -389,7 +389,7 @@
   },
   {
    "name": "askcards",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 120,
    "frozen": false,

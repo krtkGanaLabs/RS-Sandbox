@@ -1,13 +1,13 @@
 # FROZEN acceptance script, no fixture (the llama repository). The Ask view's "In context" panel: a card added from an
 # answer, its remove button, Copy to agent (exactly the items in context), and the mode panel that still lists the Flows.
 #   RedSquirrelApp.exe --script tests\ui\askcontext.rsui --shots out\ui-shots-askcontext
-# maker: llama
+# maker: focus
 timeout 30
 wait 2
 click "Ask"
 do "ask.context_panel" state=on
 click "##RedSquirrelInput"
-type "what does llama_decode do"
+type "what does Clamp do"
 press Enter
 expect text "IN CONTEXT"
 expect text "IN CONTEXT · 0"
