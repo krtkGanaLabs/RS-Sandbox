@@ -1,0 +1,60 @@
+#pragma once
+
+// The APACE link in the app: the process and node panel, the "run the process" card in Ask and the APACE page.
+// Everything here exists only in a build with REDSQUIRREL_WITH_APACE_LINK; the offline build compiles none of it.
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+
+#include <map>
+#include <memory>
+#include <string>
+
+#include "GUI_RedSquirrelWidgets.h"
+#include "RedSquirrelApaceLinkService.h"
+#include "RedSquirrelUiBackground.h"
+
+namespace redsquirrel
+{
+	class GUI_RedSquirrelApaceLink
+	{
+	public:
+		static GUI_RedSquirrelApaceLink& Instance();
+
+		// The one runner of the app: Settings > Run APACE and the link start and stop the same program.
+		const std::shared_ptr<ApaceRunner>& Runner() const { return runner; }
+		ApaceLinkService& Service() { return *service; }
+
+		// The shared panel: the same two lists on the chat card and on the APACE page. Heights are fixed, so nothing
+		// moves when the state arrives. DrawProcessList returns true when a row was picked.
+		static bool DrawProcessList(const RedSquirrelTheme& theme, const std::vector<ApaceProcessRow>& processes, std::string& selected, float height);
+		static void DrawNodeList(const RedSquirrelTheme& theme, const ApaceProcessDetail& detail, float height);
+
+		// The card under "run <process>" in Ask: steps, live node states, Run, Pause, Reset all.
+		void DrawRunCard(const RedSquirrelTheme& theme, const std::string& asked, std::size_t index);
+		// The APACE page: connection, axes, processes and nodes, command log.
+		void DrawPage(const RedSquirrelTheme& theme);
+
+		// Reads the Settings, finds the program off the UI thread, then hands the request to the service.
+		void Ask(std::function<void(ApaceLinkService&)> request);
+		// The state as text, for click scripts: "apace_link_ready=1 ...".
+		Json StateJson() const;
+		void Shutdown();
+		// The simulator of a click script listens on its own port: the link talks to that one from now on.
+		void UsePort(int port);
+		int Port() const { return linkPort; }
+
+	private:
+		GUI_RedSquirrelApaceLink();
+		void DrawStateChips(const RedSquirrelTheme& theme, const ApaceLinkSnapshot& snapshot) const;
+
+		std::shared_ptr<ApaceRunner> runner = std::make_shared<ApaceRunner>();
+		std::unique_ptr<ApaceLinkService> service;
+		UiTokenSource redraw;
+		int linkPort = kApaceDefaultPort;
+		std::string selectedOnPage;
+		std::map<std::size_t, std::string> pickedOnCard;   // the process a card runs, once the person picked one of several
+		std::shared_ptr<std::mutex> chosenMutex = std::make_shared<std::mutex>();
+		std::shared_ptr<ApaceRunner::ProgramChoice> chosen = std::make_shared<ApaceRunner::ProgramChoice>();
+	};
+}
+
+#endif

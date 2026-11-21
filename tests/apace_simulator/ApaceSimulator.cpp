@@ -222,6 +222,19 @@ namespace redsquirrel
 
 		if (verb == "ping")
 			return "pong";
+		if (verb == "simulator.set")
+		{
+			// Not an APACE verb: lets a click script flip what the simulator reports. simulator.set <switch> <0|1>
+			const bool on = (words.size() > 2 && words[2] == "1");
+			if (name == "simulation") switches.simulation = on;
+			else if (name == "login") switches.loggedIn = on;
+			else if (name == "licence") switches.licenceValid = on;
+			else if (name == "hardware") switches.resourceOnHardware = on;
+			else if (name == "newverbs") switches.newVerbs = on;
+			else if (name == "slow") switches.answerSlowly = on;
+			else return "err simulator.set <simulation|login|licence|hardware|newverbs|slow> <0|1>";
+			return "ok " + name + "=" + (on ? "1" : "0");
+		}
 		if (verb == "help")
 			return "ok ping help process.list app.state process.state sim.on process.run process.pause process.continue process.step process.reset process.resetall axes.list axes.cmd quit";
 		if (verb == "process.list")

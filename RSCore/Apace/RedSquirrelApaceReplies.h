@@ -32,6 +32,7 @@ namespace redsquirrel
 		int resourcesOnHardware = 0;
 		std::string hardware;            // the names of what is not simulated, comma separated
 		int axes = 0;                    // how many axes APACE lists
+		std::vector<std::string> axisNames;
 		std::string licence;             // "licensed", "demo" or "expired"
 		bool licenceValid = false;       // licensed or demo
 		bool executionActive = false;    // some process has an active execution

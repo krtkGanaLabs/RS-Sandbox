@@ -228,6 +228,7 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelReviewCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelChangeSetCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelStoryCards.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelApaceLink.cpp
     RedSquirrel/GUI/GUI_RedSquirrelTestPanel.cpp
     RedSquirrel/GUI/GUI_RedSquirrelHtmlCards.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMarkdown.cpp
@@ -332,6 +333,11 @@ target_include_directories(apace_simulator PRIVATE "${IMGUI_BACKENDS_DIR}")
 target_link_libraries(apace_simulator PRIVATE ApaceSimulatorCore RedSquirrelUI glfw OpenGL::GL)
 if(WIN32)
     target_link_libraries(apace_simulator PRIVATE dwmapi)
+endif()
+if(REDSQUIRREL_WITH_APACE_LINK)
+    add_dependencies(RedSquirrelApp apace_simulator)   # the click script of the link starts it (test.apace_simulator)
+    set_property(SOURCE RedSquirrel/GUI/GUI_RedSquirrelMainWindowActions.cpp APPEND PROPERTY
+        COMPILE_DEFINITIONS "REDSQUIRREL_APACE_SIMULATOR=\"$<TARGET_FILE:apace_simulator>\"")
 endif()
 if(TARGET RSCoreTests)
     add_dependencies(RSCoreTests apace_simulator)   # the runner's tests start it in a workspace folder

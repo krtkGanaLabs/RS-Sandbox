@@ -454,10 +454,13 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		}
 		apaceNotice->requested = true;
 		const std::string program = ApaceProgram();
-		UiBackground::Instance().Post([runner = apaceRunner, notice = apaceNotice, program]
+		ApaceRunner::RunOptions options;
+		options.workspace = RedSquirrelCapabilities::Setting("apace_workspace");
+		options.remoteControl = ApaceRunner::LinkBuiltIn();
+		UiBackground::Instance().Post([runner = apaceRunner, notice = apaceNotice, program, options]
 		{
 			std::string error;
-			runner->Run(program, error);
+			runner->Run(program, options, error);
 			{
 				std::scoped_lock lock(notice->mutex);
 				notice->text = error;
@@ -470,8 +473,12 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 	Json GUI_RedSquirrelSettings::ApaceStateJson() const
 	{
 		const ApaceRunner::Snapshot now = apaceRunner->State();
-		return { { "apace_status", ApacePhaseName(now.phase) }, { "apace_exit", now.phase == ApaceRunner::Phase::Exited ? std::to_string(now.exitCode) : std::string("none") },
+		Json state = { { "apace_status", ApacePhaseName(now.phase) }, { "apace_exit", now.phase == ApaceRunner::Phase::Exited ? std::to_string(now.exitCode) : std::string("none") },
 			{ "scripts_allowed", ScriptsAllowed() ? "yes" : "no" }, { "script_step", ScriptsAllowed() ? "available" : "greyed" } };
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		state.update(GUI_RedSquirrelApaceLink::Instance().StateJson());   // apace_link_ready, apace_link_simulation, apace_process_<name>, ...
+#endif
+		return state;
 	}
 
 	// Settings > Run APACE. Only this one program can be started: an existing .exe, no arguments, no shell. Start and Stop are
@@ -481,6 +488,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		if (!apaceLoaded)
 		{
 			std::snprintf(apaceProgram.data(), apaceProgram.size(), "%s", RedSquirrelCapabilities::Setting("apace_program").c_str());
+			std::snprintf(apaceWorkspace.data(), apaceWorkspace.size(), "%s", RedSquirrelCapabilities::Setting("apace_workspace").c_str());
 			apaceLoaded = true;
 		}
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
@@ -495,6 +503,10 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 				if (const std::optional<std::string> picked = PickFile("Choose the APACE program", "exe"))
 					SetApaceProgram(*picked);
 		}
+
+		// The folder it runs in. Empty: APACE's Application folder beside the program when there is one, else the program's own folder.
+		if (ImGui::InputTextWithHint("APACE workspace folder", "empty = the default folder", apaceWorkspace.data(), apaceWorkspace.size()))
+			RedSquirrelCapabilities::SetSetting("apace_workspace", apaceWorkspace.data());
 
 		// The runner's report, copied again only when it says something changed.
 		const unsigned long long revision = apaceRunner->Revision();
@@ -558,6 +570,9 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			apaceStickToEnd = (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 2.0f);
 		}
 		ImGui::EndChild();
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		GUI_RedSquirrelApaceLink::Instance().DrawPage(theme);   // connection, axes, processes and nodes, command log
+#endif
 
 		ImGui::Spacing();
 		ImGui::Separator();

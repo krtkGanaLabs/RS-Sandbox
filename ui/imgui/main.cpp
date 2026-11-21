@@ -22,6 +22,7 @@
 #include "imgui_internal.h"
 
 #include "GUI_RedSquirrelFonts.h"
+#include "GUI_RedSquirrelApaceLink.h"
 #include "GUI_RedSquirrelMainWindow.h"
 #include <cstring>
 #include "RedSquirrelAppWindow.h"
@@ -513,6 +514,9 @@ int main(int argc, char** argv)
 	appStorage.reset();
 	redsquirrel::UiBackground::Instance().Shutdown();
 	bridgeStorage.reset();
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+	redsquirrel::GUI_RedSquirrelApaceLink::Instance().Shutdown();   // its one task ends before the hub joins its workers
+#endif
 	redsquirrel::TaskHub::Instance().Shutdown();
 	redsquirrel::RedSquirrelFocusHub::Shutdown();
 	{

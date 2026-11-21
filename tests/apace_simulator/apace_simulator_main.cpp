@@ -118,7 +118,7 @@ int main(int argumentCount, char** arguments)
 	};
 	bool headless = (variable("APACE_SIMULATOR_HEADLESS") == "1");
 	int port = (variable("APACE_REMOTE_CONTROL_PORT") == "0") ? 0 : redsquirrel::ApacePortFromEnvironment();   // 0: any free port
-	int nodeMilliseconds = 4000;
+	int nodeMilliseconds = variable("APACE_SIMULATOR_NODE_MS").empty() ? 4000 : std::atoi(variable("APACE_SIMULATOR_NODE_MS").c_str());
 	for (int index = 1; index < argumentCount; ++index)
 	{
 		const bool hasValue = (index + 1 < argumentCount);

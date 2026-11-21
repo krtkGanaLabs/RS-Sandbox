@@ -1,0 +1,58 @@
+# The APACE link, as a person uses it, against the stand-in APACE ("SIMULATOR, not APACE"). Only in a build with
+# REDSQUIRREL_WITH_APACE_LINK. Nothing leaves the PC: the link talks to 127.0.0.1 only, and the simulator holds no APACE code.
+#   RedSquirrelApp.exe --script tests\ui\apacelink.rsui --shots out\ui-shots-apacelink
+#   do "test.apace_simulator" port=<n> node_ms=<n>    the APACE program is the simulator, headless, on that port
+#   do "test.apace_simulator_set" switch=hardware value=1    what the simulator reports
+#   state keys: apace_link_ready=yes|no, apace_link_simulation=on|off, apace_link_on_hardware=<n>, apace_link_run=none|started|failed,
+#               apace_link_node_error=none|yes, apace_link_last_result, apace_process_<name>=Idle|Running|Ready|Done|Error
+# maker: focus
+timeout 60
+wait ready
+do "test.apace_simulator" port=18793 node_ms=1500
+
+# Typed in Ask, with no model: the run card. Nothing has started yet.
+click "Ask"
+click "##RedSquirrelInput"
+type "run DemoRun"
+press Enter
+expect text "Run DemoRun in APACE"
+expect item "##apaceCardRun"
+expect state apace_link_ready=no
+screenshot "01-card"
+
+# Run: the simulator is started, the state is checked, the process runs.
+click "##apaceCardRun"
+expect state apace_link_ready=yes
+expect state apace_link_run=started
+expect state apace_process_DemoRun=Running
+expect state apace_link_simulation=on
+screenshot "02-running"
+
+# A second run while it runs is refused before anything is sent.
+click "##apaceCardRun"
+expect text "DemoRun is already running"
+expect state apace_process_DemoRun=Done
+screenshot "03-done"
+
+# The APACE page: the process that fails shows its node and the error text.
+do "settings.open" page=run_apace
+expect text "APACE workspace folder"
+expect text "Close does not save."
+click "DemoFail##apaceProcess"
+click "##apacePageRun"
+expect state apace_process_DemoFail=Error
+expect text "target 480.0 is outside the travel range 0 to 300"
+screenshot "04-failed"
+
+# Reset all: everything idle again.
+click "##apacePageReset"
+expect state apace_process_DemoFail=Idle
+expect state apace_process_DemoRun=Idle
+
+# One resource on hardware: nothing starts.
+do "test.apace_simulator_set" switch=hardware value=1
+expect state apace_link_on_hardware=1
+click "##apacePageRun"
+expect text "1 resource(s) on hardware (AxisZ)"
+expect state apace_process_DemoFail=Idle
+screenshot "05-refused"

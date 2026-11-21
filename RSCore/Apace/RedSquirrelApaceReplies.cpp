@@ -122,7 +122,12 @@ namespace redsquirrel
 			else if (key == "resourcesSim") state.resourcesSimulated = Number(value);
 			else if (key == "resourcesHw") state.resourcesOnHardware = Number(value);
 			else if (key == "hw") state.hardware = std::string(OrEmpty(value));
-			else if (key == "axes") state.axes = static_cast<int>(Names(value).size());
+			else if (key == "axes")
+			{
+				for (const std::string& axis : Names(value))   // "AxisX:sim"
+					state.axisNames.push_back(axis.substr(0, axis.find(':')));
+				state.axes = static_cast<int>(state.axisNames.size());
+			}
 			else if (key == "licence" || key == "license")
 			{
 				state.licence = std::string(value);

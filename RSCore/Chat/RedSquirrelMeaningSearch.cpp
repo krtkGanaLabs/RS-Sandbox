@@ -312,6 +312,12 @@ namespace redsquirrel
 			Merge(book, "built-in");
 		else
 			Log(LogLevel::Error, "The built-in phrasebook does not parse");
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		// Only in a build with the APACE link: "run DemoRun" opens the run card, with no model involved.
+		Merge(Json::parse(R"json({ "entries": [ { "id": "apace_run", "slot": "text", "command": "apace_run", "arguments": {},
+			"patterns": ["(run|start|simulate) [the] process {x}", "(run|start|simulate) {x} in apace", "(run|start|simulate) {x}",
+				"(run|start|simulate) (the|a) process"] } ] })json", nullptr, false), "built-in");
+#endif
 	}
 
 	void Phrasebook::Merge(const Json& book, const std::string& source)
@@ -882,6 +888,15 @@ namespace redsquirrel
 		MeaningAnswer answer;
 		answer.question = question;
 		answer.entry = entry.id;
+		if (entry.command == "apace_run")
+		{
+			// "run DemoRun": nothing is looked up or started here. The chat draws the run card under this answer, and the
+			// card's Run button starts the checked chain.
+			answer.subject = subject;
+			answer.summary = subject.empty() ? "Pick the process on the card, then press Run. It starts in simulation only."
+				: "Press Run on the card to start `" + subject + "` in APACE, in simulation only.";
+			return answer;
+		}
 		std::string resolved = subject;
 		if (entry.slot == "symbol" || entry.slot == "class")
 		{
