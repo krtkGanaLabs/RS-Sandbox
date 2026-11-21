@@ -176,6 +176,14 @@ namespace redsquirrel
 	// shadow in four parts, each clipped to one side outside the rectangle. On the shape's own draw list it lies over
 	// what is behind and under what is in front.
 	void ShadowAround(ImDrawList* drawList, ImVec2 min, ImVec2 max, float rounding, float spread, float strength);
+	// ImGui::Button and ImGui::Selectable themselves (the same label, id, size and return), plus the part the style
+	// cannot do: in the crisp look the hover fades out when the mouse leaves, instead of dropping at once. The fade in
+	// and the press tint come from the eased style colours of StyleScope. They add no item: IsItemHovered and the like
+	// after the call still mean the button or the row. Outside a StyleScope, and with motion off, they are the ImGui
+	// calls and nothing more.
+	bool MotionButton(const char* label, const ImVec2& size = ImVec2(0.0f, 0.0f));
+	bool MotionSelectable(const char* label, bool selected = false, ImGuiSelectableFlags flags = 0, const ImVec2& size = ImVec2(0.0f, 0.0f));
+	bool MotionSelectable(const char* label, bool* selected, ImGuiSelectableFlags flags = 0, const ImVec2& size = ImVec2(0.0f, 0.0f));
 	// A block that keeps its height: between the two calls draw what there is (a placeholder while loading, the content
 	// after). The block is never shorter than `atLeast` nor than it has been before in this window, so what is under it
 	// does not move when the content arrives, and a click aimed there still lands. Give `atLeast` the height of the

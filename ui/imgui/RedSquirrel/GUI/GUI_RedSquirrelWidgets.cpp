@@ -474,8 +474,53 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		std::vector<const RedSquirrelTheme*> scopeThemes;   // the themes of the open StyleScopes, innermost last
+
+		// After a stock button or row: while the mouse is on it the style draws the hover; once it has left, the same
+		// tint is laid over the item and thins out. Text colour at the strength the hover fill has over the rest fill.
+		void HoverFadesOut(float strength, float rounding)
+		{
+			if (scopeThemes.empty())
+				return;
+			const RedSquirrelTheme& theme = *scopeThemes.back();
+			if (!motion::On(theme) || ImGui::GetItemID() == 0)
+				return;
+			const bool hovered = ImGui::IsItemHovered();
+			const float amount = HoverAmount(theme, hovered);
+			if (hovered || amount <= 0.01f)
+				return;
+			Rgba tint = theme.Get(Token::Text);
+			tint.alpha = strength * amount;
+			ImGui::GetWindowDrawList()->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ToU32(tint), rounding);
+		}
+	}
+
+	bool MotionButton(const char* label, const ImVec2& size)
+	{
+		const bool pressed = ImGui::Button(label, size);
+		HoverFadesOut(0.10f, ImGui::GetStyle().FrameRounding);
+		return pressed;
+	}
+
+	bool MotionSelectable(const char* label, bool selected, ImGuiSelectableFlags flags, const ImVec2& size)
+	{
+		const bool pressed = ImGui::Selectable(label, selected, flags, size);
+		HoverFadesOut(0.08f, 0.0f);
+		return pressed;
+	}
+
+	bool MotionSelectable(const char* label, bool* selected, ImGuiSelectableFlags flags, const ImVec2& size)
+	{
+		const bool pressed = ImGui::Selectable(label, selected, flags, size);
+		HoverFadesOut(0.08f, 0.0f);
+		return pressed;
+	}
+
 	StyleScope::StyleScope(const RedSquirrelTheme& theme)
 	{
+		scopeThemes.push_back(&theme);
 		const Metrics& metrics = theme.metrics;
 		const auto var = [&](ImGuiStyleVar which, float value) { ImGui::PushStyleVar(which, value); ++vars; };
 		const auto pair = [&](ImGuiStyleVar which, float x, float y) { ImGui::PushStyleVar(which, ImVec2(metrics.Scaled(x), metrics.Scaled(y))); ++vars; };
@@ -632,6 +677,8 @@ namespace redsquirrel
 
 	StyleScope::~StyleScope()
 	{
+		if (!scopeThemes.empty())
+			scopeThemes.pop_back();
 		ImGui::PopStyleColor(colors);
 		ImGui::PopStyleVar(vars);
 	}

@@ -275,7 +275,7 @@ namespace redsquirrel
 			if (ImGui::BeginPopup("##knownValues"))
 			{
 				for (const std::string& name : known)
-					if (ImGui::Selectable(name.c_str(), name == value))
+					if (MotionSelectable(name.c_str(), name == value))
 					{
 						value = name;
 						changed = true;
@@ -820,30 +820,30 @@ namespace redsquirrel
 		if (!flow)
 			return;
 		// The step palette without a right-click: Flow, Logic, Loop, AI, Tools and Agent steps, and ready-made flows.
-		if (ImGui::Button(ICON_FA_PLUS "  Add step"))
+		if (MotionButton(ICON_FA_PLUS "  Add step"))
 			openAddMenu = true;
 		ImGui::SameLine();
 		// One click puts the nodes in columns from Start to End, links running to the right.
-		if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Auto layout"))
+		if (MotionButton(ICON_FA_WAND_MAGIC_SPARKLES "  Auto layout"))
 			AutoLayout();
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Lay the nodes out in columns from Start to End (F)");
 		ImGui::SameLine();
 		// A titled frame behind the selected nodes.
-		if (ImGui::Button(ICON_FA_OBJECT_GROUP "  Frame"))
+		if (MotionButton(ICON_FA_OBJECT_GROUP "  Frame"))
 			Note(FrameSelection(std::string()));
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Put a titled frame behind the selected nodes (G)");
 		ImGui::SameLine();
 		DrawEditButtons();
 		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save for me"))
+		if (MotionButton(ICON_FA_FLOPPY_DISK "  Save for me"))
 			Save(FlowOrigin::Personal);
 		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_USERS "  Save for the team"))
+		if (MotionButton(ICON_FA_USERS "  Save for the team"))
 			Save(FlowOrigin::Team);
 		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_CIRCLE_QUESTION "##shortcuts"))
+		if (MotionButton(ICON_FA_CIRCLE_QUESTION "##shortcuts"))
 			shortcutsRequest = true;
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Keyboard shortcuts (F1)");
@@ -1876,7 +1876,7 @@ namespace redsquirrel
 				ImGui::PushID(entry.name.c_str());
 				ImGui::Indent(theme.metrics.Space(3));
 				const std::string label = std::string(entry.needsModel ? ICON_FA_DIAGRAM_PROJECT : ICON_FA_BOLT) + "  " + entry.name;
-				if (ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_None, ImVec2(ImGui::GetContentRegionAvail().x - ChipHeight(theme) - 4.0f, 0.0f)))
+				if (MotionSelectable(label.c_str(), false, ImGuiSelectableFlags_None, ImVec2(ImGui::GetContentRegionAvail().x - ChipHeight(theme) - 4.0f, 0.0f)))
 					if (FlowNode* added = flow->Add("NodeSubflow", entry.name, { addAt.x, addAt.y }))
 					{
 						added->Property("flow")->value = entry.name;
@@ -2148,7 +2148,7 @@ namespace redsquirrel
 			// Run script is greyed while Allow scripts is off, with the reason on hover.
 			const bool scriptsOff = (spec->type == "NodeScript" && !ScriptsAllowed());
 			ImGui::BeginDisabled(scriptsOff);
-			if (ImGui::Selectable(label.c_str()))
+			if (MotionSelectable(label.c_str()))
 				AddFromSpec(*spec, at);
 			ImGui::EndDisabled();
 			if (ImGui::IsItemHovered(scriptsOff ? ImGuiHoveredFlags_AllowWhenDisabled : ImGuiHoveredFlags_None))
@@ -2302,7 +2302,7 @@ namespace redsquirrel
 			{
 				const NodeSpec& spec = *matches[index];
 				const bool current = static_cast<int>(index) == quickIndex;
-				if (ImGui::Selectable((std::string(SpecIcon(spec)) + "  " + spec.title + "##quick" + spec.type).c_str(), current))
+				if (MotionSelectable((std::string(SpecIcon(spec)) + "  " + spec.title + "##quick" + spec.type).c_str(), current))
 					chosen = &spec;
 				if (current && moved)
 					ImGui::SetScrollHereY();
@@ -2718,14 +2718,14 @@ namespace redsquirrel
 				if (ImGui::BeginCombo("##value", shown))
 				{
 					for (const auto& [value, label] : kParts)
-						if (ImGui::Selectable(label, property.value == value))
+						if (MotionSelectable(label, property.value == value))
 						{
 							property.value = value;
 							editsPending = true;
 						}
 					ImGui::Separator();
 					for (const std::string& name : models)
-						if (ImGui::Selectable(name.c_str(), name == property.value))
+						if (MotionSelectable(name.c_str(), name == property.value))
 						{
 							property.value = name;
 							editsPending = true;
@@ -2747,7 +2747,7 @@ namespace redsquirrel
 							continue;
 						if (entry.section != section)
 							ImGui::SeparatorText((section = entry.section).c_str());
-						if (ImGui::Selectable(entry.name.c_str(), entry.name == property.value))
+						if (MotionSelectable(entry.name.c_str(), entry.name == property.value))
 						{
 							property.value = entry.name;
 							if (node->name.empty() || node->name == "Subflow")
@@ -2773,7 +2773,7 @@ namespace redsquirrel
 				if (ImGui::BeginCombo("##value", property.value.c_str(), ImGuiComboFlags_HeightLarge))
 				{
 					for (const auto& [name, note] : tools)
-						if (ImGui::Selectable((name + (note.empty() ? "" : "  (" + note + ")")).c_str(), name == property.value))
+						if (MotionSelectable((name + (note.empty() ? "" : "  (" + note + ")")).c_str(), name == property.value))
 						{
 							property.value = name;
 							editsPending = true;
@@ -2853,7 +2853,7 @@ namespace redsquirrel
 				else if (ImGui::BeginCombo("##value", property.value.c_str()))
 				{
 					for (const std::string& choice : property.choices)
-						if (ImGui::Selectable(choice.c_str(), choice == property.value))
+						if (MotionSelectable(choice.c_str(), choice == property.value))
 						{
 							property.value = choice;
 							editsPending = true;
@@ -2931,7 +2931,7 @@ namespace redsquirrel
 			if (width <= 0.0f)
 				width = ImGui::GetContentRegionAvail().x;
 			ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
-			if (ImGui::Button((preview + "  " ICON_FA_CHEVRON_DOWN + id).c_str(), ImVec2(width, 0.0f)))
+			if (MotionButton((preview + "  " ICON_FA_CHEVRON_DOWN + id).c_str(), ImVec2(width, 0.0f)))
 				ImGui::OpenPopup(popup.c_str());
 			ImGui::PopStyleVar();
 			if (ImGui::BeginPopup(popup.c_str()))
@@ -2949,7 +2949,7 @@ namespace redsquirrel
 					{
 						const std::string label = (pins.size() == 1 || option.label.empty() ? name : name + " · " + option.label)
 							+ "##pick" + std::to_string(candidate->id) + "_" + std::to_string(option.id);
-						if (ImGui::Selectable(label.c_str(), candidate->id == node && option.id == pin))
+						if (MotionSelectable(label.c_str(), candidate->id == node && option.id == pin))
 						{
 							node = candidate->id;
 							pin = option.id;
@@ -3136,7 +3136,7 @@ namespace redsquirrel
 			if (ImGui::BeginCombo("##runBranch", runInput.empty() ? "Choose a branch" : runInput.c_str(), ImGuiComboFlags_HeightLarge))
 			{
 				for (const std::string& name : names)
-					if (ImGui::Selectable(name.c_str(), name == runInput))
+					if (MotionSelectable(name.c_str(), name == runInput))
 						runInput = name;
 				ImGui::EndCombo();
 			}
@@ -3154,7 +3154,7 @@ namespace redsquirrel
 			}
 		}
 		ImGui::BeginDisabled(!runnable || dirty);
-		if (ImGui::Button(ICON_FA_PLAY "  Run"))
+		if (MotionButton(ICON_FA_PLAY "  Run"))
 		{
 			const std::string problem = RunNow(false);
 			runStatus = problem.empty() ? (chatRun.empty() ? "Running here, with its breakpoints." : "Running; the result is kept in Memory, under Chats.") : problem;
@@ -3475,7 +3475,7 @@ namespace redsquirrel
 		}
 		TextDisabledWrapped("%d of %d tokens", state->tokensUsed, state->budgetLimit);
 		TextDisabledWrapped("Status: %s", AgentLoopStatusName(state->status));
-		if (ImGui::Button("Journal##agentJournal"))
+		if (MotionButton("Journal##agentJournal"))
 			ImGui::OpenPopup("##agentJournalPopup");
 		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(460.0f), 0.0f));
 		if (ImGui::BeginPopup("##agentJournalPopup"))
@@ -3504,12 +3504,12 @@ namespace redsquirrel
 				state && state->status == AgentLoopStatus::WaitingForPerson)
 				why = node->name + " needs you: " + state->escalation;
 		TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_TRIANGLE_EXCLAMATION "  %s", why.c_str());
-		if (ImGui::Button("Continue##agentContinue"))
+		if (MotionButton("Continue##agentContinue"))
 			runNote = AnswerEscalation(true);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("One more try of this step, with a fresh budget if the tokens ran out");
 		ImGui::SameLine();
-		if (ImGui::Button("Stop##agentStop"))
+		if (MotionButton("Stop##agentStop"))
 			runNote = AnswerEscalation(false);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("End the loop here; the journal keeps what was done");
@@ -3536,32 +3536,32 @@ namespace redsquirrel
 		const bool active = RunActive();
 		const std::string state = RunState();
 		ImGui::BeginDisabled(active);
-		if (ImGui::Button(ICON_FA_FLASK "  Dry run"))
+		if (MotionButton(ICON_FA_FLASK "  Dry run"))
 			runNote = RunNow(true);
 		ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 			ImGui::SetTooltip("Runs only the logic (Flow, Logic, Loop). Tools, models and APACE steps are stubbed and marked.");
 		ImGui::SameLine();
 		ImGui::BeginDisabled(state == "running" || state == "waiting");
-		if (ImGui::Button(ICON_FA_FORWARD_STEP "  Step once"))
+		if (MotionButton(ICON_FA_FORWARD_STEP "  Step once"))
 			runNote = StepOnce();
 		ImGui::EndDisabled();
 		// Continue and Stop are there only when they can be used, so the run bar never offers what the banner asks for twice.
 		if (state == "paused")
 		{
 			ImGui::SameLine();
-			if (ImGui::Button(ICON_FA_PLAY "  Continue"))
+			if (MotionButton(ICON_FA_PLAY "  Continue"))
 				runNote = ContinueRun();
 		}
 		if (active)
 		{
 			ImGui::SameLine();
-			if (ImGui::Button(ICON_FA_STOP "  Stop"))
+			if (MotionButton(ICON_FA_STOP "  Stop"))
 				runNote = StopRun();
 		}
 		ImGui::SameLine();
 		ImGui::BeginDisabled(selected == 0);
-		if (ImGui::Button(ICON_FA_CIRCLE "  Breakpoint"))
+		if (MotionButton(ICON_FA_CIRCLE "  Breakpoint"))
 			runNote = ToggleBreakpoint();
 		ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
@@ -3576,10 +3576,10 @@ namespace redsquirrel
 		if (state == "waiting" && localRun && !EscalationPending())
 		{
 			ImGui::SameLine();
-			if (ImGui::Button(ICON_FA_CHECK "  Approve"))
+			if (MotionButton(ICON_FA_CHECK "  Approve"))
 				localRun->Run().Decide(true);
 			ImGui::SameLine();
-			if (ImGui::Button(ICON_FA_XMARK "  Reject"))
+			if (MotionButton(ICON_FA_XMARK "  Reject"))
 				localRun->Run().Decide(false);
 		}
 		// What the run says, and the colours of the states.
@@ -3713,10 +3713,10 @@ namespace redsquirrel
 			return;
 		}
 		PollRun();
-		if (ImGui::Button(ICON_FA_PLUS "  Add step"))
+		if (MotionButton(ICON_FA_PLUS "  Add step"))
 			openAddMenu = true;
 		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Tidy"))
+		if (MotionButton(ICON_FA_WAND_MAGIC_SPARKLES "  Tidy"))
 		{
 			TidySideways(*flow);
 			centerView = true;
@@ -3737,14 +3737,14 @@ namespace redsquirrel
 	void GUI_RedSquirrelFlowEditor::DrawEditButtons()
 	{
 		ImGui::BeginDisabled(!undo.CanUndo() && !editsPending);
-		if (ImGui::Button(ICON_FA_ROTATE_LEFT "  Undo"))
+		if (MotionButton(ICON_FA_ROTATE_LEFT "  Undo"))
 			Note(UndoEdit());
 		ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 			ImGui::SetTooltip("Undo the last edit (Ctrl+Z)");
 		ImGui::SameLine();
 		ImGui::BeginDisabled(!undo.CanRedo());
-		if (ImGui::Button(ICON_FA_ROTATE_RIGHT "  Redo"))
+		if (MotionButton(ICON_FA_ROTATE_RIGHT "  Redo"))
 			Note(RedoEdit());
 		ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
@@ -3753,7 +3753,7 @@ namespace redsquirrel
 		const bool nodesToGo = std::any_of(selection.begin(), selection.end(), [](NodeId id) { return (id != kStartNodeId && id != kEndNodeId); })
 			|| (selected != 0 && selected != kStartNodeId && selected != kEndNodeId);
 		ImGui::BeginDisabled(!linkSelected && !nodesToGo);
-		if (ImGui::Button(ICON_FA_TRASH "  Delete"))
+		if (MotionButton(ICON_FA_TRASH "  Delete"))
 		{
 			const std::string problem = DeleteSelection();
 			if (!problem.empty())
