@@ -838,27 +838,28 @@ namespace redsquirrel
 		// The step palette without a right-click: Flow, Logic, Loop, AI, Tools and Agent steps, and ready-made flows.
 		if (MotionButton(ICON_FA_PLUS "  Add step"))
 			openAddMenu = true;
-		ImGui::SameLine();
+		// The row wraps when the editor is narrow (the library open beside it, a large scale).
+		SameLineIfRoom(ButtonWidth(ICON_FA_WAND_MAGIC_SPARKLES "  Auto layout"));
 		// One click puts the nodes in columns from Start to End, links running to the right.
 		if (MotionButton(ICON_FA_WAND_MAGIC_SPARKLES "  Auto layout"))
 			AutoLayout();
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Lay the nodes out in columns from Start to End (F)");
-		ImGui::SameLine();
+		SameLineIfRoom(ButtonWidth(ICON_FA_OBJECT_GROUP "  Frame"));
 		// A titled frame behind the selected nodes.
 		if (MotionButton(ICON_FA_OBJECT_GROUP "  Frame"))
 			Note(FrameSelection(std::string()));
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Put a titled frame behind the selected nodes (G)");
-		ImGui::SameLine();
+		SameLineIfRoom(ButtonWidth(ICON_FA_ROTATE_LEFT "  Undo"));
 		DrawEditButtons();
-		ImGui::SameLine();
+		SameLineIfRoom(ButtonWidth(ICON_FA_FLOPPY_DISK "  Save for me"));
 		if (MotionButton(ICON_FA_FLOPPY_DISK "  Save for me"))
 			Save(FlowOrigin::Personal);
-		ImGui::SameLine();
+		SameLineIfRoom(ButtonWidth(ICON_FA_USERS "  Save for the team"));
 		if (MotionButton(ICON_FA_USERS "  Save for the team"))
 			Save(FlowOrigin::Team);
-		ImGui::SameLine();
+		SameLineIfRoom(ButtonWidth(ICON_FA_CIRCLE_QUESTION "##shortcuts"));
 		if (MotionButton(ICON_FA_CIRCLE_QUESTION "##shortcuts"))
 			shortcutsRequest = true;
 		if (ImGui::IsItemHovered())
@@ -3744,7 +3745,10 @@ namespace redsquirrel
 		TextColoredWrapped(ToVec4(theme.Get(dirty ? Token::Warning : Token::TextMuted)), "%s", dirty ? "edited, saving as a draft playbook" : status.c_str());
 		DrawRunBar(theme);
 		// One line under the canvas stays free for the test's last run.
-		ImGui::BeginChild("##testCanvas", ImVec2(0.0f, -ImGui::GetTextLineHeightWithSpacing()), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoMove);
+		// The canvas takes the room that is left, but never less than a readable box: when the tool rows above wrap to
+		// several lines in a narrow card, the canvas keeps its height and the card scrolls instead.
+		const float canvasRoom = ImGui::GetContentRegionAvail().y - ImGui::GetTextLineHeightWithSpacing();
+		ImGui::BeginChild("##testCanvas", ImVec2(0.0f, (std::max)(canvasRoom, theme.metrics.Scaled(140.0f))), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoMove);
 		DrawCanvas(theme);
 		ImGui::EndChild();
 		CommitEdits();

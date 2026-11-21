@@ -683,6 +683,7 @@ namespace redsquirrel
 				TextColoredWrapped(muted, "%s%s%s", repository->name.c_str(), branch.empty() ? "" : "  ·  ", branch.c_str());
 			ImGui::SameLine(0.0f, gap * 1.4f);
 			ImGui::SetCursorPosY(frameY);
+			float namesWantedEnd = 0.0f;   // where the names would end with the focus text drawn (screen x)
 			// The focus chip: what is selected right now, app-wide. The session chip stays in the code but is not drawn.
 			{
 				const FocusData focus = RedSquirrelFocusHub::Instance().Snapshot();
@@ -697,7 +698,8 @@ namespace redsquirrel
 				const float clearWidth = clearable ? ImGui::CalcTextSize("Clear focus").x + ImGui::GetStyle().FramePadding.x * 2.0f : 0.0f;
 				const float namesEnd = cutLeftNames ? rightGroupLeft - gap : FLT_MAX;
 				const float focusStart = ImGui::GetCursorScreenPos().x;
-				const bool focusFits = focusStart + ImGui::CalcTextSize(focusText.c_str()).x + (clearable ? gap * 0.6f + clearWidth : 0.0f) <= namesEnd;
+				namesWantedEnd = focusStart + ImGui::CalcTextSize(focusText.c_str()).x + (clearable ? gap * 0.6f + clearWidth : 0.0f);
+				const bool focusFits = namesWantedEnd <= namesEnd;
 				ImGui::AlignTextToFramePadding();   // also for the button alone: it keeps the height of the text line
 				if (focusFits)
 					ImGui::TextUnformatted(focusText.c_str());
@@ -734,7 +736,9 @@ namespace redsquirrel
 			const float rightStart = ImGui::GetCursorScreenPos().x;
 			rightGroupLeft = rightStart;
 			// How far the right group reaches into the names on the left (0 when it does not).
-			const float overlapsNames = (std::max)(0.0f, windowPos.x + leftEnd + gap - rightStart);
+			// Measured against the names with the focus text, drawn or not: the reserved room of the count chip is
+			// handed back before the focus text is dropped, not after.
+			const float overlapsNames = (std::max)(0.0f, (std::max)(windowPos.x + leftEnd, namesWantedEnd) + gap - rightStart);
 			ImGui::SetCursorPosY(frameY);
 			// Offline, the chip explains itself (the same words as Home); connected, it opens the mode's settings.
 			if (StatusChip(current, modeLabel, offline ? Token::Success : Token::Accent))

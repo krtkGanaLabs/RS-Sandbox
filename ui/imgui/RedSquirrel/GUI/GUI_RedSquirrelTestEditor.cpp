@@ -1772,7 +1772,7 @@ namespace redsquirrel
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 			ImGui::SetTooltip("Tests whose handlers are in the files %s changes (from its review under PR)", branch.empty() ? "the branch" : branch.c_str());
 		ImGui::EndDisabled();
-		ImGui::SameLine();
+		SameLineIfRoom(chipWidth(ICON_FA_FOLDER_OPEN "  Open the suites"));
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 		const FeatureState benchState{ true, "" };
 #else
