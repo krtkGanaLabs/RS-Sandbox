@@ -325,6 +325,15 @@ foreach(target RedSquirrelApp RedSquirrelHostStub)
     endif()
 endforeach()
 
+# apace_simulator: the stand-in APACE for the APACE link's tests and demos, with a window ("SIMULATOR, not APACE") or
+# --headless. A console program; it is not installed and never part of a package.
+add_executable(apace_simulator "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/apace_simulator/apace_simulator_main.cpp" ${REDSQUIRREL_IMGUI_SOURCES})
+target_include_directories(apace_simulator PRIVATE "${IMGUI_BACKENDS_DIR}")
+target_link_libraries(apace_simulator PRIVATE ApaceSimulatorCore RedSquirrelUI glfw OpenGL::GL)
+if(WIN32)
+    target_link_libraries(apace_simulator PRIVATE dwmapi)
+endif()
+
 if(MSVC)
     # /utf-8 matters: this source contains no non-ASCII text, but MSVC's default
     # narrow encoding still mangles anything the backend returns if a literal
