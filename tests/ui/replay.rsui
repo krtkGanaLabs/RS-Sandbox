@@ -5,6 +5,8 @@
 #   open <folder>/replay-demo as the repository, then
 #   RedSquirrelApp.exe --script tests\ui\replay.rsui --shots out\ui-shots-replay
 # maker: focus
+# fixture: no recorded ado
+# (without the Azure DevOps sync nothing fetches behind the script: with it, a fetch right after the start put the Git place back on Overview)
 timeout 30
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready
