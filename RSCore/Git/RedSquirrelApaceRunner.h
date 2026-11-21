@@ -50,16 +50,18 @@ namespace redsquirrel
 		// How a run differs from "as it is, in its own folder". Neither field takes typed text into the command line.
 		struct RunOptions
 		{
-			std::string workspace;        // Settings > APACE workspace folder: the working directory; empty = DefaultWorkspace
+			std::string workspace;        // Settings > APACE workspace folder: the working directory; empty = the program's own folder
 			bool remoteControl = false;   // sets APACE_REMOTE_CONTROL=1 for the program; the app passes LinkBuiltIn()
 		};
 		// True in a build with the APACE link (REDSQUIRREL_WITH_APACE_LINK); only then does the app ask for remote control.
 		static bool LinkBuiltIn();
 		// Empty when the folder may be the working directory (empty, or an absolute path to an existing folder).
 		static std::string CheckWorkspace(const std::string& workspace);
-		// Where the program runs when no workspace is set: <program's folder>/../Application when that exists (APACE's
-		// default workspace beside _Release and _Debug), else the program's own folder.
+		// Where the program runs when no workspace is set: its own folder, as it always did.
 		static std::string DefaultWorkspace(const std::string& program);
+		// A folder that looks like the program's workspace: <program's folder>/../Application (APACE's, beside _Release and
+		// _Debug) when it exists, else empty. Only a suggestion: Settings asks before it is used. Reads the disk.
+		static std::string SuggestedWorkspace(const std::string& program);
 		// Which program Run APACE starts: the Settings path, else under APACE_DIR, else beside RedSquirrel
 		// (..\APACE\_Release\APACE.exe, then ..\APACE\_Debug\APACE.exe from RedSquirrel's own folder). from says which
 		// rule chose it ("Settings", "APACE_DIR", "beside RedSquirrel"); program is empty when none exists. Reads the disk.

@@ -96,7 +96,7 @@ namespace redsquirrel
 	GUI_RedSquirrelApaceLink::GUI_RedSquirrelApaceLink()
 	{
 		linkPort = ApacePortFromEnvironment();
-		service = std::make_unique<ApaceLinkService>(TaskHub::Instance(), *runner, MakeApaceTcpTransport(linkPort));
+		service = std::make_unique<ApaceLinkService>(TaskHub::Instance(), *runner, MakeApaceTcpTransport(linkPort.load()));
 		// A change in the task: one empty action on the UI thread, so the next frame is drawn with the new snapshot.
 		service->SetOnChanged([token = redraw.Capture()] { UiBackground::Instance().ToUi(token, [] {}); });
 	}
@@ -120,10 +120,21 @@ namespace redsquirrel
 	void GUI_RedSquirrelApaceLink::Ask(std::function<void(ApaceLinkService&)> request)
 	{
 		ApaceLinkService::Options options;
-		options.port = linkPort;
-		UiBackground::Instance().Post([this, options, request = std::move(request), chosenNow = chosen, guard = chosenMutex]() mutable
+		options.port = linkPort.load();
+		UiBackground::Instance().Post([this, options, request = std::move(request), chosenNow = chosen, guard = chosenMutex, token = redraw.Capture()]() mutable
 		{
 			// The settings are a file: read here, not on the UI thread.
+			const int savedPort = std::atoi(RedSquirrelCapabilities::Setting("apace_port").c_str());
+			if (savedPort >= 1 && savedPort <= 65535 && savedPort != linkPort.load())
+			{
+				// Settings > APACE link port differs from the port in use: switch on the UI thread, then ask again.
+				UiBackground::Instance().ToUi(token, [this, savedPort, again = std::move(request)]() mutable
+				{
+					UsePort(savedPort);
+					Ask(std::move(again));
+				});
+				return;
+			}
 			options.workspace = RedSquirrelCapabilities::Setting("apace_workspace");
 			const std::string settingsProgram = RedSquirrelCapabilities::Setting("apace_program");
 			const ApaceRunner::ProgramChoice choice = ApaceRunner::FindProgram(settingsProgram, Variable("APACE_DIR"), OwnFolder());   // reads the disk

@@ -40,7 +40,7 @@ namespace redsquirrel
 		void Shutdown();
 		// The simulator of a click script listens on its own port: the link talks to that one from now on.
 		void UsePort(int port);
-		int Port() const { return linkPort; }
+		int Port() const { return linkPort.load(); }
 
 	private:
 		GUI_RedSquirrelApaceLink();
@@ -49,7 +49,7 @@ namespace redsquirrel
 		std::shared_ptr<ApaceRunner> runner = std::make_shared<ApaceRunner>();
 		std::unique_ptr<ApaceLinkService> service;
 		UiTokenSource redraw;
-		int linkPort = kApaceDefaultPort;
+		std::atomic<int> linkPort{ kApaceDefaultPort };
 		std::string selectedOnPage;
 		std::map<std::size_t, std::string> pickedOnCard;   // the process a card runs, once the person picked one of several
 		std::shared_ptr<std::mutex> chosenMutex = std::make_shared<std::mutex>();

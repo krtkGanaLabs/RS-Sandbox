@@ -62,3 +62,12 @@ do "settings.open" page=run_apace
 click "##switch"
 expect state scripts_allowed=no
 expect state script_step=greyed
+
+# A folder beside the program that looks like its workspace is offered on the page, never used silently: until the
+# person chooses, the program runs in its own folder as before. The answer goes into the workspace field, so it is asked once.
+do "test.apace_program_with_workspace"
+expect text "Use it as the working folder?"
+expect state apace_workspace=default
+click "##apaceWorkspaceUse"
+expect state apace_workspace=set
+expect no text "Use it as the working folder?"

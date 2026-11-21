@@ -474,7 +474,8 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 	{
 		const ApaceRunner::Snapshot now = apaceRunner->State();
 		Json state = { { "apace_status", ApacePhaseName(now.phase) }, { "apace_exit", now.phase == ApaceRunner::Phase::Exited ? std::to_string(now.exitCode) : std::string("none") },
-			{ "scripts_allowed", ScriptsAllowed() ? "yes" : "no" }, { "script_step", ScriptsAllowed() ? "available" : "greyed" } };
+			{ "scripts_allowed", ScriptsAllowed() ? "yes" : "no" }, { "script_step", ScriptsAllowed() ? "available" : "greyed" },
+			{ "apace_workspace", apaceWorkspace[0] == '\0' ? "default" : "set" } };
 #ifdef REDSQUIRREL_WITH_APACE_LINK
 		state.update(GUI_RedSquirrelApaceLink::Instance().StateJson());   // apace_link_ready, apace_link_simulation, apace_process_<name>, ...
 #endif
@@ -518,9 +519,68 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 					SetApaceProgram(*picked);
 		}
 
-		// The folder it runs in. Empty: APACE's Application folder beside the program when there is one, else the program's own folder.
-		if (ImGui::InputTextWithHint("APACE workspace folder", "empty = the default folder", apaceWorkspace.data(), apaceWorkspace.size()))
+		// The folder it runs in. Empty: the program's own folder, as it always was.
+		if (ImGui::InputTextWithHint("APACE workspace folder", "empty = the program's own folder", apaceWorkspace.data(), apaceWorkspace.size()))
 			RedSquirrelCapabilities::SetSetting("apace_workspace", apaceWorkspace.data());
+
+		// A folder beside the program that looks like its workspace is never used silently: this card asks once, and the
+		// answer goes into the field above. The lookup reads the disk, so it runs in the background.
+		if (apaceLoaded)
+		{
+			const std::string program = apaceProgram.data();
+			std::string suggested;
+			bool lookedUp = false;
+			{
+				std::scoped_lock lock(apaceSuggestion->mutex);
+				lookedUp = (apaceSuggestion->program == program);
+				suggested = lookedUp ? apaceSuggestion->folder : std::string();
+			}
+			if (!lookedUp && !apaceSuggestion->pending.exchange(true))
+				UiBackground::Instance().Post([suggestion = apaceSuggestion, program]
+				{
+					const std::string folder = ApaceRunner::SuggestedWorkspace(program);
+					{
+						std::scoped_lock lock(suggestion->mutex);
+						suggestion->program = program;
+						suggestion->folder = folder;
+					}
+					suggestion->pending = false;
+				});
+			if (!suggested.empty() && apaceWorkspace[0] == '\0')
+			{
+				BeginCard(theme);
+				TextColoredWrapped(ToVec4(theme.Get(Token::Text)), "Found %s. Use it as the working folder?", suggested.c_str());
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "Until you choose, the program runs in its own folder, as before.");
+				if (MotionButton("Use it##apaceWorkspaceUse"))
+				{
+					std::snprintf(apaceWorkspace.data(), apaceWorkspace.size(), "%s", suggested.c_str());
+					RedSquirrelCapabilities::SetSetting("apace_workspace", apaceWorkspace.data());
+				}
+				ImGui::SameLine();
+				if (MotionButton("Keep as is##apaceWorkspaceKeep"))
+				{
+					// The program's own folder, written out: the choice is kept and the card does not come back.
+					std::snprintf(apaceWorkspace.data(), apaceWorkspace.size(), "%s", ApaceRunner::DefaultWorkspace(program).c_str());
+					RedSquirrelCapabilities::SetSetting("apace_workspace", apaceWorkspace.data());
+				}
+				EndCard(theme);
+			}
+		}
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		// The port APACE's remote control listens on, on this PC only (127.0.0.1). Applied when the field is left.
+		ImGui::SetNextItemWidth(theme.metrics.Scaled(120.0f));
+		ImGui::InputTextWithHint("APACE link port", std::to_string(GUI_RedSquirrelApaceLink::Instance().Port()).c_str(), apacePort.data(), apacePort.size(), ImGuiInputTextFlags_CharsDecimal);
+		if (ImGui::IsItemDeactivatedAfterEdit())
+		{
+			const int port = std::atoi(apacePort.data());
+			if (port >= 1 && port <= 65535)
+			{
+				RedSquirrelCapabilities::SetSetting("apace_port", std::to_string(port));
+				GUI_RedSquirrelApaceLink::Instance().UsePort(port);
+			}
+			apacePort[0] = '\0';   // the hint shows the port in use
+		}
+#endif
 
 		// The runner's report, copied again only when it says something changed.
 		const unsigned long long revision = apaceRunner->Revision();

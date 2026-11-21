@@ -75,10 +75,16 @@ namespace redsquirrel
 
 	std::string ApaceRunner::DefaultWorkspace(const std::string& program)
 	{
-		const fs::path ownFolder = FromUtf8(program).parent_path();
-		const fs::path application = ownFolder.parent_path() / "Application";
+		return ToUtf8(FromUtf8(program).parent_path());
+	}
+
+	std::string ApaceRunner::SuggestedWorkspace(const std::string& program)
+	{
+		if (program.empty())
+			return {};
+		const fs::path application = FromUtf8(program).parent_path().parent_path() / "Application";
 		std::error_code error;
-		return ToUtf8(fs::is_directory(application, error) ? application : ownFolder);
+		return (fs::is_directory(application, error) ? ToUtf8(application) : std::string());
 	}
 
 	ApaceRunner::ProgramChoice ApaceRunner::FindProgram(const std::string& settingsPath, const std::string& apaceDir, const fs::path& ownFolder)

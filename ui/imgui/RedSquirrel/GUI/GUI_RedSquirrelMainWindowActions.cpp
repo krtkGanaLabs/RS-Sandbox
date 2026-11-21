@@ -1597,6 +1597,27 @@ namespace redsquirrel
 				return no("This build has no stand-in program");
 #endif
 			} });
+		// Test only: the stand-in program copied into the run folder with an Application folder beside it, as APACE has one, so
+		// the Run APACE page offers that folder as the working folder (tests/ui/runapace.rsui).
+		hub.Register({ "test.apace_program_with_workspace", "Use a test APACE program that has a workspace folder", "Test only (a running script): copies the stand-in "
+			"program to fx/apace/_Release in the run folder, makes fx/apace/Application beside it and sets it as the APACE program.", {}, UiActionClass::Change,
+			[this] { return (scriptRunning.load()); },
+			[this, done, no](const Json&)
+			{
+#ifdef REDSQUIRREL_FAKE_APACE
+				std::error_code error;
+				const std::filesystem::path base = std::filesystem::absolute(std::filesystem::path("fx") / "apace", error);
+				std::filesystem::create_directories(base / "_Release", error);
+				std::filesystem::create_directories(base / "Application", error);
+				std::filesystem::copy_file(FromUtf8(REDSQUIRREL_FAKE_APACE), base / "_Release" / "standin.exe", std::filesystem::copy_options::overwrite_existing, error);
+				if (error)
+					return no("The stand-in could not be copied: " + error.message());
+				settings.SetApaceProgram(ToUtf8(base / "_Release" / "standin.exe"));
+				return done("The APACE program is the stand-in with an Application folder beside it");
+#else
+				return no("This build has no stand-in program");
+#endif
+			} });
 		// The local model, for the acceptance walk (tests/ui/localmodel.rsui): a stand-in server in the app, a crash, the model slot, an earlier AnswerEval result.
 		hub.Register({ "model.fake_server", "Use a stand-in model server", "Test hook: a stand-in for llama-server inside the app answers with canned, deterministic, streamed text "
 			"(no socket, nothing leaves the PC). Writes a tiny model file, fills in Program, Model file and Port of Settings > Local model and shows the model pages (Connected).",
@@ -1707,6 +1728,7 @@ namespace redsquirrel
 				set("APACE_SIMULATOR_HEADLESS", "1");
 				set("APACE_SIMULATOR_NODE_MS", std::to_string(number("node_ms", 1000)));
 				settings.SetApaceProgram(ToUtf8(FromUtf8(REDSQUIRREL_APACE_SIMULATOR)));
+				RedSquirrelCapabilities::SetSetting("apace_port", std::to_string(port));   // the saved port wins, so it is saved too
 				GUI_RedSquirrelApaceLink::Instance().UsePort(port);
 				return done("The APACE program is the simulator on port " + std::to_string(port));
 #else

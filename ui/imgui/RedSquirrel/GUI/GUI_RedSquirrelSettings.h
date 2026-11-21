@@ -120,6 +120,16 @@ namespace redsquirrel
 		std::array<char, 512> apaceWorkspace{};   // Settings > APACE workspace folder: where the program runs; empty for the default
 		bool apaceLoaded = false;
 		bool apaceLoading = false;   // the two fields are being read from the settings file
+		// The folder beside the program that looks like its workspace, looked up in the background; the page asks before using it.
+		struct ApaceSuggestion
+		{
+			std::mutex mutex;
+			std::string program;   // the program the lookup was for
+			std::string folder;    // empty: nothing to suggest
+			std::atomic<bool> pending{ false };
+		};
+		std::shared_ptr<ApaceSuggestion> apaceSuggestion = std::make_shared<ApaceSuggestion>();
+		std::array<char, 16> apacePort{};   // Settings > APACE link port, only drawn in a build with the link
 		unsigned long long apaceShownRevision = ~0ull;
 		ApaceRunner::Snapshot apaceShown;
 		bool apaceStickToEnd = true;

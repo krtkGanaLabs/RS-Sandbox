@@ -125,8 +125,12 @@ TEST(ApaceRunner, FindsTheProgramFromSettingsThenApaceDirThenBesideRedSquirrel)
 	EXPECT_EQ(choice.program, "C:\\set\\by\\hand.exe");
 
 	fs::create_directories(root / "APACE" / "Application");
-	EXPECT_EQ(fs::path(FromUtf8(ApaceRunner::DefaultWorkspace(ToUtf8(root / "APACE" / "_Release" / "APACE.exe")))).filename().string(), "Application");
-	EXPECT_EQ(fs::path(FromUtf8(ApaceRunner::DefaultWorkspace(ToUtf8(root / "elsewhere" / "APACE" / "_Debug" / "APACE.exe")))).filename().string(), "_Debug");
+	// Without a workspace it runs in its own folder, as before; the Application folder beside it is only a suggestion.
+	const std::string release = ToUtf8(root / "APACE" / "_Release" / "APACE.exe");
+	EXPECT_EQ(fs::path(FromUtf8(ApaceRunner::DefaultWorkspace(release))).filename().string(), "_Release");
+	EXPECT_EQ(fs::path(FromUtf8(ApaceRunner::SuggestedWorkspace(release))).filename().string(), "Application");
+	EXPECT_TRUE(ApaceRunner::SuggestedWorkspace(ToUtf8(root / "elsewhere" / "APACE" / "_Debug" / "APACE.exe")).empty());
+	EXPECT_TRUE(ApaceRunner::SuggestedWorkspace("").empty());
 }
 
 #ifdef REDSQUIRREL_APACE_SIMULATOR
@@ -157,7 +161,7 @@ TEST(ApaceRunner, RunsTheProgramInItsWorkspaceAndAsksForRemoteControlOnlyWhenTol
 		ApaceRunner runner;
 		std::string error;
 		ASSERT_TRUE(runner.Run(ToUtf8(program), error)) << error;
-		EXPECT_TRUE(WaitForLine(runner, "workspace bin", std::chrono::seconds(15))) << "its own folder when there is no Application beside it";
+		EXPECT_TRUE(WaitForLine(runner, "workspace bin", std::chrono::seconds(15))) << "its own folder when no workspace is set";
 		EXPECT_TRUE(WaitForLine(runner, "remote-control", std::chrono::seconds(5)));
 		for (const std::string& line : runner.State().tail)
 			EXPECT_EQ(line.find("remote-control 1"), std::string::npos) << "not asked for, so not set";
