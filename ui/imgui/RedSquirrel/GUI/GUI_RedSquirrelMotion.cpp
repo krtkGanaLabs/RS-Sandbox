@@ -15,6 +15,7 @@ namespace redsquirrel::motion
 		{
 			double start = 0.0;      // when it begins to appear (later than first seen when staggered)
 			double lastSeen = 0.0;
+			float seconds = 0.0f;    // how long it takes from `start`, so that it is there within kLongestSeconds of being asked for
 		};
 
 		std::unordered_map<ImGuiID, Seen> seenKeys;
@@ -22,8 +23,19 @@ namespace redsquirrel::motion
 		int staggerCount = 0;
 
 		constexpr double kForgetSeconds = 0.25;
-		constexpr double kStaggerSeconds = 0.03;
-		constexpr int kStaggerMost = 6;
+		// Nothing takes longer than a quarter of a second from the moment it is asked for, its stagger included.
+		constexpr double kLongestSeconds = 0.25;
+		constexpr double kStaggerSeconds = 0.02;
+		constexpr int kStaggerMost = 3;
+
+		// A row of tabs: the tab in front, when it last changed, and when the row was last drawn.
+		struct TabRow
+		{
+			int chosen = 0;
+			double changedAt = -1.0;   // before any change: nothing to show
+			double lastSeen = 0.0;
+		};
+		std::unordered_map<ImGuiID, TabRow> tabRows;
 		constexpr std::size_t kMostKeys = 4096;
 		int openCards = 0;
 	}
@@ -54,17 +66,45 @@ namespace redsquirrel::motion
 				staggerCount = 0;
 			}
 			Seen fresh;
-			fresh.start = now + (staggered ? kStaggerSeconds * static_cast<double>((std::min)(staggerCount++, kStaggerMost)) : 0.0);
+			const double delay = staggered ? kStaggerSeconds * static_cast<double>((std::min)(staggerCount++, kStaggerMost)) : 0.0;
+			fresh.start = now + delay;
+			fresh.seconds = static_cast<float>((std::min)(static_cast<double>(seconds), kLongestSeconds - delay));
 			found = seenKeys.insert_or_assign(key, fresh).first;
 		}
 		found->second.lastSeen = now;
-		const float amount = std::clamp(static_cast<float>((now - found->second.start) / static_cast<double>(seconds)), 0.0f, 1.0f);
+		if (found->second.seconds <= 0.0f)
+			return 1.0f;
+		const float amount = std::clamp(static_cast<float>((now - found->second.start) / static_cast<double>(found->second.seconds)), 0.0f, 1.0f);
 		return (amount * amount * (3.0f - 2.0f * amount));
 	}
 
 	void TabArrives(const RedSquirrelTheme& theme, ImGuiID key, int chosen, float top)
 	{
-		const float shown = Appear(theme, ImHashData(&chosen, sizeof(chosen), key), theme.metrics.motionSlow);
+		if (!On(theme) || key == 0)
+			return;
+		// Only a change of tab starts it. A row that is drawn for the first time (its page was just opened) arrives
+		// with the page; a second veil over the same content only made it show later.
+		const double now = ImGui::GetTime();
+		if (tabRows.size() > kMostKeys)
+			tabRows.clear();
+		const auto found = tabRows.find(key);
+		if (found == tabRows.end() || now - found->second.lastSeen > kForgetSeconds)
+		{
+			tabRows.insert_or_assign(key, TabRow{ chosen, -1.0, now });
+			return;
+		}
+		TabRow& row = found->second;
+		row.lastSeen = now;
+		if (row.chosen != chosen)
+		{
+			row.chosen = chosen;
+			row.changedAt = now;
+		}
+		const float seconds = (std::min)(theme.metrics.motionSlow, static_cast<float>(kLongestSeconds));
+		if (row.changedAt < 0.0 || seconds <= 0.0f)
+			return;
+		const float amount = std::clamp(static_cast<float>((now - row.changedAt) / static_cast<double>(seconds)), 0.0f, 1.0f);
+		const float shown = amount * amount * (3.0f - 2.0f * amount);
 		if (shown >= 1.0f)
 			return;
 		const ImGuiWindow* window = GImGui->CurrentWindow;
