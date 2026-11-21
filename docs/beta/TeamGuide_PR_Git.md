@@ -28,7 +28,7 @@ Open **Git**. Tabs: **Overview**, **Update branch**, **History**, **Branches**.
 
 ## 5. Update branch
 **Update branch** replays your commits onto the latest main branch, on a **new local branch**. It makes a backup first, asks for **Confirm** before each step that writes, and **Abort** puts everything back.
-RedSquirrel never pushes. When it is done, the developer takes the result: cherry-pick the commits, or squash them, and push with their own tools.
+RedSquirrel never pushes. It commits only on its own agent branches, after you confirm, and your git hooks run as usual. When it is done, the developer takes the result: cherry-pick the commits, or squash them, and push with their own tools.
 
 ## 6. Greyed items
 Anything that needs a language model or a remote service is visible but greyed out. The reason reads "Off in Phase 1: waits for IT approval".

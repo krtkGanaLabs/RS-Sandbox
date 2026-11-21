@@ -53,7 +53,8 @@ and flows. When the chip at the top says **Offline**, it means no language model
 
 **Git place.** Use it to bring your branch up to date and to look around.
 - **Overview** and **Connections** show the base branch RedSquirrel found, your backup branches and the remotes.
-- **Fetch** is one control with a status chip. It is the only command that reaches the network; RedSquirrel never pushes, pulls or clones. Auto-fetch runs while the repository is quiet and can be set to off, 2, 5 or 15 minutes in Settings.
+- **Fetch** is one control with a status chip. It is the only command that reaches the network; RedSquirrel never pulls or clones. Auto-fetch runs while the repository is quiet and can be set to off, 2, 5 or 15 minutes in Settings.
+- RedSquirrel never pushes. It commits only on its own agent branches, after you confirm, and your git hooks run as usual.
 - **Update branch** replays your own commits, oldest first, onto a new branch made from the server's latest `master`.
   It never pushes; it shows the push command for you to copy. Every step that writes asks for **Confirm**. **Abort**
   puts everything back: your original branch stays as it was and the backup stays.

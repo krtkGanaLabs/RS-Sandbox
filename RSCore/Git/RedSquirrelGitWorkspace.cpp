@@ -236,7 +236,7 @@ namespace redsquirrel
 		change.message = wording ? wording(diff.summary, diff.files) : CommitMessage(diff.summary, diff.files);
 		std::vector<std::string> add = { "add", "-A", "--" };
 		add.insert(add.end(), diff.files.begin(), diff.files.end());
-		std::vector<std::string> commit = { "commit", "--no-verify", "-m", change.message, "--" };
+		std::vector<std::string> commit = { "commit", "-m", change.message, "--" };
 		commit.insert(commit.end(), diff.files.begin(), diff.files.end());
 		if (const GitResult added = Git(add); !added.ok)
 			change.error = added.error;

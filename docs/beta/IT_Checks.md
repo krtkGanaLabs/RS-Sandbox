@@ -17,7 +17,7 @@ netstat -ano | findstr 1234
 ```
 
 Expected: no line at all. RedSquirrel does not listen on any port and holds no connection. Git and Azure DevOps reads use
-their own programs; a short-lived `git.exe` fetch, if you start one, shows under git's own id, not RedSquirrel's.
+their own programs; a short-lived `git.exe` fetch, if you start one, shows under git's own id, not RedSquirrel's. RedSquirrel never pushes. It commits only on its own agent branches, after you confirm, and your git hooks run as usual.
 
 ## 2. What the program is linked against
 From a Developer Command Prompt (it provides `dumpbin`):

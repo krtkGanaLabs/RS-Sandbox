@@ -158,6 +158,26 @@ TEST_F(GitTest, AnApprovedDiffIsOneCommitOnAGeneratedBranchAndCanBeUndone)
 	EXPECT_NE(Read("motion/Axis.cpp").find("Clamp"), std::string::npos);
 }
 
+TEST_F(GitTest, AnApprovedDiffRunsThePreCommitHook)
+{
+	Write(".git/hooks/pre-commit", "#!/bin/sh\necho ran > .git/hook-ran\nexit 0\n");
+	GitWorkspace workspace(folder / "repo");
+	ASSERT_EQ(workspace.Apply(clampDiff).error, "");
+	EXPECT_NE(Read(".git/hook-ran"), "");   // the commit was not made with --no-verify
+}
+
+TEST_F(GitTest, AFailingPreCommitHookIsReportedAndLeavesTheTreeAsItWas)
+{
+	Write(".git/hooks/pre-commit", "#!/bin/sh\necho ran > .git/hook-ran\necho hook refused >&2\nexit 1\n");
+	GitWorkspace workspace(folder / "repo");
+	const AppliedChange change = workspace.Apply(clampDiff);
+	EXPECT_NE(change.error, "");   // a refused commit is an error, never a success
+	EXPECT_NE(Read(".git/hook-ran"), "");
+	EXPECT_TRUE(change.commit.empty());
+	EXPECT_EQ(Read("motion/Axis.cpp").find("Clamp"), std::string::npos);
+	EXPECT_TRUE(workspace.Uncommitted().empty());
+}
+
 TEST_F(GitTest, ThePersonsOwnWorkAndPathsOutsideAreNeverTouched)
 {
 	GitWorkspace workspace(folder / "repo");
