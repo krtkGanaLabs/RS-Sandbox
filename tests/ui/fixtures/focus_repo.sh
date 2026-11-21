@@ -7,7 +7,22 @@ set -e
 # For a click run (the queue: target folder "<id>-<script>/fx" or RS_UI_SCRIPT set; the Nightly check: "fixtures/<script>") the demo repository replaces this fixture, under the same
 # folder name focus-demo: one repository for almost every click script. The unit tests (review eval, review jobs) keep the small one below.
 if [ -f "$(dirname "$0")/demo_repo.sh" ] && { [ -n "$RS_UI_SCRIPT" ] || [ "$(basename "$1")" = fx ] || [ "$(basename "$(dirname "$1")")" = fixtures ]; }; then
-  bash "$(dirname "$0")/demo_repo.sh" "$@"
+  # Made once per version of demo_repo.sh and unpacked for every run after that (Git Bash on Windows needs over half a minute
+  # to make it, the hashes are the same every time): <run root>/demo-repo-cache/<hash>.tar beside the run folders.
+  cache="$(dirname "$(dirname "$1")")/demo-repo-cache"
+  mkdir -p "$cache" "$1"; cache="$(cd "$cache" && pwd)"   # /d/... not D:/...: tar reads a colon as a host name
+  key="$(git hash-object "$(dirname "$0")/demo_repo.sh" | cut -c1-12)${DEMO_DIRTY:+-$DEMO_DIRTY}"
+  if [ ! -f "$cache/$key.tar" ]; then
+    rm -rf "$cache/build"; mkdir -p "$cache/build"
+    bash "$(dirname "$0")/demo_repo.sh" "$cache/build"
+    (cd "$cache/build" && tar --force-local -cf "../$key.part" focus-demo origin.git)
+    mv "$cache/$key.part" "$cache/$key.tar"
+    rm -rf "$cache/build"
+  fi
+  rm -rf "$1/focus-demo" "$1/origin.git"
+  (cd "$1" && tar --force-local -xf "$cache/$key.tar")
+  git -C "$1/focus-demo" remote set-url origin "$(cd "$1" && pwd)/origin.git"
+  echo "demo repo: unpacked $key"
   # A script that works on another branch than feature/replay-demo says so in its header ("# fixture: branch <name>"). The queue
   # names the script in RS_UI_SCRIPT or runs it in a folder "<id>-<script>/fx"; the branch is checked out before the index is made.
   script="${RS_UI_SCRIPT:-$(basename "$(dirname "$1")" | sed 's/^.*[0-9]-//')}"
