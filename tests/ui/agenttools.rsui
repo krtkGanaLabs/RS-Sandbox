@@ -34,7 +34,6 @@ do "agent.stub_speed" mode=fast
 
 # The Tools list with class chips. Nothing offers git push.
 do "place.open" place=jobs
-wait 1
 expect state place=jobs
 expect text "Tools"
 expect text "index.search"
@@ -58,7 +57,6 @@ do "agent.stub_tools" name=toolsA
 wait 3
 do "place.open" place=jobs
 click "Open job toolsA"
-wait 1
 expect state job_name=toolsA
 expect state job_kind=Task
 expect text "Journal"
@@ -96,7 +94,6 @@ screenshot "05-confirm-card"
 
 # Decline: refused, nothing sent, the job goes on to the tests.
 click "Decline"
-wait 2
 expect state tool_confirm_open=no
 expect text "declined by you"
 expect state tool_calls_declined=1
@@ -128,7 +125,6 @@ do "agent.stub_tools_review" name=toolsR
 wait 3
 do "place.open" place=jobs
 click "Open job toolsR"
-wait 1
 expect state job_kind=Review
 expect text "review jobs do not change files"
 expect state tool_last_reason="review jobs do not change files"

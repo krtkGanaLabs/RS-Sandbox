@@ -12,7 +12,6 @@ click "PR"
 click "My PRs"
 click "story/1114-mine"
 expect text "PR › My PRs › story/1114-mine"
-wait 3
 expect item "Copy to agent"
 click "Copy to agent"
 click "Copy now"
@@ -28,7 +27,6 @@ screenshot "01-my-prs"
 
 # The same branch at Large keeps the same sections and drops the Small note.
 do "agent.copy" kind=pr depth=large target=story/1114-mine
-wait 3
 expect clipboard "Size: Large"
 expect clipboard "## Answer format"
 expect no clipboard "Small leaves out"
@@ -36,7 +34,6 @@ expect no clipboard "Small leaves out"
 # PR > Reviews > a branch of somebody else: the header button.
 click "Reviews"
 do "pr.review_branch" branch=story/2201-retrigger-review
-wait 6
 expect item "Copy to agent"
 click "Copy to agent"
 click "Copy now"
@@ -46,7 +43,6 @@ screenshot "02-reviews"
 
 # PR > Reviews > Packet: the page-level button of the packet view.
 do "pr.view" view=reviews page=packet
-wait 2
 expect item "Copy to agent"
 click "Copy to agent"
 click "Copy now"
@@ -57,7 +53,6 @@ expect clipboard "Content id:"
 do "git.page" page=history
 wait 2
 click "feat(axis): retrigger"
-wait 2
 expect item "Copy to agent"
 click "Copy to agent"
 click "Copy now"
@@ -70,17 +65,14 @@ screenshot "03-commit"
 
 # A symbol, a code selection and a finding by their ids, Small: the same envelope for each.
 do "agent.copy" kind=symbol target=symbol:Move depth=small
-wait 3
 expect clipboard "# Explain Move"
 expect clipboard "Gaps: what this packet did not contain"
 expect clipboard "Small leaves out on purpose"
 do "agent.copy" kind=selection path=src/Axis.cpp first_line=1 last_line=3 depth=small
-wait 3
 expect clipboard "# Explain lines 1-3 of src/Axis.cpp"
 expect clipboard "Goal: Explain this selection of code"
 expect clipboard "Small leaves out on purpose"
 do "agent.copy" kind=finding check=h-naming-local path=src/Axis.cpp line=3 message="locals are camelCase" depth=small
-wait 3
 expect clipboard "# Judge and fix"
 expect clipboard "locals are camelCase"
 expect clipboard "Small leaves out on purpose"
@@ -90,7 +82,6 @@ click "Tests"
 do "tests.static.run" level=3
 expect text "findings"
 do "agent.copy" kind=tests_report depth=small
-wait 3
 expect clipboard "# Triage the static checks report"
 expect clipboard "## Answer format"
 expect clipboard "Small leaves out on purpose"

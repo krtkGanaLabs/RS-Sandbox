@@ -21,15 +21,12 @@ expect state scripts_allowed=yes
 do "place.open" place=code
 wait 1
 click "Tests"
-wait 1
 expect state place=tests
 click "Nightly"
-wait 1
 expect text "Nightly check"
 expect text "Run now"
 # The real check, not the demo suites. The scale run is off.
 do "nightly.config" tier=fast build=installed steps=unit,ui,testbench,static repo=app gtest=Nightly*
-wait 1
 expect text "What the check runs"
 expect text "Use the installed build"
 expect text "Click-through"
@@ -39,7 +36,6 @@ expect text "Nightly*"
 screenshot "01-settings"
 
 click "Run now"
-wait 1
 expect state nightly_status=Running
 expect state nightly_lane=Background
 expect text "Cancel"
@@ -58,7 +54,6 @@ screenshot "03-tests-after-run"
 
 # Home: the Morning report card.
 click "Home"
-wait 1
 expect state place=home
 expect text "Morning report"
 expect text "Open report"
@@ -67,7 +62,6 @@ screenshot "04-home-card"
 
 # The report page: one row per suite, the six fast scripts with their counts, then the steps with a log link each.
 click "Open report"
-wait 1
 expect text "Suites"
 expect text "Tier"
 expect text "Passed"
@@ -83,7 +77,6 @@ expect no text "no suites to run"
 screenshot "05-report-suites"
 hover "##logui/flowlib"
 scroll down 10
-wait 1
 expect text "Steps and their logs"
 expect text "Build"
 expect text "Run suites"
@@ -99,7 +92,6 @@ expect text "logs/ui-pr.log"
 screenshot "06-report-steps"
 hover "##steplogstatic"
 scroll down 20
-wait 1
 expect text "Scale benchmark"
 expect text "Freezes"
 expect text "Files"

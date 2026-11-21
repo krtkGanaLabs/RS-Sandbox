@@ -16,11 +16,9 @@ wait 3
 
 # Unfold the Check card (step 0) and run its first row, `git status --porcelain=v1`.
 do "git.update.card_toggle" index=0
-wait 1
 expect text "Read-only: shows the state"
 expect no text "Copy output"
 do "git.update.run_command" step=0 line=0
-wait 2
 # The output opens under the rows and scrolls into view.
 expect text "Copy output"
 screenshot "01-ran-status"

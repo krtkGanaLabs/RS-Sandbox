@@ -13,7 +13,6 @@ click "Update branch"
 expect state page=update
 scroll up
 expect text "Check the repository"
-wait 3
 
 # Phase 1, the default: every step's title is there, and the Confirm of the step that waits sits in its header row.
 expect text "Check the repository"
@@ -45,7 +44,6 @@ screenshot "02-folded-hover"
 
 # Phase 3, a click on a header unfolds it: the command block with its explanation; a second click folds it again.
 click "##cardToggle"
-wait 1
 expect text "Read-only: shows the state"
 expect text "Confirm fetch"
 screenshot "03-unfolded"
@@ -58,7 +56,6 @@ screenshot "04-folded-again"
 # Phase 4, two cards unfolded: the Confirm of the second one is clicked and the step is done.
 do "git.update.card_toggle" index=0
 do "git.update.card_toggle" index=1
-wait 1
 expect text "Read-only: shows the state"
 expect text "Downloads new commits"
 screenshot "05-two-unfolded"

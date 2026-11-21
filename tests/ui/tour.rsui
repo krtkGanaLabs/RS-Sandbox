@@ -119,7 +119,6 @@ screenshot "19-tests-integration-editor"
 
 # Tests, Integration, Run: the Sim run of the open suite with its step log and results grid.
 do "tests.integration.run"
-wait 3
 expect state page=run
 screenshot "20-tests-integration-run"
 
@@ -179,7 +178,6 @@ screenshot "32-settings-data"
 
 # Activity drawer: running and finished background work, each opening where it shows.
 do "activity.open"
-wait 1
 expect state activity_open=true
 screenshot "33-activity"
 do "activity.close"

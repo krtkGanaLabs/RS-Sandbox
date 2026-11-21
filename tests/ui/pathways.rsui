@@ -48,7 +48,6 @@ expect state page=checks
 screenshot "08-pr-page-checks"
 
 do "pr.view" view=reviews page=review
-wait 2
 expect state view=reviews
 screenshot "09-pr-reviews"
 
@@ -103,7 +102,6 @@ expect text "Whether RedSquirrel may use models"
 screenshot "20-settings"
 
 do "activity.open"
-wait 1
 expect window "Activity"
 screenshot "21-activity-drawer"
 do "activity.close"

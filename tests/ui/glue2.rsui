@@ -15,7 +15,6 @@ expect text "Built-in"
 # Stopped while still queued: the job never runs, yet the place is free again at once (no dead Stop, no "0 of N").
 do "activity.pause" state=on
 click "Run the checks"
-wait 1
 expect state state=queued
 do "activity.stop" task=all
 expect item "Run the checks"
@@ -26,7 +25,6 @@ do "activity.pause" state=off
 do "activity.pause" state=on
 expect state paused=true
 click "Run the checks"
-wait 1
 expect state state=queued
 do "activity.open"
 expect text "Paused: nothing new starts until you resume."
@@ -35,7 +33,6 @@ expect item "Resume background work"
 screenshot "01-activity-paused"
 click "Resume background work"
 expect state paused=false
-wait 3
 expect state kind=checks,state=done
 expect text "HISTORY"
 screenshot "02-activity-history"

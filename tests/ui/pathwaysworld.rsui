@@ -21,7 +21,6 @@ screenshot "01-home"
 
 # Pre-run results so Tests, Reports and Activity have content.
 do "tests.static.run" scope=branch level=1
-wait 5
 expect text "findings"
 do "place.open" place=git
 do "git.page" page=branches
@@ -84,7 +83,6 @@ screenshot "09-pr-page-checks"
 # Reviews of PR 2104 (assigned to me).
 do "pr.review_branch" branch=story/2104-shortest-path
 do "pr.view" view=reviews page=review
-wait 2
 expect state view=reviews
 expect text "PathPlanner"
 screenshot "10-pr-reviews-2104"
@@ -109,7 +107,6 @@ expect text "Retrigger"
 screenshot "13-git-history"
 # A commit's diff.
 click "feat(axis): retrigger the move"
-wait 2
 expect text "demo/"
 screenshot "14-git-history-diff"
 
@@ -123,7 +120,6 @@ expect item "Run the checks"
 expect text "My style"
 expect text "team"
 do "tests.static.run" scope=branch level=1
-wait 5
 expect text "Findings"
 expect text "demo/"
 screenshot "16-tests-static"
@@ -158,7 +154,6 @@ expect text "Whether RedSquirrel may use models"
 screenshot "22-settings"
 
 do "activity.open"
-wait 1
 expect window "Activity"
 screenshot "23-activity-drawer"
 do "activity.close"

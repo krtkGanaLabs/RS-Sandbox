@@ -24,7 +24,6 @@ screenshot "01-new-flow"
 
 # The node is in the AI family of the add menu, with its title; the family lists it beside Prompt and Summarize.
 click "Add step"
-wait 1
 expect text "AI"
 expect text "Agent loop"
 press "escape"
@@ -45,7 +44,6 @@ wait 1
 press "enter"
 expect text "Template"
 do "flows.wire" from=Template port=output to="Agent loop" toPort=task
-wait 1
 expect text "Task"
 screenshot "03-task-wired"
 
@@ -67,7 +65,6 @@ screenshot "04-settings"
 
 # Run with the stub: the plan, every step checked, each one done, tokens against the budget.
 do "flow.run"
-wait 2
 expect state agent_status=Done
 expect text "Plan"
 expect text "Step 1"
@@ -81,7 +78,6 @@ screenshot "05-run-done"
 
 # The Journal list opens and shows the steps in order.
 click "Journal"
-wait 1
 expect text "Journal"
 expect text "Step 1"
 expect text "check passed"
@@ -92,7 +88,6 @@ press "escape"
 do "flow.set" node="Agent loop" setting=maxRetries value=0
 do "flow.set" node=Template setting=text value="stub:fail-step-2"
 do "flow.run"
-wait 2
 expect text "Step 1"
 expect text "done"
 expect text "Step 2"
@@ -111,7 +106,6 @@ expect state agent_status="Waiting for you"
 
 # Stop: the run ends, the status reads Stopped, the banner goes, the journal keeps the escalation.
 click "Stop"
-wait 1
 expect state agent_status=Stopped
 expect text "Stopped"
 expect no item "Continue"
@@ -119,7 +113,6 @@ expect no item "Stop"
 expect no text "Step 3"
 screenshot "08-stopped"
 click "Journal"
-wait 1
 expect text "escalated"
 expect text "Stopped by you"
 screenshot "09-journal-after-stop"

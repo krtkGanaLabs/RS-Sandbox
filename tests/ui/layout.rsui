@@ -40,7 +40,6 @@ click "New chat"
 click "##RedSquirrelInput"
 type "what does llama_decode do"
 press Enter
-wait 2
 expect text "OFFLINE"
 expect item "Open in Atlas"
 expect item "Add to context"
@@ -55,13 +54,11 @@ expect item "Add to context"
 click "##RedSquirrelInput"
 type "what is llama_n_ctx"
 press Enter
-wait 2
 expect text "uint32_t llama_n_ctx"
 screenshot "03b-ask-line"
 click "##RedSquirrelInput"
 type "what is llama_context"
 press Enter
-wait 2
 expect text "Members"
 screenshot "03c-ask-class"
 

@@ -18,7 +18,6 @@
 #     gear_folder=<path under the app data folder>, gear_sent=no (nothing leaves the machine)
 # maker: git
 timeout 40
-wait 2
 expect state gear_recording=no
 expect no text "Recording saved"
 click "Home"
@@ -27,10 +26,8 @@ screenshot "01-home-before"
 
 # The control is in the top bar with its tooltip; starting shows the red chip and the elapsed time.
 hover "Record"
-wait 1
 expect text "Record what you do"
 click "Record"
-wait 1
 expect state gear_recording=yes
 expect state gear_steps=0
 expect text "Recording"
@@ -39,14 +36,11 @@ screenshot "02-recording"
 
 # Three clicks, three places; each is a step and gets a marked screenshot.
 click "Git"
-wait 1
 expect state place=git
 expect state gear_steps=1
 click "Update branch"
-wait 1
 expect state gear_steps=2
 click "Home"
-wait 1
 expect state place=home
 expect state gear_steps=3
 expect state gear_recording=yes
@@ -54,7 +48,6 @@ screenshot "03-after-clicks"
 
 # Stop (the Stop button or the action are the same); the recording is saved and the card lists the steps.
 click "Stop"
-wait 2
 expect state gear_recording=no
 expect state gear_steps=3
 expect no text "Stop recording"
@@ -70,7 +63,6 @@ screenshot "04-saved"
 
 # Draft UI test (lines are click "Git" etc.; the runner has no quote escapes, so the words are checked): a draft script for a person to review, with the clicks as script lines.
 click "Draft UI test"
-wait 1
 expect text "click"
 expect text "Git"
 expect text "Update branch"
@@ -80,7 +72,6 @@ screenshot "05-draft"
 
 # Fault report: the steps, the app version and the last log lines.
 click "Fault report"
-wait 1
 expect text "Clicked Git"
 expect text "Clicked Update branch"
 expect text "App version"
@@ -89,7 +80,6 @@ screenshot "06-report"
 
 # Walkthrough: numbered steps, a screenshot each.
 click "Walkthrough"
-wait 1
 expect text "Walkthrough"
 expect text "1."
 expect text "2."
@@ -101,14 +91,11 @@ screenshot "07-walkthrough"
 
 # The actions do the same as the buttons: a second recording by action, one step, and the saved card shows again.
 do "gear.start"
-wait 1
 expect state gear_recording=yes
 expect state gear_steps=0
 click "Git"
-wait 1
 expect state gear_steps=1
 do "gear.stop"
-wait 2
 expect state gear_recording=no
 expect state gear_steps=1
 expect text "Recording saved"

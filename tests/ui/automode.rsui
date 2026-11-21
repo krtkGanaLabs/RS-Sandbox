@@ -36,12 +36,10 @@ wait 2
 wait ready
 do "agent.stub_speed" mode=fast
 do "pr.review_branch" branch=story/1114-mine
-wait 4
 expect state branch=story/1114-mine
 
 # ---- Case A: auto, 3 steps, no confirm, one review card -------------------------------------------------------------------------------
 do "agent.stub_task" name=autoA commits=3 mode=auto
-wait 4
 expect state job_name=autoA
 expect state job_mode=auto
 expect state job_status=Done
@@ -59,13 +57,11 @@ screenshot "01-review-card"
 
 # Skip the second commit: the agent branch is rebuilt without it; then accept the rest in one click.
 click "Skip 2"
-wait 3
 expect state agent_review_skipped=1
 expect state agent_branch_commits=2
 expect state commits_waiting=2
 expect text "2 commits waiting"
 click "Accept all"
-wait 2
 expect state commits_waiting=0
 expect state agent_review_accepted=2
 expect state agent_branch_commits=2
@@ -77,7 +73,6 @@ expect state agent_user_head_unchanged=yes
 do "pr.review_branch" branch=story/1114-mine
 wait 3
 do "agent.stub_task" name=autoB commits=3 mode=auto fail_step=2 fail_times=5
-wait 4
 expect state job_name=autoB
 expect state job_mode=auto
 expect state job_status="Waiting for you"
@@ -91,7 +86,6 @@ expect item "Continue"
 expect item "Stop"
 screenshot "02-needs-you-step-2"
 click "Stop"
-wait 2
 expect state job_status=Stopped
 expect state job_end_reason="Stopped by you"
 expect state job_waiting_reason=none
@@ -101,7 +95,6 @@ expect state job_commits=1
 do "pr.review_branch" branch=story/1114-mine
 wait 3
 do "agent.stub_task" name=autoC commits=2 mode=auto merge=yes
-wait 6
 expect state job_name=autoC
 expect state job_mode=auto
 expect state job_status="Waiting for you"
@@ -117,7 +110,6 @@ expect state merge_user_clean_until_confirm=yes
 expect state merge_pushed=no
 screenshot "03-merge-confirm"
 click "Not now"
-wait 3
 expect state merge_confirm=declined
 expect state merge_user_tip_unchanged=yes
 expect state merge_user_clean_until_confirm=yes
@@ -127,15 +119,12 @@ do "agent.stub_speed" mode=slow
 do "pr.review_branch" branch=story/1114-mine
 wait 3
 do "agent.stub_task" name=autoD commits=3 mode=auto
-wait 1
 expect state job_name=autoD
 expect state job_mode=auto
 expect state job_status=Running
 expect item "Pause after this step"
 click "Pause after this step"
-wait 1
 expect state job_mode=step
-wait 4
 expect state job_status="Waiting for you"
 expect state job_waiting_reason=step_confirm
 expect state job_confirms_asked=1
@@ -145,7 +134,6 @@ expect item "Stop here"
 screenshot "04-paused-after-step"
 do "agent.stub_speed" mode=fast
 click "Continue in auto mode"
-wait 4
 expect state job_mode=auto
 expect state job_status=Done
 expect state job_commits=3
@@ -159,7 +147,6 @@ expect state job_mode_next=auto
 do "pr.review_branch" branch=story/1114-mine
 wait 3
 do "agent.stub_task" name=autoE commits=1
-wait 3
 expect state job_name=autoE
 expect state job_mode=auto
 expect state job_status=Done
@@ -169,7 +156,6 @@ expect state job_mode_next=step
 do "pr.review_branch" branch=story/1114-mine
 wait 3
 do "agent.stub_task" name=stepF commits=2
-wait 3
 expect state job_name=stepF
 expect state job_mode=step
 expect state job_status="Waiting for you"
@@ -177,7 +163,6 @@ expect state job_waiting_reason=step_confirm
 expect state job_confirms_asked=1
 expect item "Continue"
 click "Stop here"
-wait 2
 expect state job_status=Stopped
 
 # Nothing left the machine in any case; nobody's branch moved.

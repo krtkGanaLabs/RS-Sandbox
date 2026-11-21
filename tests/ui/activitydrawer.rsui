@@ -12,7 +12,6 @@ do "tests.static.run" level=3
 expect text "findings"
 
 do "activity.open"
-wait 1
 expect state activity_open=true
 expect window "Activity"
 screenshot "01-drawer"

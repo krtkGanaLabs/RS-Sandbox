@@ -30,7 +30,6 @@ screenshot "02-preview"
 
 # Dry run from the sheet: the editor page, with the loop's rounds in the run view.
 click "Dry run"
-wait 2
 expect state view=editor
 expect state preset=analysis-per-file-overview
 expect state dry=true

@@ -26,7 +26,6 @@ do "place.open" place=ask
 click "##RedSquirrelInput"
 type "who calls MoveTo"
 press Enter
-wait 3
 expect text "In the Atlas"
 expect item "##miniOpen"
 screenshot "04-ask"
@@ -72,14 +71,12 @@ screenshot "08-pr-mine"
 do "pr.view" view=mine page=checks
 expect state page=checks
 do "pr.run_checks"
-wait 5
 expect text "story/2110-soft-limit changed"
 screenshot "09-pr-checks"
 
 # caption: The Azure DevOps threads of PR 2110: one still active, one resolved after the backlash fix.
 do "pr.review_branch" branch=story/2110-soft-limit
 do "pr.view" view=reviews page=merge
-wait 2
 expect state view=reviews
 hover "Draft PR description"
 scroll down 60
@@ -91,13 +88,10 @@ screenshot "10-pr-threads"
 # caption: A symbol the branch did not touch opens as the global page, marked with the grey Global chip.
 do "session.switch" session=global
 do "atlas.open" name=src/motion/AxisController.cpp
-wait 2
 expect text "Changed in !2110"
 click "Open in !2110"
-wait 1
 expect state page_scope=session
 do "atlas.open" name=src/planning/PathPlanner.cpp
-wait 2
 expect state page_scope=global
 screenshot "11-session-global"
 
@@ -106,7 +100,6 @@ do "place.open" place=tests
 do "tests.tab" tab=static
 expect item "Run the checks"
 do "tests.static.run" scope=branch level=1
-wait 5
 expect text "Findings"
 screenshot "12-tests-static"
 
@@ -114,7 +107,6 @@ screenshot "12-tests-static"
 do "tests.tab" tab=bench
 do "bench.stub"
 click "Run all"
-wait 5
 expect text "Totals"
 expect text "Shard 1"
 screenshot "13-bench"

@@ -28,7 +28,6 @@ expect clipboard "git"
 # The notice (the app's own text, "Copied the command.") is in the Setup card at the top of the page.
 scroll up
 scroll up
-wait 1
 expect text "Copied the command."
 screenshot "03-copied"
 

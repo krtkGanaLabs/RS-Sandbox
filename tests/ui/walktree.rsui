@@ -6,7 +6,6 @@ timeout 30
 wait 2
 click "Code"
 do "code.section" section=walkthrough
-wait 1
 expect text "A first tour"
 expect item "##walkNode"
 expect text "Selected ·"

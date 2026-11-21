@@ -60,7 +60,6 @@ expect state agent_user_head_unchanged=yes
 
 # The review page of the branch, then the agent review.
 do "pr.review_branch" branch=story/2201-retrigger-review
-wait 3
 expect text "story/2201-retrigger-review"
 expect item "Review with agent"
 screenshot "01-review-page"
@@ -70,7 +69,6 @@ do "place.open" place=jobs
 expect state place=jobs
 expect item "Open job Review story/2201-retrigger-review"
 click "Open job Review story/2201-retrigger-review"
-wait 2
 
 # The job ran on rules only and finished; it read, it did not change anything.
 expect state job_name="Review story/2201-retrigger-review"
@@ -116,7 +114,6 @@ screenshot "04-journal-read-tools"
 # Fix this: a Task job with the finding in its packet, step by step. It makes one commit with its test on the agent branch.
 do "review.stub_fix"
 click "Fix this 1"
-wait 3
 expect state job_kind=Task
 expect state job_status="Waiting for you"
 expect state fix_finding_id=thread-unlocked-member@src/Watcher.cpp:9
@@ -127,7 +124,6 @@ expect item "Stop here"
 expect state job_commits=0
 screenshot "05-fix-this-step-1"
 click "Continue"
-wait 3
 expect state job_status=Done
 expect state fix_job_commits=1
 expect state fix_branch_commits=1
@@ -147,7 +143,6 @@ screenshot "06-fix-commit-card"
 # The evaluation: the known review cases, scored. An earlier run is saved first, so the compare line has something to compare with.
 do "review.eval_seed" runs=1
 do "review.eval"
-wait 5
 expect state review_eval_state=Done
 expect state review_eval_cases=6
 expect state review_eval_expected=5

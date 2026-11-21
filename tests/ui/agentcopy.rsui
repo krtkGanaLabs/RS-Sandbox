@@ -11,18 +11,15 @@ expect state agent.copy
 
 # By id: Small has the signature and place, Large adds the code around it. Both start with the contents and the budget list.
 do "agent.copy" kind=symbol target=symbol:log_softmax depth=small
-wait 3
 expect clipboard "## Contents"
 expect clipboard "log_softmax"
 expect clipboard "Small leaves out on purpose"
 do "agent.copy" kind=symbol target=symbol:log_softmax depth=large
-wait 3
 expect clipboard "## Contents"
 expect clipboard "Code ("
 
 # A selection: the lines and the function around them. Every kind starts with the same envelope (task, goal, answer format).
 do "agent.copy" kind=selection path=tools/perplexity/perplexity.cpp first_line=62 last_line=64 depth=small
-wait 3
 expect clipboard "# Explain lines 62-64 of tools/perplexity/perplexity.cpp"
 expect clipboard "## Answer format"
 expect clipboard "enclosing function"
@@ -30,10 +27,8 @@ expect clipboard "Small leaves out on purpose"
 
 # The button on an Atlas page: its tooltip counts the tokens before anything is copied, the popover has Small | Large.
 do "atlas.open" name=log_softmax
-wait 2
 expect item "Copy to agent"
 hover "Copy to agent"
-wait 2
 expect text "tokens"
 click "Copy to agent"
 expect text "Not included (budget)"
@@ -50,7 +45,6 @@ do "tests.static.run" level=3
 expect text "findings"
 expect item "Copy to agent"
 do "agent.copy" kind=tests_report depth=small
-wait 3
 expect clipboard "## Contents"
 expect clipboard "findings"
 expect clipboard "No baseline: every finding counts as new"

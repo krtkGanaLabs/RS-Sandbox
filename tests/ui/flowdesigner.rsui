@@ -32,7 +32,6 @@ press "Escape"
 
 # A dry run: every step is done and the machine steps are marked as stubs.
 click "Dry run"
-wait 2
 expect state run=finished
 expect state dry=true
 screenshot "03-dry-run"
@@ -42,15 +41,12 @@ click "MoveAbs X to row.target"
 do "flow.breakpoint"
 expect state breakpoints=1
 do "flow.dry_run"
-wait 1
 expect state run=paused
 screenshot "04-breakpoint-paused"
 do "flow.step"
-wait 1
 expect state run=paused
 screenshot "05-step-once"
 click "Continue"
-wait 1
 expect state run=finished
 
 # Sim runs of the suite go through the flow runner too; Real is still refused here.
@@ -74,7 +70,6 @@ expect text "Loop · repeat a step"
 screenshot "06-flows-palette"
 press "Escape"
 click "Dry run"
-wait 1
 expect item "Step once"
 screenshot "07-flows-run"
 

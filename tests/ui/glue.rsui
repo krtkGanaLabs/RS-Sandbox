@@ -10,25 +10,21 @@ wait 2
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.
 wait ready index
 do "pr.review_branch" branch=feature/backend-timing-log
-wait 6
 expect state reviewing=feature/backend-timing-log
 
 # Global: the changed file's page says where it changed; Open in switches the session (the header chip follows).
 do "session.switch" session=global
 do "atlas.open" name=ggml/src/ggml-backend-reg.cpp
-wait 2
 expect text "Changed in feature/backend-timing-log"
 expect state changed_in=branch=feature/backend-timing-log
 screenshot "01-global-banner"
 click "Open in feature/backend-timing-log"
-wait 1
 expect state id=branch=feature/backend-timing-log
 expect state page_scope=session
 expect no text "Changed in feature/backend-timing-log"
 
 # Inside the session, a file the branch did not touch: the global page, in this group, with the grey chip.
 do "atlas.open" name=tools/imatrix/imatrix.cpp
-wait 2
 expect state page_scope=global
 screenshot "02-global-chip"
 
@@ -44,13 +40,11 @@ expect text "checked now"
 expect item "Open in diff"
 screenshot "03-code-rail"
 click "Open in diff"
-wait 2
 expect state page=diff
 expect item "Open at tip"
 expect text "Findings"
 screenshot "04-diff-rail"
 click "Open at tip"
-wait 1
 expect state place=code
 do "code.overlay.toggle" state=off
 expect state shown=false
@@ -71,15 +65,12 @@ click "New chat"
 click "##RedSquirrelInput"
 type "what does main call"
 press Enter
-wait 3
 expect state chat_session=branch=feature/backend-timing-log
 expect state chat_groups={branch=feature/backend-timing-log=1
 click "New chat"
-wait 1
 expect text "Today"
 # Global folded: the branch's group, with its colour dot, comes into view.
 click "Global"
-wait 1
 expect item "feature/backend"
 hover "New chat"
 screenshot "05-ask-by-session"

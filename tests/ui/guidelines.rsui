@@ -16,7 +16,6 @@ click "Static"
 # The default scope is set when git has answered; the button moves with it, so the click waits for it.
 expect text "only the changed lines of 1 files"
 click "Run the checks"
-wait 2
 expect text "sprintf is not to be used here"
 expect no text "strcpy is not to be used here"
 expect item "Example style guide"
@@ -30,7 +29,6 @@ expect state place=git
 click "feature/soft-limit"
 expect text "Check this branch"
 click "Check this branch"
-wait 2
 expect text "does not follow the commit format"
 # The Git page lists the rules and their messages; a rule's source link is on the PR hygiene card below.
 screenshot "02-pr-commit"
@@ -43,7 +41,6 @@ expect item "Packet"
 click "Checks"
 expect item "Run checks"
 click "Run checks"
-wait 2
 expect text "PR hygiene"
 expect text "test-design-method"
 expect text "0 ok"
@@ -52,7 +49,6 @@ do "pr.guideline.set" id=test-design-method state=ok
 # The hygiene card's source link sits at the end of its row, under the Checks card. The page is as long as the guideline column,
 # so the wheel goes a few steps, not past the card to the end.
 scroll down 6
-wait 1
 # A source's address comes from the repository's file: it opens only after a popup that shows it in full.
 expect item "Example process page"
 click "Example process page"
@@ -62,7 +58,6 @@ screenshot "02b-source-confirm"
 click "Cancel"
 expect no text "https://wiki.example.invalid/process#commits"
 scroll up 6
-wait 1
 expect text "1 ok"
 screenshot "03-hygiene-checklist"
 

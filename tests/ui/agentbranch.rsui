@@ -34,14 +34,12 @@ timeout 60
 wait 2
 wait ready
 do "pr.review_branch" branch=bugfix/1174-empty
-wait 4
 expect text "bugfix/1174-empty"
 expect state branch=bugfix/1174-empty
 expect state agent_commits_waiting=0
 
 # Start the Task job. Nothing is created before the first change; then the branch and the worktree exist, under app data.
 do "agent.stub_task" commits=3
-wait 3
 expect text "Agent branch"
 expect text "Worktree"
 expect state agent_branch_prefix_ok=yes
@@ -60,12 +58,10 @@ expect item "Continue"
 expect item "Stop here"
 expect state agent_job_commits=1
 click "Continue"
-wait 2
 expect text "Step 2 of 3 done"
 expect state agent_job_commits=2
 screenshot "02-confirm-between-steps"
 click "Continue"
-wait 2
 expect state agent_job_status=Done
 expect state agent_job_commits=3
 expect state agent_branch_commits=3
@@ -94,7 +90,6 @@ expect text "3 commits waiting"
 expect item "Review"
 screenshot "04-home-waiting"
 click "Review"
-wait 1
 expect text "Commit 1"
 
 # Review: Accept #1, Skip #2, Edit #3.
@@ -102,7 +97,6 @@ click "Accept 1"
 expect state agent_review_accepted=1
 expect state agent_commits_waiting=2
 click "Skip 2"
-wait 2
 expect state agent_review_skipped=1
 expect state agent_branch_commits=2
 expect state agent_commits_waiting=1
@@ -113,7 +107,6 @@ click "##agentCommitMessage"
 type "feat(stub): change 3 reworded"
 screenshot "05-edit-message"
 click "Save message"
-wait 2
 expect state agent_review_edited=1
 expect state agent_branch_commits=2
 expect state agent_branch_subject_2="feat(stub): change 3 reworded"
@@ -139,7 +132,6 @@ screenshot "07-merge-yourself"
 click "Discard job"
 expect text "Discard job and remove worktree"
 click "Discard job and remove worktree"
-wait 2
 expect state agent_worktree_exists=no
 expect state agent_branch_exists=yes
 expect state agent_branch_commits=2
@@ -151,7 +143,6 @@ screenshot "08-discarded-branch-kept"
 do "pr.review_branch" branch=bugfix/1174-empty
 wait 3
 do "agent.stub_task" commits=3
-wait 3
 expect state agent_jobs_ids_distinct=yes
 expect state agent_branch_prefix_ok=yes
 expect state agent_worktree_exists=yes

@@ -8,7 +8,6 @@ wait 2
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.
 wait ready index
 do "code.open" path=ggml/src
-wait 2
 expect state folder_summary=true
 expect text "Sub-folders"
 expect text "Main classes"
@@ -18,11 +17,9 @@ expect no text "Could not read"
 screenshot "01-folder"
 
 click "ggml-cpu"
-wait 2
 expect state page=file=ggml/src/ggml-cpu
 expect state folder_summary=true
 screenshot "02-sub-folder"
 
 do "code.open" path=ggml/src/ggml-backend-reg.cpp
-wait 2
 expect state folder_summary=false

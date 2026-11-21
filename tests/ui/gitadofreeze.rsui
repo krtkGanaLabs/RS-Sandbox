@@ -19,7 +19,6 @@ do "git.page" page=history
 expect state page=history
 expect text "Retrigger"
 click "feat(axis): retrigger the move"
-wait 2
 expect text "demo/"
 
 do "pr.view" view=home

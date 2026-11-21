@@ -24,7 +24,6 @@ screenshot "02-atlas"
 
 # caption: The Atlas page of one file, with the page an agent wrote for it (kept in the repository) as a card: it says whether it matches the code.
 do "atlas.open" name=RSCore/Search/RedSquirrelCodeSearch.cpp
-wait 2
 expect text "Agent page"
 expect text "matches this code"
 screenshot "03-atlas-file"
@@ -39,7 +38,6 @@ do "place.open" place=ask
 click "##RedSquirrelInput"
 type "who calls SearchAndWait"
 press Enter
-wait 3
 expect text "In the Atlas"
 expect item "##miniOpen"
 screenshot "05-ask"
@@ -77,7 +75,6 @@ screenshot "09-tests-static"
 do "tests.tab" tab=bench
 do "bench.stub"
 click "Run all"
-wait 5
 expect text "Totals"
 screenshot "10-bench"
 

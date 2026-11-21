@@ -28,7 +28,6 @@ screenshot "03-two-nodes"
 
 # A data wire from Value's text to Compare's value, drawn with its label.
 do "flows.wire" from=Value port=value to=Compare toPort=value
-wait 1
 expect text "text"
 screenshot "04-wire"
 
@@ -63,7 +62,6 @@ press "escape"
 click "Save for me"
 expect text "Saved"
 do "flows.reopen"
-wait 1
 expect state view=editor
 click "Compare"
 expect text "Wires"

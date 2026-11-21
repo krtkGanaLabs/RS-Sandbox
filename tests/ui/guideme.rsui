@@ -26,7 +26,6 @@ do "guideme.demo_world"
 do "place.open" place=home
 expect text "Guide me"
 click "Guide me"
-wait 1
 expect state guideme_open=yes
 expect text "Understand this repo"
 expect text "Review a branch before merge"
@@ -38,7 +37,6 @@ screenshot "01-routes"
 
 # Pick the route: the panel shows step 1 of 5, the control to use is highlighted, and the reason is in plain words.
 click "Review a branch before merge"
-wait 1
 expect state guideme_route=review-branch
 expect state guideme_step=pick
 expect state guideme_progress="0 of 5"
@@ -54,7 +52,6 @@ screenshot "02-step-one"
 do "place.open" place=git
 do "git.page" page=branches
 click "bugfix/1174-empty"
-wait 1
 expect text "Focus: bugfix/1174-empty"
 expect state guideme_step_state.pick=done
 expect state guideme_progress="1 of 5"
@@ -64,14 +61,12 @@ screenshot "03-step-one-ticked"
 
 # Step 2 is ticked by opening the Changes page, again the real thing.
 do "git.page" page=changes
-wait 1
 expect state guideme_step_state.changes=done
 expect state guideme_step=checks
 expect state guideme_progress="2 of 5"
 
 # Skip one step: the PR checks. It shows as skipped, not done, and the route moves on.
 click "Skip"
-wait 1
 expect state guideme_step_state.checks=skipped
 expect state guideme_step=static
 expect state guideme_progress="3 of 5"
@@ -80,7 +75,6 @@ screenshot "04-skipped"
 
 # Leave in the middle: the panel closes, nothing is lost, Home offers Resume.
 click "Leave"
-wait 1
 expect state guideme_route=none
 expect no text "Static check of the branch"
 do "place.open" place=home
@@ -91,7 +85,6 @@ screenshot "05-left-on-home"
 
 # Resume: the same step is current, and the earlier ticks and the skip are kept.
 click "Resume"
-wait 1
 expect state guideme_route=review-branch
 expect state guideme_step=static
 expect state guideme_progress="3 of 5"
@@ -103,14 +96,12 @@ screenshot "06-resumed"
 
 # Step 4: run the static check on the branch for real; it ticks when the run has finished.
 do "tests.static.run" scope=branch level=1
-wait 5
 expect state guideme_step_state.static=done
 expect state guideme_step=review
 expect state guideme_progress="4 of 5"
 
 # Step 5: the review of the branch. The last tick turns the panel into the summary card.
 do "pr.review_branch"
-wait 5
 expect state guideme_step_state.review=done
 expect text "Summary"
 expect text "Review a branch before merge"
@@ -135,7 +126,6 @@ expect state guideme_route=none
 # and the good routes still show.
 do "guideme.open"
 do "guideme.reload" folder="tests\ui\fixtures\guideme\broken"
-wait 1
 expect state guideme_open=yes
 expect state guideme_problems=1
 expect text "Problems"
@@ -148,7 +138,6 @@ screenshot "08-broken-route"
 
 # Back to the shipped routes: the problem is gone and the finished route shows as done for this repository.
 do "guideme.reload" folder=""
-wait 1
 expect state guideme_problems=0
 expect no text "Problems"
 expect text "Review a branch before merge"

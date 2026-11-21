@@ -10,7 +10,6 @@ click "Ask"
 click "##RedSquirrelInput"
 type "who calls llama_decode"
 press Enter
-wait 3
 
 # The answer, then the cards built from the index on a worker: they come a moment after the answer.
 expect text "In the Atlas"
@@ -31,7 +30,6 @@ screenshot "02-copied"
 
 # A card opens its Atlas page in the current session.
 click "##miniAtlas"
-wait 2
 expect state place=code
 expect text "Ask about this"
 expect no text "In the Atlas"

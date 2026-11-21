@@ -42,7 +42,6 @@ do "agent.stub_speed" mode=fast
 
 # Empty state: no job yet.
 do "place.open" place=jobs
-wait 1
 expect state place=jobs
 expect text "Jobs"
 expect text "No jobs yet"
@@ -70,7 +69,6 @@ screenshot "02-two-running"
 do "pr.review_branch" branch=bugfix/1174-empty
 wait 2
 do "agent.stub_task" name=taskB commits=2
-wait 1
 expect text "A Task job is already running on this repo"
 expect state job_refused_reason="A Task job is already running on this repo (taskA). Finish or stop it first."
 do "place.open" place=jobs
@@ -95,7 +93,6 @@ expect state jobs_visible=2
 
 # Open the Review job: the journal has at least three steps, each with tool, model and duration; saved on disk.
 click "Open job reviewA"
-wait 1
 expect state job_name=reviewA
 expect state job_kind=Review
 expect state job_status=Done
@@ -143,7 +140,6 @@ screenshot "05-replay"
 do "agent.stub_speed" mode=fast
 do "place.open" place=jobs
 click "Open job taskA"
-wait 1
 expect state job_name=taskA
 expect state job_kind=Task
 expect state job_status="Waiting for you"
@@ -151,7 +147,6 @@ expect text "Step 1 of 2 done"
 click "Continue"
 wait 2
 click "Continue"
-wait 2
 expect state job_status=Done
 expect state job_commits=2
 expect text "Commit 2"
@@ -162,12 +157,10 @@ expect state jobs_past=2
 do "pr.review_branch" branch=bugfix/1174-empty
 wait 2
 do "agent.stub_task" name=taskBudget commits=5 max_steps=2
-wait 2
 expect state job_status="Waiting for you"
 click "Continue"
 wait 2
 click "Continue"
-wait 2
 expect state job_status=Stopped
 expect state job_stop_reason=steps
 expect text "Budget reached"
@@ -187,7 +180,6 @@ screenshot "06-budget-reached"
 do "pr.review_branch" branch=bugfix/1174-empty
 wait 2
 do "agent.stub_task" name=taskEscalate commits=3 fail_step=1 fail_times=2 max_retries=1
-wait 2
 expect state job_status="Waiting for you"
 expect state job_escalated=yes
 expect state job_retries=1
@@ -198,14 +190,12 @@ expect item "Stop"
 expect state job_journal_steps=3
 screenshot "07-escalation-card"
 click "Continue"
-wait 2
 expect text "Step 1 of 3 done"
 expect state job_escalated=no
 
 # Stop job on a running (waiting) job: ends it, "Stopped by you"; it moves to Past.
 expect item "Stop job"
 click "Stop job"
-wait 1
 expect state job_status=Stopped
 expect state job_end_reason="Stopped by you"
 expect text "Stopped by you"
@@ -235,7 +225,6 @@ expect text "Open job taskEscalate"
 expect text "Open job taskRestart"
 expect text "Stopped (app closed)"
 click "Open job taskRestart"
-wait 1
 expect state job_status=Stopped
 expect state job_end_reason="Stopped (app closed)"
 expect state job_commits=1

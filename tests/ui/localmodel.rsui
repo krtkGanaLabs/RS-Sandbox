@@ -34,7 +34,6 @@ screenshot "01-settings-stopped"
 click "Start"
 expect text "Loading the model..."
 expect state model_status=Starting
-wait 3
 expect state model_status=Ready
 expect text "Status: Ready"
 expect text "ministral-8b-fake.gguf"
@@ -51,7 +50,6 @@ type "what does llama_decode do"
 press Enter
 expect state answer_state=Streaming
 expect text "llama_decode"
-wait 4
 expect state answer_state=Done
 expect state answer_source=local
 expect text "tokens"
@@ -65,7 +63,6 @@ press Enter
 expect state answer_state=Streaming
 expect item "Stop"
 click "Stop"
-wait 1
 expect state answer_state=Stopped
 expect text "Stopped"
 expect text "tokens"
@@ -74,7 +71,6 @@ screenshot "04-stopped-mid-answer"
 
 # Crash: the server is killed; it is restarted once, with a message, and answers again.
 do "model.crash"
-wait 4
 expect state model_restarts=1
 expect state model_status=Ready
 expect text "The model stopped and was restarted."
@@ -90,7 +86,6 @@ click "Ask"
 click "##RedSquirrelInput"
 type "what does llama_decode do"
 press Enter
-wait 3
 expect state answer_state=Done
 expect state answer_source=rules
 expect text "Answered by rules"
@@ -102,7 +97,6 @@ do "model.slot" slot=local
 click "##RedSquirrelInput"
 type "what does llama_decode do"
 press Enter
-wait 3
 expect state answer_source=rules
 expect text "the local model is off"
 screenshot "07-local-slot-model-off"
@@ -111,10 +105,8 @@ screenshot "07-local-slot-model-off"
 do "model.eval_seed" runs=1
 do "settings.open" page=local_model
 click "Start"
-wait 3
 expect state model_status=Ready
 click "Run AnswerEval"
-wait 5
 expect state eval_questions=3
 expect text "AnswerEval"
 expect text "facts"

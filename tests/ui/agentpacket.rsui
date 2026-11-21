@@ -33,7 +33,6 @@ do "agent.stub_executor"
 
 # Build the packet with the existing Copy to agent, on the demo branch (the pull request prompt of the branch).
 do "pr.review_branch" branch=bugfix/1174-empty
-wait 4
 expect text "bugfix/1174-empty"
 expect item "Copy to agent"
 click "Copy to agent"
@@ -59,7 +58,6 @@ screenshot "02-send-to"
 # API is off and says why; the row cannot be pressed.
 expect state agent_exec_api=off
 hover "Send to API"
-wait 1
 expect text "API models are off in Settings"
 expect state agent_exec_api_reason="API models are off in Settings"
 screenshot "03-api-off"
@@ -78,7 +76,6 @@ expect no text "Content id: none"
 # Send to Local: the scripted stub executor runs the job.
 click "Send to Local"
 click "Send"
-wait 3
 expect state agent_job_executor=local
 expect state agent_job_status=Done
 expect state agent_job_ids_match=yes

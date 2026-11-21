@@ -27,10 +27,8 @@ do "nightly.clock" now=2026-11-15T21:00
 do "nightly.demo_world"
 do "nightly.stub_speed" mode=fast
 click "Tests"
-wait 1
 expect state place=tests
 click "Nightly"
-wait 1
 expect text "Nightly check"
 expect text "Time"
 expect text "Run now"
@@ -46,7 +44,6 @@ screenshot "01-nightly-section"
 
 # Schedule: 02:30 on Monday to Friday. Sunday evening, so the next run is Monday 16 November.
 do "nightly.schedule" time=02:30 days=Mon,Tue,Wed,Thu,Fri enabled=yes
-wait 1
 expect text "02:30"
 expect text "Next run"
 expect text "Mon 16 Nov"
@@ -56,7 +53,6 @@ screenshot "02-scheduled"
 
 # Run now with the demo suite set. It runs on the Background lane; the page stays usable and shows the step.
 click "Run now"
-wait 1
 expect state nightly_status=Running
 expect state nightly_lane=Background
 expect text "Cancel"
@@ -78,7 +74,6 @@ expect state nightly_next="2026-11-16 02:30"
 
 # Home shows the Morning report card.
 click "Home"
-wait 1
 expect state place=home
 expect text "Morning report"
 expect text "1 failed"
@@ -89,7 +84,6 @@ screenshot "04-home-card"
 
 # The report page: per-suite table, what is new, the flaky list.
 click "Open report"
-wait 1
 expect text "Suites"
 expect text "stub-core"
 expect text "stub-ui"
@@ -122,11 +116,9 @@ click "Nightly"
 wait 1
 do "nightly.stub_speed" mode=slow
 click "Run now"
-wait 1
 expect state nightly_status=Running
 screenshot "06-second-run"
 click "Cancel"
-wait 2
 expect state nightly_status="Stopped by you"
 expect text "Stopped by you"
 expect no text "Step 5 of 5"
@@ -136,7 +128,6 @@ screenshot "07-stopped"
 
 # The Morning report still runs after a cancel, so Home says what was cut short.
 click "Home"
-wait 1
 expect text "Morning report"
 expect text "Stopped by you"
 screenshot "08-home-stopped"
@@ -150,24 +141,20 @@ do "nightly.stub_speed" mode=slow
 click "Run now"
 wait 1
 click "Run now"
-wait 1
 expect text "A nightly run is already on"
 click "Cancel"
-wait 2
 expect state nightly_status="Stopped by you"
 do "nightly.stub_speed" mode=fast
 
 # Catch-up: the app was closed at 02:30 on Monday and starts at 08:00; it runs once, not once per missed night.
 do "nightly.clock" now=2026-11-16T08:00
 do "nightly.restart_app"
-wait 1
 expect state nightly_catchup=yes
 timeout 30
 expect state nightly_status=Failed
 timeout 5
 expect text "Caught up"
 do "nightly.restart_app"
-wait 1
 expect state nightly_catchup=no
 expect no text "Caught up"
 screenshot "09-caught-up"

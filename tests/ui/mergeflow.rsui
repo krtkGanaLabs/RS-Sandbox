@@ -57,17 +57,14 @@ wait 2
 wait ready
 do "agent.stub_dirty" mode=clean
 do "pr.review_branch" branch=story/1114-mine
-wait 4
 expect state branch=story/1114-mine
 expect state merge_confirm=none
 
 # ---- Case A: clean merge, Confirm, fast-forward -----------------------------------------------------------------------------------------
 do "agent.stub_task" name=mergeA commits=2 merge=yes
-wait 3
 expect text "Step 1 of 2 done"
 expect item "Continue"
 click "Continue"
-wait 5
 # The job flow reached its Run flow node, the nested flow prepared everything and now waits at the Confirm card.
 expect state job_status="Waiting for you"
 expect state job_commits=2
@@ -99,7 +96,6 @@ screenshot "01-confirm-card"
 # The nested steps are journal rows under the parent job; the Run flow call is one step of the parent's budget.
 do "place.open" place=jobs
 click "Open job mergeA"
-wait 1
 expect text "Journal"
 expect text "Run flow: Merge agent branch"
 expect text "Make merge branch"
@@ -114,7 +110,6 @@ screenshot "02-nested-journal-rows"
 
 # Confirm: the person's branch is fast-forwarded to the merge tip, nothing else changes.
 click "Confirm move"
-wait 3
 expect state merge_confirm=moved
 expect text "Moved story/1114-mine to"
 expect state job_status=Done
@@ -131,7 +126,6 @@ screenshot "03-moved"
 do "pr.review_branch" branch=story/1114-mine
 wait 3
 do "agent.stub_conflict" name=mergeB
-wait 5
 expect state job_name=mergeB
 expect state job_status=Stopped
 expect state job_end_reason="Needs you: conflict in src/StubConflict.cpp"
@@ -154,7 +148,6 @@ expect state merge_worktree_state=merging
 expect state merge_pushed=no
 screenshot "04-needs-you-conflict"
 click "Abort merge"
-wait 2
 expect state merge_worktree_state=clean
 expect state merge_branch_exists=no
 expect state merge_user_tip_unchanged=yes
@@ -166,13 +159,11 @@ wait 3
 do "agent.stub_task" name=mergeC commits=2 merge=yes
 wait 3
 click "Continue"
-wait 5
 expect state job_status="Waiting for you"
 expect state merge_confirm=pending
 expect text "Move story/1114-mine to"
 do "agent.stub_dirty" mode=make
 click "Confirm move"
-wait 2
 expect text "Your working copy has changes"
 expect state merge_confirm=refused
 expect state merge_refused_reason="Your working copy has changes"
@@ -183,7 +174,6 @@ expect item "Confirm move"
 screenshot "06-confirm-refused-dirty"
 do "agent.stub_dirty" mode=clean
 click "Confirm move"
-wait 3
 expect state merge_confirm=moved
 expect state job_status=Done
 expect state merge_user_tip_is_merge_tip=yes

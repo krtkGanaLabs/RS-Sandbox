@@ -68,12 +68,10 @@ expect clipboard "## C1 Story"
 expect clipboard "Not included (budget)"
 screenshot "11-my-prs-copy"
 do "agent.copy" kind=pr depth=large
-wait 3
 expect clipboard "Size: Large"
 click "Reviews"
 # The same button on the Reviews page header, for the selected branch.
 click "Branches"
 do "pr.review_branch" branch=feature/replay-demo
-wait 8
 expect item "Copy to agent"
 screenshot "12-reviews-copy"

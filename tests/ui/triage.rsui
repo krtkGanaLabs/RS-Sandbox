@@ -44,17 +44,14 @@ expect state agent_user_head_unchanged=yes
 
 # A failed night, seeded: its report page offers the triage.
 do "agent.stub_nightly_fail"
-wait 1
 expect state nightly_runs=5
 expect state nightly_failed=4
 do "nightly.open_report"
-wait 1
 expect text "Morning report"
 expect text "Failed"
 expect item "Triage failures"
 screenshot "01-failed-report"
 click "Triage failures"
-wait 3
 
 # The job ran on the Background lane, on rules, and read only.
 expect state place=jobs
@@ -114,7 +111,6 @@ expect item "Open commit 2"
 
 # Copy bug report: the markdown draft of the group is on the clipboard.
 click "Copy bug report 2"
-wait 1
 expect clipboard "Watcher.CountsStarts fails in tests/WatcherTests.cpp:9"
 expect clipboard "## Expected vs actual"
 expect clipboard "## Suspect commits"
@@ -123,7 +119,6 @@ expect clipboard "src/Watcher.cpp:9"
 expect clipboard "## How to rerun"
 expect clipboard "--gtest_filter=Watcher.CountsStarts"
 click "Copy bug report 1"
-wait 1
 expect clipboard "Axis.RetriggerKeepsTarget fails in tests/AxisTests.cpp:12"
 expect clipboard "unit-core, unit-merge"
 expect clipboard "feat(axis): retrigger the move"

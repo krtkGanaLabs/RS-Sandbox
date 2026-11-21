@@ -18,7 +18,6 @@ wait 3
 
 click "Tests"
 do "tests.tab" tab=log
-wait 2
 expect text "Timeline"
 expect state actionlog_has_git=yes
 expect state actionlog_has_clipboard=yes
@@ -34,16 +33,13 @@ wait 1
 
 # Export: CSV and Markdown through the report export.
 do "log.export"
-wait 3
 expect state actionlog_export_done=yes
 expect state actionlog_has_file=yes
 
 # My runs: a card is added; the fixture has no build command, so Run is refused with the reason and nothing runs.
 do "log.add_run" name="Log smoke" kind=test_filter target=ActionLog*
-wait 1
 expect text "Log smoke"
 refuse "log.run" card="Log smoke"
 screenshot "02-myruns"
 do "log.remove_run" card="Log smoke"
-wait 1
 expect state actionlog_myruns=0

@@ -24,7 +24,6 @@ expect text "fix(axis): compare the limit after the backlash offset"
 # PR 2110 with its two threads.
 do "pr.review_branch" branch=story/2110-soft-limit
 do "pr.view" view=reviews page=merge
-wait 2
 expect state view=reviews
 expect text "Soft limits for the axis"
 hover "Draft PR description"

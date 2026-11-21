@@ -21,10 +21,8 @@ expect state branch=story/1114-mine
 expect state bench_state=Idle
 expect state agent_user_head_unchanged=yes
 click "Tests"
-wait 1
 expect state place=tests
 click "Bench"
-wait 1
 expect text "Bench"
 expect text "Run all"
 expect text "Build"
@@ -35,7 +33,6 @@ screenshot "01-idle"
 
 # Run all: the lanes show while it works.
 click "Run all"
-wait 1
 expect state bench_state=Running
 expect state bench_lane=Background
 expect text "Cancel"
@@ -78,7 +75,6 @@ screenshot "02-board"
 
 # Open report: the Nightly report page of the Bench report.
 click "Open report"
-wait 1
 expect text "Suites"
 expect text "Axis.RetriggerKeepsTarget"
 expect text "Failed"
@@ -89,10 +85,8 @@ wait 1
 click "Tests"
 wait 1
 click "Bench"
-wait 1
 expect item "Triage failures"
 click "Triage failures"
-wait 3
 expect state place=jobs
 expect state job_kind=Review
 expect state job_lane=Background

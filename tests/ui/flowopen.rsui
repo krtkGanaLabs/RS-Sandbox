@@ -13,7 +13,6 @@ do "flowlib.filter" tag=any search=analysis-per-file
 click "Changed files overview"
 expect state sheet=preset=analysis-per-file-overview
 click "Open in editor"
-wait 2
 expect state view=editor
 expect state preset=analysis-per-file-overview
 click "Palette"
@@ -26,7 +25,6 @@ do "flowlib.filter" tag=any search=pr-blast-model
 do "flowlib.preview" preset=pr-blast-model
 expect state sheet=preset=pr-blast-model
 click "Open in editor"
-wait 2
 expect state view=editor
 expect state preset=pr-blast-model
 click "Inspector"
@@ -38,7 +36,6 @@ expect state view=library
 do "flowlib.filter" tag=any search=pr-blast-full
 do "flowlib.preview" preset=pr-blast-full
 click "Open in editor"
-wait 2
 expect state view=editor
 expect state preset=pr-blast-full
 click "##flowsBack"
@@ -49,14 +46,12 @@ do "flowlib.filter" tag=any search=
 wait 1
 do "flowlib.preview" flow=Review
 click "Open in editor"
-wait 2
 expect state view=editor
 expect item "Add step"
 click "##flowsBack"
 expect state view=library
 do "flowlib.preview" flow=Build
 click "Open in editor"
-wait 2
 expect state view=editor
 expect item "Add step"
 click "##flowsBack"

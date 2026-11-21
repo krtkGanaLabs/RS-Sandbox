@@ -32,15 +32,12 @@ expect state agent_user_head_unchanged=yes
 
 # The failed night of triage.rsui: its report page offers the summary.
 do "agent.stub_nightly_fail"
-wait 1
 expect state nightly_runs=5
 do "nightly.open_report"
-wait 1
 expect text "Morning report"
 expect item "Summarize"
 expect item "Triage failures"
 click "Summarize"
-wait 3
 
 # Read only, rules only, on the Background lane.
 expect state place=jobs
@@ -99,7 +96,6 @@ screenshot "01-failed-night"
 
 # Copy summary: the markdown is on the clipboard.
 click "Copy summary"
-wait 1
 expect clipboard "# Nightly summary 2026-11-16 02:30"
 expect clipboard "4 failures in 3 groups"
 expect clipboard "## Since the previous night"
@@ -110,7 +106,6 @@ expect clipboard "3 commits since the last green night"
 
 # Open report: the Morning report page of that night.
 click "Open report"
-wait 1
 expect text "Morning report"
 expect text "2026-11-16 02:30"
 press Escape
@@ -118,7 +113,6 @@ wait 1
 
 # Triage failures: the summary hands over to the triage job on the same report.
 click "Triage failures"
-wait 3
 expect state place=jobs
 expect state triage_job_name="Triage Nightly 2026-11-16 02:30"
 expect state triage_groups=3
@@ -127,7 +121,6 @@ expect state triage_pushed=no
 
 # A green night: report 3 (11-14) passed; Io.ReadsBackSmall failed the night before and is fixed. Nothing to triage.
 do "nightly.summary" report=3
-wait 3
 expect state place=jobs
 expect state summary_job_name="Nightly summary 2026-11-14 02:30"
 expect state job_status=Done
@@ -153,10 +146,8 @@ screenshot "02-green-night"
 
 # Seven nights: Axis fails for the third night in a row, Watcher is fixed, Net.Reconnects is new, Io flakes again, unit-merge got slower.
 do "agent.stub_nightly_fail" nights=7
-wait 1
 expect state nightly_runs=7
 do "nightly.summary" report=latest
-wait 3
 expect state place=jobs
 expect state summary_job_name="Nightly summary 2026-11-18 02:30"
 expect state job_status=Done
@@ -193,7 +184,6 @@ expect state branch=story/1114-mine
 expect state agent_user_head_unchanged=yes
 screenshot "03-three-nights"
 click "Copy summary"
-wait 1
 expect clipboard "# Nightly summary 2026-11-18 02:30"
 expect clipboard "Axis.RetriggerKeepsTarget"
 expect clipboard "3 nights"

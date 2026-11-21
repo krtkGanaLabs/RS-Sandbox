@@ -14,7 +14,6 @@ expect item "Packet"
 expect item "Self-review"
 expect item "Risk check"
 click "Describe"
-wait 3
 # The page is long: Overview, Files, Commits and Packet, then the flow and Deliver, and under them the cards list and the
 # contents line. The wheel brings each part on screen (the same steps as flowdesigner.rsui); three ups are back at the top.
 expect text "tokens"
@@ -93,11 +92,9 @@ screenshot "07-processes"
 click "PR"
 click "Reviews"
 click "feature/replay-demo"
-wait 2
 expect text "Chain files in this change"
 expect text "TestBench for this commit"
 click "Packet"
-wait 3
 expect item "Prompt file"
 scroll down 30
 expect text "Header prompt"

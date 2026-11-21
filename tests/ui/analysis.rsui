@@ -4,7 +4,6 @@
 #   RedSquirrelApp.exe --script tests\ui\analysis.rsui --shots out\ui-shots-analysis
 # maker: world
 timeout 30
-wait 3
 # Ready marker amended 2026-11-14 for fixture drift only (the bigger world's Home hotspots list AxisPanel.cpp, not demo/Axis.cpp); no check changed.
 expect text "AxisPanel.cpp"
 click "Tests"
@@ -15,7 +14,6 @@ expect text "clang-tidy"
 do "tests.tools.set" tool=msvc on=true level=recommended
 # Repository scope: the Branch scope needs a built PR review first. Ten files, two analysers: give it 20 s before waiting.
 do "tests.static.run" scope=repository level=1
-wait 20
 expect state analysis=done
 expect text "MSVC"
 expect no text "Nothing found"

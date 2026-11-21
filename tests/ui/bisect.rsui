@@ -35,17 +35,14 @@ expect state agent_user_head_unchanged=yes
 do "agent.stub_nightly_fail"
 wait 1
 do "agent.stub_bisect" count=10 bad_from=7 no_build=5 nightly=yes
-wait 1
 expect state bisect_stub_commits=10
 expect state bisect_stub_bad_from=7
 expect state bisect_stub_no_build=5
 expect state nightly_runs=5
 expect state agent_user_head_unchanged=yes
 do "nightly.open_report"
-wait 1
 expect item "Triage failures"
 click "Triage failures"
-wait 3
 expect state place=jobs
 expect state triage_groups=3
 expect state triage_g1_test=Axis.RetriggerKeepsTarget
@@ -53,7 +50,6 @@ expect state triage_g1_bisect_button=enabled
 expect item "Find the commit 1"
 screenshot "01-find-the-commit-button"
 click "Find the commit 1"
-wait 4
 
 # The bisect job ran on the Background lane, on rules, in its own worktree, and read only.
 expect state place=jobs
@@ -97,7 +93,6 @@ screenshot "03-first-bad-commit"
 
 # Copy summary: the markdown is on the clipboard.
 click "Copy summary"
-wait 1
 expect clipboard "## First bad commit:"
 expect clipboard "feat(stub): bisect change 7"
 expect clipboard "The test passed at the parent"
@@ -114,7 +109,6 @@ expect state agent_user_head_unchanged=yes
 
 # ---- Case B: the do-action with refs, the same answer ---------------------------------------------------------------------------------
 do "bisect.start" good=origin/master bad=stub/bisect-range test=Axis.RetriggerKeepsTarget
-wait 4
 expect state place=jobs
 expect state job_status=Done
 expect state bisect_end=first-bad
@@ -128,7 +122,6 @@ expect text "First bad commit"
 
 # ---- Case C: the commit named good is not good -> Needs you ---------------------------------------------------------------------------
 do "bisect.start" good=stub/bisect-range~3 bad=stub/bisect-range test=Axis.RetriggerKeepsTarget
-wait 4
 expect state place=jobs
 expect state job_status=Done
 expect state bisect_end=needs-you
@@ -144,7 +137,6 @@ screenshot "04-good-is-not-good"
 
 # ---- Case D: the commit named bad is not bad -> Needs you -------------------------------------------------------------------------------
 do "bisect.start" good=origin/master bad=stub/bisect-range~4 test=Axis.RetriggerKeepsTarget
-wait 4
 expect state bisect_end=needs-you
 expect state bisect_steps=0
 expect text "you named bad"
