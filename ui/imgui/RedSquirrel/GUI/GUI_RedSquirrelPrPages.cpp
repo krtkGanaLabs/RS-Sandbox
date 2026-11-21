@@ -189,7 +189,7 @@ namespace redsquirrel
 		{
 			ImGui::PushID((branch + "#" + std::to_string(pullRequest)).c_str());
 			LeadIcon(theme, pullRequest > 0 ? icons::PullRequest : icons::Branch, Token::TextMuted);
-			if (ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)))
+			if (MotionSelectable(label.c_str(), false, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)))
 			{
 				OpenMine(branch, pullRequest);
 				prView = 1;
@@ -444,7 +444,7 @@ namespace redsquirrel
 		{
 			ImGui::PushID(name.c_str());
 			LeadIcon(theme, icons::Branch, Token::TextMuted);
-			if (ImGui::Selectable(name.c_str(), false, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)))
+			if (MotionSelectable(name.c_str(), false, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)))
 				OpenMine(name);
 			if (checkedOut)
 			{
@@ -597,7 +597,7 @@ namespace redsquirrel
 					const bool open = openDiffFile == path;
 					ImGui::PushID(path.c_str());
 					LeadIcon(theme, icons::File, Token::TextMuted);
-					if (ImGui::Selectable(path.c_str(), open, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)))
+					if (MotionSelectable(path.c_str(), open, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)))
 						openDiffFile = open ? std::string() : path;
 					ImGui::SameLine();
 					ImGui::TextColored(ToVec4(theme.Get(Token::Success)), "+%d", file.value("added", 0));

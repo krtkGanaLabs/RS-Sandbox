@@ -486,7 +486,7 @@ namespace redsquirrel
 					ImGui::SeparatorText(section.c_str());
 				}
 				const std::string label = entry.name + (entry.needsModel ? "  (needs a model)" : "") + "##preset" + entry.id;
-				if (ImGui::Selectable(label.c_str(), entry.id == presetPicked))
+				if (MotionSelectable(label.c_str(), entry.id == presetPicked))
 					PickPreset(entry.id);
 				if (ImGui::IsItemHovered() && !entry.purpose.empty())
 					ImGui::SetTooltip("%s", entry.purpose.c_str());

@@ -552,7 +552,7 @@ namespace redsquirrel
 			if (ImGui::BeginCombo("##gitBase", BaseLabel(data.bases[static_cast<std::size_t>(chosen)]).c_str()))
 			{
 				for (const BaseCandidate& candidate : data.bases)
-					if (ImGui::Selectable((BaseLabel(candidate) + "##" + candidate.name).c_str(), candidate.name == data.base))
+					if (MotionSelectable((BaseLabel(candidate) + "##" + candidate.name).c_str(), candidate.name == data.base))
 						ChooseVia(uiCall, "git.base", { { "name", candidate.name } }, [&] { SetBase(candidate.name); });
 				ImGui::EndCombo();
 			}
@@ -620,7 +620,7 @@ namespace redsquirrel
 					ImGui::Separator();
 				IconLabel(theme, icons::Branch, Token::TextMuted, "");
 				ImGui::SameLine();
-				if (ImGui::Selectable(row.name.c_str(), focused))
+				if (MotionSelectable(row.name.c_str(), focused))
 					RedSquirrelFocusHub::Instance().SelectBranch(row.name);
 				GuideMarkBranchRow(row.name, focused);
 				if (row.current)
@@ -889,7 +889,7 @@ namespace redsquirrel
 					const float subjectWidth = (std::max)(theme.metrics.Scaled(60.0f),
 						ImGui::GetContentRegionAvail().x - copyWidth - ageColumn - authorColumn - spacing * 3.0f);
 					const std::string shownSubject = FitToWidth(entry.subject, subjectWidth - ImGui::GetStyle().FramePadding.x * 2.0f);
-					if (ImGui::Selectable((shownSubject + "##commit").c_str(), picked, 0, ImVec2(subjectWidth, 0.0f)))
+					if (MotionSelectable((shownSubject + "##commit").c_str(), picked, 0, ImVec2(subjectWidth, 0.0f)))
 						ChooseVia(uiCall, "git.history.show", { { "commit", entry.hash } }, [&] { ShowCommit(entry.hash); });
 					if (ImGui::IsItemHovered() && !entry.hash.empty())
 					{
@@ -1002,7 +1002,7 @@ namespace redsquirrel
 				ImGui::TableNextColumn();
 				IconLabel(theme, row.backup ? icons::Backup : icons::Branch, row.backup ? Token::Warning : Token::TextMuted, "");
 				ImGui::SameLine();
-				if (ImGui::Selectable(row.name.c_str(), focused, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap))
+				if (MotionSelectable(row.name.c_str(), focused, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap))
 					RedSquirrelFocusHub::Instance().SelectBranch(row.name);
 				GuideMarkBranchRow(row.name, focused);
 				if (row.current)

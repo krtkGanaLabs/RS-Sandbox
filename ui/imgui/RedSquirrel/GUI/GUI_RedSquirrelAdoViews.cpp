@@ -276,7 +276,7 @@ namespace redsquirrel
 		if (sync == nullptr)
 		{
 			TextDisabledWrapped("This repository's remote is not on Azure DevOps, so there is nothing to sync.");
-			if (DemoAvailable() && ImGui::Button(ICON_FA_CIRCLE_INFO "  Try it with demo data"))
+			if (DemoAvailable() && MotionButton(ICON_FA_CIRCLE_INFO "  Try it with demo data"))
 				UseDemo(true);
 			return false;
 		}
@@ -334,7 +334,7 @@ namespace redsquirrel
 		if (snapshot.fetchedAt == 0)
 		{
 			TextDisabledWrapped(status.mode == AdoSyncMode::Off ? "Sync is off and there is no copy yet." : "No copy yet: the first pass fills it.");
-			if (DemoAvailable() && ImGui::Button(ICON_FA_CIRCLE_INFO "  Try it with demo data"))
+			if (DemoAvailable() && MotionButton(ICON_FA_CIRCLE_INFO "  Try it with demo data"))
 				UseDemo(true);
 			return false;
 		}

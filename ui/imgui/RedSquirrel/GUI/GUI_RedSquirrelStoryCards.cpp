@@ -263,7 +263,7 @@ namespace redsquirrel
 			const float buttons = ImGui::GetFrameHeightWithSpacing() * 1.3f;
 			ImGui::InputTextMultiline("##prBody", body.data(), body.capacity() + 1, ImVec2(-1.0f, (std::max)(ImGui::GetContentRegionAvail().y - buttons, theme.metrics.Scaled(120.0f))),
 				ImGuiInputTextFlags_CallbackResize, ResizeString, &body);
-			if (ImGui::Button(ICON_FA_COPY "  Copy title and description"))
+			if (MotionButton(ICON_FA_COPY "  Copy title and description"))
 			{
 				ImGui::SetClipboardText((title + "\n\n" + body).c_str());
 				note = "Copied.";
@@ -272,7 +272,7 @@ namespace redsquirrel
 			const bool busy = (rewording != nullptr);
 			const bool canReword = connected && quick != nullptr && !busy && !facts.empty();
 			ImGui::BeginDisabled(!canReword);
-			if (ImGui::Button(busy ? ICON_FA_SPINNER "  Rewording..." : ICON_FA_WAND_MAGIC_SPARKLES "  Reword with the quick model"))
+			if (MotionButton(busy ? ICON_FA_SPINNER "  Rewording..." : ICON_FA_WAND_MAGIC_SPARKLES "  Reword with the quick model"))
 			{
 				std::shared_ptr<const QuickModel> model = quick;
 				const auto slot = std::make_shared<RewordSlot>();
@@ -293,7 +293,7 @@ namespace redsquirrel
 				ImGui::SetTooltip("%s", !connected ? RedSquirrelCapabilities::Check(Feature::PrDraftModel).reason
 					: quick == nullptr ? "No quick model is set (Settings > Models)." : "Nothing to reword.");
 			ImGui::SameLine();
-			if (ImGui::Button("Close"))
+			if (MotionButton("Close"))
 				open = false;
 			if (!note.empty())
 			{

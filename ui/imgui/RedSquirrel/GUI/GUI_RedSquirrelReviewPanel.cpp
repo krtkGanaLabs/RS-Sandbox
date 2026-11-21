@@ -673,7 +673,7 @@ namespace redsquirrel
 					// The agent review: a Review job on the Background lane, rules only unless the review source is local. It reads, it never changes.
 					const std::string running = JobsReviewRunningReason(shown);
 					ImGui::BeginDisabled(!running.empty());
-					if (ImGui::Button(ICON_FA_MAGNIFYING_GLASS "  Review with agent"))
+					if (MotionButton(ICON_FA_MAGNIFYING_GLASS "  Review with agent"))
 						ChooseVia(uiCall, "review.start", { { "branch", shown } }, [] {});
 					ImGui::EndDisabled();
 					if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
@@ -700,7 +700,7 @@ namespace redsquirrel
 				const float actions = ImGui::CalcTextSize(ICON_FA_FILE_IMPORT "  Import page").x + ImGui::CalcTextSize("Copy to agent ≈ 999K tokens").x + (AgentSendHasCopy() ? theme.metrics.Scaled(90.0f) : 0.0f) +
 					theme.metrics.Scaled(110.0f) + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x;
 				ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - actions));
-				if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import page"))
+				if (MotionButton(ICON_FA_FILE_IMPORT "  Import page"))
 					ImportPage(shown);
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("Copy the agent's answer, then click: it is kept as a note and opens as the Agent page.");
@@ -823,7 +823,7 @@ namespace redsquirrel
 			const float pad = theme.metrics.Scaled(6.0f);
 			const float lineHeight = ImGui::GetTextLineHeight();
 			const ImVec2 rowMin = ImGui::GetCursorScreenPos();
-			if (ImGui::Selectable("##review", branch == shown, ImGuiSelectableFlags_None, ImVec2(0.0f, lineHeight * 2.0f + pad * 3.0f)))
+			if (MotionSelectable("##review", branch == shown, ImGuiSelectableFlags_None, ImVec2(0.0f, lineHeight * 2.0f + pad * 3.0f)))
 				OpenReview(branch);
 			const std::string state = std::string(hasPage ? "Agent page" : "Offline") + " · " + std::to_string(checks) + " to look at · " + data.when;
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
@@ -957,7 +957,7 @@ namespace redsquirrel
 					const Changed& function = functions[static_cast<std::size_t>(index)];
 					ImGui::PushID(index);
 					PushCodeFont(codeFont);
-					if (ImGui::Selectable(function.name.c_str(), index == selectedFunction))
+					if (MotionSelectable(function.name.c_str(), index == selectedFunction))
 						selectedFunction = index;
 					if (codeFont != nullptr)
 						ImGui::PopFont();

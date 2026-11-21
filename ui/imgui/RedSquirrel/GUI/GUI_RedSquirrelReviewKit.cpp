@@ -144,7 +144,7 @@ namespace redsquirrel
 					const std::string counts = Counts(branch.ahead, branch.behind);
 					if (branch.current)
 						ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::Accent)));
-					if (ImGui::Selectable(branch.name.c_str(), branch.current))
+					if (MotionSelectable(branch.name.c_str(), branch.current))
 						picked = branch.name;
 					if (branch.current)
 						ImGui::PopStyleColor();
@@ -185,7 +185,7 @@ namespace redsquirrel
 		label = FitToWidth(label, room) + counts;
 		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Surface1)));
 		ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
-		const bool open = ImGui::Button((label + "##branchChip").c_str(), ImVec2(buttonWidth, 0.0f));
+		const bool open = MotionButton((label + "##branchChip").c_str(), ImVec2(buttonWidth, 0.0f));
 		ImGui::PopStyleVar();
 		ImGui::PopStyleColor();
 		if (ImGui::IsItemHovered())
@@ -290,7 +290,7 @@ namespace redsquirrel
 							: "A plain brief: the task and what RedSquirrel found.", &askPage))
 				RedSquirrelCapabilities::SetSetting("brief_asks_page", askPage ? "on" : "off");
 			ImGui::Spacing();
-			if (ImGui::Button(ICON_FA_COPY "  Copy"))
+			if (MotionButton(ICON_FA_COPY "  Copy"))
 			{
 				const std::string brief = make(size == 1, askPage);
 				ImGui::SetClipboardText(brief.c_str());
@@ -300,7 +300,7 @@ namespace redsquirrel
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::SameLine();
-			if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save .md"))
+			if (MotionButton(ICON_FA_FLOPPY_DISK "  Save .md"))
 			{
 				const std::filesystem::path file = DefaultDataFolder() / "Share" / (std::string(saveName) + ".md");
 				std::error_code error;
@@ -508,7 +508,7 @@ namespace redsquirrel
 		ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Accent)));
 		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ToVec4(Mix(theme.Get(Token::Accent), theme.Get(Token::Text), 0.15f)));
 		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-		if (ImGui::Button(done, ImVec2(doneWidth, 0.0f)))
+		if (MotionButton(done, ImVec2(doneWidth, 0.0f)))
 			ImGui::CloseCurrentPopup();
 		ImGui::PopStyleColor(3);
 		ImGui::PopTextWrapPos();

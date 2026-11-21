@@ -72,7 +72,7 @@ namespace redsquirrel
 		const ReviewEvalService::State state = service.GetState();
 		const bool running = (state == ReviewEvalService::State::Running);
 		ImGui::BeginDisabled(running || repoRoot.empty());
-		if (ImGui::Button(ICON_FA_PLAY "  Run review eval"))
+		if (MotionButton(ICON_FA_PLAY "  Run review eval"))
 			ChooseVia(uiCall, "review.eval", nlohmann::json::object(), [&] { ReviewEvalStart(repoRoot, ReviewSourceSetting()); });
 		ImGui::EndDisabled();
 		if (repoRoot.empty())
