@@ -454,7 +454,7 @@
   {
    "name": "prdemo",
    "maker": "focus",
-   "tier": "fast",
+   "tier": "merge",
    "limit": 30,
    "frozen": false,
    "purpose": "The PR place's built-in demo button: the recorded lanes, a Merge page, the drafted description, the board, a story, and out of the demo."
