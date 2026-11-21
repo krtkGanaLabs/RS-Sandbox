@@ -44,6 +44,7 @@ namespace redsquirrel
 
 	private:
 		GUI_RedSquirrelApaceLink();
+		void StopService();
 		void DrawStateChips(const RedSquirrelTheme& theme, const ApaceLinkSnapshot& snapshot) const;
 
 		std::shared_ptr<ApaceRunner> runner = std::make_shared<ApaceRunner>();

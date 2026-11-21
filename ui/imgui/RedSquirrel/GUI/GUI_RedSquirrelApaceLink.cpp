@@ -101,16 +101,25 @@ namespace redsquirrel
 		service->SetOnChanged([token = redraw.Capture()] { UiBackground::Instance().ToUi(token, [] {}); });
 	}
 
-	void GUI_RedSquirrelApaceLink::Shutdown()
+	void GUI_RedSquirrelApaceLink::StopService()
 	{
 		redraw.Bump();
 		service->Shutdown();
 		service->WaitUntilIdle(std::chrono::seconds(5));
 	}
 
+	void GUI_RedSquirrelApaceLink::Shutdown()
+	{
+		StopService();
+		// The app ends without destroying its statics, so the runner's destructor never runs: the program it started is
+		// ended here, as closing RedSquirrel always ended it. Otherwise it would stay behind, holding its port.
+		runner->Stop();
+		runner->WaitUntilDone(std::chrono::seconds(5));
+	}
+
 	void GUI_RedSquirrelApaceLink::UsePort(int port)
 	{
-		Shutdown();
+		StopService();   // only the connection changes; a running program is left alone
 		redraw = UiTokenSource();
 		service = std::make_unique<ApaceLinkService>(TaskHub::Instance(), *runner, MakeApaceTcpTransport(port));
 		service->SetOnChanged([token = redraw.Capture()] { UiBackground::Instance().ToUi(token, [] {}); });
