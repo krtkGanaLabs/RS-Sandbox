@@ -31,6 +31,22 @@ namespace redsquirrel
 {
 	namespace
 	{
+		// Instead of ImGui::SameLine() before the next control of a row: it stays on the line when a control `nextWidth`
+		// wide still fits in the window, and starts a new line when it does not. A narrow panel or a large scale then
+		// wraps the row instead of cutting its last buttons off.
+		void SameLineIfRoom(float nextWidth)
+		{
+			const float nextLeft = ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x;
+			if (nextLeft + nextWidth <= ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x + 0.5f)
+				ImGui::SameLine();
+		}
+
+		// As wide as ImGui draws a button with this label.
+		float ButtonWidth(const char* label)
+		{
+			return (ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f);
+		}
+
 		using Json = nlohmann::json;
 
 		// ---- Stub data, in one place: swap for the suite files' flows and the hook's verb catalogue when they exist. ----
@@ -964,10 +980,14 @@ namespace redsquirrel
 			ChooseVia(uiCall, "tests.integration.page", { { "page", PageNames()[static_cast<std::size_t>(pickedPage)] } }, [&] { page = pickedPage; });
 		ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
 		ImGui::AlignTextToFramePadding();
+		// Wrapped at the window's edge: in a narrow window or at a large scale the sentence takes a second line
+		// instead of being cut.
+		ImGui::PushTextWrapPos(0.0f);
 		if (sample)
 			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_FLASK "  Sample suites: stub data until .redsquirrel/tests holds suites. Runs are simulated.");
 		else
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%zu suites from .redsquirrel/tests · runs are simulated", suites.size());
+		ImGui::PopTextWrapPos();
 		if (edited)
 		{
 			ImGui::SameLine(0.0f, theme.metrics.Scaled(12.0f));
@@ -1485,15 +1505,17 @@ namespace redsquirrel
 		ImGui::BeginDisabled(busy);
 		if (ChipButton(theme, ICON_FA_PLAY "  Run selected") && test != nullptr)
 			StartRun({ { suiteIndex, testIndex } }, "selected · " + test->name);
-		ImGui::SameLine();
+		// The chips of this row wrap when the card is narrow (a chip is its words and three spaces on each side).
+		const auto chipWidth = [&](const std::string& label) { return (ImGui::CalcTextSize(label.c_str(), nullptr, true).x + theme.metrics.Space(3) * 2.0f); };
+		SameLineIfRoom(chipWidth("Run tag #" + tag + " · " + std::to_string(tagged.size())));
 		ImGui::BeginDisabled(tagged.empty());
 		if (ChipButton(theme, ("Run tag #" + tag + " · " + std::to_string(tagged.size()) + "##runTag").c_str()))
 			StartRun(tagged, "tag #" + tag);
 		ImGui::EndDisabled();
-		ImGui::SameLine();
+		SameLineIfRoom(chipWidth("Run suite · " + std::to_string(whole.size())));
 		if (ChipButton(theme, ("Run suite · " + std::to_string(whole.size()) + "##runSuite").c_str()))
 			StartRun(whole, "suite " + suite.name);
-		ImGui::SameLine();
+		SameLineIfRoom(chipWidth("Run affected by change · " + std::to_string(affected.size())));
 		ImGui::BeginDisabled(affected.empty());
 		if (ChipButton(theme, ("Run affected by change · " + std::to_string(affected.size()) + "##runAffected").c_str()))
 			StartRun(affected, "affected by " + branch);
