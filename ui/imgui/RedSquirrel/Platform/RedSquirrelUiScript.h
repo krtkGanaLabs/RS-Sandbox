@@ -79,6 +79,8 @@ namespace redsquirrel
 		// True when a window above hides the window at `index` completely (its text cannot be read), so it counts as not shown.
 		static bool WindowHidden(const std::vector<CoverWindow>& backToFront, std::size_t index);
 
+		// The words a script's old "flow" and "chain" read as now ("playbook"); lower case in, lower case out; "" when none is in them.
+		static std::string PlaybookWords(const std::string& lowerWords);
 		// Scrolled out of view: a target that lies in a scrollable window but outside what the window shows. A person scrolls to it.
 		// True when the vertical range [low, high] overlaps the view [viewLow, viewHigh] (a pixel at least).
 		static bool RangeVisible(float low, float high, float viewLow, float viewHigh);

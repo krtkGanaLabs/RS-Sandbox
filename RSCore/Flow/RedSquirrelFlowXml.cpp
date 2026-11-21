@@ -423,7 +423,7 @@ namespace redsquirrel
 		const XMLElement* element = root ? root->FirstChildElement("flow") : nullptr;
 		if (!schema2 && (!fileType || std::string(fileType) != "RedSquirrelFlow" || !element))
 		{
-			loaded.warnings.push_back("Not a RedSquirrel chain file");
+			loaded.warnings.push_back("Not a RedSquirrel playbook file");
 			return loaded;
 		}
 		auto flow = std::make_unique<FlowGraph>(registry);
@@ -448,7 +448,7 @@ namespace redsquirrel
 		if (!stream)
 		{
 			LoadedFlow unreadable;
-			unreadable.warnings.push_back("Cannot open the chain file");
+			unreadable.warnings.push_back("Cannot open the playbook file");
 			return unreadable;
 		}
 		std::ostringstream buffer;

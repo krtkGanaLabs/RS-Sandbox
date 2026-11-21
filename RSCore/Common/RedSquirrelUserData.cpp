@@ -73,7 +73,7 @@ namespace redsquirrel
 		static const std::vector<UserDataArea> areas = {
 			{ "settings", "settings.json", "settings", "Every app setting that is stored, never a key or token (only whether one is set)" },
 			{ "sessions", "sessions.json", "sessions", "Sessions made by hand, the active session, and per repository each session's Code section and tabs" },
-			{ "prompts", "prompts.json", "prompts", "The header and footer prompts of each My PRs packet chain, and the prompts sent or copied lately" },
+			{ "prompts", "prompts.json", "prompts", "The header and footer prompts of each My PRs packet playbook, and the prompts sent or copied lately" },
 			{ "pr-checks", "pr-checks.json", "pr-checks", "The PR checks hidden or accepted, per branch" },
 			{ "walkthrough", "walkthrough.json", "walkthrough", "The Code place's Walkthrough: the parts read and the step, per repository" },
 			{ "wiki", "wiki.json", "wiki", "The Wiki page shown and the folders closed, per repository" },

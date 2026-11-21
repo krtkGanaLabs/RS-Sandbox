@@ -20,7 +20,7 @@ namespace redsquirrel
 {
 	namespace
 	{
-		const char* const kNoCommands = "This chain needs RedSquirrel's commands; start it from the app or rs";
+		const char* const kNoCommands = "This playbook needs RedSquirrel's commands; start it from the app or rs";
 
 		std::string Trimmed(const std::string& text)
 		{
@@ -342,7 +342,7 @@ namespace redsquirrel
 	{
 		const std::string root = RootOf(context);
 		if (root.empty())
-			return "This chain needs a repository; start it from the app or rs";
+			return "This playbook needs a repository; start it from the app or rs";
 		std::vector<std::string> wanted;
 		const std::string key = Text("from");
 		if (!key.empty())
@@ -383,7 +383,7 @@ namespace redsquirrel
 	{
 		const std::string root = RootOf(context);
 		if (root.empty())
-			return "This chain needs a repository; start it from the app or rs";
+			return "This playbook needs a repository; start it from the app or rs";
 		StaticRun run;
 		run.scope = "Analysers";
 		run.root = root;
@@ -495,7 +495,7 @@ namespace redsquirrel
 		if (found == context.values.end() || Trimmed(found->second).empty())
 			return "Nothing to hand over: the text is empty";
 		if (context.services == nullptr || context.services->root.empty())
-			return "This chain needs a repository; start it from the app or rs";
+			return "This playbook needs a repository; start it from the app or rs";
 		const std::filesystem::path folder = context.services->root / ".redsquirrel";
 		const std::filesystem::path file = folder / "agent-packet.md";
 		std::error_code error;

@@ -670,3 +670,15 @@ TEST(UiScriptSeek, TableCellTextInAnUnscrolledRegionIsFound)
 		EXPECT_FLOAT_EQ(result.scrollMost, 0.0f);   // in view already: nothing scrolls
 	}
 }
+
+TEST(UiScriptWords, OldFlowAndChainWordsReadAsPlaybook)
+{
+	EXPECT_EQ(RedSquirrelUiScript::PlaybookWords("chains"), "playbooks");
+	EXPECT_EQ(RedSquirrelUiScript::PlaybookWords("new chain"), "new playbook");
+	EXPECT_EQ(RedSquirrelUiScript::PlaybookWords("run chain##runchain"), "run playbook##runplaybook");
+	EXPECT_EQ(RedSquirrelUiScript::PlaybookWords("flows"), "playbooks");
+	EXPECT_EQ(RedSquirrelUiScript::PlaybookWords("new flow"), "new playbook");
+	EXPECT_EQ(RedSquirrelUiScript::PlaybookWords("flow or chain"), "playbook or playbook");
+	EXPECT_EQ(RedSquirrelUiScript::PlaybookWords("playbooks"), "");
+	EXPECT_EQ(RedSquirrelUiScript::PlaybookWords("home"), "");
+}

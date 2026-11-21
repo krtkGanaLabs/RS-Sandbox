@@ -48,7 +48,7 @@ namespace redsquirrel
 		{
 			const AgentServices* services = context.services;
 			if (services == nullptr || services->testData.empty())
-				return "This chain needs the test bench; start it from the app or rs";
+				return "This playbook needs the test bench; start it from the app or rs";
 			if (CallerIsAi(services->caller))
 				return ("The machine is a person's to reach; this run was started by " + services->caller.client);
 			if (services->caller.maxTier < CommandTier::Approve)
@@ -274,7 +274,7 @@ namespace redsquirrel
 	NodeResult NodeReadback::Execute(FlowContext& context)
 	{
 		if (context.services == nullptr || context.services->testData.empty())
-			return "This chain needs the test bench; start it from the app or rs";
+			return "This playbook needs the test bench; start it from the app or rs";
 		const std::string line = FillValues(Text("line"), context.values);
 		const guard::VerbClass verbClass = guard::Evaluate("testbench", line, guard::MachineState{}).verbClass;
 		if (verbClass != guard::VerbClass::Read)
@@ -416,7 +416,7 @@ namespace redsquirrel
 	NodeResult NodeProbe::Execute(FlowContext& context)
 	{
 		if (context.services == nullptr || context.services->testData.empty())
-			return "This chain needs the test bench; start it from the app or rs";
+			return "This playbook needs the test bench; start it from the app or rs";
 		std::string why;
 		BenchSession* session = Session(context, why);
 		if (session == nullptr)

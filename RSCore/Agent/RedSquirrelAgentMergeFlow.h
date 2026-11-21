@@ -137,9 +137,9 @@ namespace redsquirrel
 	{
 	public:
 		static constexpr std::string_view typeDescription =
-			"A step of the Merge agent branch chain: check the branches, make the merge branch, merge, resolve with rules, commit the merge, build, run the targeted tests, "
+			"A step of the Merge agent branch playbook: check the branches, make the merge branch, merge, resolve with rules, commit the merge, build, run the targeted tests, "
 			"and move your branch after you confirm. Works in the agent worktree; your branch moves only at the last step, by a fast-forward. Runs only inside a Task job.";
-		static constexpr std::string_view typeSummary = "A step of the Merge agent branch chain";
+		static constexpr std::string_view typeSummary = "A step of the Merge agent branch playbook";
 		NodeMergeStep();
 		NodeResult Execute(FlowContext& context) override;
 		std::vector<PinInfo> OutputPins() const override;

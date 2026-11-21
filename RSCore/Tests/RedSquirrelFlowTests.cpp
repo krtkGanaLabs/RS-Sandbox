@@ -202,7 +202,7 @@ TEST(RedSquirrelFlow, ErrorsPauseUntilContinueAndLoopsHaveALimit)
 		run.WaitUntilStopped();
 	}
 	EXPECT_EQ(run.Status(), RunStatus::Paused);   // Plan may run three times
-	EXPECT_EQ(run.Snapshot().message, "Ran 3 times; the chain allows 3");
+	EXPECT_EQ(run.Snapshot().message, "Ran 3 times; the playbook allows 3");
 }
 
 TEST(RedSquirrelFlow, AWaitingRunCarriesOnAfterARestart)

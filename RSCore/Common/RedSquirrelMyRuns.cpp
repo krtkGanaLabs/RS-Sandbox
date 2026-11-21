@@ -43,7 +43,7 @@ namespace redsquirrel
 		{
 		case MyRunKind::TestFilter: return "Test filter";
 		case MyRunKind::ClickScript: return "Click script";
-		case MyRunKind::Chain: return "Chain";
+		case MyRunKind::Chain: return "Playbook";
 		case MyRunKind::RunApace: return "Run APACE";
 		}
 		return "Test filter";
@@ -71,7 +71,7 @@ namespace redsquirrel
 		case MyRunKind::ClickScript:
 			return (AllOf(card.target, kScriptCharacters) ? std::string() : std::string("A click script is its name without .rsui, like smoke."));
 		case MyRunKind::Chain:
-			return (AllOf(card.target, kPresetCharacters) ? std::string() : std::string("A chain is the id of a preset in the library."));
+			return (AllOf(card.target, kPresetCharacters) ? std::string() : std::string("A playbook is the id of a preset in the library."));
 		case MyRunKind::RunApace:
 			return (card.target.empty() ? std::string() : std::string("Run APACE uses the program set in Settings > Run APACE: leave the target empty."));
 		}
@@ -97,7 +97,7 @@ namespace redsquirrel
 				return ("This build has no click script called " + card.target + ".");
 			return {};
 		case MyRunKind::Chain:
-			return (context.chainsAvailable ? std::string() : std::string("Chains are not in this build."));
+			return (context.chainsAvailable ? std::string() : std::string("Playbooks are not in this build."));
 		case MyRunKind::RunApace:
 		{
 			if (context.apaceProgram.empty())

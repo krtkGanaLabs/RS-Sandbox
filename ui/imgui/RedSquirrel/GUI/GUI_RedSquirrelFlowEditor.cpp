@@ -287,7 +287,7 @@ namespace redsquirrel
 			if (ImGui::ArrowButton("##known", ImGuiDir_Down))
 				ImGui::OpenPopup("##knownValues");
 			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("Values this chain already uses");
+				ImGui::SetTooltip("Values this playbook already uses");
 			if (ImGui::BeginPopup("##knownValues"))
 			{
 				for (const std::string& name : known)
@@ -420,7 +420,7 @@ namespace redsquirrel
 	std::string GUI_RedSquirrelFlowEditor::UndoEdit()
 	{
 		if (!flow)
-			return "No chain is open";
+			return "No playbook is open";
 		CommitEdits();
 		if (!undo.Undo(*flow))
 			return "Nothing to undo";
@@ -436,7 +436,7 @@ namespace redsquirrel
 	std::string GUI_RedSquirrelFlowEditor::RedoEdit()
 	{
 		if (!flow)
-			return "No chain is open";
+			return "No playbook is open";
 		if (!undo.Redo(*flow))
 			return "Nothing to redo";
 		std::erase_if(selection, [this](NodeId id) { return (flow->Find(id) == nullptr); });
@@ -451,7 +451,7 @@ namespace redsquirrel
 	std::string GUI_RedSquirrelFlowEditor::DeleteSelection()
 	{
 		if (!flow)
-			return "No chain is open";
+			return "No playbook is open";
 		if (linkSelected)
 		{
 			linkSelected = false;
@@ -467,7 +467,7 @@ namespace redsquirrel
 		going.erase(kStartNodeId);
 		going.erase(kEndNodeId);
 		if (going.empty())
-			return (selected == kStartNodeId || selected == kEndNodeId ? "Start and End stay in every chain" : "Select a node or a link first");
+			return (selected == kStartNodeId || selected == kEndNodeId ? "Start and End stay in every playbook" : "Select a node or a link first");
 		const std::size_t removed = RemoveNodes(*flow, going);
 		for (const NodeId id : going)
 			breakpoints.erase(id);
@@ -548,7 +548,7 @@ namespace redsquirrel
 				ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
 			ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x * 0.75f, viewport->WorkSize.y * 0.8f), ImGuiCond_Appearing);
 		}
-		if (BeginFloatingWindow(theme, ICON_FA_DIAGRAM_PROJECT "  Chains###RedSquirrel/Flows", open, placement))
+		if (BeginFloatingWindow(theme, ICON_FA_DIAGRAM_PROJECT "  Playbooks###RedSquirrel/Flows", open, placement))
 		{
 			if (overlay)
 				if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))   // under a popup from the header (the camera, View)
@@ -602,21 +602,21 @@ namespace redsquirrel
 		narrowLayout = (ImGui::GetContentRegionAvail().x < theme.metrics.Scaled(1000.0f));
 		// While a flow is open the editor takes the room of the header: its own title row says what is open.
 		if (!editing || !session.IsOpen())
-			PageHeader(theme, ICON_FA_DIAGRAM_PROJECT, "Chains", "Chains of steps RedSquirrel runs for you: pick one, look inside, run it or change it.");
+			PageHeader(theme, ICON_FA_DIAGRAM_PROJECT, "Playbooks", "Playbooks of steps RedSquirrel runs for you: pick one, look inside, run it or change it.");
 		if (!session.IsOpen())
 		{
-			EmptyState(theme, ICON_FA_FOLDER_OPEN, "Open a repository first: the chains come with it.");
+			EmptyState(theme, ICON_FA_FOLDER_OPEN, "Open a repository first: the playbooks come with it.");
 			return;
 		}
 		const bool previewing = !library.PreviewKey().empty();
 		if (!editing && !(narrowLayout && previewing))
 		{
 			const std::string count = std::to_string(library.PresetCount()) + " presets";
-			if (BeginSectionCard(theme, "##flowsWhat", "What is a chain",
+			if (BeginSectionCard(theme, "##flowsWhat", "What is a playbook",
 				{ { count, ChipState::Neutral }, { "Offline", ChipState::Ok }, { "Approval before posting", ChipState::Info } }))
 			{
 				TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
-					"A chain is a series of steps RedSquirrel runs for you: gather context, run checks, ask for approval, hand a packet to an agent.");
+					"A playbook is a series of steps RedSquirrel runs for you: gather context, run checks, ask for approval, hand a packet to an agent.");
 				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Offline steps run here; model steps go to the agent you copy the packet to.");
 				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Approval is required before any step that posts something.");
 			}
@@ -631,12 +631,12 @@ namespace redsquirrel
 			{
 				if (flow != nullptr)   // a flow is still open in the editor: the way back to it
 				{
-					if (SecondaryButton(theme, ICON_FA_PEN_TO_SQUARE "  Back to the open chain##flowsResume"))
+					if (SecondaryButton(theme, ICON_FA_PEN_TO_SQUARE "  Back to the open playbook##flowsResume"))
 						page = View::Editor;
 					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 				}
 				if (!library.DrawPreview(theme))
-					EmptyState(theme, ICON_FA_DIAGRAM_PROJECT, "Pick a chain on the left to see its steps, or start a new one.");
+					EmptyState(theme, ICON_FA_DIAGRAM_PROJECT, "Pick a playbook on the left to see its steps, or start a new one.");
 			}
 		};
 		if (narrowLayout)
@@ -680,7 +680,7 @@ namespace redsquirrel
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip(narrowLayout ? "Back to the library" : "Close the editor; the library stays at the left");
 		ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
-		TitleText(theme, flow->name.empty() ? "Untitled chain" : flow->name.c_str());
+		TitleText(theme, flow->name.empty() ? "Untitled playbook" : flow->name.c_str());
 		ImGui::SameLine();
 		ImGui::AlignTextToFramePadding();
 		const std::string shownStatus = dirty ? (status.empty() ? std::string("unsaved") : "unsaved · " + status) : status;
@@ -725,7 +725,7 @@ namespace redsquirrel
 					if (!connected)
 					{
 						bool shown = RedSquirrelCapabilities::ModelFlows();   // default shown: the chains stay visible, greyed
-						if (SwitchRow(theme, "##modelFlows", "Model chains", "Show the chains that run once a model is connected.", &shown))
+						if (SwitchRow(theme, "##modelFlows", "Model playbooks", "Show the playbooks that run once a model is connected.", &shown))
 							RedSquirrelCapabilities::SetSetting("show_model_flows", shown ? "on" : "off");
 					}
 					DrawRun(theme, connected || !openNeedsModel);
@@ -747,7 +747,7 @@ namespace redsquirrel
 				// The flow's own name and description while nothing is chosen; a chosen step takes the room.
 				if (selected == 0 && !linkSelected)
 				{
-					if (BeginSectionCard(theme, "##inspectFlow", "Chain", { { std::to_string(flow->Nodes().size()) + " steps", ChipState::Neutral } }))
+					if (BeginSectionCard(theme, "##inspectFlow", "Playbook", { { std::to_string(flow->Nodes().size()) + " steps", ChipState::Neutral } }))
 					{
 						ImGui::SetNextItemWidth(-1.0f);
 						editsPending |= InputString("##name", flow->name);
@@ -778,7 +778,7 @@ namespace redsquirrel
 			return;
 		ForgetOpenFlow();
 		flow = std::make_unique<FlowGraph>(session.FlowFiles().Registry());
-		flow->name = "New chain";
+		flow->name = "New playbook";
 		openName.clear();
 		presetId.clear();
 		runKey.clear();
@@ -805,12 +805,12 @@ namespace redsquirrel
 			return RunNow(runKind == 1);
 		}
 		if (key.rfind("flow:", 0) != 0)
-			return ("No chain " + key);
+			return ("No playbook " + key);
 		if (RunActive())
 			return "A run is going; stop it or let it finish";
 		Open(key.substr(5));
 		if (!flow)
-			return ("Could not read the chain " + key.substr(5));
+			return ("Could not read the playbook " + key.substr(5));
 		page = View::Editor;
 		if (!input.empty())
 			runInput = input;
@@ -1476,7 +1476,7 @@ namespace redsquirrel
 			if (const FlowNode* node = flow->Find(hoveredNode); node != nullptr && node->Type() == "NodeSubflow" && !node->Text("flow").empty())
 			{
 				if (dirty || editsPending)
-					status = "Save this chain first; then a double-click opens " + node->Text("flow");
+					status = "Save this playbook first; then a double-click opens " + node->Text("flow");
 				else
 					pendingOpen = node->Text("flow");
 			}
@@ -1689,7 +1689,7 @@ namespace redsquirrel
 			else if (type == "NodeApproval")
 				kind = "A person";
 			else if (type == "NodeSubflow")
-				kind = ICON_FA_LAYER_GROUP "  " + (node->Text("flow").empty() ? std::string("Chain") : node->Text("flow"));
+				kind = ICON_FA_LAYER_GROUP "  " + (node->Text("flow").empty() ? std::string("Playbook") : node->Text("flow"));
 			else if (type == "NodeValue")
 				kind = "Value " ICON_FA_ARROW_RIGHT " " + node->Text("output");
 			else if (type == "NodeForEach")
@@ -1858,9 +1858,9 @@ namespace redsquirrel
 			ImGui::GetWindowDrawList()->AddRectFilled(titleMin, ImVec2(titleMin.x + titleWidth, titleMin.y + titleHeight),
 				ToU32(theme.Get(Token::Surface2)), titleHeight * 0.5f);
 			ImGui::SetCursorScreenPos(ImVec2(titleMin.x + theme.metrics.Space(3), titleMin.y + (titleHeight - ImGui::GetTextLineHeight()) * 0.5f));
-			ImGui::TextUnformatted(ICON_FA_PLUS "  Add to this chain");
+			ImGui::TextUnformatted(ICON_FA_PLUS "  Add to this playbook");
 			ImGui::SameLine();
-			ImGui::TextDisabled("a step, or a ready-made chain as one step");
+			ImGui::TextDisabled("a step, or a ready-made playbook as one step");
 			ImGui::SetCursorScreenPos(ImVec2(titleMin.x, titleMin.y + titleHeight + theme.metrics.Space(2)));
 			const float columnWidth = testMode ? ImGui::GetContentRegionAvail().x : (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
 			// Tall enough that the main groups show without scrolling now that Flow has Parallel, Join and Subflow too.
@@ -1874,7 +1874,7 @@ namespace redsquirrel
 			{
 			ImGui::SameLine();
 			ImGui::BeginChild("##ready", ImVec2(0.0f, columnHeight));
-			ImGui::SeparatorText("Ready-made chains");
+			ImGui::SeparatorText("Ready-made playbooks");
 			std::string section;
 			bool sectionOpen = false;
 			for (const FlowEntry& entry : session.Flows())
@@ -1915,7 +1915,7 @@ namespace redsquirrel
 			ImGui::EndChild();
 			}
 			ImGui::Separator();
-			TextDisabledWrapped("%s", about.empty() ? "Hover a step or a chain to see what it does. A ready-made chain goes in as one step; double-click it to open its steps."
+			TextDisabledWrapped("%s", about.empty() ? "Hover a step or a playbook to see what it does. A ready-made playbook goes in as one step; double-click it to open its steps."
 				: about.c_str());
 			ImGui::EndPopup();
 		}
@@ -2393,7 +2393,7 @@ namespace redsquirrel
 	std::string GUI_RedSquirrelFlowEditor::WireByName(const std::string& fromNode, const std::string& fromPort, const std::string& toNode, const std::string& toPort)
 	{
 		if (!flow)
-			return "Open a chain first";
+			return "Open a playbook first";
 		// A node by the name it carries, its title or its type; the first one in the flow.
 		const auto find = [this](const std::string& wanted) -> NodeId
 		{
@@ -2442,7 +2442,7 @@ namespace redsquirrel
 	std::string GUI_RedSquirrelFlowEditor::FrameSelection(const std::string& title)
 	{
 		if (!flow)
-			return "Open a chain first";
+			return "Open a playbook first";
 		std::set<NodeId> members = selection;
 		if (selected != 0)
 			members.insert(selected);
@@ -2462,10 +2462,10 @@ namespace redsquirrel
 	std::string GUI_RedSquirrelFlowEditor::Reopen()
 	{
 		if (!flow || openName.empty())
-			return "Save the chain first";
+			return "Save the playbook first";
 		Open(openName);
 		page = View::Editor;
-		return (flow ? std::string() : "The chain could not be read");
+		return (flow ? std::string() : "The playbook could not be read");
 	}
 
 	std::string GUI_RedSquirrelFlowEditor::CopySelection()
@@ -2754,7 +2754,7 @@ namespace redsquirrel
 			if (property.key == "flow" && type == "NodeSubflow")
 			{
 				// The flow it runs, from the library by section; Open shows its steps.
-				if (ImGui::BeginCombo("##value", property.value.empty() ? "Choose a chain" : property.value.c_str(), ImGuiComboFlags_HeightLarge))
+				if (ImGui::BeginCombo("##value", property.value.empty() ? "Choose a playbook" : property.value.c_str(), ImGuiComboFlags_HeightLarge))
 				{
 					std::string section;
 					for (const FlowEntry& entry : session.Flows())
@@ -2780,7 +2780,7 @@ namespace redsquirrel
 					pendingOpen = property.value;
 				ImGui::EndDisabled();
 				if (dirty && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-					ImGui::SetTooltip("Save this chain first");
+					ImGui::SetTooltip("Save this playbook first");
 				ImGui::PopID();
 				continue;
 			}
@@ -3166,7 +3166,7 @@ namespace redsquirrel
 				const ImVec2 at = ImGui::GetItemRectMin();
 				DrawLoggedText(ImGui::GetWindowDrawList(), ImVec2(at.x + ImGui::GetStyle().FramePadding.x, at.y + ImGui::GetStyle().FramePadding.y),
 					ToU32(theme.Get(Token::TextMuted)), asks == "file" ? "A file, from the repository's root" : asks == "branch" ? "Branch (empty: this one)"
-					: openNeedsModel ? "The question" : "The question, or a branch for the review chains");
+					: openNeedsModel ? "The question" : "The question, or a branch for the review playbooks");
 			}
 		}
 		ImGui::BeginDisabled(!runnable || dirty);
@@ -3180,9 +3180,9 @@ namespace redsquirrel
 			ImGui::SetTooltip("%s", RedSquirrelCapabilities::Check(Feature::ModelChains).reason);
 		ImGui::PushTextWrapPos(0.0f);
 		if (!runnable)
-			TextDisabledWrapped("This chain has a model step. %s.", RedSquirrelCapabilities::Check(Feature::ModelChains).reason);
+			TextDisabledWrapped("This playbook has a model step. %s.", RedSquirrelCapabilities::Check(Feature::ModelChains).reason);
 		else if (dirty)
-			TextDisabledWrapped("Save the chain first.");
+			TextDisabledWrapped("Save the playbook first.");
 		else if (!runStatus.empty())
 			TextDisabledWrapped("%s", runStatus.c_str());
 		ImGui::PopTextWrapPos();
@@ -3273,13 +3273,13 @@ namespace redsquirrel
 	std::string GUI_RedSquirrelFlowEditor::StartLocal(bool dry, bool stepFirst)
 	{
 		if (!flow)
-			return "No chain is open";
+			return "No playbook is open";
 		if (!session.IsOpen())
 			return "Open a repository first";
 		ResetRun();
 		localRun = session.Chat().StartEditorRun(*flow, RunInputText(), dry, breakpoints, testMode);
 		if (!localRun)
-			return "Could not start this chain";
+			return "Could not start this playbook";
 		viewDry = dry;
 		if (stepFirst)
 			localRun->Run().Step();
@@ -3292,7 +3292,7 @@ namespace redsquirrel
 	std::string GUI_RedSquirrelFlowEditor::RunNow(bool dry)
 	{
 		if (!flow)
-			return "No chain is open";
+			return "No playbook is open";
 		if (!session.IsOpen())
 			return "Open a repository first";
 		if (RunActive())
@@ -3308,7 +3308,7 @@ namespace redsquirrel
 		const std::string conversation = session.Conversations().Create(session.RepositoryId(), openName + ": " + input).id;
 		GUI_RedSquirrelSessions::RememberChat(conversation, sessionId);
 		if (session.Chat().Send(conversation, openName, input) != SendOutcome::Started)
-			return "Could not start this chain.";
+			return "Could not start this playbook.";
 		chatRun = conversation;
 		runNote = "Running; the result is kept in Memory, under Chats.";
 		return {};
@@ -3317,7 +3317,7 @@ namespace redsquirrel
 	std::string GUI_RedSquirrelFlowEditor::StepOnce()
 	{
 		if (!flow)
-			return "No chain is open";
+			return "No playbook is open";
 		if (localRun)
 		{
 			const RunStatus status = localRun->Run().Status();
@@ -3419,7 +3419,7 @@ namespace redsquirrel
 	std::string GUI_RedSquirrelFlowEditor::SetNodeSetting(const std::string& node, const std::string& setting, const std::string& value)
 	{
 		if (!flow)
-			return "No chain is open";
+			return "No playbook is open";
 		FlowNode* target = nullptr;
 		for (const auto& candidate : flow->Nodes())
 		{
@@ -3534,7 +3534,7 @@ namespace redsquirrel
 	std::string GUI_RedSquirrelFlowEditor::ToggleBreakpoint(NodeId node)
 	{
 		if (!flow)
-			return "No chain is open";
+			return "No playbook is open";
 		const NodeId target = node != 0 ? node : selected;
 		if (target == 0 || flow->Find(target) == nullptr)
 			return "Select a node first";
@@ -3725,7 +3725,7 @@ namespace redsquirrel
 		(void)size;
 		if (!flow)
 		{
-			TextDisabledWrapped("No test chain is open.");
+			TextDisabledWrapped("No test playbook is open.");
 			return;
 		}
 		PollRun();
@@ -3741,7 +3741,7 @@ namespace redsquirrel
 		SameLineIfRoom(ButtonWidth(ICON_FA_ROTATE_LEFT "  Undo"));
 		DrawEditButtons();
 		ImGui::SameLine();
-		TextColoredWrapped(ToVec4(theme.Get(dirty ? Token::Warning : Token::TextMuted)), "%s", dirty ? "edited, saving as a draft chain" : status.c_str());
+		TextColoredWrapped(ToVec4(theme.Get(dirty ? Token::Warning : Token::TextMuted)), "%s", dirty ? "edited, saving as a draft playbook" : status.c_str());
 		DrawRunBar(theme);
 		// One line under the canvas stays free for the test's last run.
 		ImGui::BeginChild("##testCanvas", ImVec2(0.0f, -ImGui::GetTextLineHeightWithSpacing()), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoMove);

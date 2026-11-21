@@ -23,7 +23,7 @@ namespace redsquirrel
     { "id": "class", "words": ["class", "struct", "type", "interface"], "entry": "explain" },
     { "id": "docs", "words": ["doc", "docs", "documentation", "readme", "wiki", "manual"], "entry": "docs" },
     { "id": "tests", "words": ["test", "tests", "unit test", "unit tests"], "entry": "tests" },
-    { "id": "flows", "words": ["flow", "flows", "workflow", "workflows", "chain", "chains"], "entry": "flows" },
+    { "id": "flows", "words": ["flow", "flows", "workflow", "workflows", "chain", "chains", "playbook", "playbooks"], "entry": "flows" },
     { "id": "notes", "words": ["note", "notes", "memory", "handoff"], "entry": "recall" }
   ]
 },
@@ -173,7 +173,7 @@ namespace redsquirrel
   { "id": "handoff", "slot": "none", "command": "handoff_load", "arguments": {},
     "patterns": ["where did (i|we) leave off", "last handoff", "pick up", "what was i doing"], "say": "The last handoff." },
   { "id": "flows", "slot": "none", "command": "list_flows", "arguments": {},
-    "patterns": ["(list|show) [the] (flows|chains)", "what (flows|chains) (are there|exist)", "flows", "chains"], "say": "The chains: built in, the team's and yours." },
+    "patterns": ["(list|show) [the] (flows|chains|playbooks)", "what (flows|chains|playbooks) (are there|exist)", "flows", "chains", "playbooks"], "say": "The playbooks: built in, the team's and yours." },
   { "id": "settings", "slot": "none", "command": "settings", "arguments": {},
     "patterns": ["(show )?settings", "what are the settings"], "say": "The settings and their values." },
   { "id": "stats", "slot": "none", "command": "stats", "arguments": {},

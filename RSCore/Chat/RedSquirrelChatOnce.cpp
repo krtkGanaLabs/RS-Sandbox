@@ -45,7 +45,7 @@ namespace redsquirrel
 			break;
 		case SendOutcome::UnknownFlow:
 			result.status = "unknown_flow";
-			result.answer = "No chain named " + flow + "; list_flows names them.";
+			result.answer = "No playbook named " + flow + "; list_flows names them.";
 			return result;
 		default:
 			result.status = "busy";

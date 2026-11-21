@@ -43,7 +43,7 @@ namespace redsquirrel
 		{
 			const AgentServices* services = context.services;
 			if (services == nullptr)
-				return "This chain needs a model; start it from the chat";
+				return "This playbook needs a model; start it from the chat";
 			std::string providerName = node.Text("provider");
 			if (const auto chosen = context.values.find("provider"); providerName.empty() && chosen != context.values.end())
 				providerName = chosen->second;
@@ -284,7 +284,7 @@ namespace redsquirrel
 			return NodeResult(Text("command") + " is a test suite step, not a command: it runs only inside an approved suite");
 		const AgentServices* services = context.services;
 		if (services == nullptr || services->commands == nullptr)
-			return "This chain needs RedSquirrel's commands; start it from the app or rs";
+			return "This playbook needs RedSquirrel's commands; start it from the app or rs";
 		const Command* command = services->commands->Find(Text("command"));
 		if (command == nullptr)
 			return NodeResult("No command called '" + Text("command") + "'");
@@ -347,7 +347,7 @@ namespace redsquirrel
 			return NodeResult(ScriptsOffReason());
 		const AgentServices* services = context.services;
 		if (services == nullptr || services->root.empty())
-			return "This chain needs the repository's folder; start it from the app or rs";
+			return "This playbook needs the repository's folder; start it from the app or rs";
 		const auto approved = context.values.find(kApprovedValue);
 		if (approved == context.values.end() || approved->second != "yes")
 			return "A script runs only after a person approved in this run; put an Approval before this step";

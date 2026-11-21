@@ -390,8 +390,8 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			"Copy to agent: the question with what RedSquirrel found, for any agent or a colleague",
 			"rs and rs mcp: Claude or Copilot ask RedSquirrel, RedSquirrel asks no model" });
 		list("Connected adds", Token::Accent, {
-			"The chat, with its chains (Ask, Build, Auto), approvals, Undo and Redo",
-			"Chains with a model step, and the run traces",
+			"The chat, with its playbooks (Ask, Build, Auto), approvals, Undo and Redo",
+			"Playbooks with a model step, and the run traces",
 			"Settings for models, keys and the local model" });
 		ImGui::Separator();
 		ImGui::Spacing();
@@ -564,7 +564,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		ImGui::Spacing();
 		bool allowScripts = (RedSquirrelCapabilities::Setting("allow_scripts") == "yes");
 		if (SwitchRow(theme, "##allowScripts", "Allow scripts",
-			"Off (the default): the chain step Run script refuses and is greyed, and nothing starts PowerShell, cmd or a shell script. On: it runs after a person approves it in the chain.", &allowScripts))
+			"Off (the default): the playbook step Run script refuses and is greyed, and nothing starts PowerShell, cmd or a shell script. On: it runs after a person approves it in the playbook.", &allowScripts))
 			RedSquirrelCapabilities::SetSetting("allow_scripts", allowScripts ? "yes" : "no");
 	}
 
@@ -630,7 +630,7 @@ LeadIcon(theme, icons::Tip, Token::TextMuted);
 			ImGui::EndCombo();
 		}
 		ImGui::SameLine();
-		TextDisabledWrapped("the Build chain plans with it");
+		TextDisabledWrapped("the Build playbook plans with it");
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(10.0f)));
 		ImGui::Separator();
 		ImGui::Spacing();
@@ -984,7 +984,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		ImGui::TextUnformatted("Export and import settings");
 LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextColoredWrapped(secondary, "Every setting with its value, as a settings JSON (rs schema get settings), for another PC or a fresh start. "
-			"Export also copies, next to it, your chain preset ratings and notes and the PR review checklist when you have them: "
+			"Export also copies, next to it, your playbook preset ratings and notes and the PR review checklist when you have them: "
 			"send that folder with your feedback. No key or token goes into any file, and none is taken from one.");
 		if (settingsFile[0] == '\0')
 			std::snprintf(settingsFile.data(), settingsFile.size(), "%s", ToUtf8(DefaultDataFolder() / "Exports" / "settings.json").c_str());
@@ -1991,7 +1991,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		changed |= SwitchRow(theme, "##hostAccent", "Use the host's accent colour", "Inside APACE, buttons and capsules take its colour.", &appearance.followHostAccent);
 		changed |= SwitchRow(theme, "##mascot", "Show the red squirrel", "The companion in the side bar and on Home.", &appearance.showMascot);
 		changed |= SwitchRow(theme, "##motion", "Reduce motion", "The squirrel and the capsules keep still; nothing glides.", &appearance.reduceMotion);
-		changed |= SwitchRow(theme, "##placeColours", "A colour for each place", "Atlas teal, PR violet, Memory amber, Chains teal; Home and the chat keep "
+		changed |= SwitchRow(theme, "##placeColours", "A colour for each place", "Atlas teal, PR violet, Memory amber, Playbooks teal; Home and the chat keep "
 			"the squirrel's copper. Off: copper everywhere.", &appearance.placeColours, !appearance.crispLook);   // the crisp look has one accent: nothing to switch
 		changed |= SwitchRow(theme, "##look", "Crisp look", "One accent in every place, flat cards and a hover that fades in. Off is the classic look.", &appearance.crispLook);
 		if (changed)

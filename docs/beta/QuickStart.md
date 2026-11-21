@@ -13,7 +13,7 @@ RedSquirrel's own index of your repository. The only network use is read only: `
 - **PR**: your branch's change symbol by symbol, a side-by-side diff, a packet to paste into Copilot or Claude, and
   static checks on the lines you changed.
 - **Tests**: static checks over the repository, a branch or a folder, with reports you can export, plus **Bench** (one-click parallel build and test) and **Nightly**.
-- **Chains**: ready-made chains of steps (presets) you can open, run and rate, or build your own.
+- **Playbooks**: ready-made playbooks of steps (presets) you can open, run and rate, or build your own.
 - **Greyed features**: anything that needs a model or a remote service is visible but greyed out, with its reason. It waits for IT approval (Phase 2).
 
 ## Get the app
@@ -45,9 +45,9 @@ far it is, and the **Activity** drawer (click the chip) lists everything that ru
 4. **Tests (2 min).** In **Tests › Static**, pick the Repository scope and **L1 Team**, then **Run the checks**. Export
    the result as HTML, Markdown, SARIF (Visual Studio's Error List), JUnit or CSV. **Save as baseline** lets later runs
    show only what is new.
-5. **Chains (1 min).** Open **Chains**, pick a preset, run it, and give it a rating and a note. This feedback helps us most.
+5. **Playbooks (1 min).** Open **Playbooks**, pick a preset, run it, and give it a rating and a note. This feedback helps us most.
 
-## Home, Git, Chains and Copy to agent
+## Home, Git, Playbooks and Copy to agent
 **Home.** The static start page: quick actions, your repositories, Continue, what changed since you were here, checks
 and flows. When the chip at the top says **Offline**, it means no language model is connected. This beta always starts Offline and the Connected switch is disabled.
 
@@ -61,7 +61,7 @@ and flows. When the chip at the top says **Offline**, it means no language model
 - **History** lists the commits.
 - **Branches** can delete a local `backup/` branch after a confirm. It never deletes a remote branch.
 
-**Chains.** **Chains** opens a library of cards. Pick one to preview, run or rate it. Editing happens on a separate
+**Playbooks.** **Playbooks** opens a library of cards. Pick one to preview, run or rate it. Editing happens on a separate
 editor page with a Palette and an Inspector.
 
 **Copy to agent.** A button that copies only the context that matters, as Markdown, for an AI assistant you already use.
@@ -74,14 +74,14 @@ branch conflict and a pull request. Secrets are cut out and secret files are nev
 and its exit code, and **Stop** ends it. There is no command line to type and no shell in between.
 
 **Allow scripts** on the same page is **off** by default. While it is off, RedSquirrel runs no PowerShell, batch or other
-script anywhere: the Script step of a chain is greyed out, and features that need a script (for example preparing a
+script anywhere: the Script step of a playbook is greyed out, and features that need a script (for example preparing a
 compile database with the Visual Studio environment) say so instead of running. Turn it on only where scripts are
 allowed on your PC.
 
 **For IT:** [IT checks](IT_Checks.md) lists the Command Prompt checks (open ports, imports, `rs about`, the action log).
 
 ## Not in this beta
-- No model calls: the chat's model answers, model steps of chains and rewording texts are greyed out with the reason. They wait for Phase 2 (IT approval). Ask still answers from the index.
+- No model calls: the chat's model answers, model steps of playbooks and rewording texts are greyed out with the reason. They wait for Phase 2 (IT approval). Ask still answers from the index.
 - No MCP server: `rs mcp` and `rs host` need a build with the flag `REDSQUIRREL_WITH_MCP_SERVER`, which is off by default.
 - Azure DevOps is read only: pull requests, stories and threads are synced to a local copy; nothing is written back.
 - Running RedSquirrel inside another application is not part of this beta. It can start one configured program next
@@ -93,7 +93,7 @@ allowed on your PC.
 - Add what you find in the feedback sheet.
 
 ## Sending feedback
-1. In **Settings › Your data**, click **Export settings**. Next to the settings file it copies your chain preset ratings
+1. In **Settings › Your data**, click **Export settings**. Next to the settings file it copies your playbook preset ratings
    and notes and your PR review checklist, if you have them. No key or token is ever written.
 2. Fill in the feedback sheet you received with this beta.
 3. Send both (the exported folder and the sheet) as described in your beta invitation.

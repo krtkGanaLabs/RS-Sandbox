@@ -549,7 +549,7 @@ namespace redsquirrel
 		std::vector<TraceStepRow> steps;
 		for (const RunTraceStep& step : trace->steps)
 			steps.push_back({ step.kind, step.name, step.input, step.output, step.error, step.durationMs });
-		const std::string summary = "Chain: " + trace->flow + "   Status: " + trace->status + "   Time: " + std::to_string(trace->totalMs) +
+		const std::string summary = "Playbook: " + trace->flow + "   Status: " + trace->status + "   Time: " + std::to_string(trace->totalMs) +
 			" ms   Tokens: " + std::to_string(trace->usage.input) + " in, " + std::to_string(trace->usage.output) + " out" +
 			(trace->usage.cacheRead > 0 ? ", " + std::to_string(trace->usage.cacheRead) + " from cache" : "");
 		std::vector<TraceTokenRow> tokens;
@@ -745,7 +745,7 @@ namespace redsquirrel
 					settings.OpenAt(GUI_RedSquirrelSettings::kModeSection);
 			}
 			if (ImGui::IsItemHovered())
-				ImGui::SetTooltip("%s", offline ? "No AI model is used. Git fetch and Azure DevOps reads still use the network." : "Connected: the chat and chains use the models in Settings.");
+				ImGui::SetTooltip("%s", offline ? "No AI model is used. Git fetch and Azure DevOps reads still use the network." : "Connected: the chat and playbooks use the models in Settings.");
 			ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + current.metrics.Scaled(6.0f)), ImGuiCond_Appearing);
 			ImGui::SetNextWindowSize(ImVec2(current.metrics.Scaled(420.0f), 0.0f));
 			if (ImGui::BeginPopup("##offlineExplained"))
@@ -881,7 +881,7 @@ namespace redsquirrel
 				RedSquirrelCapabilities::SetSetting("chat_layout", beside ? "beside" : "separate");   // the layout follows next frame
 		}
 		if (RedSquirrelCapabilities::Flows())
-			if (ImGui::MenuItem(ICON_FA_DIAGRAM_PROJECT "  Chains", nullptr, frontPanel == 5 && showFlows))
+			if (ImGui::MenuItem(ICON_FA_DIAGRAM_PROJECT "  Playbooks", nullptr, frontPanel == 5 && showFlows))
 				ShowPlace(5);
 		{
 			ImGui::Separator();
@@ -1705,7 +1705,7 @@ namespace redsquirrel
 		if (const std::string branchName = reviewPanel.BuildingBranch(); !branchName.empty())
 			tasks.push_back({ "Reviewing " + branchName, MascotHead::Working, [this] { ShowPlace(1); } });
 		if (!flowing && bridge.Session().IsOpen() && bridge.Session().Chat().AnyRunning())
-			tasks.push_back({ "A chain is running", MascotHead::Agent, [this]
+			tasks.push_back({ "A playbook is running", MascotHead::Agent, [this]
 			{
 				if (RedSquirrelCapabilities::ChatPanel())
 					showChat = true;
@@ -1715,7 +1715,7 @@ namespace redsquirrel
 		if (atlas.Writing())
 			tasks.push_back({ "Writing the Atlas with the model", MascotHead::Thinking, [this] { ShowPlace(0); } });
 		if (showFlows)
-			tasks.push_back({ "Chain editor open", MascotHead::Done, [this] { ShowPlace(5); } });   // open, not working
+			tasks.push_back({ "Playbook editor open", MascotHead::Done, [this] { ShowPlace(5); } });   // open, not working
 		if (withIdle && WorkState::Instance().IsOpen())
 			tasks.push_back({ "Autosave · " + WorkState::Instance().LastSaved(), MascotHead::Done, [this] { ShowPlace(2); } });
 		return tasks;
@@ -1999,7 +1999,7 @@ namespace redsquirrel
 				{ ICON_FA_CODE_BRANCH, "Git", Place::Git, "Git: overview, update branch, PR & commit, history and branches", true },
 				{ ICON_FA_FLASK, "Tests", Place::Tests, "Tests: static checks, integration tests and reports", true },
 				{ ICON_FA_LIST_CHECK, "Jobs", Place::Jobs, "Jobs: agent jobs running and past, with budgets and journals", true },
-				{ ICON_FA_DIAGRAM_PROJECT, "Chains", Place::Flows, "Chains: the editor, the library and runs", true },
+				{ ICON_FA_DIAGRAM_PROJECT, "Playbooks", Place::Flows, "Playbooks: the editor, the library and runs", true },
 				{ ICON_FA_BRAIN, "Memory", Place::Memory, "Memory: notes, chats and cards kept", true },
 				{ ICON_FA_GEAR, "Settings", Place::Settings, "Settings", true },
 			};

@@ -14,8 +14,8 @@ RedSquirrel's own index of the code (C++, built on this PC in seconds and kept u
 | Azure DevOps | The last stored copy (or the demo): Merge (reviewers and votes, policies, comment threads, work items), Board, story pages, comment bubbles on the diff. The copy syncs read only (setting `ado_sync`): page loads with GET only, to dev.azure.com and the Microsoft sign-in hosts, through your Windows sign-in. Nothing is written back |
 | Story check | On the Merge page: each requirement of the branch's story as seen, partly, not seen or a person's call, with the changed symbols and files as links; the names the story uses that the change leaves alone. Evidence, not proof. Branch cards and the branch chip show the story (`#1145 · title`). In the chat: "what does my branch still miss?" (`story_check`) |
 | PR description | **Draft PR description** writes the title and description from the change and the story without a model; edit it and copy it in one click. Rewording by a model is greyed out in Phase 1 (`pr_draft`) |
-| Tests | TestBench suites by session, approval by a person, runs, step logs, statistics; each suite as a chain in the chain editor; shared sample suites, including `offline-check` |
-| Chains | Every chain without a model step runs offline (Git, search, Atlas, memory, set-up, checks, test flows) |
+| Tests | TestBench suites by session, approval by a person, runs, step logs, statistics; each suite as a playbook in the playbook editor; shared sample suites, including `offline-check` |
+| Playbooks | Every playbook without a model step runs offline (Git, search, Atlas, memory, set-up, checks, test flows) |
 | Pages from agents | HTML cards with pictures, drawn in the app |
 | Atlas agent pages | Atlas pages written by an agent, stamped with the source hash. The Agent page card says "made by an agent" and whether the page "matches this code" or is "out of date" |
 | Git | Overview, history, branches and the guided Update branch. Fetch is the only network command; it never pushes, pulls or clones |
@@ -25,7 +25,7 @@ RedSquirrel's own index of the code (C++, built on this PC in seconds and kept u
 | `rs` and `rs mcp` | The same commands from a terminal. `rs mcp` (an AI host over stdio) exists only in a build with `REDSQUIRREL_WITH_MCP_SERVER`, which is off by default; hosts then see only what they may run, with read-only hints |
 
 ## What is greyed out in Phase 1
-Model steps of chains, model answers in the chat, `rs chat`, the model settings, rewording a PR description. Each is visible but greyed out with its reason, and says so instead of failing. They turn on in Phase 2, after IT approval.
+Model steps of playbooks, model answers in the chat, `rs chat`, the model settings, rewording a PR description. Each is visible but greyed out with its reason, and says so instead of failing. They turn on in Phase 2, after IT approval.
 
 ## Checking it
 - `rstest run offline-check` (after **Add samples** and **Approve** in the Tests window): the mode is offline, no model runs,

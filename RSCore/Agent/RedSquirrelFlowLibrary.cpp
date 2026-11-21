@@ -115,7 +115,7 @@ namespace redsquirrel
 		SavePlan plan;
 		if (where == FlowOrigin::BuiltIn)
 		{
-			plan.problem = "Built-in chains are saved as a personal or team copy";
+			plan.problem = "Built-in playbooks are saved as a personal or team copy";
 			return plan;
 		}
 		std::string stem;
@@ -123,7 +123,7 @@ namespace redsquirrel
 			stem += std::isalnum(static_cast<unsigned char>(character)) || character == '-' || character == '_' ? character : '_';
 		if (stem.empty() || stem.find_first_not_of('_') == std::string::npos)
 		{
-			plan.problem = "Give the chain a name first";
+			plan.problem = "Give the playbook a name first";
 			return plan;
 		}
 		plan.file = (where == FlowOrigin::Team ? teamFolder : personalFolder) / (stem + ".xml");
@@ -189,7 +189,7 @@ namespace redsquirrel
 			const std::string inner = node->Text("flow");
 			if (known.count(inner) == 0)
 			{
-				problems.push_back("\"" + node->name + "\" runs the chain " + inner + ", which does not exist");
+				problems.push_back("\"" + node->name + "\" runs the playbook " + inner + ", which does not exist");
 				continue;
 			}
 			std::vector<std::string> path = { flow.name };
@@ -198,9 +198,9 @@ namespace redsquirrel
 			std::string loop;
 			InnerSteps(library, inner, changes, path, changing, waits, loop);
 			if (!loop.empty())
-				problems.push_back("\"" + node->name + "\" leads back to " + loop + ": sub-chains may not run themselves");
+				problems.push_back("\"" + node->name + "\" leads back to " + loop + ": sub-playbooks may not run themselves");
 			if (waits)
-				problems.push_back("\"" + node->name + "\" runs " + inner + ", which waits for a person; put the approval in this chain");
+				problems.push_back("\"" + node->name + "\" runs " + inner + ", which waits for a person; put the approval in this playbook");
 			if (changing)
 				changingSteps.insert(node->id);
 		}

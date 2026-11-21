@@ -123,7 +123,7 @@ namespace redsquirrel
 				bridge.RunPersonCommand("test_samples", Json::object(), "tests:changed");
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Shared checks for any C++ repository (index, googletest), RedSquirrel's own tests and this repository's starters.\n"
-					"Saved for every repository as drafts, each with its chain under Chains > Tests.");
+					"Saved for every repository as drafts, each with its playbook under Playbooks > Tests.");
 			ImGui::SameLine();
 			if (MotionButton(ICON_FA_PASTE "  Import from clipboard"))
 			{
@@ -230,10 +230,10 @@ namespace redsquirrel
 		}
 		ImGui::EndDisabled();
 		ImGui::SameLine();
-		if (SecondaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  Update from its chain"))
+		if (SecondaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  Update from its playbook"))
 			bridge.RunPersonCommand("test_from_flow", { { "suite", name } }, "tests:changed");
 		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("Its chain \"Test · %s\" is under Chains > Tests: one node per test. Edit the nodes there, then make the suite from it "
+			ImGui::SetTooltip("Its playbook \"Test · %s\" is under Playbooks > Tests: one node per test. Edit the nodes there, then make the suite from it "
 				"(a draft again, so approve it once more).", name.c_str());
 		ImGui::SameLine();
 		Switch(theme, "##nightly", &nightly);

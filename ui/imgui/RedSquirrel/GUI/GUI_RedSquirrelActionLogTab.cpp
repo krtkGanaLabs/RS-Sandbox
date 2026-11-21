@@ -476,7 +476,7 @@ namespace redsquirrel
 	{
 		if (BeginSectionCard(theme, "##logMyRuns", "My runs", { HeaderChip{ std::to_string(cards.size()), cards.empty() ? ChipState::Neutral : ChipState::Info } }, ICON_FA_PLAY))
 		{
-			TextDisabledWrapped("Cards to run again with one click: a test filter, a click script, a chain or Run APACE. Only what this build and your settings allow can run. Saved on this PC.");
+			TextDisabledWrapped("Cards to run again with one click: a test filter, a click script, a playbook or Run APACE. Only what this build and your settings allow can run. Saved on this PC.");
 			ImGui::Spacing();
 			const MyRunContext context = Context();
 			if (cards.empty())
@@ -510,7 +510,7 @@ namespace redsquirrel
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(220.0f));
 			ImGui::InputTextWithHint("##newCardName", "Name, e.g. Axis tests", nameText, sizeof(nameText));
 			ImGui::SameLine();
-			static const char* const kinds[] = { "Test filter", "Click script", "Chain", "Run APACE" };
+			static const char* const kinds[] = { "Test filter", "Click script", "Playbook", "Run APACE" };
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(150.0f));
 			ImGui::Combo("##newCardKind", &newKind, kinds, 4);
 			const MyRunKind kindPicked = newKind == 1 ? MyRunKind::ClickScript : newKind == 2 ? MyRunKind::Chain : newKind == 3 ? MyRunKind::RunApace : MyRunKind::TestFilter;

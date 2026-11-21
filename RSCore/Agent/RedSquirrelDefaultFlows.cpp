@@ -379,7 +379,7 @@ namespace redsquirrel
 					+ "\n\n## Left from last time\n\n" + Block("handoffs")) }), kSetUp);
 
 		// Checks.
-		add(Chain(registry, kChecks, "Check the chains", "Checks every chain: steps that exist, links that lead somewhere, approvals before changes.",
+		add(Chain(registry, kChecks, "Check the playbooks", "Checks every playbook: steps that exist, links that lead somewhere, approvals before changes.",
 			"question", { Tool("Check", "flow_check", "{}", "checked"), Show("checked") }), kChecks);
 		return flows;
 	}

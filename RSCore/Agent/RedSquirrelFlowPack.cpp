@@ -542,9 +542,9 @@ namespace redsquirrel
 		for (const std::string& what : pack.missing)
 			pack.flow->tags.push_back("future:" + what);
 		pack.flow->stage = pack.status == "ready" ? "beta" : pack.status;
-		pack.flow->description = pack.status == "ready" ? "From the chain pack (" + pack.sourceId + "); runs offline now"
-			: pack.status == "future" ? "From the chain pack (" + pack.sourceId + "); waits for " + Join(pack.missing, ", ")
-			: "From the chain pack (" + pack.sourceId + "); rejected: " + pack.reason;
+		pack.flow->description = pack.status == "ready" ? "From the playbook pack (" + pack.sourceId + "); runs offline now"
+			: pack.status == "future" ? "From the playbook pack (" + pack.sourceId + "); waits for " + Join(pack.missing, ", ")
+			: "From the playbook pack (" + pack.sourceId + "); rejected: " + pack.reason;
 		return pack;
 	}
 
@@ -563,7 +563,7 @@ namespace redsquirrel
 		}
 		std::string text = "# Flow pack status\n\nThe flow pack's flows and tests mapped onto RedSquirrel's nodes and commands. ready: lints clean and passes an "
 			"offline dry run now; future: waits for the pieces named (kept in the library as placeholders, skipped by lint and dry run); "
-			"reject: breaks a rule.\n\n| Status | Chains |\n|---|---|\n";
+			"reject: breaks a rule.\n\n| Status | Playbooks |\n|---|---|\n";
 		for (const char* status : { "ready", "future", "reject" })
 			text += std::string("| ") + status + " | " + std::to_string(counts[status]) + " |\n";
 		std::vector<std::pair<std::string, int>> ranked(blocks.begin(), blocks.end());

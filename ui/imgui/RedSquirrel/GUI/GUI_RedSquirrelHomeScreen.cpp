@@ -537,7 +537,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelHomeScreen::DrawFlows(const RedSquirrelTheme& theme, const HomeData& data, const HomeActions& actions, float width)
 	{
 		(void)width;
-		if (BeginSectionCard(theme, "##homeFlowsCard", "Chains", {}, icons::Run))
+		if (BeginSectionCard(theme, "##homeFlowsCard", "Playbooks", {}, icons::Run))
 		{
 			// A card opens its preview in Flows: its steps, Dry run, Run and the rating.
 			const auto preview = [&](const FlowCardInfo& card)
@@ -551,7 +551,7 @@ namespace redsquirrel
 			};
 			SectionLabel(theme, "Recent runs");
 			if (data.recentFlows.empty())
-				EmptyState(theme, ICON_FA_DIAGRAM_PROJECT, "No chain run here yet.");
+				EmptyState(theme, ICON_FA_DIAGRAM_PROJECT, "No playbook run here yet.");
 			else if (const int picked = FlowCardGrid(theme, "##homeRecentFlows", data.recentFlows, 250.0f, ""); picked >= 0)
 				preview(data.recentFlows[static_cast<std::size_t>(picked)]);
 			GroupSeparator(theme);
@@ -561,7 +561,7 @@ namespace redsquirrel
 			else if (const int picked = FlowCardGrid(theme, "##homeSuggestedFlows", data.suggestedFlows, 250.0f, ""); picked >= 0)
 				preview(data.suggestedFlows[static_cast<std::size_t>(picked)]);
 			GroupSeparator(theme);
-			if (SecondaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  All chains##homeAllFlows") && actions.run)
+			if (SecondaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  All playbooks##homeAllFlows") && actions.run)
 				actions.run("place.open", { { "place", "flows" } });
 		}
 		EndSectionCard();
@@ -1155,7 +1155,7 @@ namespace redsquirrel
 			ImGui::PopStyleColor();
 			ImGui::SameLine(0.0f, theme.metrics.Space(2));
 			TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s", offline ? kOfflineExplained
-				: "Connected: the chat and chains use the models in Settings \xE2\x80\xBA Models; the index and git still do the reading here.");
+				: "Connected: the chat and playbooks use the models in Settings \xE2\x80\xBA Models; the index and git still do the reading here.");
 		}
 		EndSectionCard();
 		EndCardColumns();

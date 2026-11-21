@@ -25,7 +25,7 @@ lines of answer instead of whole files.
   from `.redsquirrel/review.md`. Attach it to the PR or give it to Copilot.
 - **Search or compare another branch:** `branch_grep`, `branch_diff`, `branch_file` (in the chat's tools, `rs` and MCP).
 - **See what a change affects:** `/explain impact <function>` in the chat, or the Atlas.
-- **Let a model make a change (Phase 2, needs a model):** use the Build chain. You approve the plan, then the diff. Settings → Changes
+- **Let a model make a change (Phase 2, needs a model):** use the Build playbook. You approve the plan, then the diff. Settings → Changes
   decides where it goes: a commit on an `llmgen/` branch, or uncommitted on your branch so you review it in
   Visual Studio's Git Changes.
 

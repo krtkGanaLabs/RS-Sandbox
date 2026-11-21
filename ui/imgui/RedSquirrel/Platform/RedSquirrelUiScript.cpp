@@ -139,17 +139,21 @@ namespace redsquirrel
 			return (haystack.find(needle) != std::string::npos);
 		}
 
-		// The app says "chain" where it once said "flow". A script written before the rename (the frozen ones) still names the old
-		// words ("Flows", "New flow"); they are read as the new ones as well, so such a script keeps finding what it meant.
-		// Lower case in, lower case out; "" when the words hold no "flow".
+		// The app says "playbook" where it once said "chain" and, before that, "flow". A script written before the renames (the frozen
+		// ones) still names the old words ("Flows", "New flow", "Chains", "New chain"); they are read as the new ones as well, so such a
+		// script keeps finding what it meant. Lower case in, lower case out; "" when the words hold no "flow" or "chain".
 		std::string RenamedWords(const std::string& lowerWords)
 		{
 			std::string renamed = lowerWords;
 			bool changed = false;
-			for (std::size_t at = renamed.find("flow"); at != std::string::npos; at = renamed.find("flow", at))
+			for (const char* oldWord : { "flow", "chain" })
 			{
-				renamed.replace(at, 4, "chain");
-				changed = true;
+				const std::size_t oldLength = std::char_traits<char>::length(oldWord);
+				for (std::size_t at = renamed.find(oldWord); at != std::string::npos; at = renamed.find(oldWord, at))
+				{
+					renamed.replace(at, oldLength, "playbook");
+					changed = true;
+				}
 			}
 			return (changed ? renamed : std::string());
 		}
@@ -978,6 +982,11 @@ namespace redsquirrel
 		imguiErrors.push_back(error);
 	}
 
+	std::string RedSquirrelUiScript::PlaybookWords(const std::string& lowerWords)
+	{
+		return RenamedWords(lowerWords);
+	}
+
 	bool RedSquirrelUiScript::RangeVisible(float low, float high, float viewLow, float viewHigh)
 	{
 		return ((std::min)(high, viewHigh) - (std::max)(low, viewLow) >= 1.0f);
@@ -1015,7 +1024,7 @@ namespace redsquirrel
 		if (!capture.probeReady && lookFrames++ < kProbeAfterFrames)
 			return false;
 		const std::string query = Lower(step.argument);
-		const std::string renamedQuery = RenamedWords(query);   // a script's old "flow" words also find the "chain" texts when seeking
+		const std::string renamedQuery = RenamedWords(query);   // a script's old "flow" and "chain" words also find the "playbook" texts when seeking
 		// Where the wanted thing lies: the window it was drawn in and its screen rows (from the last probe frame).
 		ImGuiID inner = 0;
 		float low = 0.0f;

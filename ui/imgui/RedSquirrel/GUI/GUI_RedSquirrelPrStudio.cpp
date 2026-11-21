@@ -249,7 +249,7 @@ namespace redsquirrel
 				flowIndex = static_cast<int>(at);
 				return {};
 			}
-		return "No chain called " + name;
+		return "No playbook called " + name;
 	}
 
 	void GUI_RedSquirrelPrStudio::SetDepth(bool full)
@@ -296,12 +296,12 @@ namespace redsquirrel
 		if (!flowsLoaded)
 		{
 			StartLoadFlows();
-			EmptyState(theme, ICON_FA_SPINNER, "Reading the packet chains...");
+			EmptyState(theme, ICON_FA_SPINNER, "Reading the packet playbooks...");
 			return;
 		}
 		BeginCardColumns(theme, "##packetTop");
 		NextCardCell();
-		const bool flowCard = BeginSectionCard(theme, "##packetFlow", "Packet chain",
+		const bool flowCard = BeginSectionCard(theme, "##packetFlow", "Packet playbook",
 			{ HeaderChip{ depth == 1 ? "Full depth" : "Small depth", ChipState::Info } }, icons::Parts);
 		if (flowCard)
 		{
@@ -413,7 +413,7 @@ namespace redsquirrel
 			}
 			ImGui::SameLine();
 		}
-		const char* hint = picked.empty() ? "none picked: every card" : "Export chain keeps them";
+		const char* hint = picked.empty() ? "none picked: every card" : "Export playbook keeps them";
 		if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(hint).x)
 			ImGui::NewLine();   // no room beside the chips: the hint goes under them, whole
 		ImGui::AlignTextToFramePadding();
@@ -445,13 +445,13 @@ namespace redsquirrel
 				presetFlows.push_back(*packetFlow);
 			LoadFlows();
 			const std::string problem = SelectFlow(packetFlow->name);
-			notice = problem.empty() ? "Packet chain from the preset " + entry->name : problem;
+			notice = problem.empty() ? "Packet playbook from the preset " + entry->name : problem;
 			return problem;
 		}
 		if (!openPreset)
-			return "This preset is not a packet chain; open it in Chains";
+			return "This preset is not a packet playbook; open it in Playbooks";
 		openPreset(id);
-		notice = "Opened " + entry->name + " in Chains";
+		notice = "Opened " + entry->name + " in Playbooks";
 		return {};
 	}
 
@@ -496,7 +496,7 @@ namespace redsquirrel
 		if (picked != ready.end() && openPreset)
 		{
 			ImGui::SameLine();
-			if (SecondaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  Open in Chains##prPresetOpen"))
+			if (SecondaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  Open in Playbooks##prPresetOpen"))
 				openPreset(picked->id);
 		}
 	}
@@ -509,15 +509,15 @@ namespace redsquirrel
 		std::vector<const char*> labels;
 		for (const std::string& name : names)
 			labels.push_back(name.c_str());
-		KeyLabel(theme, "Chain");
+		KeyLabel(theme, "Playbook");
 		SegmentedControl(theme, "##prFlow", labels.data(), static_cast<int>(labels.size()), &flowIndex);
 		KeyLabel(theme, "Depth");
 		static const char* const depths[] = { "Small", "Full" };
 		int pickedDepth = depth;
 		if (SegmentedControl(theme, "##prDepth", depths, 2, &pickedDepth, theme.metrics.Scaled(180.0f)))
 			SetDepth(pickedDepth == 1);
-		KeyLabel(theme, "Chain file");
-		if (SecondaryButton(theme, ICON_FA_FILE_EXPORT "  Export chain"))
+		KeyLabel(theme, "Playbook file");
+		if (SecondaryButton(theme, ICON_FA_FILE_EXPORT "  Export playbook"))
 		{
 			std::string problem;
 			if (SavePrFlow(root, edit.name.empty() ? flows[static_cast<std::size_t>(flowIndex)] : edit, problem))
@@ -533,12 +533,12 @@ namespace redsquirrel
 				notice = problem;
 		}
 		ImGui::SameLine();
-		if (SecondaryButton(theme, ICON_FA_FILE_IMPORT "  Import chain"))
+		if (SecondaryButton(theme, ICON_FA_FILE_IMPORT "  Import playbook"))
 			importOpen = !importOpen;
 		if (importOpen)
 		{
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(420.0f));
-			ImGui::InputTextWithHint("##importFlowPath", "Path of a chain .xml file", importPath.data(), importPath.capacity() + 1, ImGuiInputTextFlags_CallbackResize, Resize, &importPath);
+			ImGui::InputTextWithHint("##importFlowPath", "Path of a playbook .xml file", importPath.data(), importPath.capacity() + 1, ImGuiInputTextFlags_CallbackResize, Resize, &importPath);
 			ImGui::SameLine();
 			if (SecondaryButton(theme, "Import##flowfile"))
 			{
@@ -673,7 +673,7 @@ namespace redsquirrel
 					notice = "Copied the tool call.";
 				}
 				LeadIcon(theme, icons::Note, Token::TextMuted);
-				TextDisabledWrapped("It returns this packet with the prompts of the chain as saved in .redsquirrel/flows/pr (the card switches here are not sent).");
+				TextDisabledWrapped("It returns this packet with the prompts of the playbook as saved in .redsquirrel/flows/pr (the card switches here are not sent).");
 			}
 			if (!notice.empty() && notice.rfind("Saved", 0) != 0 && notice.rfind("Imported", 0) != 0 && notice.rfind("Not a", 0) != 0)
 			{

@@ -541,7 +541,7 @@ namespace redsquirrel
 			const std::vector<FlowEntry> flows = session.IsOpen() ? session.Flows() : std::vector<FlowEntry>();
 			const auto entry = std::find_if(flows.begin(), flows.end(), [&](const FlowEntry& flow) { return ("flow:" + flow.name == key); });
 			if (entry == flows.end())
-				return ("No chain " + key);
+				return ("No playbook " + key);
 			if (what == Request::Run && entry->needsModel && !connected)
 				return (std::string(chains.reason) + ". A dry run works now.");
 		}
@@ -580,7 +580,7 @@ namespace redsquirrel
 		LibraryNow();   // asked for by a click or a script: the cards must be there
 		const std::vector<FlowCardInfo> all = Cards();
 		if (std::none_of(all.begin(), all.end(), [&](const FlowCardInfo& card) { return (card.key == key); }))
-			return ("No chain or preset " + key);
+			return ("No playbook or preset " + key);
 		if (sheetKey != key)
 		{
 			sheetInput.clear();
@@ -694,7 +694,7 @@ namespace redsquirrel
 			SectionLabel(theme, "Input");
 			ImGui::SetNextItemWidth(-1.0f);
 			InputHint("##sheetInput", sheetAsks == "branch" ? "A branch (empty: this one)" : sheetAsks == "file" ? "A file, from the repository's root"
-				: "The question, or a branch for the review chains", sheetInput);
+				: "The question, or a branch for the review playbooks", sheetInput);
 			ImGui::Spacing();
 			const FeatureState chains = RedSquirrelCapabilities::Check(Feature::ModelChains);
 			const bool connected = chains.allowed;
@@ -813,7 +813,7 @@ namespace redsquirrel
 		FlowPresetLibrary* presets = Library();
 		if (presets == nullptr)
 		{
-			EmptyState(theme, ICON_FA_FOLDER_OPEN, LibraryLoading() ? "Reading the chains..." : "Open a repository first: the chains come with it.");
+			EmptyState(theme, ICON_FA_FOLDER_OPEN, LibraryLoading() ? "Reading the playbooks..." : "Open a repository first: the playbooks come with it.");
 			return;
 		}
 		const std::vector<FlowCardInfo> all = Cards();
@@ -822,10 +822,10 @@ namespace redsquirrel
 			shown += Matches(card) ? 1 : 0;
 
 		const float gap = ImGui::GetStyle().ItemSpacing.x;
-		const char* newLabel = ICON_FA_PLUS "  New chain";
+		const char* newLabel = ICON_FA_PLUS "  New playbook";
 		const float newWidth = ImGui::CalcTextSize(newLabel).x + theme.metrics.Scaled(32.0f);
 		ImGui::SetNextItemWidth((std::max)(theme.metrics.Scaled(120.0f), ImGui::GetContentRegionAvail().x - newWidth - gap));
-		InputHint("##flowSearch", ICON_FA_MAGNIFYING_GLASS "  Search chains", search);
+		InputHint("##flowSearch", ICON_FA_MAGNIFYING_GLASS "  Search playbooks", search);
 		ImGui::SameLine();
 		if (PrimaryButton(theme, newLabel))
 			AskKey(Request::New, "");
@@ -861,12 +861,12 @@ namespace redsquirrel
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Read the presets again");
 		ImGui::AlignTextToFramePadding();
-		TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%zu of %zu chains", shown, all.size());
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%zu of %zu playbooks", shown, all.size());
 
 		if (ImGui::BeginChild("##libraryList", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
 		{
 			if (shown == 0)
-				EmptyState(theme, ICON_FA_MAGNIFYING_GLASS, all.empty() ? "No chains found: the presets come with RedSquirrel (a presets folder next to the program)." : "No chain matches: clear the search or the filters.");
+				EmptyState(theme, ICON_FA_MAGNIFYING_GLASS, all.empty() ? "No playbooks found: the presets come with RedSquirrel (a presets folder next to the program)." : "No playbook matches: clear the search or the filters.");
 			std::vector<std::string> order(kShownSections.begin(), kShownSections.end());
 			for (const FlowCardInfo& card : all)
 				if (std::find(order.begin(), order.end(), card.section) == order.end())

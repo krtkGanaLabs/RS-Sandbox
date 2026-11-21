@@ -377,7 +377,7 @@ TEST_F(ChatTest, TheFlowEditorSavesForThePersonOrTheTeam)
 	EXPECT_EQ(saved, folder / "repo" / ".redsquirrel" / "flows" / "Team_review.xml");
 	EXPECT_NE(library->Save(*flow, FlowOrigin::BuiltIn), "");
 	flow->name = "??";
-	EXPECT_EQ(library->Save(*flow, FlowOrigin::Personal), "Give the chain a name first");
+	EXPECT_EQ(library->Save(*flow, FlowOrigin::Personal), "Give the playbook a name first");
 
 	const std::vector<FlowEntry> flows = library->List();
 	const std::size_t builtIn = MakeBuiltInFlows(registry).size();

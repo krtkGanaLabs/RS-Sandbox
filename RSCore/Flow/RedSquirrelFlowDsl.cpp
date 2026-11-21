@@ -498,7 +498,7 @@ namespace redsquirrel
 					if (current == stop || (stop != kEndNodeId && current == kEndNodeId))
 					{
 						if (current != stop)
-							error = "a loop body ends the chain";
+							error = "a loop body ends the playbook";
 						return text;
 					}
 					if (current == kEndNodeId)
@@ -555,7 +555,7 @@ namespace redsquirrel
 					text += (text.empty() ? "" : ">") + stage;
 				}
 				if (error.empty())
-					error = "the chain is too long or goes round without a loop step";
+					error = "the playbook is too long or goes round without a loop step";
 				return text;
 			}
 
@@ -716,8 +716,8 @@ namespace redsquirrel
 				"Adds the text before it to a list (in a loop: one entry per round)"),
 			Command("report.export", "export_report", R"({ "title": "{{param}}", "text": "{{in}}" })", "any", "report", "report",
 				"A shareable report file with pictures of the code", "Report"),
-			Node("flow", "NodeSubflow", { { "flow", "{{param}}" } }, "any", "", "", "Runs another chain by its name"),
-			Node("merge.step", "NodeMergeStep", { { "step", "{{param}}" } }, "", "", "", "A step of the Merge agent branch chain (param: check, branch, merge, resolve, commit, build, tests or move)", "check"),
+			Node("flow", "NodeSubflow", { { "flow", "{{param}}" } }, "any", "", "", "Runs another playbook by its name"),
+			Node("merge.step", "NodeMergeStep", { { "step", "{{param}}" } }, "", "", "", "A step of the Merge agent branch playbook (param: check, branch, merge, resolve, commit, build, tests or move)", "check"),
 			// Loops (name(body)); the body reads the item
 			Loop("each.file", "NodeForEach", { { "from", "{{in.name}}.data" }, { "split", "json" }, { "path", "files" }, { "itemTo", "file" }, { "most", "200" },
 				{ "onError", "skip" } }, "diff", "file", "file", "Once per changed file of git.diff (file.path)"),
@@ -825,7 +825,7 @@ namespace redsquirrel
 		const DslSequence sequence = ParseFlowDsl(text, error);
 		if (!error.empty())
 		{
-			imported.problems.push_back("Not a chain line: " + error);
+			imported.problems.push_back("Not a playbook line: " + error);
 			return imported;
 		}
 		imported.flow = std::make_unique<FlowGraph>(registry);
@@ -860,7 +860,7 @@ namespace redsquirrel
 		const NodeId first = start != nullptr ? PrimaryNext(*start) : 0;
 		if (first == 0 || first == kEndNodeId)
 		{
-			error = "the chain has no steps";
+			error = "the playbook has no steps";
 			return {};
 		}
 		Exporter exporter(flow, catalog);
@@ -893,17 +893,17 @@ namespace redsquirrel
 
 	NodePlaceholder::NodePlaceholder()
 	{
-		AddProperty({ "wanted", "Step", PropertyKind::Text, "", {}, "The step name the imported chain used" });
+		AddProperty({ "wanted", "Step", PropertyKind::Text, "", {}, "The step name the imported playbook used" });
 		AddProperty({ "param", "Parameter", PropertyKind::Text, "", {}, "Its parameter" });
 	}
 
 	NodeResult NodePlaceholder::Execute(FlowContext&)
 	{
-		return NodeResult("\"" + Text("wanted") + "\" is not a known step; map it in the chain catalog or replace this node");
+		return NodeResult("\"" + Text("wanted") + "\" is not a known step; map it in the playbook catalog or replace this node");
 	}
 
 	std::vector<std::string> NodePlaceholder::Problems() const
 	{
-		return { "placeholder for the unknown step \"" + Text("wanted") + "\": map it in the chain catalog or replace it" };
+		return { "placeholder for the unknown step \"" + Text("wanted") + "\": map it in the playbook catalog or replace it" };
 	}
 }

@@ -453,7 +453,7 @@ namespace redsquirrel
 			if (!loadFlow("Merge agent branch"))
 			{
 				finish.status = "Failed";
-				finish.reason = "The chain preset Merge agent branch was not found";
+				finish.reason = "The playbook preset Merge agent branch was not found";
 				return finish;
 			}
 			FlowGraph outer(MergeNodes());

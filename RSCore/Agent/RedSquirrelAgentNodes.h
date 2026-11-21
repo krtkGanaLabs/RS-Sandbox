@@ -115,9 +115,9 @@ namespace redsquirrel
 	{
 	public:
 		static constexpr std::string_view typeDescription =
-			"Run chain: runs another chain as one step. It reads the listed values (list them; an old node with none hands in all), runs every step of that "
-			"chain, and hands the listed values back. If the nested chain sets end_reason, this run stops with that reason.";
-		static constexpr std::string_view typeSummary = "Runs another chain as one step";
+			"Run playbook: runs another playbook as one step. It reads the listed values (list them; an old node with none hands in all), runs every step of that "
+			"playbook, and hands the listed values back. If the nested playbook sets end_reason, this run stops with that reason.";
+		static constexpr std::string_view typeSummary = "Runs another playbook as one step";
 		NodeSubflow();
 		NodeResult Execute(FlowContext& context) override;
 		std::vector<std::string> Problems() const override;
