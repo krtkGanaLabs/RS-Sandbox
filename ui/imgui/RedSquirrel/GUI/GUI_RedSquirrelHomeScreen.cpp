@@ -344,19 +344,28 @@ namespace redsquirrel
 			// The card keeps the height of its usual content (the branch, three commits, the touched modules) while git
 			// is read and after, so the cards under it do not move when the answer comes.
 			BeginSteadyHeight("##homeChangesSteady");
+			const float steady = ImGui::GetTextLineHeightWithSpacing() * 7.0f + ImGui::GetFrameHeightWithSpacing();
+			// One sentence in the reserved room sits in its middle: a calm empty state, not a gap under a line of text.
+			const auto calm = [&](const char* icon, const char* sentence)
+			{
+				const float lead = (steady - theme.metrics.Scaled(32.0f)) * 0.5f - ImGui::GetStyle().ItemSpacing.y;
+				if (lead > 0.0f)
+					ImGui::Dummy(ImVec2(0.0f, lead));
+				EmptyState(theme, icon, sentence);
+			};
 			if (data.repositoryId.empty())
-				EmptyState(theme, ICON_FA_CODE_BRANCH, "Open a repository to see what came in.");
+				calm(ICON_FA_CODE_BRANCH, "Open a repository to see what came in.");
 			else if (!changes)
 			{
 				if (!LoadingPlaceholder(theme, 4))
 					EmptyState(theme, ICON_FA_CODE_BRANCH, "Reading git...");
 			}
 			else if (!changes->error.empty())
-				EmptyState(theme, ICON_FA_TRIANGLE_EXCLAMATION, changes->error.c_str());
+				calm(ICON_FA_TRIANGLE_EXCLAMATION, changes->error.c_str());
 			else if (changes->firstVisit)
-				EmptyState(theme, ICON_FA_CODE_BRANCH, ("First visit on " + changes->base + ": from the next one, the commits that land on it show here, with the modules they touch.").c_str());
+				calm(ICON_FA_CODE_BRANCH, ("First visit on " + changes->base + ": from the next one, the commits that land on it show here, with the modules they touch.").c_str());
 			else if (changes->commits.empty())
-				EmptyState(theme, ICON_FA_CHECK, ("Nothing new on " + changes->base + " since your last visit.").c_str());
+				calm(ICON_FA_CHECK, ("Nothing new on " + changes->base + " since your last visit.").c_str());
 			else
 			{
 				KeyValue(theme, "Branch", changes->base);
@@ -386,7 +395,7 @@ namespace redsquirrel
 					}
 				}
 			}
-			EndSteadyHeight(ImGui::GetTextLineHeightWithSpacing() * 7.0f + ImGui::GetFrameHeightWithSpacing());
+			EndSteadyHeight(steady);
 		}
 		EndSectionCard();
 	}
