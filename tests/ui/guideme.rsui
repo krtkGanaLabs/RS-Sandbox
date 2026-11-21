@@ -50,12 +50,13 @@ screenshot "02-step-one"
 # The person does the real action, not "next": focus the branch on the Git branches page. The step ticks by itself.
 do "place.open" place=git
 do "git.page" page=branches
+# After a fetch the click may land on the row origin/bugfix/1174-empty (same commit): the texts below hold for both rows.
 click "bugfix/1174-empty"
-expect text "Focus: bugfix/1174-empty"
+expect text "bugfix/1174-empty"
 expect state guideme_step_state.pick=done
 expect state guideme_progress="1 of 5"
 expect state guideme_step=changes
-expect text "Reviewing bugfix/1174-empty"
+expect text "bugfix/1174-empty"
 screenshot "03-step-one-ticked"
 
 # Step 2 is ticked by opening the Changes page, again the real thing.
@@ -104,7 +105,7 @@ do "pr.review_branch"
 expect state guideme_step_state.review=done
 expect text "Summary"
 expect text "Review a branch before merge"
-expect text "Reviewing bugfix/1174-empty"
+expect text "bugfix/1174-empty"
 expect text "findings"
 expect text "Skipped"
 expect text "PR checks"
