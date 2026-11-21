@@ -702,7 +702,7 @@ namespace redsquirrel
 			ImGui::SameLine();
 			ImGui::TextDisabled("%s  Started %s", meta.budget.Summary().c_str(), ShortTime(meta.started).c_str());
 			ImGui::SameLine();
-			if (ImGui::Button(("Open job " + meta.title + "##open").c_str()))
+			if (MotionButton(("Open job " + meta.title + "##open").c_str()))
 			{
 				Store& store = Shared();
 				std::lock_guard<std::mutex> guard(store.lock);
@@ -733,7 +733,7 @@ namespace redsquirrel
 				const JobsTriageHooks& hooks = TriageHooks();
 				const std::string reason = (hooks.reason ? hooks.reason() : std::string("Failure triage is not available here."));
 				ImGui::BeginDisabled(!reason.empty());
-				if (ImGui::Button("Triage failures"))
+				if (MotionButton("Triage failures"))
 				{
 					const JobsStartResult started = JobsStartTriage(std::string(), 0);
 					if (!started.problem.empty() || !started.refusal.empty())
@@ -751,7 +751,7 @@ namespace redsquirrel
 				// Phase 3 step 6d: the Nightly summary of the newest report (docs/plans/nightlysummary.md). Reads only.
 				const std::string summaryReason = (hooks.summaryReason ? hooks.summaryReason() : std::string("The Nightly summary is not available here."));
 				ImGui::BeginDisabled(!summaryReason.empty());
-				if (ImGui::Button("Summarize"))
+				if (MotionButton("Summarize"))
 				{
 					const JobsStartResult started = JobsStartNightlySummary(std::string(), 0);
 					if (!started.problem.empty() || !started.refusal.empty())
@@ -881,7 +881,7 @@ namespace redsquirrel
 				return;
 			if (!replay.on)
 			{
-				if (ImGui::Button("Replay"))
+				if (MotionButton("Replay"))
 				{
 					std::lock_guard<std::mutex> guard(store.lock);
 					store.replay.on = true;
@@ -895,7 +895,7 @@ namespace redsquirrel
 			}
 			const int step = (std::clamp)(replay.step, 1, total);
 			ImGui::BeginDisabled(step <= 1);
-			if (ImGui::Button("Previous"))
+			if (MotionButton("Previous"))
 			{
 				std::lock_guard<std::mutex> guard(store.lock);
 				store.replay.step = step - 1;
@@ -903,7 +903,7 @@ namespace redsquirrel
 			ImGui::EndDisabled();
 			ImGui::SameLine();
 			ImGui::BeginDisabled(step >= total);
-			if (ImGui::Button("Next"))
+			if (MotionButton("Next"))
 			{
 				std::lock_guard<std::mutex> guard(store.lock);
 				store.replay.step = step + 1;
@@ -912,7 +912,7 @@ namespace redsquirrel
 			ImGui::SameLine();
 			ImGui::Text("Replay: step %d of %d", step, total);
 			ImGui::SameLine();
-			if (ImGui::Button("End replay"))
+			if (MotionButton("End replay"))
 			{
 				std::lock_guard<std::mutex> guard(store.lock);
 				store.replay = Replay();
@@ -1007,10 +1007,10 @@ namespace redsquirrel
 					TextDisabledWrapped("Why: %s", finding.text.c_str());
 				if (!finding.explainedBy.empty() && finding.explainedBy != "rules")
 					TextDisabledWrapped("Reason written by the %s model; the finding itself is from the rules.", finding.explainedBy.c_str());
-				if (ImGui::Button(("Fix this " + std::to_string(number) + "##fix").c_str()))
+				if (MotionButton(("Fix this " + std::to_string(number) + "##fix").c_str()))
 					StartFix(entry, finding, view.findings);
 				ImGui::SameLine();
-				if (ImGui::Button(("Hide " + std::to_string(number) + "##hide").c_str()))
+				if (MotionButton(("Hide " + std::to_string(number) + "##hide").c_str()))
 					entry->hidden.insert(findingId);
 				ImGui::SameLine();
 				{
@@ -1211,18 +1211,18 @@ namespace redsquirrel
 				int rank = 0;
 				for (const TriageSuspect& suspect : group.suspects)
 					ImGui::TextWrapped("%d. %s %s  (%s)", ++rank, suspect.sha.substr(0, 7).c_str(), suspect.subject.c_str(), suspect.reason.c_str());
-				if (ImGui::Button(("Copy bug report " + std::to_string(number) + "##copy").c_str()))
+				if (MotionButton(("Copy bug report " + std::to_string(number) + "##copy").c_str()))
 					ImGui::SetClipboardText(group.draft.c_str());
 				ImGui::SameLine();
 				ImGui::BeginDisabled(group.Location().empty() || !hooks.openTest);
-				if (ImGui::Button(("Open test " + std::to_string(number) + "##opentest").c_str()) && hooks.openTest)
+				if (MotionButton(("Open test " + std::to_string(number) + "##opentest").c_str()) && hooks.openTest)
 					hooks.openTest(group.file, group.line);
 				ImGui::EndDisabled();
 				if (!group.suspects.empty())
 				{
 					ImGui::SameLine();
 					ImGui::BeginDisabled(!hooks.openCommit);
-					if (ImGui::Button(("Open commit " + std::to_string(number) + "##opencommit").c_str()) && hooks.openCommit)
+					if (MotionButton(("Open commit " + std::to_string(number) + "##opencommit").c_str()) && hooks.openCommit)
 						hooks.openCommit(group.suspects.front().sha);
 					ImGui::EndDisabled();
 				}
@@ -1231,7 +1231,7 @@ namespace redsquirrel
 					// Phase 3 step 6b: the regression bisect between the last green night and this one, for this test.
 					const std::string bisectReason = TriageBisectReason(*result, group);
 					ImGui::BeginDisabled(!bisectReason.empty());
-					if (ImGui::Button(("Find the commit " + std::to_string(number) + "##findcommit").c_str()))
+					if (MotionButton(("Find the commit " + std::to_string(number) + "##findcommit").c_str()))
 					{
 						const JobsStartResult started = JobsStartBisect(std::string(), result->greenCommit, result->commit, group.test);
 						Store& inner = Shared();
@@ -1252,7 +1252,7 @@ namespace redsquirrel
 				}
 				ImGui::SameLine();
 				ImGui::BeginDisabled();
-				ImGui::Button(("Create ADO bug " + std::to_string(number) + "##adobug").c_str());
+				MotionButton(("Create ADO bug " + std::to_string(number) + "##adobug").c_str());
 				ImGui::EndDisabled();
 				ImGui::SameLine();
 				ImGui::TextDisabled("ADO writes come later (Confirm)");
@@ -1395,7 +1395,7 @@ namespace redsquirrel
 			ImGui::Spacing();
 			if (summary.failures > 0)
 			{
-				if (ImGui::Button("Triage failures"))
+				if (MotionButton("Triage failures"))
 				{
 					const JobsStartResult started = JobsStartTriage(std::string(), summary.reportSeq);
 					if (!started.problem.empty() || !started.refusal.empty())
@@ -1411,11 +1411,11 @@ namespace redsquirrel
 			}
 			const JobsTriageHooks& hooks = TriageHooks();
 			ImGui::BeginDisabled(!hooks.openReport);
-			if (ImGui::Button("Open report") && hooks.openReport)
+			if (MotionButton("Open report") && hooks.openReport)
 				hooks.openReport(summary.reportSeq);
 			ImGui::EndDisabled();
 			ImGui::SameLine();
-			if (ImGui::Button("Copy summary"))
+			if (MotionButton("Copy summary"))
 				ImGui::SetClipboardText(summary.Markdown().c_str());
 			TextDisabledWrapped("Copy summary puts the markdown on the clipboard. Nothing is pushed, merged or sent to Azure DevOps.");
 		}
@@ -1536,12 +1536,12 @@ namespace redsquirrel
 			if (commit != nullptr)
 			{
 				ImGui::BeginDisabled(!hooks.openCommit);
-				if (ImGui::Button("Open commit##bisectopen") && hooks.openCommit)
+				if (MotionButton("Open commit##bisectopen") && hooks.openCommit)
 					hooks.openCommit(commit->sha);
 				ImGui::EndDisabled();
 				ImGui::SameLine();
 			}
-			if (ImGui::Button("Copy summary##bisectcopy"))
+			if (MotionButton("Copy summary##bisectcopy"))
 				ImGui::SetClipboardText(BisectSummaryMarkdown(*result).c_str());
 			SectionLabel(theme, "Bisect table");
 			if (ImGui::BeginTable("##bisectTable", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerH))
@@ -1705,10 +1705,10 @@ namespace redsquirrel
 					TextDisabledWrapped("%s", view.approval.detail.c_str());
 					if (info.confirm == "refused" && !info.refusedFull.empty())
 						TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", info.refusedFull.c_str());
-					if (ImGui::Button(view.approval.accept.c_str()))
+					if (MotionButton(view.approval.accept.c_str()))
 						entry->run->AnswerApproval(true);
 					ImGui::SameLine();
-					if (ImGui::Button(view.approval.decline.c_str()))
+					if (MotionButton(view.approval.decline.c_str()))
 						entry->run->AnswerApproval(false);
 					TextDisabledWrapped("Nothing else of yours changes: your branch moves forward to the merge commit. Nothing is pushed.");
 				}
@@ -1733,10 +1733,10 @@ namespace redsquirrel
 							TextDisabledWrapped("%s", FirstLines(open.firstHunk, 14).c_str());
 					}
 					TextDisabledWrapped("Your branch was not touched. The worktree is left mid-merge on %s. Abort merge puts the worktree back and removes the merge branch.", info.mergeBranch.c_str());
-					if (ImGui::Button("Abort merge"))
+					if (MotionButton("Abort merge"))
 						AbortMerge(entry);
 					ImGui::SameLine();
-					if (ImGui::Button("Open in Git place##mergeNeedsYou"))
+					if (MotionButton("Open in Git place##mergeNeedsYou"))
 						AgentBranchOpenGit();
 				}
 				ImGui::EndChild();
@@ -1850,10 +1850,10 @@ namespace redsquirrel
 					ImGui::Text("Tool: %s", card.tool.c_str());
 					TextDisabledWrapped("Asked by the %s executor (an outside agent through the MCP server).", card.executor.c_str());
 					TextDisabledWrapped("Arguments: %s", card.arguments.dump(2).c_str());
-					if (ImGui::Button("Approve"))
+					if (MotionButton("Approve"))
 						AnswerMcpCard(jobId, card, kMcpAnswerApproved);
 					ImGui::SameLine();
-					if (ImGui::Button("Decline"))
+					if (MotionButton("Decline"))
 						AnswerMcpCard(jobId, card, kMcpAnswerDeclined);
 					TextDisabledWrapped("Nothing is sent to Azure DevOps. Decline tells the outside agent that you declined.");
 				}
@@ -1880,7 +1880,7 @@ namespace redsquirrel
 				replay = store.replay;
 			}
 			// ---- the header: what it is, how it stands, Stop job ----
-			if (ImGui::Button("Back to Jobs"))
+			if (MotionButton("Back to Jobs"))
 			{
 				std::lock_guard<std::mutex> guard(store.lock);
 				store.openId.clear();
@@ -1902,7 +1902,7 @@ namespace redsquirrel
 			if (meta.Active())
 			{
 				ImGui::SameLine();
-				if (ImGui::Button("Stop job"))
+				if (MotionButton("Stop job"))
 					StopJob(entry->id);
 			}
 			if (meta.IsTask())
@@ -1919,7 +1919,7 @@ namespace redsquirrel
 					TextDisabledWrapped(ICON_FA_SPINNER "  Pausing after this step...");
 				else if (meta.IsAuto() && meta.status == "Running")
 				{
-					if (ImGui::Button("Pause after this step"))
+					if (MotionButton("Pause after this step"))
 						PauseAfterThisStep(entry->id);
 				}
 			}
@@ -1964,10 +1964,10 @@ namespace redsquirrel
 					ImGui::TextUnformatted(view.asking.text.c_str());
 					if (!view.asking.note.empty())
 						TextDisabledWrapped("%s", view.asking.note.c_str());
-					if (ImGui::Button("Continue"))
+					if (MotionButton("Continue"))
 						ContinueJob(entry->id);
 					ImGui::SameLine();
-					if (ImGui::Button("Stop"))
+					if (MotionButton("Stop"))
 						StopJob(entry->id);
 					TextDisabledWrapped("Continue tries the step once more. Nothing goes on by itself.");
 				}
@@ -1996,10 +1996,10 @@ namespace redsquirrel
 					ImGui::Text("Needs your OK");
 					ImGui::TextUnformatted(view.approval.question.c_str());
 					TextDisabledWrapped("The job called %s. Nothing is sent until you agree; Decline sends nothing and the job goes on.", view.approval.tool.c_str());
-					if (ImGui::Button(view.approval.accept.c_str()))
+					if (MotionButton(view.approval.accept.c_str()))
 						entry->run->AnswerApproval(true);
 					ImGui::SameLine();
-					if (ImGui::Button("Decline"))
+					if (MotionButton("Decline"))
 						entry->run->AnswerApproval(false);
 				}
 				ImGui::EndChild();
