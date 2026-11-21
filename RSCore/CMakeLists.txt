@@ -418,6 +418,8 @@ set_source_files_properties(Eval/RedSquirrelTriageEval.cpp PROPERTIES
 # (tools/package_beta.cmd). The unit tests link the library directly, whatever the option says.
 option(REDSQUIRREL_WITH_APACE_LINK "Link the APACE link (a loopback TCP client for APACE's remote control); never in the IT package" OFF)
 add_library(RedSquirrelApaceLink STATIC
+    Apace/RedSquirrelApaceLinkClient.cpp
+    Apace/RedSquirrelApaceReplies.cpp
     Apace/RedSquirrelApaceSocket.cpp
     Apace/RedSquirrelApaceTcpTransport.cpp
     Apace/RedSquirrelApaceTransport.cpp
@@ -463,6 +465,7 @@ if(TARGET GTest::gtest_main)
     add_executable(RSCoreTests
         Tests/RedSquirrelAdoTests.cpp
         Tests/RedSquirrelApaceRunnerTests.cpp
+        Tests/RedSquirrelApaceLinkClientTests.cpp
         Tests/RedSquirrelApaceSimulatorTests.cpp
         Tests/RedSquirrelApaceTransportTests.cpp
         Tests/RedSquirrelAdoReplayTests.cpp

@@ -1,0 +1,95 @@
+#pragma once
+
+#include <chrono>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "RedSquirrelApaceReplies.h"
+#include "RedSquirrelApaceTransport.h"
+#include "RedSquirrelVerbTable.h"
+
+namespace redsquirrel
+{
+	// How a command ended, as far as the link can tell. APACE's "ok" only means it was accepted, and a lost reply
+	// says nothing, so every command is followed by reading the state again.
+	enum class ApaceCommandOutcome
+	{
+		Requested,   // APACE accepted it; the state did not show it yet
+		Confirmed,   // the state read afterwards shows it
+		Refused,     // APACE or the link's own checks said no; detail says why
+		Unknown,     // no reply and the state does not show it: it may or may not have run
+	};
+	const char* ApaceCommandOutcomeName(ApaceCommandOutcome outcome);   // "requested", "confirmed", "refused", "unknown"
+
+	struct ApaceCommandRecord
+	{
+		std::string sent;
+		ApaceCommandOutcome outcome = ApaceCommandOutcome::Unknown;
+		std::string detail;       // the refusal, or APACE's reply text
+		double at = 0.0;          // seconds since 1970
+	};
+
+	// What the link knows about APACE at one moment. Immutable once published: the UI only reads it.
+	struct ApaceLinkSnapshot
+	{
+		bool reachable = false;
+		std::string problem;                  // why not reachable
+		ApaceAppState app;
+		std::vector<ApaceProcessRow> processes;
+		ApaceProcessDetail watched;           // the nodes of the process a card or the page shows
+		std::vector<ApaceCommandRecord> log;  // the last commands, oldest first
+		unsigned long long revision = 0;
+	};
+
+	// The verbs the link sends and their classes, as a verb table: "read", "simulation", "stop", "config".
+	// Anything else is "refuse".
+	const VerbTable& ApaceLinkVerbTable();
+
+	// Why a line may not be sent in this state, empty when it may. Reads always; "stop" always; "simulation" and
+	// "config" only when APACE reports global simulation on and no resource on hardware ("sim.on" itself excepted,
+	// when nothing runs). The link never switches simulation off.
+	std::string ApaceLinkRefusal(const std::string& line, const ApaceAppState& app);
+
+	// The state client. Every call that talks to APACE blocks and takes the client's one connection in turn, so
+	// call them from a task (TaskHub), never from the UI thread. Snapshot() is a cheap pointer copy from any thread.
+	class ApaceLinkClient
+	{
+	public:
+		using Confirmed = std::function<bool(const ApaceLinkSnapshot&)>;
+		struct Timing
+		{
+			std::chrono::milliseconds reply{ 3000 };
+			int confirmReads = 12;                             // how often the state is read again after a command
+			std::chrono::milliseconds betweenReads{ 150 };
+		};
+		static constexpr std::size_t kLogKept = 100;
+
+		explicit ApaceLinkClient(std::unique_ptr<ApaceTransport> transportToUse);
+		ApaceLinkClient(std::unique_ptr<ApaceTransport> transportToUse, const Timing& timingToUse);
+
+		std::shared_ptr<const ApaceLinkSnapshot> Snapshot() const;
+		void Watch(const std::string& process);   // whose nodes Poll reads; "" for none
+		bool Ping();
+		// Reads the state and publishes a new snapshot.
+		std::shared_ptr<const ApaceLinkSnapshot> Poll();
+		// Checks the line, sends it, reads the state again and judges by confirmed (may be empty: then "ok" confirms).
+		ApaceCommandRecord Send(const std::string& line, const Confirmed& confirmed = {});
+		void Close();
+
+	private:
+		std::shared_ptr<const ApaceLinkSnapshot> PollLocked();
+		void Record(const ApaceCommandRecord& record);
+
+		std::mutex connection;      // one exchange at a time
+		mutable std::mutex state;   // the published snapshot, the watched name, the log
+		std::unique_ptr<ApaceTransport> transport;
+		Timing timing;
+		std::string watchedProcess;
+		std::vector<ApaceCommandRecord> log;
+		std::shared_ptr<const ApaceLinkSnapshot> published;
+		unsigned long long revision = 0;
+	};
+}
