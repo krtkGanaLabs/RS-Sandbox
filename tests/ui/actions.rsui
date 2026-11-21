@@ -3,7 +3,6 @@
 #   RedSquirrelApp.exe --script tests\ui\actions.rsui --shots out\ui-shots-actions
 # maker: focus
 timeout 20
-wait 2
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready
 do "place.open" place=pr

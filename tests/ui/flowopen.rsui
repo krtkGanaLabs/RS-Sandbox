@@ -3,7 +3,6 @@
 #   RedSquirrelApp.exe --script tests\ui\flowopen.rsui
 # maker: focus
 timeout 60
-wait 2
 wait ready
 click "Chains"
 expect state view=library

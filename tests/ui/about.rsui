@@ -2,7 +2,6 @@
 #   RedSquirrelApp.exe --script tests\ui\about.rsui --shots out\ui-shots-about
 # maker: focus
 timeout 20
-wait 2
 wait ready
 click "Settings"
 expect window "Settings"

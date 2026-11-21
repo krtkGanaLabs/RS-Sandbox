@@ -3,7 +3,6 @@
 #   RedSquirrelApp.exe --script tests\ui\atlassummary.rsui
 # maker: llama
 timeout 40
-wait 2
 wait ready index
 do "code.open" path=ggml/src/ggml-backend-reg.cpp
 expect text "Copy to agent"

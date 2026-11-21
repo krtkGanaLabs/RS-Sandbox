@@ -28,7 +28,6 @@
 #     agent_commits_waiting=<n>   agent_user_head_unchanged=yes   tools_user_repo_unchanged=yes (files and index of the person's repo as before the job)
 # maker: focus
 timeout 30
-wait 2
 wait ready
 do "agent.stub_speed" mode=fast
 

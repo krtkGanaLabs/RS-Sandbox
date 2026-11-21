@@ -3,7 +3,6 @@
 #   RedSquirrelApp.exe --script tests\ui\askoffline.rsui --shots out\ui-shots-askoffline
 # maker: llama
 timeout 30
-wait 2
 wait ready index
 click "Ask"
 click "##RedSquirrelInput"

@@ -31,7 +31,6 @@
 #     agent_merged=no, agent_pushed=no, agent_network=no, agent_ado=no
 # maker: focus
 timeout 60
-wait 2
 wait ready
 do "pr.review_branch" branch=bugfix/1174-empty
 expect text "bugfix/1174-empty"

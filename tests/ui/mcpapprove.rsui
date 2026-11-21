@@ -6,7 +6,6 @@
 #   state keys: mcp_pending=<tool>|none, mcp_answer=approved|declined|none
 # maker: focus
 timeout 30
-wait 2
 wait ready
 
 do "agent.stub_mcp_pending" tool=ado.comment

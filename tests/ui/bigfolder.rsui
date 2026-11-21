@@ -4,7 +4,6 @@
 #   RedSquirrelApp.exe --script tests\ui\bigfolder.rsui --shots out\ui-shots-bigfolder
 # maker: llama
 timeout 30
-wait 2
 wait ready index
 # The folder is written in the background of the run (a minute at most); the state says when.
 do "test.make_folders" folders=80000 files=1

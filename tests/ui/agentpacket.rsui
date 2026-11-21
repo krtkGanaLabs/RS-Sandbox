@@ -27,7 +27,6 @@
 #     agent_network=no, agent_pushed=no, agent_ado=no
 # maker: focus
 timeout 30
-wait 2
 wait ready
 do "agent.stub_executor"
 

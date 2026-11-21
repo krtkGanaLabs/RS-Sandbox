@@ -5,7 +5,6 @@
 # Needs a repository with a checked-out branch ahead of its base (here feature/backend-timing-log).
 # maker: focus
 timeout 30
-wait 2
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.
 wait ready index
 click "Tests"

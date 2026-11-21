@@ -4,7 +4,6 @@
 #   RedSquirrelApp.exe --script tests\ui\askcards.rsui --shots out\ui-shots-askcards
 # maker: llama
 timeout 30
-wait 2
 wait ready index
 click "Ask"
 click "##RedSquirrelInput"

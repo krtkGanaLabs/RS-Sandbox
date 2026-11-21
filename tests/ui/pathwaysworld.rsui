@@ -4,7 +4,6 @@
 #   RedSquirrelApp.exe --script tests\ui\pathways_world.rsui --shots out\ui-shots-pathways-world
 # maker: world
 timeout 30
-wait 3
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready
 

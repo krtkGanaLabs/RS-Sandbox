@@ -5,7 +5,6 @@
 # Needs a repository with a checked-out branch ahead of its base (here story/2101-retrigger of the demo world). PR 2101 seeds the session (id pr:2101, label !2101).
 # maker: world
 timeout 30
-wait 2
 wait ready index
 do "pr.review_branch" branch=story/2101-retrigger
 expect state reviewing=story/2101-retrigger

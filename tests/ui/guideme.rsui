@@ -18,7 +18,6 @@
 #     checks (pr.checks.ran), static (tests.static.ran), review (review.done)
 # maker: focus
 timeout 40
-wait 3
 wait ready
 do "guideme.demo_world"
 

@@ -51,7 +51,6 @@
 # maker: focus
 # fixture: branch story/1114-mine
 timeout 10
-wait 2
 wait ready
 do "agent.stub_speed" mode=fast
 do "review.mode" source=rules

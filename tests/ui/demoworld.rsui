@@ -1,7 +1,6 @@
 # The demo story on the world repository: story 2110 "Soft limits for the axis" is visible in Git history and in the PR pages.
 # maker: world
 timeout 30
-wait 3
 wait ready
 
 expect text "AxisPanel.cpp"

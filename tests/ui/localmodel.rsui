@@ -18,7 +18,6 @@
 #               answer_source=local|rules, eval_questions=3, eval_hits, eval_madeup
 # maker: llama
 timeout 60
-wait 2
 wait ready index
 do "model.fake_server" model=ministral-8b-fake.gguf
 do "settings.open" page=local_model

@@ -4,7 +4,6 @@
 # Needs a repository open on a branch with changes (the PR pages), offline. The last steps switch to Connected for two pages.
 # maker: focus
 timeout 15
-wait 3
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.
 wait ready index
 

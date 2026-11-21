@@ -5,7 +5,6 @@
 #   RedSquirrelApp.exe --script tests\ui\guidelines.rsui --shots out\ui-shots-guidelines
 # maker: guidelines
 timeout 30
-wait 2
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.
 wait ready index
 

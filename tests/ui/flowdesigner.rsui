@@ -7,7 +7,6 @@
 #   RedSquirrelApp.exe --script tests\ui\flowdesigner.rsui --shots out\ui-shots-flowdesigner
 # maker: focus
 timeout 30
-wait 2
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready
 

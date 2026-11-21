@@ -2,7 +2,6 @@
 #   RedSquirrelApp.exe --script tests\ui\sessions.rsui --shots out\ui-shots-sessions
 # maker: focus
 timeout 20
-wait 2
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready
 click "Code"

@@ -54,7 +54,6 @@
 # maker: focus
 # fixture: branch story/1114-mine
 timeout 60
-wait 2
 wait ready
 do "agent.stub_dirty" mode=clean
 do "pr.review_branch" branch=story/1114-mine

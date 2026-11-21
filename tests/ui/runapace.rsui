@@ -6,7 +6,6 @@
 #   state keys: apace_status=idle|starting|running|exited|stopped|failed, apace_exit, scripts_allowed=yes|no, script_step=greyed|available
 # maker: focus
 timeout 30
-wait 2
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready
 

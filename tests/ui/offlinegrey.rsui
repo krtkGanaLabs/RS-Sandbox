@@ -3,7 +3,6 @@
 #   RedSquirrelApp.exe --script tests\ui\offlinegrey.rsui --shots out\ui-shots-offlinegrey
 # maker: focus
 timeout 60
-wait 2
 wait ready index
 click "Ask"
 wait 1

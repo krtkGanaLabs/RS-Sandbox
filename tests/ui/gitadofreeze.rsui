@@ -2,7 +2,6 @@
 # (frame over 1 s, or over 250 ms inside a named wait) and its thread checks fail the script; the checks here prove the rows appear.
 # maker: world
 timeout 30
-wait 3
 wait ready
 
 expect text "AxisPanel.cpp"
