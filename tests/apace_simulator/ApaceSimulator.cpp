@@ -59,6 +59,10 @@ namespace redsquirrel
 		const std::string outOfRange = "target 480.0 is outside the travel range 0 to 300";
 		processes.push_back(MakeProcess("DemoRun", { "Start", "MoveToPick", "WaitSettle", "MoveToPlace", "Finish" }, -1, ""));
 		processes.push_back(MakeProcess("DemoFail", { "Start", "MoveToPick", "MoveToPlace", "WaitSettle", "Finish" }, 2, outOfRange));
+		// For suites run through the link: three that pass and one that fails at its second node.
+		for (const char* name : { "SuitePassA", "SuitePassB", "SuitePassC" })
+			processes.push_back(MakeProcess(name, { "Start", "WaitSettle", "Finish" }, -1, ""));
+		processes.push_back(MakeProcess("SuiteFailB", { "Start", "WaitVacuum", "Finish" }, 1, "vacuum was not reached within 500 ms"));
 	}
 
 	ApaceSimulator::SimulatedProcess* ApaceSimulator::Find(const std::string& name)

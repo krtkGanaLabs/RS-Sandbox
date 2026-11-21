@@ -1714,6 +1714,16 @@ namespace redsquirrel
 				return no("This build has no APACE simulator");
 #endif
 			} });
+		// Test only: the Integration tab opens one of the two link sample suites in Link mode ("Link: all pass", "Link: second fails").
+		hub.Register({ "test.apace_link_suite", "Open a link test suite", "Test only (a running script): adds the two sample suites that run APACE processes through the link, "
+			"opens the named one and switches the Integration tab to Link.", { argument("suite", "text", true) }, UiActionClass::Change, [this] { return (scriptRunning.load()); },
+			[this, done, no](const Json& arguments)
+			{
+				ShowPlace(6);
+				testsPlace.SetTab(1);
+				const std::string problem = testsPlace.Editor().UseLinkSuite(Text(arguments, "suite"));
+				return (problem.empty() ? done("Opened " + Text(arguments, "suite") + " in Link mode") : no(problem));
+			} });
 		// Test only: flips what the simulator reports (simulation, login, licence, hardware, newverbs, slow), over its own short connection.
 		hub.Register({ "test.apace_simulator_set", "Set a simulator switch", "Test only (a running script): what the APACE simulator reports.",
 			{ argument("switch", "text", true), argument("value", "int", true) }, UiActionClass::Change, [this] { return (scriptRunning.load()); },

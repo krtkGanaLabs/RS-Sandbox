@@ -56,3 +56,21 @@ click "##apacePageRun"
 expect text "1 resource(s) on hardware (AxisZ)"
 expect state apace_process_DemoFail=Idle
 screenshot "05-refused"
+
+# Integration tests through the link: a suite of three processes that pass.
+do "test.apace_simulator_set" switch=hardware value=0
+expect state apace_link_on_hardware=0
+do "test.apace_link_suite" suite="Link: all pass"
+expect text "Link: all pass"
+do "tests.integration.run"
+expect text "Wait: SuitePassA reached Done"
+expect text "Wait: SuitePassB reached Done"
+expect text "Wait: SuitePassC reached Done"
+screenshot "06-suite-green"
+
+# A suite whose second process fails: its node and the error text are in the result, and the third test still runs.
+do "test.apace_link_suite" suite="Link: second fails"
+do "tests.integration.run"
+expect text "node WaitVacuum (NodeWait) is in Error: vacuum was not reached within 500 ms"
+expect text "Wait: SuitePassC reached Done"
+screenshot "07-suite-second-fails"

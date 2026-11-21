@@ -84,9 +84,23 @@ TEST(RedSquirrelApaceSimulator, ASecondRunWhileRunningIsRefusedAndResetAllMakesE
 	simulator.Advance(10s);
 	ASSERT_EQ(simulator.Answer("process.run DemoFail").rfind("ok accepted DemoFail", 0), 0u);
 	simulator.Advance(10s);
-	EXPECT_EQ(simulator.Answer("process.resetall"), "ok queued=2\tidle=0\trefused=0\nDemoRun\tqueued\nDemoFail\tqueued");
+	EXPECT_EQ(simulator.Answer("process.resetall").rfind("ok queued=2\tidle=4\trefused=0\nDemoRun\tqueued\nDemoFail\tqueued\nSuitePassA\tidle", 0), 0u);
 	EXPECT_EQ(StateOf(simulator, "DemoRun"), "State_Idle");
 	EXPECT_EQ(StateOf(simulator, "DemoFail"), "State_Idle");
+}
+
+TEST(RedSquirrelApaceSimulator, TheSuiteProcessesPassExceptTheOneThatFailsAtItsSecondNode)
+{
+	ApaceSimulator simulator(1s);
+	for (const char* name : { "SuitePassA", "SuitePassB", "SuitePassC", "SuiteFailB" })
+	{
+		ASSERT_EQ(simulator.Answer(std::string("process.run ") + name).rfind("ok accepted", 0), 0u) << name;
+		simulator.Advance(10s);
+	}
+	EXPECT_EQ(StateOf(simulator, "SuitePassA"), "State_Done");
+	EXPECT_EQ(StateOf(simulator, "SuitePassC"), "State_Done");
+	EXPECT_EQ(StateOf(simulator, "SuiteFailB"), "State_Error");
+	EXPECT_NE(simulator.Answer("process.state SuiteFailB").find("WaitVacuum\tNodeWait\tState_Error\t0\tvacuum was not reached within 500 ms"), std::string::npos);
 }
 
 TEST(RedSquirrelApaceSimulator, SteppingNeedsAStartedAndPausedProcess)
