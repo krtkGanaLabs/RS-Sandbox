@@ -19,7 +19,7 @@ using namespace redsquirrel;
 // Needs ImGui built with IMGUI_ENABLE_TEST_ENGINE (the runner's item hooks), so this is its own test program.
 namespace
 {
-	enum class Block { Lines, Card, ButtonCard, Rows, AgentCards, NarrowCell, Hides, JournalTable };
+	enum class Block { Lines, Card, ButtonCard, Rows, AgentCards, NarrowCell, Hides, JournalTable, PartialRow, ExactRow };
 
 	struct Page
 	{
@@ -44,6 +44,7 @@ namespace
 	int saveHit = 0;      // 1: the button of the page, 2: the one of the other window / popup
 
 	int openedRow = -1;   // which journal row's "Open step" button was pressed last
+	int branchHit = 0;    // which branch row was pressed last: 1 the partial one (origin/...), 2 the one named exactly
 	int hideHit = -1;     // which same-label "Hide" button was pressed last (numbered over the whole page, top to bottom)
 	int pageNumber = 0;   // each run draws its own window, so no scroll position is left over from an earlier test
 
@@ -165,6 +166,13 @@ namespace
 					}
 					ImGui::EndTable();
 				}
+			}
+			else if (block == Block::PartialRow || block == Block::ExactRow)
+			{
+				// The Git branches page: a remote row "origin/bugfix/1174-empty" and the local row "bugfix/1174-empty".
+				const bool exact = (block == Block::ExactRow);
+				if (ImGui::Button(exact ? "bugfix/1174-empty" : "origin/bugfix/1174-empty"))
+					branchHit = exact ? 2 : 1;
 			}
 			else if (block == Block::Hides)
 			{
@@ -514,6 +522,50 @@ TEST(UiScriptSeek, SameLabelButtonBelowTheViewDoesNotWinOverAVisibleOne)
 		ExpectAllPassed(result, 1);
 		EXPECT_EQ(hideHit, 1) << Describe(result);   // the last one in view; the three below the view are not looked at
 		EXPECT_FLOAT_EQ(result.scrollEnd, 0.0f);
+	}
+}
+
+TEST(UiScriptSeek, ANamedExactRowWinsOverAPartialOneBothInView)
+{
+	for (const bool exactFirst : { false, true })
+	{
+		SCOPED_TRACE(exactFirst ? "exact row drawn first" : "partial row drawn first");
+		Page page{ { { Block::Lines, 3 }, { exactFirst ? Block::ExactRow : Block::PartialRow, 1 }, { exactFirst ? Block::PartialRow : Block::ExactRow, 1 } } };
+		bool clicked = false;
+		branchHit = 0;
+		const Result result = Play(page, "timeout 20\nclick \"bugfix/1174-empty\"\n", &clicked);
+		ExpectAllPassed(result, 1);
+		EXPECT_EQ(branchHit, 2) << Describe(result);
+	}
+}
+
+TEST(UiScriptSeek, ANamedExactRowBelowTheViewWinsOverAPartialOneInView)
+{
+	for (const bool inView : { false, true })
+	{
+		SCOPED_TRACE(inView ? "in a scrolling view" : "page window scrolls");
+		Page page{ { { Block::Lines, 3 }, { Block::PartialRow, 1 }, { Block::Lines, 90 }, { Block::ExactRow, 1 } } };
+		page.inView = inView;
+		bool clicked = false;
+		branchHit = 0;
+		const Result result = Play(page, "timeout 30\nclick \"bugfix/1174-empty\"\n", &clicked);
+		ExpectAllPassed(result, 1);
+		EXPECT_EQ(branchHit, 2) << Describe(result);
+	}
+}
+
+TEST(UiScriptSeek, APartialMatchIsStillTheFallbackWhenNothingIsNamedExactly)
+{
+	for (const bool inView : { false, true })
+	{
+		SCOPED_TRACE(inView ? "in a scrolling view" : "page window scrolls");
+		Page page{ { { Block::Lines, 3 }, { Block::PartialRow, 1 }, { Block::Lines, 90 } } };
+		page.inView = inView;
+		bool clicked = false;
+		branchHit = 0;
+		const Result result = Play(page, "timeout 30\nclick \"bugfix/1174-empty\"\n", &clicked);
+		ExpectAllPassed(result, 1);
+		EXPECT_EQ(branchHit, 1) << Describe(result);
 	}
 }
 

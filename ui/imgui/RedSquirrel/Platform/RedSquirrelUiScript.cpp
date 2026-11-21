@@ -166,6 +166,40 @@ namespace redsquirrel
 			return (candidate.order > current.order);
 		}
 
+		// How well an item fits what the script names: 3 exact (the id, or the whole shown words), 1 partial (contained in them), 0 not at all.
+		int MatchQuality(const SeenItem& item, bool byId, const std::string& query, const std::string& words, const std::string& renamedWords)
+		{
+			if (byId)
+				return (IdPart(item.raw) == query || Lower(item.raw) == query ? 3 : Contains(IdPart(item.raw), query) ? 1 : 0);
+			if (item.label.empty())
+				return 0;
+			int quality = item.label == words ? 3 : Contains(item.label, words) ? 1 : 0;
+			if (quality == 0 && !renamedWords.empty())
+				quality = item.label == renamedWords ? 3 : Contains(item.label, renamedWords) ? 1 : 0;
+			return quality;
+		}
+
+		// True when the item is named exactly (a partial match is only the fallback).
+		bool IsExactMatch(const SeenItem& item, const std::string& wanted)
+		{
+			const std::string query = Lower(wanted);
+			const bool byId = query.rfind("##", 0) == 0;
+			const std::string words = byId ? query : Shown(wanted);
+			return (MatchQuality(item, byId, query, words, byId ? std::string() : RenamedWords(words)) == 3);
+		}
+
+		// Some window shows a scrolled part of its content: a row named exactly could be out of sight there.
+		bool AnyScrollingWindow()
+		{
+			const ImGuiContext* context = ImGui::GetCurrentContext();
+			if (context == nullptr)
+				return false;
+			for (const ImGuiWindow* window : context->Windows)
+				if (window->Active && !window->Hidden && window->ScrollMax.y > 0.0f)
+					return true;
+			return false;
+		}
+
 		const SeenItem* FindItemIn(const std::vector<SeenItem>& items, const std::string& wanted, const std::string& window, bool enabledOnly, const SeenItem** coveredItem = nullptr)
 		{
 			const std::string query = Lower(wanted);
@@ -183,15 +217,7 @@ namespace redsquirrel
 					continue;
 				if (enabledOnly && item.disabled)
 					continue;
-				int score = 0;
-				if (byId)
-					score = IdPart(item.raw) == query || Lower(item.raw) == query ? 3 : Contains(IdPart(item.raw), query) ? 1 : 0;
-				else if (!item.label.empty())
-				{
-					score = item.label == words ? 3 : Contains(item.label, words) ? 1 : 0;
-					if (score == 0 && !renamedWords.empty())
-						score = item.label == renamedWords ? 3 : Contains(item.label, renamedWords) ? 1 : 0;
-				}
+				int score = MatchQuality(item, byId, query, words, renamedWords);
 				if (score == 0)
 					continue;
 				score = score * 2 + (item.disabled ? 0 : 1);
@@ -976,7 +1002,7 @@ namespace redsquirrel
 		return ((std::max)(0.0f, (std::min)(wanted, scrollMax)));
 	}
 
-	bool RedSquirrelUiScript::SeekScrolledTarget(const Step& step)
+	bool RedSquirrelUiScript::SeekScrolledTarget(const Step& step, bool exactOnly)
 	{
 		Capture& capture = Seen();
 		if (settleFrames > 0)
@@ -997,6 +1023,7 @@ namespace redsquirrel
 		bool located = false;
 		if (capture.probeReady)
 		{
+			++exactLooks;
 			// Every match, above the view as well as below: the one nearest to what the window shows wins (not the first one, and
 			// not one further down while another is just above).
 			float best = FLT_MAX;
@@ -1032,7 +1059,8 @@ namespace redsquirrel
 			};
 			for (const SeenItem& candidate : capture.probeItems)
 			{
-				const bool matches = step.verb == "expect text" ? (Contains(candidate.label, query) || (!renamedQuery.empty() && Contains(candidate.label, renamedQuery))) : FindItemIn({ candidate }, step.argument, step.window, false) != nullptr;
+				const bool matches = step.verb == "expect text" ? (Contains(candidate.label, query) || (!renamedQuery.empty() && Contains(candidate.label, renamedQuery)))
+					: (FindItemIn({ candidate }, step.argument, step.window, false) != nullptr && (!exactOnly || IsExactMatch(candidate, step.argument)));
 				if (matches)
 					consider(candidate.innerWindowId, candidate.rect.Min.y, candidate.rect.Max.y);
 			}
@@ -1158,6 +1186,7 @@ namespace redsquirrel
 		settleFrames = 0;
 		lookFrames = 0;
 		probeLooks = 0;
+		exactLooks = 0;
 		restoreFrames = 0;
 		scrolledFrom.clear();
 		++current;
@@ -1221,6 +1250,13 @@ namespace redsquirrel
 					if (late)
 						return (fail(item == nullptr && covered != nullptr ? "\"" + step.argument + "\" is covered by \"" + covered->coveredBy + "\"" : item != nullptr ? "\"" + step.argument + "\" is there but disabled"
 							: "no \"" + step.argument + "\"" + (step.window.empty() ? "" : " in \"" + step.window + "\"") + " on the screen; seen: " + SomeLabels()));
+					return std::nullopt;
+				}
+				// Only a partial match is in view: a row named exactly wins over it even when it is scrolled out of sight, so look for it first
+				// (once, and only where something scrolls); without one, the partial match is the fallback.
+				if (!IsExactMatch(*item, step.argument) && (exactLooks == 0 || settleFrames > 0) && AnyScrollingWindow())
+				{
+					SeekScrolledTarget(step, true);
 					return std::nullopt;
 				}
 				targetX = (item->rect.Min.x + item->rect.Max.x) * 0.5f;
