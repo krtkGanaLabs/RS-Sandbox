@@ -1,7 +1,7 @@
 # The UI action registry: every action is listed in the screen state with its id, and an AI caller without an approval
 # is refused every change and approve action (it may still look and navigate). The buttons and `do` take the same path.
 #   RedSquirrelApp.exe --script tests\ui\actions.rsui --shots out\ui-shots-actions
-# maker: llama
+# maker: focus
 timeout 20
 wait 2
 # Ready: the window has drawn and a repository is open before the first step acts.

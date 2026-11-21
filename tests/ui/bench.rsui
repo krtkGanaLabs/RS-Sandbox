@@ -13,6 +13,7 @@
 #   expect state: bench_state=Idle|Running|Done|Failed|Stopped by you, bench_lanes=<n rows>, bench_shards=<n>, bench_tests=<n>, bench_failed=<n>,
 #     bench_slowest_first=<test name>, bench_report_kind=bench, bench_network=no, bench_pushed=no, bench_source_changed=no, bench_lane=Background
 # maker: focus
+# fixture: branch story/1114-mine
 timeout 10
 wait 2
 wait ready

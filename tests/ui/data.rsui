@@ -1,7 +1,7 @@
 # Your data: export a static report and a My PRs packet, import both back through Tests › Reports' path field and open
 # them, then export the settings, change one and import them again. Offline; everything stays in the data folder.
 #   RedSquirrelApp.exe --script tests\ui\data.rsui --shots out\ui-shots-data
-# maker: llama
+# maker: focus
 timeout 30
 wait 2
 # The repository opens through the quick lane: on a loaded PC the first request takes ten seconds and more, and a run before

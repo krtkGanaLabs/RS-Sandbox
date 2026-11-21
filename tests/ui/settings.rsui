@@ -1,6 +1,6 @@
 # Settings: the Performance page, Connections and keys with a masked token, and Activity › Open Settings.
 #   RedSquirrelApp.exe --script tests\ui\settings.rsui --shots out\ui-shots-settings
-# maker: llama
+# maker: focus
 timeout 20
 wait 2
 # Ready: the window has drawn and a repository is open before the first step acts.

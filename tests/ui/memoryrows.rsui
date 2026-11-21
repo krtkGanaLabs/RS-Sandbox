@@ -1,7 +1,7 @@
 # FROZEN acceptance script, no fixture (the llama repository). Memory lists every kept item as a row under "Open an item";
 # a chat row opens the chat, and "Ask with this chat" goes back to Ask with it.
 #   RedSquirrelApp.exe --script tests\ui\memoryrows.rsui --shots out\ui-shots-memoryrows
-# maker: llama
+# maker: focus
 timeout 30
 wait 2
 

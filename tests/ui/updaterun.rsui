@@ -2,7 +2,7 @@
 # (tests/ui/fixtures/replay_repo.sh <folder>, open <folder>/replay-demo as the repository), the same opening as updatecards.rsui.
 # A read-only row runs at once and its text appears under "Output"; the push row never runs.
 #   RedSquirrelApp.exe --script tests\ui\updaterun.rsui --shots out\ui-shots-updaterun
-# maker: replay
+# maker: focus
 timeout 30
 wait 2
 # Ready: the window has drawn and a repository is open before the first step acts.

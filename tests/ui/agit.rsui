@@ -1,5 +1,6 @@
 # FROZEN acceptance script (A-GIT). Repository: tests/ui/fixtures/focus_repo.sh. Helpers must not edit it.
 # maker: focus
+# fixture: branch story/1114-mine
 timeout 30
 wait 2
 click "Git"

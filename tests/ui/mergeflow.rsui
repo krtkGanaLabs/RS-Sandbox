@@ -52,6 +52,7 @@
 #     merge_user_status_clean=yes|no      git status --porcelain of the person's repo is empty after the move (agent.stub_dirty file removed)
 #     merge_pushed=no   merge_network=no   merge_ado=no
 # maker: focus
+# fixture: branch story/1114-mine
 timeout 60
 wait 2
 wait ready

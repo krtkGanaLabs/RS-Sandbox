@@ -35,6 +35,7 @@
 #     triage_commits_scanned=3 (git log range between the last green commit and the failed one)
 #     triage_pushed=no   triage_network=no   triage_ado=no   agent_user_head_unchanged=yes   agent_branch_exists=no   job_commits=0
 # maker: focus
+# fixture: branch story/1114-mine
 timeout 10
 wait 2
 wait ready

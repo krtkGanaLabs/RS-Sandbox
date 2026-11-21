@@ -23,6 +23,7 @@
 #     summary_still_nights  summary_commits  summary_has_timings  summary_timing_changes  summary_triage_button=enabled|none
 #     summary_pushed=no  summary_network=no  summary_ado=no  agent_user_head_unchanged=yes  agent_branch_exists=no  job_commits=0
 # maker: focus
+# fixture: branch story/1114-mine
 timeout 10
 wait 2
 wait ready

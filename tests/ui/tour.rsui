@@ -2,7 +2,7 @@
 # above every screenshot says in one line what the panel shows: tools/ui_gallery.py turns them into gallery.html.
 #   RedSquirrelApp.exe --script tests\ui\tour.rsui --shots out\ui-shots-tour
 # Needs a repository open on a branch with changes (the PR pages), offline. The last steps switch to Connected for two pages.
-# maker: llama
+# maker: focus
 timeout 15
 wait 3
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.

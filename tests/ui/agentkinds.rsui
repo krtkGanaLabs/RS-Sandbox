@@ -4,6 +4,7 @@
 # The builders themselves are unit tested (RSCore/Tests/RedSquirrelAgentPacketKindsTests.cpp); this walk clicks the real buttons.
 #   RedSquirrelApp.exe --script tests\ui\agentkinds.rsui --shots out\ui-shots-agentkinds
 # maker: focus
+# fixture: branch story/1114-mine
 timeout 60
 wait ready index
 

@@ -1,6 +1,6 @@
 # Settings > About: the version and the Build features block that `rs about` prints, with Listening ports: none.
 #   RedSquirrelApp.exe --script tests\ui\about.rsui --shots out\ui-shots-about
-# maker: llama
+# maker: focus
 timeout 20
 wait 2
 wait ready

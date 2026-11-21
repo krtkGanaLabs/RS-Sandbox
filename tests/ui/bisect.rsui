@@ -24,6 +24,7 @@
 #     bisect_user_head_unchanged=yes  bisect_worktree_removed=yes  bisect_pushed=no  bisect_network=no  bisect_ado=no
 #     triage_g1_bisect_button=enabled
 # maker: focus
+# fixture: branch story/1114-mine
 timeout 10
 wait 2
 wait ready

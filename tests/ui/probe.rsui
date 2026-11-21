@@ -1,4 +1,4 @@
-# maker: llama
+# maker: focus
 timeout 20
 wait 3
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.

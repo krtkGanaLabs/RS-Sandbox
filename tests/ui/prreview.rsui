@@ -49,6 +49,7 @@
 #     review_eval_vs_last_found=<change in found since the last run, e.g. +1>   review_eval_network=no
 #     agent_merged=no   agent_pushed=no   agent_ado=no
 # maker: focus
+# fixture: branch story/1114-mine
 timeout 10
 wait 2
 wait ready

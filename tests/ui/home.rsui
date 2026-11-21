@@ -4,7 +4,7 @@
 # presets to try) and the quick actions. The header has no "Ask a question" or "Update branch" button: the rail does that.
 # The search stays as a jump bar.
 #   RedSquirrelApp.exe --script tests\ui\home.rsui --shots out\ui-shots-home
-# maker: llama
+# maker: focus
 timeout 20
 wait 2
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.

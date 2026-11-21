@@ -3,7 +3,7 @@
  "scripts": [
   {
    "name": "actions",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 120,
    "frozen": false,
@@ -14,7 +14,7 @@
   },
   {
    "name": "activitydrawer",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 60,
    "frozen": true,
@@ -33,7 +33,7 @@
   },
   {
    "name": "actionlog",
-   "maker": "git",
+   "maker": "focus",
    "tier": "merge",
    "limit": 60,
    "frozen": false,
@@ -151,7 +151,7 @@
   },
   {
    "name": "data",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 120,
    "frozen": false,
@@ -175,7 +175,7 @@
   },
   {
    "name": "flowdesigner",
-   "maker": "replay",
+   "maker": "focus",
    "tier": "full",
    "limit": 120,
    "frozen": false,
@@ -191,7 +191,7 @@
   },
   {
    "name": "flowlib",
-   "maker": "replay",
+   "maker": "focus",
    "tier": "fast",
    "limit": 50,
    "frozen": false,
@@ -223,7 +223,7 @@
   },
   {
    "name": "gearrecord",
-   "maker": "git",
+   "maker": "focus",
    "tier": "fast",
    "limit": 80,
    "frozen": true,
@@ -231,7 +231,7 @@
   },
   {
    "name": "git",
-   "maker": "git",
+   "maker": "focus",
    "tier": "fast",
    "limit": 50,
    "frozen": false,
@@ -255,7 +255,7 @@
   },
   {
    "name": "glue2",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 120,
    "frozen": false,
@@ -279,7 +279,7 @@
   },
   {
    "name": "hangprobe",
-   "maker": "git",
+   "maker": "focus",
    "tier": "nightly",
    "limit": 180,
    "frozen": false,
@@ -287,7 +287,7 @@
   },
   {
    "name": "home",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "fast",
    "limit": 45,
    "frozen": false,
@@ -303,7 +303,7 @@
   },
   {
    "name": "labs",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 60,
    "frozen": true,
@@ -330,7 +330,7 @@
   },
   {
    "name": "memoryrows",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 60,
    "frozen": true,
@@ -381,7 +381,7 @@
   },
   {
    "name": "pathways",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "nightly",
    "limit": 240,
    "frozen": false,
@@ -437,7 +437,7 @@
   },
   {
    "name": "places",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "fast",
    "limit": 40,
    "frozen": false,
@@ -445,7 +445,7 @@
   },
   {
    "name": "pr",
-   "maker": "git",
+   "maker": "focus",
    "tier": "fast",
    "limit": 30,
    "frozen": false,
@@ -461,7 +461,7 @@
   },
   {
    "name": "prcontext",
-   "maker": "replay",
+   "maker": "focus",
    "tier": "full",
    "limit": 180,
    "frozen": false,
@@ -469,7 +469,7 @@
   },
   {
    "name": "probe",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 60,
    "frozen": false,
@@ -485,7 +485,7 @@
   },
   {
    "name": "replay",
-   "maker": "replay",
+   "maker": "focus",
    "tier": "merge",
    "limit": 120,
    "frozen": false,
@@ -501,7 +501,7 @@
   },
   {
    "name": "sessions",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 60,
    "frozen": false,
@@ -512,7 +512,7 @@
   },
   {
    "name": "settings",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 60,
    "frozen": false,
@@ -523,7 +523,7 @@
   },
   {
    "name": "about",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 60,
    "frozen": false,
@@ -542,7 +542,7 @@
   },
   {
    "name": "smoke",
-   "maker": "replay",
+   "maker": "focus",
    "tier": "merge",
    "limit": 120,
    "frozen": false,
@@ -550,7 +550,7 @@
   },
   {
    "name": "sync",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 60,
    "frozen": false,
@@ -558,7 +558,7 @@
   },
   {
    "name": "tests",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "merge",
    "limit": 60,
    "frozen": false,
@@ -566,7 +566,7 @@
   },
   {
    "name": "tour",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "nightly",
    "limit": 300,
    "frozen": false,
@@ -574,7 +574,7 @@
   },
   {
    "name": "tourcrisp",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 300,
    "frozen": false,
@@ -590,7 +590,7 @@
   },
   {
    "name": "updatecards",
-   "maker": "replay",
+   "maker": "focus",
    "tier": "merge",
    "limit": 60,
    "frozen": true,
@@ -601,7 +601,7 @@
   },
   {
    "name": "updatecardsfold",
-   "maker": "replay",
+   "maker": "focus",
    "tier": "full",
    "limit": 120,
    "frozen": true,
@@ -612,7 +612,7 @@
   },
   {
    "name": "updaterun",
-   "maker": "replay",
+   "maker": "focus",
    "tier": "merge",
    "limit": 60,
    "frozen": false,
@@ -631,7 +631,7 @@
   },
   {
    "name": "offlinegrey",
-   "maker": "llama",
+   "maker": "focus",
    "tier": "full",
    "limit": 60,
    "frozen": false,
