@@ -1334,6 +1334,15 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelMainWindow::ShowPlace(int place)
 	{
+		if (place != 3 && (frontPanel == 3 || settings.IsOpen()))
+		{
+			// Leaving the Settings page closes it, whichever place comes next (Home and Flows included), so the next Settings request opens
+			// it again and brings it to the front. Left open it kept frontPanel at 3: a later settings.open found it open and did nothing.
+			if (frontPanel == 3)
+				frontPanel = placeBeforeSettings;
+			settings.Close();
+			settingsWasOpen = false;
+		}
 		if (place == 5 && RedSquirrelCapabilities::ChatPanel())
 		{
 			// Connected, the reader is a narrow column beside the chat: Flows takes the centre instead, the Atlas stays.
@@ -1356,11 +1365,6 @@ namespace redsquirrel
 		flowsInCentre = false;   // any other place takes the centre from Flows
 		if (place == 0)
 			chatFront = false;   // separate: the Atlas comes in front of the chat
-		if (frontPanel == 3 && place != 3)
-		{
-			settings.Close();   // leaving the Settings page closes it, so the Settings button opens it again
-			settingsWasOpen = false;
-		}
 		frontPanel = place;
 		if (place == 1)
 			showReview = true;
