@@ -485,7 +485,8 @@ namespace redsquirrel
 			// Crisp: the charts' own scale (slate to amber) instead of the accent, the same colours as the timeline and
 			// the hotspot plot. Copper stays for what can be pressed.
 			const Rgba hot = theme.Crisp() ? chart::Heat(heat) : theme.Get(Token::Accent);
-			const float tint = theme.Crisp() ? (heat > 0.0f ? 0.22f + heat * 0.40f : 0.0f) : heat * 0.28f;
+			// Quiet enough that the name and the numbers on the tile stay easy to read: the tile is tinted, not filled.
+			const float tint = theme.Crisp() ? (heat > 0.0f ? 0.10f + heat * 0.20f : 0.0f) : heat * 0.28f;
 			drawList->AddRectFilled(min, max, ToU32(Mix(surface, hot, tint)), rounding);
 			drawList->AddRect(min, max, ToU32(Mix(theme.Get(Token::Border), hot, heat * 0.55f)), rounding, 0,
 				hovered ? theme.metrics.Scaled(1.5f) : 1.0f);
