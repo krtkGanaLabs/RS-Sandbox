@@ -412,6 +412,26 @@ set_source_files_properties(Eval/RedSquirrelReviewEval.cpp PROPERTIES
 set_source_files_properties(Eval/RedSquirrelTriageEval.cpp PROPERTIES
     COMPILE_DEFINITIONS "REDSQUIRREL_SOURCE_TRIAGE=\"${CMAKE_CURRENT_SOURCE_DIR}/../tests/eval/triage.json\"")
 
+# The APACE link (RSCore/Apace): RedSquirrel's client for APACE's remote-control line protocol, the only code here that
+# opens a socket (127.0.0.1 only). It is a library of its own, so that the offline build provably holds none of it:
+# RSCore and the app link it only when REDSQUIRREL_WITH_APACE_LINK is ON. OFF by default; the IT package keeps it OFF
+# (tools/package_beta.cmd). The unit tests link the library directly, whatever the option says.
+option(REDSQUIRREL_WITH_APACE_LINK "Link the APACE link (a loopback TCP client for APACE's remote control); never in the IT package" OFF)
+add_library(RedSquirrelApaceLink STATIC
+    Apace/RedSquirrelApaceSocket.cpp
+    Apace/RedSquirrelApaceTcpTransport.cpp
+    Apace/RedSquirrelApaceTransport.cpp
+)
+target_include_directories(RedSquirrelApaceLink PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Apace")
+target_link_libraries(RedSquirrelApaceLink PUBLIC RSCore)
+if(WIN32)
+    target_link_libraries(RedSquirrelApaceLink PUBLIC ws2_32)
+endif()
+if(REDSQUIRREL_WITH_APACE_LINK)
+    target_compile_definitions(RedSquirrelApaceLink PUBLIC REDSQUIRREL_WITH_APACE_LINK=1)
+    message(STATUS "RSCore: APACE link ON (not for the IT package)")
+endif()
+
 # rs: the command line and MCP server on the same commands as the app.
 add_executable(RedSquirrelCli Cli/RedSquirrelCliMain.cpp)
 set_target_properties(RedSquirrelCli PROPERTIES OUTPUT_NAME rs)
@@ -437,6 +457,7 @@ if(TARGET GTest::gtest_main)
     add_executable(RSCoreTests
         Tests/RedSquirrelAdoTests.cpp
         Tests/RedSquirrelApaceRunnerTests.cpp
+        Tests/RedSquirrelApaceTransportTests.cpp
         Tests/RedSquirrelAdoReplayTests.cpp
         Tests/RedSquirrelAdoSyncTests.cpp
         Tests/RedSquirrelLibraryTests.cpp
@@ -581,7 +602,7 @@ if(TARGET GTest::gtest_main)
         target_include_directories(RSCoreTests PRIVATE "${REDSQUIRREL_DIFF_MODEL_DIR}")
         target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_FAILURE_DIFF_MODEL=1)
     endif()
-    target_link_libraries(RSCoreTests PRIVATE RSCore GTest::gtest_main)
+    target_link_libraries(RSCoreTests PRIVATE RSCore RedSquirrelApaceLink GTest::gtest_main)
     if(NOT REDSQUIRREL_DEMO_DATA)
         # These tests read the recorded demo; without it they are left out.
         get_target_property(rscoreTestSources RSCoreTests SOURCES)
