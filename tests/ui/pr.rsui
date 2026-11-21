@@ -1,14 +1,14 @@
-# The PR place on the recorded Azure DevOps data: the pull request lanes, one pull request's Merge page with its
+# The PR place on the demo repository and its recorded Azure DevOps replies (tests/ui/fixtures/demo_ado): the pull request lanes, one pull request's Merge page with its
 # story check, the drafted description, the board, a story and back. Offline and read-only (Copy writes the clipboard).
 #   RedSquirrelApp.exe --script tests\ui\pr.rsui --shots out\ui-shots-pr
-# Needs a repository open and no Azure DevOps copy yet (then the PR place offers the recorded data).
-# maker: git
+# Needs the demo repository (tests/ui/fixtures/demo_repo.sh) with ado_replay_folder set; the built-in demo button is covered by hangprobe.rsui.
+# maker: focus
 timeout 8
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready
 
 click "PR"
-click "Try with recorded data"
+do "git.ado.sync"
 expect text "Pull requests"
 expect item "!1174"
 expect item "!1172"
@@ -42,20 +42,18 @@ screenshot 05-story
 click "Pull request !1174"
 expect text "Story check"
 
-# Back to the branches, then out of the demo.
+# Back to the branches.
 click "Branches"
 expect no item "Merges cleanly"
-click "!1174"
-click "Leave the demo"
-expect no text "recorded replies"
 screenshot 06-left
 
 # The PR place's pages: Home, My PRs (the packet) and Reviews.
-click "Home"
-expect item "Try with recorded data"
-click "My PRs"
-click "feature/replay-demo"
-wait 4
+# The packet is copied while the pull request with its story (!1174, story 1145) is open.
+do "pr.view" view=mine
+expect item "story/1145-axis-limits"
+click "story/1145-axis-limits"
+do "pr.view" view=mine page=packet
+expect text "Limit the axis target"
 screenshot "10-my-prs"
 # Copy to agent at the right end of the page header: the pull request prompt (envelope, answer format, sections), offline.
 expect item "Copy to agent"

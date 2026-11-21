@@ -1,7 +1,9 @@
 # Probe for UI freezes: walks the places that load Git branches and Azure DevOps data; read the "Slow frame" lines in redsquirrel.log.
 # Fixture: git (tests/ui/fixtures/replay_repo.sh <folder>, open <folder>/replay-demo as the repository).
 #   RedSquirrelApp.exe --script tests\ui\hangprobe.rsui --shots out\ui-shots-hangprobe
-# maker: git
+# maker: focus
+# fixture: no recorded ado
+# (that line keeps the demo repository without Azure DevOps, so the PR place offers "Try with recorded data")
 timeout 30
 wait 2
 # Ready: the window has drawn and a repository is open before the first step acts.
