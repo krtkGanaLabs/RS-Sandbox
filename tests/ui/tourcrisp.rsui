@@ -208,6 +208,7 @@ do "place.open" place=home
 
 # The crisp look off again, so the switch is left as it was found.
 do "settings.open" page=appearance
+expect text "Crisp look"
 click "##switch"
 wait 1
 do "place.open" place=home
