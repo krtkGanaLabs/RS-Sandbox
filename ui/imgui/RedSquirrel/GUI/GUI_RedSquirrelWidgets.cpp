@@ -385,6 +385,45 @@ namespace redsquirrel
 		return (DrawPill(theme, label, style, width));
 	}
 
+	namespace
+	{
+		// Plain ImGui buttons, rows and fields jump to their hover colour in one frame. The crisp look lets that colour
+		// arrive instead: only one item is under the mouse at a time, so easing the style's hover colours eases every
+		// stock widget at once, with no change at any call site (same labels, ids, sizes and positions).
+		// hover: 0 while the mouse is on no item, then up to 1 in motionFast. From one item straight to the next it stays
+		// at 1, as before. press: the same for the item held down, in half the time.
+		struct StockMotion
+		{
+			float hover = 1.0f;
+			float press = 1.0f;
+		};
+
+		StockMotion StockMotionNow(const RedSquirrelTheme& theme)
+		{
+			static int frame = -1;
+			static StockMotion motion{ 0.0f, 0.0f };
+			if (!theme.Crisp() || theme.metrics.motionFast <= 0.0f)
+				return StockMotion{};
+			const ImGuiContext& context = *GImGui;
+			if (frame != context.FrameCount)   // several scopes open in a frame: step once
+			{
+				frame = context.FrameCount;
+				const float delta = context.IO.DeltaTime;
+				motion.hover = context.HoveredIdPreviousFrame == 0 ? 0.0f : motion.hover + (1.0f - motion.hover) * MotionBlend(delta, theme.metrics.motionFast);
+				motion.press = context.ActiveId == 0 ? 0.0f : motion.press + (1.0f - motion.press) * MotionBlend(delta, theme.metrics.motionFast * 0.5f);
+			}
+			return motion;
+		}
+
+		// `to` itself once the motion is done (and always in the classic look), so a settled colour is exactly the old one.
+		Rgba Arriving(const Rgba& from, const Rgba& to, float amount)
+		{
+			if (amount >= 0.999f)
+				return to;
+			return Mix(from, to, amount);
+		}
+	}
+
 	StyleScope::StyleScope(const RedSquirrelTheme& theme)
 	{
 		const Metrics& metrics = theme.metrics;
@@ -415,21 +454,27 @@ namespace redsquirrel
 		color(ImGuiCol_TextDisabled, theme.Get(Token::TextMuted));
 		color(ImGuiCol_Border, theme.Get(Token::Border));
 		color(ImGuiCol_FrameBg, raised);
-		color(ImGuiCol_FrameBgHovered, Mix(raised, theme.Get(Token::Text), 0.08f));
-		color(ImGuiCol_FrameBgActive, Mix(raised, theme.Get(Token::Text), 0.14f));
+		const StockMotion motion = StockMotionNow(theme);
+		const Rgba fieldHovered = Mix(raised, theme.Get(Token::Text), 0.08f);
+		const Rgba buttonHovered = Mix(raised, theme.Get(Token::Text), 0.10f);
+		const Rgba rowHovered = Mix(raised, theme.Get(Token::Text), 0.08f);
+		Rgba rowArriving = rowHovered;   // a row has no fill at rest: its hover fill fades in from half
+		rowArriving.alpha *= 0.5f;
+		color(ImGuiCol_FrameBgHovered, Arriving(raised, fieldHovered, motion.hover));
+		color(ImGuiCol_FrameBgActive, Arriving(fieldHovered, Mix(raised, theme.Get(Token::Text), 0.14f), motion.press));
 		color(ImGuiCol_Button, raised);
-		color(ImGuiCol_ButtonHovered, Mix(raised, theme.Get(Token::Text), 0.10f));
-		color(ImGuiCol_ButtonActive, Mix(raised, accent, 0.35f));
+		color(ImGuiCol_ButtonHovered, Arriving(raised, buttonHovered, motion.hover));
+		color(ImGuiCol_ButtonActive, Arriving(buttonHovered, Mix(raised, accent, 0.35f), motion.press));
 		color(ImGuiCol_Header, Mix(raised, accent, 0.18f));
-		color(ImGuiCol_HeaderHovered, Mix(raised, theme.Get(Token::Text), 0.08f));
-		color(ImGuiCol_HeaderActive, Mix(raised, accent, 0.30f));
+		color(ImGuiCol_HeaderHovered, Arriving(rowArriving, rowHovered, motion.hover));
+		color(ImGuiCol_HeaderActive, Arriving(rowHovered, Mix(raised, accent, 0.30f), motion.press));
 		color(ImGuiCol_CheckMark, accent);
 		color(ImGuiCol_SliderGrab, accent);
 		color(ImGuiCol_SliderGrabActive, accent);
 		color(ImGuiCol_Separator, theme.Get(Token::Border));
 		color(ImGuiCol_PlotHistogram, theme.Get(Token::Info));
 		color(ImGuiCol_Tab, surface);
-		color(ImGuiCol_TabHovered, Mix(raised, theme.Get(Token::Text), 0.08f));
+		color(ImGuiCol_TabHovered, Arriving(surface, Mix(raised, theme.Get(Token::Text), 0.08f), motion.hover));
 #if IMGUI_VERSION_NUM >= 19090
 		color(ImGuiCol_TabSelected, raised);
 #else
