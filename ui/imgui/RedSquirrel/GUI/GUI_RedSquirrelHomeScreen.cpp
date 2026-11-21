@@ -341,10 +341,16 @@ namespace redsquirrel
 			chips.push_back({ std::to_string(changes->commits.size()) + (changes->commits.size() == 1 ? " new commit" : " new commits"), ChipState::Info });
 		if (BeginSectionCard(theme, "##homeChangesCard", "Changed since you were here", chips, icons::Behind))
 		{
+			// The card keeps the height of its usual content (the branch, three commits, the touched modules) while git
+			// is read and after, so the cards under it do not move when the answer comes.
+			BeginSteadyHeight("##homeChangesSteady");
 			if (data.repositoryId.empty())
 				EmptyState(theme, ICON_FA_CODE_BRANCH, "Open a repository to see what came in.");
 			else if (!changes)
-				EmptyState(theme, ICON_FA_CODE_BRANCH, "Reading git...");
+			{
+				if (!LoadingPlaceholder(theme, 4))
+					EmptyState(theme, ICON_FA_CODE_BRANCH, "Reading git...");
+			}
 			else if (!changes->error.empty())
 				EmptyState(theme, ICON_FA_TRIANGLE_EXCLAMATION, changes->error.c_str());
 			else if (changes->firstVisit)
@@ -380,6 +386,7 @@ namespace redsquirrel
 					}
 				}
 			}
+			EndSteadyHeight(ImGui::GetTextLineHeightWithSpacing() * 7.0f + ImGui::GetFrameHeightWithSpacing());
 		}
 		EndSectionCard();
 	}

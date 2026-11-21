@@ -364,6 +364,37 @@ namespace redsquirrel
 		return true;
 	}
 
+	namespace
+	{
+		std::vector<ImGuiID> steadyHeights;   // the open blocks, innermost last
+	}
+
+	void BeginSteadyHeight(const char* id)
+	{
+		steadyHeights.push_back(ImGui::GetID(id));
+		ImGui::BeginGroup();
+	}
+
+	void EndSteadyHeight(float atLeast)
+	{
+		ImGui::EndGroup();
+		if (steadyHeights.empty())
+			return;
+		const ImGuiID key = steadyHeights.back();
+		steadyHeights.pop_back();
+		ImGuiStorage* storage = ImGui::GetStateStorage();
+		const float height = ImGui::GetItemRectSize().y;
+		const float tallest = (std::max)((std::max)(atLeast, height), storage->GetFloat(key, 0.0f));
+		storage->SetFloat(key, tallest);
+		if (tallest - height >= 1.0f)
+		{
+			// Exactly the missing height: no spacing of its own.
+			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.0f));
+			ImGui::Dummy(ImVec2(0.0f, tallest - height));
+			ImGui::PopStyleVar();
+		}
+	}
+
 	bool LoadingPlaceholder(const RedSquirrelTheme& theme, int lines)
 	{
 		if (!theme.Crisp())

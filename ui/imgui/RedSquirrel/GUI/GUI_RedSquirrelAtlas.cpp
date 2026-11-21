@@ -715,7 +715,7 @@ namespace redsquirrel
 			}
 			else if (const AtlasPage* page = Page(current))
 			{ const SlowScope slowPage("atlas page"); DrawPage(theme, *page); }
-			else
+			else if (!LoadingPlaceholder(theme, 6))   // the whole page is on its way: nothing under it to keep in place
 				EmptyState(theme, ICON_FA_HOURGLASS_HALF, "Reading the index...");
 		}
 		ImGui::EndChild();

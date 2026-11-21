@@ -172,6 +172,12 @@ namespace redsquirrel
 	// classic look nothing, and false, so the caller writes its sentence as before:
 	//   if (!LoadingPlaceholder(theme)) TextDisabledWrapped("Reading the callers...");
 	bool LoadingPlaceholder(const RedSquirrelTheme& theme, int lines = 3);
+	// A block that keeps its height: between the two calls draw what there is (a placeholder while loading, the content
+	// after). The block is never shorter than `atLeast` nor than it has been before in this window, so what is under it
+	// does not move when the content arrives, and a click aimed there still lands. Give `atLeast` the height of the
+	// usual content. `id` names the block for its remembered height; it adds no item and no id of its own to click.
+	void BeginSteadyHeight(const char* id);
+	void EndSteadyHeight(float atLeast);
 
 	// A small button on the grid, in place of ImGui::SmallButton (which is only as tall as the text): a neutral chip.
 	bool ChipButton(const RedSquirrelTheme& theme, const char* label, float width = 0.0f);
