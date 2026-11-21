@@ -172,6 +172,25 @@ namespace redsquirrel
 	// classic look nothing, and false, so the caller writes its sentence as before:
 	//   if (!LoadingPlaceholder(theme)) TextDisabledWrapped("Reading the callers...");
 	bool LoadingPlaceholder(const RedSquirrelTheme& theme, int lines = 3);
+	// Rows of one height, drawn by drawRow(index). Up to 200 rows every row is drawn, exactly as a plain loop would.
+	// Above that only the rows in view are drawn (ImGuiListClipper): a list of thousands costs what a screenful costs.
+	// A row must not depend on a row drawn before it; read what it needs from its index.
+	template <typename DrawRow>
+	void ClippedRows(std::size_t count, DrawRow&& drawRow)
+	{
+		constexpr std::size_t kDrawAllUpTo = 200;
+		if (count <= kDrawAllUpTo)
+		{
+			for (std::size_t index = 0; index < count; ++index)
+				drawRow(index);
+			return;
+		}
+		ImGuiListClipper clipper;
+		clipper.Begin(static_cast<int>(count));
+		while (clipper.Step())
+			for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
+				drawRow(static_cast<std::size_t>(row));
+	}
 	// A soft shadow around min..max and nothing inside it, for a shape that is already drawn (a window, a popup): the
 	// shadow in four parts, each clipped to one side outside the rectangle. On the shape's own draw list it lies over
 	// what is behind and under what is in front.

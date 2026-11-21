@@ -878,9 +878,10 @@ namespace redsquirrel
 				const float copyWidth = ImGui::GetTextLineHeight() * 1.6f + spacing;   // the row-height Copy to agent sits at the right end
 				const float ageColumn = ImGui::CalcTextSize("00 mo ago").x;
 				const float authorColumn = (std::min)(theme.metrics.Scaled(110.0f), ImGui::GetContentRegionAvail().x * 0.22f);
-				std::string previousAuthor;
-				for (const GitLogEntry& entry : entries)
+				// More than 200 rows: only the rows in view are drawn (ClippedRows). Up to 200, every row as before.
+				const auto drawCommitRow = [&](std::size_t index)
 				{
+					const GitLogEntry& entry = entries[index];
 					ImGui::PushID(entry.hash.c_str());
 					IconLabel(theme, entry.merge ? icons::Merge : icons::Commit, Token::TextMuted, "");
 					ImGui::SameLine();
@@ -902,11 +903,12 @@ namespace redsquirrel
 					ImGui::SameLine(rowStart + subjectWidth + spacing);
 					ImGui::TextDisabled("%s", age.c_str());
 					ImGui::SameLine(rowStart + subjectWidth + spacing * 2.0f + ageColumn);
-					const bool sameAuthor = (entry.author == previousAuthor);
+					// The author only where it differs from the row above: read from that row, not carried along, so it is
+					// right for the first row in view too.
+					const bool sameAuthor = (index > 0 && entries[index - 1].author == entry.author);
 					ImGui::TextDisabled("%s", sameAuthor ? "" : FitToWidth(entry.author, authorColumn).c_str());
 					if (!sameAuthor && ImGui::IsItemHovered())
 						ImGui::SetTooltip("%s", entry.author.c_str());
-					previousAuthor = entry.author;
 					if (!entry.hash.empty())
 					{
 						ImGui::SameLine(rowStart + subjectWidth + spacing * 3.0f + ageColumn + authorColumn);
@@ -914,7 +916,8 @@ namespace redsquirrel
 						RowCopyToAgent(theme, "##rowAgent", request);
 					}
 					ImGui::PopID();
-				}
+				};
+				ClippedRows(entries.size(), drawCommitRow);
 				ImGui::Dummy(ImVec2(0.0f, 1.0f));   // an empty card still grows its parent
 			}
 			EndSectionCard();
@@ -991,8 +994,10 @@ namespace redsquirrel
 			ImGui::TableSetupColumn("Commit", ImGuiTableColumnFlags_WidthStretch, 1.0f);
 			ImGui::TableSetupColumn("Last change", ImGuiTableColumnFlags_WidthStretch, 1.4f);
 			ImGui::TableHeadersRow();
-			for (const GitBranchRow* rowPointer : rows)
+			// More than 200 rows: only the rows in view are drawn (ClippedRows). Up to 200, every row as before.
+			const auto drawBranchRow = [&](std::size_t index)
 			{
+				const GitBranchRow* rowPointer = rows[index];
 				const GitBranchRow& row = *rowPointer;
 				const bool focused = focus.kind != FocusKind::Repo && focus.branch == row.name;
 				ImGui::PushID(row.name.c_str());
@@ -1055,7 +1060,8 @@ namespace redsquirrel
 					}
 				}
 				ImGui::PopID();
-			}
+			};
+			ClippedRows(rows.size(), drawBranchRow);
 			ImGui::EndTable();
 			EndSectionCard();
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));

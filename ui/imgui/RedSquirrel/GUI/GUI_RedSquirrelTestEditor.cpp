@@ -1274,8 +1274,10 @@ namespace redsquirrel
 			for (const std::string& column : suite.columns)
 				ImGui::TableSetupColumn(column.c_str());
 			ImGui::TableHeadersRow();
-			for (std::size_t row = 0; row < suite.rows.size(); ++row)
+			// More than 200 rows: only the rows in view are drawn (ClippedRows). Up to 200, every row as before.
+			const auto drawSuiteRow = [&](std::size_t index)
 			{
+				const std::size_t row = index;
 				suite.rows[row].resize(suite.columns.size());
 				ImGui::TableNextRow();
 				ImGui::TableNextColumn();
@@ -1287,7 +1289,8 @@ namespace redsquirrel
 					InputString("##cell", suite.rows[row][column], "");
 					ImGui::PopID();
 				}
-			}
+			};
+			ClippedRows(suite.rows.size(), drawSuiteRow);
 			ImGui::EndTable();
 		}
 		if (ChipButton(theme, ICON_FA_PLUS "  Row"))
