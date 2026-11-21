@@ -37,9 +37,20 @@ namespace redsquirrel
 			return words;
 		}
 
-		const char* ExecFlag(const std::string& state)
+		// The state text as APACE prints it: a paused process is "State_Ready exec=active,paused".
+		std::string StateText(const ApaceSimulator::SimulatedProcess& process)
 		{
-			return (state == "State_Running") ? "R" : (state == "State_Paused" || state == "State_Error") ? "P" : "-";
+			const int errors = static_cast<int>(std::count_if(process.nodes.begin(), process.nodes.end(),
+				[](const ApaceSimulator::SimulatedNode& node) { return node.state == "State_Error"; }));
+			const std::string& state = process.state;
+			const std::string shown = (state == "State_Paused") ? "State_Ready" : state;
+			const char* exec = (state == "State_Running") ? "active,running" : (state == "State_Paused") ? "active,paused" : (state == "State_Error") ? "active" : "-";
+			return (shown + " exec=" + exec + " err=" + std::to_string(errors));
+		}
+
+		std::string DashIfEmpty(const std::string& text)
+		{
+			return (text.empty() ? std::string("-") : text);
 		}
 	}
 
@@ -66,13 +77,13 @@ namespace redsquirrel
 	std::string ApaceSimulator::RunRefusal() const
 	{
 		if (!switches.loggedIn)
-			return "err nobody is logged in";
-		if (!switches.licenceValid)
-			return "err the licence does not allow execution";
+			return "err refused no active session";
 		if (!switches.simulation)
-			return "err global simulation is off";
+			return "err refused global simulation is off";
 		if (switches.resourceOnHardware)
-			return "err 1 resource is on hardware";
+			return "err refused resource not simulated: axis/AxisZ";
+		if (!switches.licenceValid)
+			return "err refused licence invalid and demo expired";
 		return {};
 	}
 
@@ -144,29 +155,35 @@ namespace redsquirrel
 	std::string ApaceSimulator::AppState() const
 	{
 		std::string running;
+		std::string executing;
 		for (const SimulatedProcess& process : processes)
+		{
 			if (process.state == "State_Running")
 				running += (running.empty() ? "" : ",") + process.name;
+			if (process.state == "State_Running" || process.state == "State_Paused" || process.state == "State_Error")
+				executing += (executing.empty() ? "" : ",") + process.name;
+		}
+		// Like APACE: with global simulation off every resource without a flag of its own counts as on hardware.
+		const bool allOnHardware = !switches.simulation;
+		const int onHardware = allOnHardware ? 6 : (switches.resourceOnHardware ? 1 : 0);
+		const char* otherAxes = allOnHardware ? "hw" : "sim";
 		std::ostringstream text;
-		text << "ok\nlogin=" << (switches.loggedIn ? 1 : 0) << "\nuser=" << (switches.loggedIn ? "simulator" : "")
+		text << "ok\nlogin=" << (switches.loggedIn ? 1 : 0) << "\nuser=" << (switches.loggedIn ? "simulator" : "-")
 			<< "\nsim=" << (switches.simulation ? 1 : 0)
-			<< "\nresourcesSim=" << (switches.resourceOnHardware ? 5 : 6) << "\nresourcesHw=" << (switches.resourceOnHardware ? 1 : 0)
-			<< "\nhw=" << (switches.resourceOnHardware ? "AxisZ" : "") << "\naxes=3"
-			<< "\nlicence=" << (switches.licenceValid ? "valid" : "invalid")
-			<< "\nexecActive=" << (AnyRunning() ? 1 : 0) << "\nrunning=" << running;
+			<< "\nresourcesSim=" << (6 - onHardware) << "\nresourcesHw=" << onHardware
+			<< "\nhw=" << (allOnHardware ? "AxisX,AxisY,AxisZ,Valve1,Valve2,Camera" : switches.resourceOnHardware ? "AxisZ" : "-")
+			<< "\naxes=AxisX:" << otherAxes << ",AxisY:" << otherAxes << ",AxisZ:" << (onHardware > 0 ? "hw" : "sim")
+			<< "\nlicence=" << (switches.licenceValid ? "licensed" : "expired")
+			<< "\nexecActive=" << DashIfEmpty(executing) << "\nrunning=" << DashIfEmpty(running);
 		return text.str();
 	}
 
 	std::string ApaceSimulator::ProcessList() const
 	{
-		std::string text = "ok";
+		std::string text;   // like APACE: rows only, no "ok" line
 		for (const SimulatedProcess& process : processes)
-		{
-			const int errors = static_cast<int>(std::count_if(process.nodes.begin(), process.nodes.end(),
-				[](const SimulatedNode& node) { return node.state == "State_Error"; }));
-			text += "\n" + process.name + "\t" + process.state + " exec=" + ExecFlag(process.state) + " err=" + std::to_string(errors);
-		}
-		return text;
+			text += (text.empty() ? "" : "\n") + process.name + "\t" + StateText(process) + (process.name == "DemoRun" ? "\t<open>" : "");
+		return (text.empty() ? std::string("(none)") : text);
 	}
 
 	std::string ApaceSimulator::ProcessState(const SimulatedProcess& process, const std::string& filter) const
@@ -178,10 +195,10 @@ namespace redsquirrel
 			if (!filter.empty() && node.name.find(filter) == std::string::npos)
 				continue;
 			++shown;
-			rows += "\n" + process.name + "/" + node.name + "\t" + node.id + "\t" + node.name + "\t" + node.type + "\t" + node.state + "\t0\t"
-				+ (process.state == "State_Running" ? std::string() : node.error);   // error text only while nothing runs
+			rows += "\n" + process.name + "\t" + node.id + "\t" + node.name + "\t" + node.type + "\t" + node.state + "\t0\t"
+				+ DashIfEmpty(process.state == "State_Running" ? std::string() : node.error);   // error text only while nothing runs
 		}
-		return "ok " + process.name + "\t" + process.state + "\tautostart=0\tstandalone=1\tresettable=" + (process.state == "State_Running" ? "0" : "1")
+		return "ok " + process.name + "\t" + StateText(process) + "\tautostart=0\tstandalone=1\tresettable=" + (process.state == "State_Running" ? "0" : "1")
 			+ "\tnodes=" + std::to_string(shown) + rows;
 	}
 
@@ -224,19 +241,33 @@ namespace redsquirrel
 		}
 		if (verb == "sim.on")
 		{
+			if (!switches.loggedIn)
+				return "err refused no active session";
 			if (AnyRunning())
-				return "err a process is running";
+				return "err refused execution active";
+			if (switches.simulation)
+				return "ok already-on";
 			switches.simulation = true;
-			return "ok simulation on";
+			return "ok sim.on\nsimulation=on\nwas=off\nhomingInvalidated=AxisX,AxisY,AxisZ\nnote=homing is invalidated on those axes; home them again before moving\nresourceFlags=unchanged\nsaved=no";
 		}
 		if (verb == "process.resetall")
 		{
 			const std::string refusal = RunRefusal();
 			if (!refusal.empty())
 				return refusal;
+			int queued = 0;
+			int idle = 0;
+			int refused = 0;
+			std::string rows;
 			for (SimulatedProcess& process : processes)
-				Reset(process);
-			return "ok reset " + std::to_string(processes.size());
+			{
+				int& count = (process.state == "State_Running") ? refused : (process.state == "State_Idle") ? idle : queued;
+				++count;
+				rows += "\n" + process.name + "\t" + ((&count == &refused) ? "refused-running" : (&count == &idle) ? "idle" : "queued");
+				if (&count != &refused)
+					Reset(process);
+			}
+			return "ok queued=" + std::to_string(queued) + "\tidle=" + std::to_string(idle) + "\trefused=" + std::to_string(refused) + rows;
 		}
 
 		const bool isProcessVerb = verb == "process.state" || verb == "process.run" || verb == "process.start" || verb == "process.pause"
@@ -245,15 +276,15 @@ namespace redsquirrel
 			return "err unknown verb";
 		SimulatedProcess* process = Find(name);
 		if (process == nullptr)
-			return "err no process '" + name + "'";
+			return (verb == "process.state") ? "err no process \"" + name + "\"; have: DemoRun DemoFail" : "err refused no such process: " + name;
 		if (verb == "process.state")
 			return ProcessState(*process, (words.size() > 2) ? words[2] : std::string());
 		if (verb == "process.pause")
 		{
 			if (process->state != "State_Running")
-				return "err not running";
+				return "err refused not running";
 			process->state = "State_Paused";
-			return "ok paused";
+			return "ok paused " + process->name + ": " + StateText(*process);
 		}
 		if (verb == "process.start")
 		{
@@ -268,38 +299,39 @@ namespace redsquirrel
 		if (verb == "process.run")
 		{
 			if (process->state == "State_Running" || process->state == "State_Paused")
-				return "err already running";
+				return "err refused execution already active: " + process->name;
+			const std::string before = StateText(*process);   // like APACE: the text is read before the start ran
 			Start(*process);
-			return "ok accepted";
+			return "ok accepted " + process->name + "\t" + before;
 		}
 		if (verb == "process.continue")
 		{
 			if (process->state != "State_Paused")
-				return "err not paused";
+				return "err refused not paused";
 			process->state = "State_Running";
-			return "ok continued";
+			return "ok continued " + process->name + ": " + StateText(*process);
 		}
 		if (verb == "process.reset")
 		{
 			if (process->state == "State_Running")
-				return "err running";
+				return "err refused running";
 			Reset(*process);
-			return "ok reset";
+			return "ok reset " + process->name;
 		}
 		// process.step <name> [ready|error|<node>...] [nobreak]
 		if (process->current < 0)
-			return "err not started";
+			return "err refused not started: use process.run";
 		if (process->state != "State_Paused" && process->state != "State_Error")
-			return "err not paused";
+			return "err refused pause first";
 		const bool redoFailed = std::find(words.begin() + 2, words.end(), "error") != words.end();
 		if (process->state == "State_Error")
 		{
 			if (!redoFailed)
-				return "err the node failed; step with 'error' to run it again";
+				return "ok stepped=0\tprocess=" + process->name + "\tmode=ready\tnobreak=0";   // nothing is Ready: the failed node needs "error"
 			process->state = "State_Paused";
 		}
 		FinishCurrentNode(*process, process->current == process->failingNode, process->failText);
-		return "ok stepped";
+		return "ok stepped=1\tprocess=" + process->name + "\tmode=" + (redoFailed ? "error" : "ready") + "\tnobreak=0\nnote=asynchronous; read the result with process.state " + process->name;
 	}
 
 	void ApaceSimulator::SetSwitches(const Switches& newSwitches)

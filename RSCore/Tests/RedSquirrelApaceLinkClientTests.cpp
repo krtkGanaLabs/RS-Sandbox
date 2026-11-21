@@ -55,14 +55,24 @@ namespace
 TEST(RedSquirrelApaceReplies, AppStateToleratesMissingAndUnknownKeys)
 {
 	ApaceAppState state;
-	ASSERT_TRUE(ParseApaceAppState("ok\r\nsim=1\r\nfuture=7\r\nresourcesHw=2\r\nhw=AxisZ,Valve1\r\nrunning=A,B\r\nlicence=valid", state));
+	ASSERT_TRUE(ParseApaceAppState("ok\r\nsim=1\r\nfuture=7\r\nresourcesHw=2\r\nhw=AxisZ,Valve1\r\naxes=AxisX:sim,AxisZ:hw\r\nexecActive=A,B,C\r\nrunning=A,B\r\nlicence=demo", state));
 	EXPECT_TRUE(state.known);
 	EXPECT_TRUE(state.simulation);
 	EXPECT_FALSE(state.loggedIn);   // missing: the careful value
 	EXPECT_EQ(state.resourcesOnHardware, 2);
 	EXPECT_EQ(state.hardware, "AxisZ,Valve1");
 	EXPECT_EQ(state.running.size(), 2u);
-	EXPECT_TRUE(state.licenceValid);
+	EXPECT_TRUE(state.executionActive);
+	EXPECT_EQ(state.executing.size(), 3u);
+	EXPECT_EQ(state.axes, 2);
+	EXPECT_TRUE(state.licenceValid);   // demo counts
+	ASSERT_TRUE(ParseApaceAppState("ok\nlogin=1\nuser=-\nsim=1\nresourcesHw=0\nhw=-\naxes=-\nlicence=expired\nexecActive=-\nrunning=-", state));
+	EXPECT_TRUE(state.user.empty());
+	EXPECT_TRUE(state.hardware.empty());
+	EXPECT_EQ(state.axes, 0);
+	EXPECT_FALSE(state.licenceValid);
+	EXPECT_FALSE(state.executionActive);
+	EXPECT_TRUE(state.running.empty());
 	EXPECT_FALSE(ParseApaceAppState("err unknown verb", state));
 	EXPECT_FALSE(state.known);
 }
@@ -70,27 +80,35 @@ TEST(RedSquirrelApaceReplies, AppStateToleratesMissingAndUnknownKeys)
 TEST(RedSquirrelApaceReplies, TheProcessListSkipsLinesWithoutATabAndNone)
 {
 	std::vector<ApaceProcessRow> rows;
-	ASSERT_TRUE(ParseApaceProcessList("ok\n(none)", rows));
+	ASSERT_TRUE(ParseApaceProcessList("(none)", rows));
 	EXPECT_TRUE(rows.empty());
-	ASSERT_TRUE(ParseApaceProcessList("ok 2\nDemoRun\tState_Running exec=R err=0\topen\nsome note\nDemoFail\tState_Error exec=P err=1", rows));
+	EXPECT_FALSE(ParseApaceProcessList("err something", rows));
+	ASSERT_TRUE(ParseApaceProcessList("DemoRun\tState_Running exec=active,running err=0\t<open>\nsome note\nDemoFail\tState_Done exec=paused err=1", rows));
 	ASSERT_EQ(rows.size(), 2u);
 	EXPECT_EQ(rows[0].name, "DemoRun");
 	EXPECT_EQ(rows[0].state, "State_Running");
-	EXPECT_EQ(rows[0].flags, "R");
+	EXPECT_EQ(rows[0].flags, "active,running");
+	EXPECT_TRUE(rows[0].active);
 	EXPECT_TRUE(rows[0].open);
 	EXPECT_EQ(rows[1].errors, 1);
 	EXPECT_FALSE(rows[1].open);
-	EXPECT_EQ(ApaceStateLabel(rows[1].state), "Error");
+	EXPECT_FALSE(rows[1].active);   // "paused" stays behind after Done: only "active" counts
+	EXPECT_TRUE(rows[1].paused);
+	EXPECT_FALSE(ApaceProcessIsRunning(rows[1].state, rows[1].active));
+	EXPECT_EQ(ApaceStateLabel(rows[1].state), "Done");
 }
 
 TEST(RedSquirrelApaceReplies, TheProcessStateHasAHeaderAndNodeRows)
 {
 	ApaceProcessDetail detail;
-	ASSERT_TRUE(ParseApaceProcessState("ok P\tState_Error\tautostart=0\tstandalone=1\tresettable=1\tnodes=2\nP/A\t1\tA\tNodeStep\tState_Done\t0\t\nP/B\t2\tB\tNodeAxisMove\tState_Error\t1\tout of range\tmore", detail));
+	ASSERT_TRUE(ParseApaceProcessState("ok P\tState_Error exec=active err=1\tautostart=0\tstandalone=1\tresettable=1\tnodes=2\n-\t1\tA\tWait\tState_Done\t0\t-\nP\t2\tB\tMove Axis\tState_Error\t1\tout of range\tmore", detail));
 	EXPECT_EQ(detail.name, "P");
 	EXPECT_EQ(detail.state, "State_Error");
 	EXPECT_TRUE(detail.resettable);
 	ASSERT_EQ(detail.nodes.size(), 2u);
+	EXPECT_TRUE(detail.active);
+	EXPECT_TRUE(detail.nodes[0].path.empty());
+	EXPECT_TRUE(detail.nodes[0].error.empty());   // "-" is no text
 	EXPECT_EQ(detail.nodes[1].error, "out of range");
 	EXPECT_TRUE(detail.nodes[1].breakpoint);
 	EXPECT_FALSE(ParseApaceProcessState("err no process 'P'", detail));
@@ -106,9 +124,11 @@ TEST(RedSquirrelApaceReplies, AReplyIsOkRefusedUnsupportedOrNothing)
 	reply.text = "err unknown verb";
 	EXPECT_EQ(KindOfApaceReply(reply), ApaceReplyKind::Unsupported);
 	EXPECT_EQ(ApaceReplyReason(reply), "not supported by this APACE build");
-	reply.text = "err already running";
+	reply.text = "err refused pause first";
 	EXPECT_EQ(KindOfApaceReply(reply), ApaceReplyKind::Refused);
-	EXPECT_EQ(ApaceReplyReason(reply), "already running");
+	EXPECT_EQ(ApaceReplyReason(reply), "pause first");
+	reply.text = "err need: process.run <name>";
+	EXPECT_EQ(ApaceReplyReason(reply), "need: process.run <name>");
 }
 
 TEST(RedSquirrelApaceLinkClient, PollPublishesAppStateProcessesAndTheWatchedNodes)
@@ -144,7 +164,7 @@ TEST(RedSquirrelApaceLinkClient, ARunIsConfirmedByTheStateAndASecondOneIsRefused
 	EXPECT_EQ(first.outcome, ApaceCommandOutcome::Confirmed) << first.detail;
 	const ApaceCommandRecord second = link.client.Send("process.run DemoRun", IsRunning("DemoRun"));
 	EXPECT_EQ(second.outcome, ApaceCommandOutcome::Refused);
-	EXPECT_EQ(second.detail, "already running");
+	EXPECT_EQ(second.detail, "execution already active: DemoRun");
 	EXPECT_EQ(link.client.Snapshot()->log.size(), 2u);
 }
 
@@ -158,8 +178,6 @@ TEST(RedSquirrelApaceLinkClient, NothingIsSentWhileAResourceIsOnHardwareButStopp
 	EXPECT_EQ(run.outcome, ApaceCommandOutcome::Refused);
 	EXPECT_NE(run.detail.find("on hardware"), std::string::npos) << run.detail;
 	EXPECT_FALSE(link.WasSent("process.run DemoRun"));
-	EXPECT_EQ(link.client.Send("sim.on").outcome, ApaceCommandOutcome::Refused);
-	EXPECT_FALSE(link.WasSent("sim.on"));
 	link.client.Send("axes.cmd AxisZ Stop");
 	EXPECT_TRUE(link.WasSent("axes.cmd AxisZ Stop"));
 	link.client.Send("process.pause DemoRun");

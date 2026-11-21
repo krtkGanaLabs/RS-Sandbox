@@ -107,23 +107,30 @@ namespace redsquirrel
 		const ApaceProcessRow* row = RowOf(*snapshot, report.process);
 		const std::string stateProblem = !app.known ? "reading the state is " + std::string(kApaceUnsupportedText) + ", so simulation cannot be confirmed"
 			: !app.loggedIn ? "nobody is logged in to APACE"
-			: !app.licenceValid ? "APACE's licence does not allow running"
-			: (app.resourcesOnHardware > 0) ? std::to_string(app.resourcesOnHardware) + " resource(s) on hardware" + (app.hardware.empty() ? "" : " (" + app.hardware + ")")
-			: (row != nullptr && ApaceStateIsRunning(row->state)) ? report.process + " is already running"
+			: !app.licenceValid ? "APACE's licence does not allow running" + (app.licence.empty() ? std::string() : " (" + app.licence + ")")
+			: (row != nullptr && ApaceProcessIsRunning(row->state, row->active)) ? report.process + " is already running"
 			: std::string();
-		if (!Finish(report, Checked, stateProblem, "logged in, licence valid, nothing on hardware", hooks))
+		if (!Finish(report, Checked, stateProblem, "logged in, licence " + app.licence, hooks))
 			return report;
 
+		// With global simulation off APACE counts every resource as on hardware; what is still on hardware once it is
+		// on is what stops the run.
+		const auto hardwareProblem = [](const ApaceAppState& state)
+		{
+			return (state.resourcesOnHardware > 0) ? std::to_string(state.resourcesOnHardware) + " resource(s) on hardware"
+				+ (state.hardware.empty() ? "" : " (" + state.hardware + ")") : std::string();
+		};
 		if (app.simulation)
 		{
-			Finish(report, Simulation, "", "already on", hooks);
+			if (!Finish(report, Simulation, hardwareProblem(app), "already on", hooks))
+				return report;
 		}
 		else
 		{
 			const ApaceCommandRecord simulationOn = client.Send("sim.on", [](const ApaceLinkSnapshot& after) { return after.app.simulation; });
 			const std::string problem = (simulationOn.outcome == ApaceCommandOutcome::Confirmed) ? std::string()
 				: "simulation could not be switched on (" + std::string(ApaceCommandOutcomeName(simulationOn.outcome)) + ": " + simulationOn.detail + ")";
-			if (!Finish(report, Simulation, problem, "switched on", hooks))
+			if (!Finish(report, Simulation, problem.empty() ? hardwareProblem(client.Snapshot()->app) : problem, "switched on; homing is invalidated", hooks))
 				return report;
 		}
 
@@ -131,7 +138,7 @@ namespace redsquirrel
 		const ApaceCommandRecord run = client.Send("process.run " + name, [&name](const ApaceLinkSnapshot& after)
 		{
 			const ApaceProcessRow* started = RowOf(after, name);
-			return (started != nullptr && (ApaceStateIsRunning(started->state) || ApaceStateIsOver(started->state)));
+			return (started != nullptr && (started->active || ApaceStateIsOver(started->state)));   // "accepted" only means queued
 		});
 		const std::string problem = (run.outcome == ApaceCommandOutcome::Confirmed) ? std::string()
 			: (run.outcome == ApaceCommandOutcome::Refused) ? "APACE refused: " + run.detail

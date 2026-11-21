@@ -53,12 +53,13 @@ namespace redsquirrel
 			return "the link does not send this command";
 		if (!app.known)
 			return "APACE's state is not known, so simulation cannot be confirmed";
-		if (app.resourcesOnHardware > 0)
-			return std::to_string(app.resourcesOnHardware) + " resource(s) on hardware" + (app.hardware.empty() ? "" : " (" + app.hardware + ")");
+		// With global simulation off APACE counts every resource as on hardware, so sim.on is judged first.
 		if (line == "sim.on")
 			return (app.executionActive ? "a process is running" : "");
 		if (!app.simulation)
 			return "global simulation is off";
+		if (app.resourcesOnHardware > 0)
+			return std::to_string(app.resourcesOnHardware) + " resource(s) on hardware" + (app.hardware.empty() ? "" : " (" + app.hardware + ")");
 		return {};
 	}
 

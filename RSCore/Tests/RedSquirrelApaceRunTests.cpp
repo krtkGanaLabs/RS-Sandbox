@@ -86,25 +86,33 @@ TEST(RedSquirrelApaceRun, SimulationIsSwitchedOnWhenItIsOff)
 	const ApaceRunReport report = RunApaceProcess(link.client, "DemoRun");
 	EXPECT_TRUE(report.started) << report.failure;
 	EXPECT_TRUE(link.WasSent("sim.on"));
-	EXPECT_EQ(report.steps[3].detail, "switched on");
+	EXPECT_EQ(report.steps[3].detail, "switched on; homing is invalidated");
+
+	RunFixture stuck;   // simulation goes on, but one resource stays on hardware: nothing starts
+	stuck.Set([](ApaceSimulator::Switches& switches) { switches.simulation = false; switches.resourceOnHardware = true; });
+	const ApaceRunReport refused = RunApaceProcess(stuck.client, "DemoRun");
+	EXPECT_FALSE(refused.started);
+	EXPECT_EQ(FailedStep(refused), 3u) << refused.failure;
+	EXPECT_FALSE(stuck.WasSent("process.run DemoRun"));
 }
 
 TEST(RedSquirrelApaceRun, NothingStartsWithAResourceOnHardwareNoLoginNoLicenceOrAnOlderApace)
 {
-	const std::vector<std::function<void(ApaceSimulator::Switches&)>> blockers = {
-		[](ApaceSimulator::Switches& switches) { switches.resourceOnHardware = true; },
-		[](ApaceSimulator::Switches& switches) { switches.loggedIn = false; },
-		[](ApaceSimulator::Switches& switches) { switches.licenceValid = false; },
-		[](ApaceSimulator::Switches& switches) { switches.newVerbs = false; },
+	// The step each one stops at: the state check (2), or the simulation step (3) for what stays on hardware.
+	const std::vector<std::pair<std::function<void(ApaceSimulator::Switches&)>, std::size_t>> blockers = {
+		{ [](ApaceSimulator::Switches& switches) { switches.resourceOnHardware = true; }, 3 },
+		{ [](ApaceSimulator::Switches& switches) { switches.loggedIn = false; }, 2 },
+		{ [](ApaceSimulator::Switches& switches) { switches.licenceValid = false; }, 2 },
+		{ [](ApaceSimulator::Switches& switches) { switches.newVerbs = false; }, 2 },
 	};
-	for (const auto& blocker : blockers)
+	for (const auto& [blocker, stopsAt] : blockers)
 	{
 		RunFixture link;
 		link.Set(blocker);
 		const ApaceRunReport report = RunApaceProcess(link.client, "DemoRun");
 		EXPECT_FALSE(report.started);
-		EXPECT_EQ(FailedStep(report), 2u) << report.failure;
-		EXPECT_EQ(report.steps[3].state, ApaceRunStep::State::Pending);   // never past a failed step
+		EXPECT_EQ(FailedStep(report), stopsAt) << report.failure;
+		EXPECT_EQ(report.steps[4].state, ApaceRunStep::State::Pending);   // never past a failed step
 		EXPECT_FALSE(link.WasSent("process.run DemoRun"));
 		EXPECT_FALSE(link.WasSent("sim.on"));
 	}

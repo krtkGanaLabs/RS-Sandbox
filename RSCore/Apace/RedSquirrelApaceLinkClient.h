@@ -49,8 +49,8 @@ namespace redsquirrel
 	const VerbTable& ApaceLinkVerbTable();
 
 	// Why a line may not be sent in this state, empty when it may. Reads always; "stop" always; "simulation" and
-	// "config" only when APACE reports global simulation on and no resource on hardware ("sim.on" itself excepted,
-	// when nothing runs). The link never switches simulation off.
+	// "config" only when APACE reports global simulation on and no resource on hardware. "sim.on" itself needs only
+	// that nothing runs: with simulation off APACE counts every resource as on hardware. The link never switches simulation off.
 	std::string ApaceLinkRefusal(const std::string& line, const ApaceAppState& app);
 
 	// The state client. Every call that talks to APACE blocks and takes the client's one connection in turn, so

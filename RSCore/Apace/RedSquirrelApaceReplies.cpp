@@ -36,7 +36,33 @@ namespace redsquirrel
 
 		bool Truthy(std::string_view text)
 		{
-			return (text == "1" || text == "true" || text == "yes" || text == "on" || text == "valid");
+			return (text == "1" || text == "true" || text == "yes" || text == "on");
+		}
+
+		// A value that is "-" stands for nothing.
+		std::string_view OrEmpty(std::string_view value)
+		{
+			return (value == "-") ? std::string_view() : value;
+		}
+
+		// The names of a comma list; "-", "0" and an empty value are no names.
+		std::vector<std::string> Names(std::string_view value)
+		{
+			std::vector<std::string> names;
+			if (value == "0")
+				return names;
+			for (const std::string_view name : Split(OrEmpty(value), ','))
+				if (!name.empty())
+					names.emplace_back(name);
+			return names;
+		}
+
+		bool HasFlag(std::string_view flags, std::string_view flag)
+		{
+			for (const std::string_view one : Split(flags, ','))
+				if (one == flag)
+					return true;
+			return false;
 		}
 
 		// The value of "key=" inside a text of words, "" when the key is missing.
@@ -53,7 +79,7 @@ namespace redsquirrel
 	{
 		if (!reply.arrived)
 			return ApaceReplyKind::Nothing;
-		if (StartsWith(reply.text, "err unknown verb"))
+		if (StartsWith(reply.text, "err unknown"))
 			return ApaceReplyKind::Unsupported;
 		if (StartsWith(reply.text, "err"))
 			return ApaceReplyKind::Refused;
@@ -66,7 +92,12 @@ namespace redsquirrel
 		{
 		case ApaceReplyKind::Nothing: return reply.error.empty() ? "no reply" : reply.error;
 		case ApaceReplyKind::Unsupported: return std::string(kApaceUnsupportedText);
-		case ApaceReplyKind::Refused: return (reply.text.size() > 4) ? reply.text.substr(4) : "refused";
+		case ApaceReplyKind::Refused:
+		{
+			const std::string firstLine = reply.text.substr(0, reply.text.find('\n'));
+			const std::size_t skip = StartsWith(firstLine, "err refused ") ? 12 : 4;
+			return (firstLine.size() > skip) ? firstLine.substr(skip) : "refused";
+		}
 		case ApaceReplyKind::Ok: break;
 		}
 		return {};
@@ -86,20 +117,23 @@ namespace redsquirrel
 			const std::string_view key = line.substr(0, equals);
 			const std::string_view value = line.substr(equals + 1);
 			if (key == "login") state.loggedIn = Truthy(value);
-			else if (key == "user") state.user = std::string(value);
+			else if (key == "user") state.user = std::string(OrEmpty(value));
 			else if (key == "sim") state.simulation = Truthy(value);
 			else if (key == "resourcesSim") state.resourcesSimulated = Number(value);
 			else if (key == "resourcesHw") state.resourcesOnHardware = Number(value);
-			else if (key == "hw") state.hardware = std::string(value);
-			else if (key == "axes") state.axes = Number(value);
-			else if (key == "licence" || key == "license") state.licenceValid = Truthy(value);
-			else if (key == "execActive") state.executionActive = Truthy(value);
-			else if (key == "running")
+			else if (key == "hw") state.hardware = std::string(OrEmpty(value));
+			else if (key == "axes") state.axes = static_cast<int>(Names(value).size());
+			else if (key == "licence" || key == "license")
 			{
-				for (const std::string_view name : Split(value, ','))
-					if (!name.empty())
-						state.running.emplace_back(name);
+				state.licence = std::string(value);
+				state.licenceValid = (value == "licensed" || value == "demo");
 			}
+			else if (key == "execActive")
+			{
+				state.executing = Names(value);
+				state.executionActive = (!state.executing.empty() || Truthy(value));
+			}
+			else if (key == "running") state.running = Names(value);
 		}
 		state.known = true;
 		return true;
@@ -108,8 +142,8 @@ namespace redsquirrel
 	bool ParseApaceProcessList(std::string_view text, std::vector<ApaceProcessRow>& rows)
 	{
 		rows.clear();
-		if (!StartsWith(text, "ok"))
-			return false;
+		if (StartsWith(text, "err"))
+			return false;   // the list itself has no "ok" line: rows, or "(none)"
 		for (std::string_view line : Split(text, '\n'))
 		{
 			line = WithoutCarriageReturn(line);
@@ -120,6 +154,8 @@ namespace redsquirrel
 			row.name = std::string(columns[0]);
 			row.state = std::string(columns[1].substr(0, columns[1].find(' ')));
 			row.flags = std::string(ValueOf(columns[1], "exec"));
+			row.active = HasFlag(row.flags, "active");
+			row.paused = HasFlag(row.flags, "paused");
 			row.errors = Number(ValueOf(columns[1], "err"));
 			row.open = (columns.size() > 2 && !columns[2].empty());
 			rows.push_back(std::move(row));
@@ -136,7 +172,10 @@ namespace redsquirrel
 		const std::vector<std::string_view> header = Split(WithoutCarriageReturn(lines.front()).substr(3), '\t');
 		detail.name = std::string(header[0]);
 		if (header.size() > 1)
-			detail.state = std::string(header[1]);
+		{
+			detail.state = std::string(header[1].substr(0, header[1].find(' ')));
+			detail.active = HasFlag(ValueOf(header[1], "exec"), "active");
+		}
 		for (std::size_t index = 2; index < header.size(); ++index)
 			if (StartsWith(header[index], "resettable="))
 				detail.resettable = Truthy(header[index].substr(11));
@@ -146,14 +185,14 @@ namespace redsquirrel
 			if (columns.size() < 5)
 				continue;
 			ApaceNodeRow node;
-			node.path = std::string(columns[0]);
+			node.path = std::string(OrEmpty(columns[0]));
 			node.id = std::string(columns[1]);
 			node.name = std::string(columns[2]);
 			node.type = std::string(columns[3]);
 			node.state = std::string(columns[4]);
-			node.breakpoint = (columns.size() > 5 && Truthy(columns[5]));
+			node.breakpoint = (columns.size() > 5 && Number(columns[5]) != 0);   // 1 stops the execution, 2 is on a child
 			if (columns.size() > 6)
-				node.error = std::string(columns[6]);
+				node.error = std::string(OrEmpty(columns[6]));
 			detail.nodes.push_back(std::move(node));
 		}
 		detail.known = true;
@@ -165,9 +204,9 @@ namespace redsquirrel
 		return std::string(StartsWith(state, "State_") ? state.substr(6) : state);
 	}
 
-	bool ApaceStateIsRunning(std::string_view state)
+	bool ApaceProcessIsRunning(std::string_view state, bool active)
 	{
-		return (state == "State_Running" || state == "State_Paused");
+		return (active && !ApaceStateIsOver(state));
 	}
 
 	bool ApaceStateIsOver(std::string_view state)
