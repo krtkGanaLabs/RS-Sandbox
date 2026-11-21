@@ -80,6 +80,95 @@ TEST(ApaceRunner, RefusesAnythingThatIsNotAnExistingExeFile)
 }
 
 #ifdef REDSQUIRREL_FAKE_APACE
+TEST(ApaceRunner, TheWorkspaceFolderMustBeAnExistingFullPath)
+{
+	const fs::path folder = FreshFolder("redsquirrel_apace_workspace");
+	EXPECT_TRUE(ApaceRunner::CheckWorkspace("").empty());
+	EXPECT_TRUE(ApaceRunner::CheckWorkspace(ToUtf8(folder)).empty());
+	EXPECT_FALSE(ApaceRunner::CheckWorkspace("Application").empty());
+	EXPECT_FALSE(ApaceRunner::CheckWorkspace(ToUtf8(folder / "missing")).empty());
+	EXPECT_FALSE(ApaceRunner::CheckWorkspace(ToUtf8(folder) + "\n").empty());
+	ApaceRunner runner;
+	std::string error;
+	ApaceRunner::RunOptions options;
+	options.workspace = ToUtf8(folder / "missing");
+	EXPECT_FALSE(runner.Run(ToUtf8(folder / "any.exe"), options, error));
+	EXPECT_FALSE(error.empty());
+}
+
+TEST(ApaceRunner, FindsTheProgramFromSettingsThenApaceDirThenBesideRedSquirrel)
+{
+	const fs::path root = FreshFolder("redsquirrel_apace_find");
+	const fs::path ownFolder = root / "RedSquirrel";
+	const auto makeExe = [](const fs::path& file)
+	{
+		fs::create_directories(file.parent_path());
+		std::ofstream(file) << "x";
+	};
+	EXPECT_TRUE(ApaceRunner::FindProgram("", "", ownFolder).program.empty());
+
+	makeExe(root / "APACE" / "_Debug" / "APACE.exe");
+	ApaceRunner::ProgramChoice choice = ApaceRunner::FindProgram("", "", ownFolder);
+	EXPECT_EQ(choice.from, "beside RedSquirrel");
+	EXPECT_EQ(fs::path(FromUtf8(choice.program)).parent_path().filename().string(), "_Debug");
+
+	makeExe(root / "APACE" / "_Release" / "APACE.exe");
+	choice = ApaceRunner::FindProgram("", "", ownFolder);
+	EXPECT_EQ(fs::path(FromUtf8(choice.program)).parent_path().filename().string(), "_Release") << "Release before Debug";
+
+	makeExe(root / "elsewhere" / "APACE" / "_Debug" / "APACE.exe");
+	choice = ApaceRunner::FindProgram("", ToUtf8(root / "elsewhere"), ownFolder);
+	EXPECT_EQ(choice.from, "APACE_DIR");
+
+	choice = ApaceRunner::FindProgram("C:\\set\\by\\hand.exe", ToUtf8(root / "elsewhere"), ownFolder);
+	EXPECT_EQ(choice.from, "Settings");
+	EXPECT_EQ(choice.program, "C:\\set\\by\\hand.exe");
+
+	fs::create_directories(root / "APACE" / "Application");
+	EXPECT_EQ(fs::path(FromUtf8(ApaceRunner::DefaultWorkspace(ToUtf8(root / "APACE" / "_Release" / "APACE.exe")))).filename().string(), "Application");
+	EXPECT_EQ(fs::path(FromUtf8(ApaceRunner::DefaultWorkspace(ToUtf8(root / "elsewhere" / "APACE" / "_Debug" / "APACE.exe")))).filename().string(), "_Debug");
+}
+
+#ifdef REDSQUIRREL_APACE_SIMULATOR
+TEST(ApaceRunner, RunsTheProgramInItsWorkspaceAndAsksForRemoteControlOnlyWhenTold)
+{
+	const fs::path folder = FreshFolder("redsquirrel_apace_options");
+	const fs::path program = folder / "bin" / "simulator.exe";
+	fs::create_directories(folder / "bin");
+	fs::create_directories(folder / "workspace_here");
+	fs::copy_file(REDSQUIRREL_APACE_SIMULATOR, program);
+	SetEnvironment("APACE_SIMULATOR_HEADLESS", "1");
+	SetEnvironment("APACE_REMOTE_CONTROL_PORT", "0");   // any free port
+	SetEnvironment("APACE_REMOTE_CONTROL", "");
+	{
+		ApaceRunner runner;
+		std::string error;
+		ApaceRunner::RunOptions options;
+		options.workspace = ToUtf8(folder / "workspace_here");
+		options.remoteControl = true;
+		ASSERT_TRUE(runner.Run(ToUtf8(program), options, error)) << error;
+		EXPECT_TRUE(WaitForLine(runner, "workspace workspace_here", std::chrono::seconds(15)));
+		EXPECT_TRUE(WaitForLine(runner, "remote-control 1", std::chrono::seconds(5)));
+		EXPECT_EQ(runner.State().workspace, ToUtf8(folder / "workspace_here"));
+		runner.Stop();
+		EXPECT_TRUE(runner.WaitUntilDone(std::chrono::seconds(10)));
+	}
+	{
+		ApaceRunner runner;
+		std::string error;
+		ASSERT_TRUE(runner.Run(ToUtf8(program), error)) << error;
+		EXPECT_TRUE(WaitForLine(runner, "workspace bin", std::chrono::seconds(15))) << "its own folder when there is no Application beside it";
+		EXPECT_TRUE(WaitForLine(runner, "remote-control", std::chrono::seconds(5)));
+		for (const std::string& line : runner.State().tail)
+			EXPECT_EQ(line.find("remote-control 1"), std::string::npos) << "not asked for, so not set";
+		runner.Stop();
+		EXPECT_TRUE(runner.WaitUntilDone(std::chrono::seconds(10)));
+	}
+	SetEnvironment("APACE_SIMULATOR_HEADLESS", "");
+	SetEnvironment("APACE_REMOTE_CONTROL_PORT", "");
+}
+#endif
+
 TEST(ApaceRunner, StartsTheStandInShowsItsOutputAndStopEndsIt)
 {
 	const fs::path folder = FreshFolder("redsquirrel_apace_run");

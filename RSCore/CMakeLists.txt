@@ -432,6 +432,7 @@ if(WIN32)
 endif()
 if(REDSQUIRREL_WITH_APACE_LINK)
     target_compile_definitions(RedSquirrelApaceLink PUBLIC REDSQUIRREL_WITH_APACE_LINK=1)
+    target_compile_definitions(RSCore PUBLIC REDSQUIRREL_WITH_APACE_LINK=1)   # the runner then asks APACE for remote control
     message(STATUS "RSCore: APACE link ON (not for the IT package)")
 endif()
 

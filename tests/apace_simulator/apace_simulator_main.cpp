@@ -1,11 +1,13 @@
 // apace_simulator: a stand-in for APACE's remote control, "SIMULATOR, not APACE". For tests and demos of the APACE link.
 //   apace_simulator [--headless] [--port <n>] [--node-ms <n>]
-// It prints "listening <port>" once it answers. --headless runs without a window until it gets "quit".
+// It prints "listening <port>" once it answers, then the folder it runs in and whether remote control was asked for.
+// --headless (or APACE_SIMULATOR_HEADLESS=1, for a launcher that passes no arguments) runs without a window until "quit".
 
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <thread>
 
@@ -106,8 +108,16 @@ namespace
 
 int main(int argumentCount, char** arguments)
 {
-	bool headless = false;
-	int port = redsquirrel::ApacePortFromEnvironment();
+	const auto variable = [](const char* name)
+	{
+#ifdef _MSC_VER
+#pragma warning(suppress : 4996)   // getenv: read at start only
+#endif
+		const char* value = std::getenv(name);
+		return std::string(value != nullptr ? value : "");
+	};
+	bool headless = (variable("APACE_SIMULATOR_HEADLESS") == "1");
+	int port = (variable("APACE_REMOTE_CONTROL_PORT") == "0") ? 0 : redsquirrel::ApacePortFromEnvironment();   // 0: any free port
 	int nodeMilliseconds = 4000;
 	for (int index = 1; index < argumentCount; ++index)
 	{
@@ -138,7 +148,9 @@ int main(int argumentCount, char** arguments)
 		std::fprintf(stderr, "apace_simulator: %s\n", error.c_str());
 		return 1;
 	}
-	std::printf("listening %d\n", server.Port());
+	std::error_code folderError;
+	std::printf("listening %d\nworkspace %s\nremote-control %s\n", server.Port(), std::filesystem::current_path(folderError).filename().string().c_str(),
+		variable("APACE_REMOTE_CONTROL").c_str());
 	std::fflush(stdout);
 
 	if (headless)

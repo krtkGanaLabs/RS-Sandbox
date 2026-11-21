@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <filesystem>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -29,6 +30,7 @@ namespace redsquirrel
 			Phase phase = Phase::Idle;
 			int exitCode = -1;                 // of a program that ended by itself (Exited)
 			std::string program;
+			std::string workspace;             // the folder it runs in
 			std::string message;               // why it did not start, or a line about how it ended
 			std::vector<std::string> tail;     // the last lines of output, oldest first
 			unsigned long long revision = 0;   // grows with every change, so a view knows when to redraw
@@ -45,9 +47,33 @@ namespace redsquirrel
 		// Empty when the path may be run, otherwise the reason. Reads the disk.
 		static std::string Check(const std::string& program);
 
+		// How a run differs from "as it is, in its own folder". Neither field takes typed text into the command line.
+		struct RunOptions
+		{
+			std::string workspace;        // Settings > APACE workspace folder: the working directory; empty = DefaultWorkspace
+			bool remoteControl = false;   // sets APACE_REMOTE_CONTROL=1 for the program; the app passes LinkBuiltIn()
+		};
+		// True in a build with the APACE link (REDSQUIRREL_WITH_APACE_LINK); only then does the app ask for remote control.
+		static bool LinkBuiltIn();
+		// Empty when the folder may be the working directory (empty, or an absolute path to an existing folder).
+		static std::string CheckWorkspace(const std::string& workspace);
+		// Where the program runs when no workspace is set: <program's folder>/../Application when that exists (APACE's
+		// default workspace beside _Release and _Debug), else the program's own folder.
+		static std::string DefaultWorkspace(const std::string& program);
+		// Which program Run APACE starts: the Settings path, else under APACE_DIR, else beside RedSquirrel
+		// (..\APACE\_Release\APACE.exe, then ..\APACE\_Debug\APACE.exe from RedSquirrel's own folder). from says which
+		// rule chose it ("Settings", "APACE_DIR", "beside RedSquirrel"); program is empty when none exists. Reads the disk.
+		struct ProgramChoice
+		{
+			std::string program;
+			std::string from;
+		};
+		static ProgramChoice FindProgram(const std::string& settingsPath, const std::string& apaceDir, const std::filesystem::path& ownFolder);
+
 		// Checks the path and starts the program on the runner's own thread; false (with the reason in error) when the
 		// path is refused or a run is already going. The program may still fail to start: then the phase becomes Failed.
 		bool Run(const std::string& program, std::string& error);
+		bool Run(const std::string& program, const RunOptions& options, std::string& error);
 
 		// Ends the program (it gets a moment to end by itself, then it is terminated). Returns at once.
 		void Stop();
@@ -60,7 +86,7 @@ namespace redsquirrel
 		bool WaitUntilDone(std::chrono::milliseconds timeout) const;
 
 	private:
-		void Supervise(std::string program);
+		void Supervise(std::string program, RunOptions options);
 		void Append(const std::string& line);
 		void Finish(Phase phase, int exitCode, const std::string& message);
 

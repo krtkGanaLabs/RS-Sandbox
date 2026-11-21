@@ -49,8 +49,75 @@ namespace redsquirrel
 		return {};
 	}
 
+	bool ApaceRunner::LinkBuiltIn()
+	{
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		return true;
+#else
+		return false;
+#endif
+	}
+
+	std::string ApaceRunner::CheckWorkspace(const std::string& workspace)
+	{
+		if (workspace.empty())
+			return {};
+		if (std::any_of(workspace.begin(), workspace.end(), [](unsigned char letter) { return (letter < 0x20 || letter == 0x7f); }))
+			return "The APACE workspace folder has a control character in it.";
+		const fs::path folder = FromUtf8(workspace);
+		if (!folder.is_absolute())
+			return "The APACE workspace folder needs its full path.";
+		std::error_code error;
+		if (!fs::is_directory(folder, error))
+			return ("There is no folder at " + workspace);
+		return {};
+	}
+
+	std::string ApaceRunner::DefaultWorkspace(const std::string& program)
+	{
+		const fs::path ownFolder = FromUtf8(program).parent_path();
+		const fs::path application = ownFolder.parent_path() / "Application";
+		std::error_code error;
+		return ToUtf8(fs::is_directory(application, error) ? application : ownFolder);
+	}
+
+	ApaceRunner::ProgramChoice ApaceRunner::FindProgram(const std::string& settingsPath, const std::string& apaceDir, const fs::path& ownFolder)
+	{
+		if (!settingsPath.empty())
+			return { settingsPath, "Settings" };   // what the person set is used as it is; Check says what is wrong with it
+		std::vector<std::pair<fs::path, std::string>> candidates;
+		if (!apaceDir.empty())
+		{
+			const fs::path base = FromUtf8(apaceDir);
+			for (const fs::path& root : { base, base / "APACE" })
+				for (const char* build : { "_Release", "_Debug" })
+					candidates.emplace_back(root / build / "APACE.exe", "APACE_DIR");
+		}
+		if (!ownFolder.empty())
+			for (const char* build : { "_Release", "_Debug" })
+				candidates.emplace_back(ownFolder.parent_path() / "APACE" / build / "APACE.exe", "beside RedSquirrel");
+		for (const auto& [candidate, from] : candidates)
+		{
+			std::error_code error;
+			if (fs::is_regular_file(candidate, error))
+				return { ToUtf8(fs::weakly_canonical(candidate, error)), from };
+		}
+		return {};
+	}
+
 	bool ApaceRunner::Run(const std::string& program, std::string& error)
 	{
+		return Run(program, RunOptions(), error);
+	}
+
+	bool ApaceRunner::Run(const std::string& program, const RunOptions& options, std::string& error)
+	{
+		error = CheckWorkspace(options.workspace);
+		if (!error.empty())
+		{
+			RecordApace(program, "refused: " + error, ActionClock());
+			return false;
+		}
 		AssertNotUiThread("process");
 		error = Check(program);
 		if (!error.empty())
@@ -82,10 +149,13 @@ namespace redsquirrel
 		snapshot = Snapshot{};
 		snapshot.phase = Phase::Starting;
 		snapshot.program = program;
+		snapshot.workspace = options.workspace.empty() ? DefaultWorkspace(program) : options.workspace;
 		snapshot.revision = 1;
 		runStarted = ActionClock();
 		RecordApace(program, "start", runStarted);
-		supervisor = std::thread([this, program] { Supervise(program); });
+		RunOptions resolved = options;
+		resolved.workspace = snapshot.workspace;
+		supervisor = std::thread([this, program, resolved] { Supervise(program, resolved); });
 		return true;
 	}
 
@@ -163,13 +233,17 @@ namespace redsquirrel
 		RecordApace(snapshot.program, ended, runStarted);
 	}
 
-	void ApaceRunner::Supervise(std::string program)
+	void ApaceRunner::Supervise(std::string program, RunOptions options)
 	{
 		SetThreadRoleName("apace runner");
 		ChildProcess child;
 		std::string error;
-		// Started as it is: no arguments, no shell, in its own folder; stderr comes with stdout.
-		if (!child.Start(program, {}, FromUtf8(program).parent_path(), error, true))
+		// Started as it is: no arguments, no shell, in its workspace folder; stderr comes with stdout. The one variable the
+		// runner may add is fixed text, never something a person typed.
+		ProcessEnvironment environment;
+		if (options.remoteControl)
+			environment.emplace_back("APACE_REMOTE_CONTROL", "1");
+		if (!child.Start(program, {}, FromUtf8(options.workspace), error, true, environment))
 		{
 			Finish(Phase::Failed, -1, error);
 			return;

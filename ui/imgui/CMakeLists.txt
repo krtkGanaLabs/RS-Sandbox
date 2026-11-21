@@ -333,6 +333,10 @@ target_link_libraries(apace_simulator PRIVATE ApaceSimulatorCore RedSquirrelUI g
 if(WIN32)
     target_link_libraries(apace_simulator PRIVATE dwmapi)
 endif()
+if(TARGET RSCoreTests)
+    add_dependencies(RSCoreTests apace_simulator)   # the runner's tests start it in a workspace folder
+    target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_APACE_SIMULATOR="$<TARGET_FILE:apace_simulator>")
+endif()
 
 if(MSVC)
     # /utf-8 matters: this source contains no non-ASCII text, but MSVC's default
