@@ -66,6 +66,8 @@ do "tests.integration.run"
 expect text "Wait: SuitePassA reached Done"
 expect text "Wait: SuitePassB reached Done"
 expect text "Wait: SuitePassC reached Done"
+# The run is over (its last reset too) before the next one starts.
+expect text "3 pass"
 screenshot "06-suite-green"
 
 # A suite whose second process fails: its node and the error text are in the result, and the third test still runs.
@@ -73,4 +75,5 @@ do "test.apace_link_suite" suite="Link: second fails"
 do "tests.integration.run"
 expect text "node WaitVacuum (NodeWait) is in Error: vacuum was not reached within 500 ms"
 expect text "Wait: SuitePassC reached Done"
+expect text "2 pass"
 screenshot "07-suite-second-fails"
