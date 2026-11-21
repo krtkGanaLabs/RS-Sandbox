@@ -4,12 +4,14 @@
 #   story/1114-mine is checked out with 2 own commits; bugfix/1174-empty has none; story/1031-old has 1;
 #   30 filler branches. The repository is <folder>/focus-demo.
 set -e
-# The demo repository replaces this fixture once it is there (same folder name, focus-demo): one repository for almost every click script.
-if [ -f "$(dirname "$0")/demo_repo.sh" ]; then
+# For a click run (the queue: target folder "<id>-<script>/fx" or RS_UI_SCRIPT set; the Nightly check: "fixtures/<script>") the demo repository replaces this fixture, under the same
+# folder name focus-demo: one repository for almost every click script. The unit tests (review eval, review jobs) keep the small one below.
+if [ -f "$(dirname "$0")/demo_repo.sh" ] && { [ -n "$RS_UI_SCRIPT" ] || [ "$(basename "$1")" = fx ] || [ "$(basename "$(dirname "$1")")" = fixtures ]; }; then
   bash "$(dirname "$0")/demo_repo.sh" "$@"
   # A script that works on another branch than feature/replay-demo says so in its header ("# fixture: branch <name>"). The queue
   # names the script in RS_UI_SCRIPT or runs it in a folder "<id>-<script>/fx"; the branch is checked out before the index is made.
   script="${RS_UI_SCRIPT:-$(basename "$(dirname "$1")" | sed 's/^.*[0-9]-//')}"
+  if [ "$(basename "$(dirname "$1")")" = fixtures ]; then script="$(basename "$1")"; fi
   file="$(dirname "$0")/../$script.rsui"
   if [ -f "$file" ]; then
     branch="$(sed -n 's/^# fixture: branch \([^ \r]*\).*$/\1/p' "$file" | head -1)"
