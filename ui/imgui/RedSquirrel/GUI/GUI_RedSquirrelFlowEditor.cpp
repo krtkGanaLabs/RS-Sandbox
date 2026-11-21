@@ -28,6 +28,22 @@ namespace redsquirrel
 {
 	namespace
 	{
+		// Instead of ImGui::SameLine() before the next control of a row: it stays on the line when a control `nextWidth`
+		// wide still fits in the window, and starts a new line when it does not. A narrow panel or a large scale then
+		// wraps the row instead of cutting its last buttons off.
+		void SameLineIfRoom(float nextWidth)
+		{
+			const float nextLeft = ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x;
+			if (nextLeft + nextWidth <= ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x + 0.5f)
+				ImGui::SameLine();
+		}
+
+		// As wide as ImGui draws a button with this label.
+		float ButtonWidth(const char* label)
+		{
+			return (ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f);
+		}
+
 		constexpr float kNodeWidth = 190.0f;
 		constexpr float kZoomLeast = 0.4f;
 		constexpr float kZoomReadable = 0.65f;   // fitting stops here, where names still read; a longer flow pans instead (wide gaps between steps need the room)
@@ -3541,7 +3557,7 @@ namespace redsquirrel
 		ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 			ImGui::SetTooltip("Runs only the logic (Flow, Logic, Loop). Tools, models and APACE steps are stubbed and marked.");
-		ImGui::SameLine();
+		SameLineIfRoom(ButtonWidth(ICON_FA_FORWARD_STEP "  Step once"));
 		ImGui::BeginDisabled(state == "running" || state == "waiting");
 		if (MotionButton(ICON_FA_FORWARD_STEP "  Step once"))
 			runNote = StepOnce();
@@ -3559,7 +3575,7 @@ namespace redsquirrel
 			if (MotionButton(ICON_FA_STOP "  Stop"))
 				runNote = StopRun();
 		}
-		ImGui::SameLine();
+		SameLineIfRoom(ButtonWidth(ICON_FA_CIRCLE "  Breakpoint"));
 		ImGui::BeginDisabled(selected == 0);
 		if (MotionButton(ICON_FA_CIRCLE "  Breakpoint"))
 			runNote = ToggleBreakpoint();
@@ -3568,7 +3584,7 @@ namespace redsquirrel
 			ImGui::SetTooltip("Pause before the selected node (F9, or click the corner of a node)");
 		if (!testMode)
 		{
-			ImGui::SameLine();
+			SameLineIfRoom(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize("Dry only").x);
 			ImGui::Checkbox("Dry only##stepDry", &dryOnly);
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Step once starts a dry run");
@@ -3715,14 +3731,14 @@ namespace redsquirrel
 		PollRun();
 		if (MotionButton(ICON_FA_PLUS "  Add step"))
 			openAddMenu = true;
-		ImGui::SameLine();
+		SameLineIfRoom(ButtonWidth(ICON_FA_WAND_MAGIC_SPARKLES "  Tidy"));
 		if (MotionButton(ICON_FA_WAND_MAGIC_SPARKLES "  Tidy"))
 		{
 			TidySideways(*flow);
 			centerView = true;
 			editsPending = true;
 		}
-		ImGui::SameLine();
+		SameLineIfRoom(ButtonWidth(ICON_FA_ROTATE_LEFT "  Undo"));
 		DrawEditButtons();
 		ImGui::SameLine();
 		TextColoredWrapped(ToVec4(theme.Get(dirty ? Token::Warning : Token::TextMuted)), "%s", dirty ? "edited, saving as a draft chain" : status.c_str());
@@ -3742,14 +3758,14 @@ namespace redsquirrel
 		ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 			ImGui::SetTooltip("Undo the last edit (Ctrl+Z)");
-		ImGui::SameLine();
+		SameLineIfRoom(ButtonWidth(ICON_FA_ROTATE_RIGHT "  Redo"));
 		ImGui::BeginDisabled(!undo.CanRedo());
 		if (MotionButton(ICON_FA_ROTATE_RIGHT "  Redo"))
 			Note(RedoEdit());
 		ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 			ImGui::SetTooltip("Redo (Ctrl+Y)");
-		ImGui::SameLine();
+		SameLineIfRoom(ButtonWidth(ICON_FA_TRASH "  Delete"));
 		const bool nodesToGo = std::any_of(selection.begin(), selection.end(), [](NodeId id) { return (id != kStartNodeId && id != kEndNodeId); })
 			|| (selected != 0 && selected != kStartNodeId && selected != kEndNodeId);
 		ImGui::BeginDisabled(!linkSelected && !nodesToGo);

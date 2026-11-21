@@ -691,13 +691,26 @@ namespace redsquirrel
 					focusText = "Focus: " + focus.branch;
 				else if (focus.kind == FocusKind::PullRequest)
 					focusText = "Focus: !" + std::to_string(focus.pullRequest) + " " + focus.branch;
-				ImGui::AlignTextToFramePadding();
-				ImGui::TextUnformatted(focusText.c_str());
-				if (focus.kind != FocusKind::Repo)
+				// When the chips on the right leave no room, the focus text goes first; "Clear focus" stays, whole and
+				// clickable, and is never under the chips: with no room at all it sits right before them.
+				const bool clearable = focus.kind != FocusKind::Repo;
+				const float clearWidth = clearable ? ImGui::CalcTextSize("Clear focus").x + ImGui::GetStyle().FramePadding.x * 2.0f : 0.0f;
+				const float namesEnd = cutLeftNames ? rightGroupLeft - gap : FLT_MAX;
+				const float focusStart = ImGui::GetCursorScreenPos().x;
+				const bool focusFits = focusStart + ImGui::CalcTextSize(focusText.c_str()).x + (clearable ? gap * 0.6f + clearWidth : 0.0f) <= namesEnd;
+				ImGui::AlignTextToFramePadding();   // also for the button alone: it keeps the height of the text line
+				if (focusFits)
+					ImGui::TextUnformatted(focusText.c_str());
+				if (clearable)
 				{
-					ImGui::SameLine(0.0f, gap * 0.6f);
+					if (focusFits)
+						ImGui::SameLine(0.0f, gap * 0.6f);
+					else if (focusStart + clearWidth > namesEnd)
+						ImGui::SetCursorScreenPos(ImVec2(namesEnd - clearWidth, ImGui::GetCursorScreenPos().y));
 					if (ImGui::SmallButton("Clear focus"))
 						RedSquirrelFocusHub::Instance().Clear();
+					if (!focusFits && ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s", focusText.c_str());
 				}
 			}
 			const float leftEnd = ImGui::GetItemRectMax().x - windowPos.x;
