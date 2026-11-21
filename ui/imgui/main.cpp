@@ -163,6 +163,36 @@ namespace
 }
 #endif
 
+// Test only (click scripts): a run started beside the demo repository (fx/focus-demo under the working folder) reads
+// Azure DevOps from the recorded replies next to the scripts (tests/ui/fixtures/demo_ado), the same way the queue sets
+// ado_replay_folder for a world run. A setting that is already there stays; a script with the line
+// "# fixture: no recorded ado" keeps the repository without Azure DevOps.
+static void UseDemoAdoReplayForScript(const std::filesystem::path& scriptFile)
+{
+	std::error_code ignored;
+	const std::filesystem::path replayFolder = std::filesystem::absolute(scriptFile, ignored).parent_path() / "fixtures" / "demo_ado";
+	if (!std::filesystem::is_directory(std::filesystem::current_path(ignored) / "fx" / "focus-demo", ignored)
+		|| !std::filesystem::is_directory(replayFolder, ignored))
+		return;
+	std::ifstream scriptText(scriptFile);
+	for (std::string line; std::getline(scriptText, line);)
+		if (line.rfind("# fixture: no recorded ado", 0) == 0)
+			return;
+	const std::filesystem::path settingsFile = redsquirrel::UserDataFolder() / "settings.json";
+	nlohmann::json document = redsquirrel::ReadJsonWithBackup(settingsFile).value_or(nlohmann::json::object());
+	if (!document.is_object())
+		return;
+	if (!document.contains("settings") || !document["settings"].is_object())
+		document["settings"] = nlohmann::json::object();
+	if (document["settings"].contains("ado_replay_folder"))
+		return;
+	if (!document.contains("version"))
+		document["version"] = 1;
+	document["settings"]["ado_replay_folder"] = replayFolder.generic_string();
+	std::filesystem::create_directories(settingsFile.parent_path(), ignored);
+	std::ofstream(settingsFile, std::ios::binary | std::ios::trunc) << document.dump(1, '\t');
+}
+
 int main(int argc, char** argv)
 {
 #ifdef _WIN32
@@ -210,6 +240,7 @@ int main(int argc, char** argv)
 		std::filesystem::create_directories(shotsFolder, ignored);
 		redsquirrel::AllowFolderPicker(false);   // a modal system dialog would stop the frames
 		redsquirrel::AllowStartSetup(false);     // so would the start setup popup
+		UseDemoAdoReplayForScript(scriptFile);
 	}
 
 	redsquirrel::RedSquirrelAppWindow window;
