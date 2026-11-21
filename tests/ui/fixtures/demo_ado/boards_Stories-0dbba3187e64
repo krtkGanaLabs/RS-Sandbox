@@ -1,0 +1,21 @@
+{
+ "name": "Stories",
+ "columns": [
+  {
+   "name": "New",
+   "columnType": "incoming"
+  },
+  {
+   "name": "Active",
+   "columnType": "inProgress"
+  },
+  {
+   "name": "Resolved",
+   "columnType": "inProgress"
+  },
+  {
+   "name": "Closed",
+   "columnType": "outgoing"
+  }
+ ]
+}

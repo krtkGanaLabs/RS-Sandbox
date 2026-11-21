@@ -1,0 +1,39 @@
+{
+ "value": [
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Demo",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Demo"
+    }
+   },
+   "pullRequestId": 1174,
+   "status": "active",
+   "createdBy": {
+    "displayName": "Alex Morgan"
+   },
+   "creationDate": "2026-11-16T10:30:00.000Z",
+   "title": "(feat) - Axis - Limit the axis target",
+   "description": "Axis::Move takes the limits now: the target is clamped to them and a move beyond the hard stop is refused with a message in the log.\n\nTested: clamp to the given limits, refuse beyond the hard stop.",
+   "sourceRefName": "refs/heads/story/1145-axis-limits",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "succeeded",
+   "isDraft": false,
+   "reviewers": [
+    {
+     "vote": 0,
+     "isRequired": true,
+     "displayName": "Sam Rivera"
+    },
+    {
+     "vote": 10,
+     "isRequired": false,
+     "displayName": "Jordan Lee"
+    }
+   ]
+  }
+ ],
+ "count": 1
+}

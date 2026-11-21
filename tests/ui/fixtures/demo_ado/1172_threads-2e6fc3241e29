@@ -1,0 +1,48 @@
+{
+ "value": [
+  {
+   "id": 8802,
+   "threadContext": null,
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Microsoft.VisualStudio.Services.TFS"
+     },
+     "content": "created the pull request",
+     "commentType": "system"
+    }
+   ],
+   "properties": {
+    "CodeReviewThreadType": {
+     "$type": "System.String",
+     "$value": "RefUpdate"
+    }
+   },
+   "isDeleted": false
+  },
+  {
+   "id": 7803,
+   "status": "active",
+   "threadContext": {
+    "filePath": "/src/planner/Profile.cpp",
+    "rightFileStart": {
+     "line": 17,
+     "offset": 1
+    }
+   },
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Priya Nair"
+     },
+     "content": "Use a fixed number of digits for the numbers, std::to_string differs per locale.",
+     "commentType": "text"
+    }
+   ],
+   "isDeleted": false
+  }
+ ],
+ "count": 2
+}

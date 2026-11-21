@@ -1,0 +1,79 @@
+{
+ "value": [
+  {
+   "id": 8801,
+   "threadContext": null,
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Microsoft.VisualStudio.Services.TFS"
+     },
+     "content": "created the pull request",
+     "commentType": "system"
+    }
+   ],
+   "properties": {
+    "CodeReviewThreadType": {
+     "$type": "System.String",
+     "$value": "RefUpdate"
+    }
+   },
+   "isDeleted": false
+  },
+  {
+   "id": 7801,
+   "status": "active",
+   "threadContext": {
+    "filePath": "/src/Axis.cpp",
+    "rightFileStart": {
+     "line": 17,
+     "offset": 1
+    }
+   },
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Sam Rivera"
+     },
+     "content": "Should the refusal also log the requested target?",
+     "commentType": "text"
+    }
+   ],
+   "isDeleted": false
+  },
+  {
+   "id": 7802,
+   "status": "fixed",
+   "threadContext": {
+    "filePath": "/src/AxisTest.cpp",
+    "rightFileStart": {
+     "line": 30,
+     "offset": 1
+    }
+   },
+   "comments": [
+    {
+     "id": 1,
+     "author": {
+      "displayName": "Jordan Lee"
+     },
+     "content": "Please add a test for the hard stop.",
+     "commentType": "text"
+    },
+    {
+     "id": 2,
+     "parentCommentId": 1,
+     "author": {
+      "displayName": "Alex Morgan"
+     },
+     "content": "Good catch, added RefusesAMoveBeyondTheHardStop.",
+     "commentType": "text"
+    }
+   ],
+   "isDeleted": false
+  }
+ ],
+ "count": 3
+}

@@ -1,0 +1,27 @@
+{
+ "count": 1,
+ "value": [
+  {
+   "id": 1172,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "Export a motion profile as XML",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>The motion export needs the planner profile as XML.</p><h2>Scope</h2><h3>Included</h3><ul><li>Ramp and hold time in one element</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>The XML has the ramp time.</li><li>The XML has the hold time.</li><li>Tests added or updated</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Sam Rivera"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F1172"
+    }
+   ]
+  }
+ ]
+}

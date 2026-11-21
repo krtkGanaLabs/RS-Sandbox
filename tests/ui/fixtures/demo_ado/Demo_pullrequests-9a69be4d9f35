@@ -1,0 +1,39 @@
+{
+ "value": [
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Demo",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Demo"
+    }
+   },
+   "pullRequestId": 1172,
+   "status": "active",
+   "createdBy": {
+    "displayName": "Sam Rivera"
+   },
+   "creationDate": "2026-11-13T10:30:00.000Z",
+   "title": "(feat) - Planner - Export a motion profile as XML",
+   "description": "ProfileToXml writes the ramp and hold time of a profile for the motion export.",
+   "sourceRefName": "refs/heads/story/1172-planner-profile",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "succeeded",
+   "isDraft": false,
+   "reviewers": [
+    {
+     "vote": 0,
+     "isRequired": true,
+     "displayName": "Priya Nair"
+    },
+    {
+     "vote": 5,
+     "isRequired": false,
+     "displayName": "Alex Morgan"
+    }
+   ]
+  }
+ ],
+ "count": 1
+}

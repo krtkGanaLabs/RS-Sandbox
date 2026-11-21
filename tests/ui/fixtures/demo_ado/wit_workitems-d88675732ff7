@@ -1,0 +1,27 @@
+{
+ "count": 1,
+ "value": [
+  {
+   "id": 1145,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "Active",
+    "System.BoardColumn": "Active",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "Limit the axis target",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>An axis target outside the limits must not drive the axis out of its range.</p><h2>Scope</h2><h3>Included</h3><ul><li>Axis::Move gets the limits as a parameter</li><li>A target beyond the hard stop is refused and logged</li></ul>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>The target is clamped to the limits.</li><li>A move beyond the limit is refused.</li><li>Tests added or updated</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Alex Morgan"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F1174"
+    }
+   ]
+  }
+ ]
+}

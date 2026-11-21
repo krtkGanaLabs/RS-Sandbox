@@ -1,0 +1,27 @@
+{
+ "count": 1,
+ "value": [
+  {
+   "id": 1173,
+   "fields": {
+    "System.WorkItemType": "Bug",
+    "System.State": "Closed",
+    "System.BoardColumn": "Closed",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "The Erase button does nothing",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>The Erase button on the calculator display has no effect and confuses users.</p>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>The button and its handler are removed.</li></ul>",
+    "System.AssignedTo": {
+     "displayName": "Robin Chen"
+    }
+   },
+   "relations": [
+    {
+     "rel": "ArtifactLink",
+     "url": "vstfs:///Git/PullRequestId/00000000-0000-4000-8000-000000000001%2F00000000-0000-4000-8000-000000000002%2F1173"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,35 @@
+{
+ "value": [
+  {
+   "repository": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Demo",
+    "project": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Demo"
+    }
+   },
+   "pullRequestId": 1173,
+   "status": "completed",
+   "createdBy": {
+    "displayName": "Robin Chen"
+   },
+   "creationDate": "2026-11-17T09:00:00.000Z",
+   "title": "(refactor) - Calc - Remove the Erase button",
+   "description": "The Erase button is not used any more. Its handler is removed.",
+   "sourceRefName": "refs/heads/bugfix/1173-remove-erase",
+   "targetRefName": "refs/heads/master",
+   "mergeStatus": "succeeded",
+   "isDraft": false,
+   "reviewers": [
+    {
+     "vote": 10,
+     "isRequired": true,
+     "displayName": "Alex Morgan"
+    }
+   ],
+   "closedDate": "2026-11-18T09:00:00.000Z"
+  }
+ ],
+ "count": 1
+}

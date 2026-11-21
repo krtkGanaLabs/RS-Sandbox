@@ -1,0 +1,19 @@
+{
+ "count": 1,
+ "value": [
+  {
+   "id": 1180,
+   "fields": {
+    "System.WorkItemType": "User Story",
+    "System.State": "New",
+    "System.BoardColumn": "New",
+    "System.IterationPath": "Demo\\Sprint 14",
+    "System.Title": "Demo story: a new story waiting on the board",
+    "Microsoft.VSTS.Common.Priority": 2,
+    "System.Description": "<p>Demo text: nobody works on this one yet.</p>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "",
+    "System.Tags": "ToDescribe"
+   }
+  }
+ ]
+}
