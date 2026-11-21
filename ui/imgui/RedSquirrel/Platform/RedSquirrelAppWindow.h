@@ -27,6 +27,8 @@ namespace redsquirrel
 		// Draws the frame with the given background and shows it.
 		void EndFrame(float red, float green, float blue);
 		void RequestClose();
+		// The scale of the monitor the window is on (its DPI / 96): 1 at 100 %, 1.25 at 125 %. 1 before Open.
+		float ContentScale() const;
 		// Windows only: the title bar and border take the theme's colours (dark mode flag, caption, text, border).
 		// Older Windows keeps its own frame; other platforms do nothing.
 		void ApplyFrameTheme(bool dark, ImVec4 caption, ImVec4 text, ImVec4 border);

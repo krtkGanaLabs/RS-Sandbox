@@ -1,0 +1,50 @@
+# Scale check: one screenshot per main page, no waits on long jobs. Run with scale = 1.5 in the template ui.toml, alone.
+#   RedSquirrelApp.exe --script tests\ui\scaleshots.rsui --shots out\ui-shots-scale
+# maker: focus
+timeout 15
+wait ready index
+
+do "place.open" place=home
+wait 1
+screenshot "01-home"
+
+do "code.section" section=atlas
+wait 1
+screenshot "02-code-atlas"
+
+do "pr.view" view=mine page=packet
+do "pr.review_branch" branch=feature/backend-timing-log
+do "pr.view" view=mine page=packet
+wait 2
+screenshot "03-pr-packet"
+
+do "tests.tab" tab=static
+wait 1
+screenshot "04-tests-static"
+
+do "tests.integration.page" page=editor
+wait 1
+screenshot "05-tests-integration"
+
+do "place.open" place=memory
+wait 1
+screenshot "06-memory"
+
+do "settings.open" page=appearance
+wait 1
+screenshot "07-settings"
+
+do "activity.open"
+wait 1
+screenshot "08-activity"
+do "activity.close"
+
+click "Git"
+wait 1
+screenshot "09-git"
+
+click "Chains"
+wait 1
+click "New chain"
+wait 1
+screenshot "10-chain-editor"

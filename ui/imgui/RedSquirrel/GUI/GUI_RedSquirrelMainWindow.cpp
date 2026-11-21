@@ -654,6 +654,13 @@ namespace redsquirrel
 			divider();
 			ImGui::SetCursorPosY(frameY);
 			ImGui::AlignTextToFramePadding();
+			// The names on the left end where the chips on the right begin (as measured last frame): in a narrow
+			// window or at a large scale they are cut there instead of being drawn under the chips.
+			static float rightGroupLeft = 0.0f;
+			const bool cutLeftNames = rightGroupLeft > ImGui::GetCursorScreenPos().x;
+			if (cutLeftNames)
+				ImGui::PushClipRect(ImVec2(ImGui::GetCursorScreenPos().x, ImGui::GetWindowPos().y),
+					ImVec2(rightGroupLeft - gap, ImGui::GetWindowPos().y + ImGui::GetWindowHeight()), true);
 			ImGui::TextUnformatted("RedSquirrel");
 			const RepositoryRow* repository = navigator.CurrentRepository();
 			ImGui::SameLine(0.0f, gap);
@@ -694,8 +701,8 @@ namespace redsquirrel
 				}
 			}
 			const float leftEnd = ImGui::GetItemRectMax().x - windowPos.x;
-
-			(void)leftEnd;   // the places live in the rail on the left now
+			if (cutLeftNames)
+				ImGui::PopClipRect();
 
 			// Right: the mode chip, what the index holds, Flows, the menu, Settings.
 			std::string status;
@@ -712,6 +719,9 @@ namespace redsquirrel
 			const float rightWidth = headerRightWidth > 0.0f ? headerRightWidth : current.metrics.Scaled(520.0f);
 			ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - rightWidth);
 			const float rightStart = ImGui::GetCursorScreenPos().x;
+			rightGroupLeft = rightStart;
+			// How far the right group reaches into the names on the left (0 when it does not).
+			const float overlapsNames = (std::max)(0.0f, windowPos.x + leftEnd + gap - rightStart);
 			ImGui::SetCursorPosY(frameY);
 			// Offline, the chip explains itself (the same words as Home); connected, it opens the mode's settings.
 			if (StatusChip(current, modeLabel, offline ? Token::Success : Token::Accent))
@@ -761,14 +771,19 @@ namespace redsquirrel
 					// A slot of steady width for the chip: room for the widest usual text, and never narrower than it has
 					// been. The chip keeps its left edge, so while the index counts up nothing in the top bar moves.
 					static float widestSlot = 0.0f;
+					static float slotGivenUp = 0.0f;   // the part of the reserved room handed back because the names need it
+					slotGivenUp = (std::max)(0.0f, slotGivenUp + overlapsNames);
 					const float chipWidth = ImGui::GetItemRectSize().x;
 					const float chrome = chipWidth - ImGui::CalcTextSize(chip.c_str()).x;   // the padding (and dot) around the words
 					const float usual = ImGui::CalcTextSize(ICON_FA_SIGNAL "  99999 files  \xC2\xB7  999999 symbols").x + chrome;
 					widestSlot = (std::max)(widestSlot, (std::max)(usual, chipWidth));
-					if (widestSlot - chipWidth >= 1.0f)
+					// The reserve is a comfort, not a claim: it shrinks before the chips would cover the names.
+					const float spare = (std::max)(0.0f, widestSlot - chipWidth - slotGivenUp);
+					slotGivenUp = (std::min)(slotGivenUp, (std::max)(0.0f, widestSlot - chipWidth));
+					if (spare >= 1.0f)
 					{
 						ImGui::SameLine(0.0f, 0.0f);
-						ImGui::Dummy(ImVec2(widestSlot - chipWidth, 0.0f));
+						ImGui::Dummy(ImVec2(spare, 0.0f));
 					}
 				}
 			}

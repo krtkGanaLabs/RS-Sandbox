@@ -111,6 +111,13 @@ namespace redsquirrel
 	// after `seconds`: 0 for no time passed, 1 for no duration. The same step at any frame rate.
 	float MotionBlend(float deltaSeconds, float seconds);
 
+	// The UI scale the app starts with: `scale` from ui.toml when it is a number from 0.5 to 3 (so a test run can
+	// choose 1, 1.25 or 1.5 on any PC), otherwise `detected`, the monitor's own scale (its DPI / 96), held to the same
+	// range. Read once at start: fonts, ImGui's style sizes and the theme's metrics all follow it.
+	inline constexpr float kSmallestScale = 0.5f;
+	inline constexpr float kLargestScale = 3.0f;
+	float StartScale(const Overrides& overrides, float detected, std::vector<std::string>* problems = nullptr);
+
 	RedSquirrelTheme Resolve(const HostColors& host, const Overrides& overrides = {}, float scale = 1.0f,
 		std::vector<std::string>* problems = nullptr);
 }

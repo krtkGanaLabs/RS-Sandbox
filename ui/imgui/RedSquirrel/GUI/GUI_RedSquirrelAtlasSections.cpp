@@ -216,10 +216,11 @@ namespace redsquirrel
 			std::set<std::string> opened;
 			std::string picked;
 			std::size_t seenStep = static_cast<std::size_t>(-1);
+			bool shown = false;   // the tree has been drawn once with the part it opens on read: only the first draw waits for it
 		};
 		static WalkView view;
 		if (view.repo != repoId)
-			view = WalkView{ repoId, {}, std::string(), static_cast<std::size_t>(-1) };
+			view = WalkView{ repoId, {}, std::string(), static_cast<std::size_t>(-1), false };
 		if (view.seenStep != walkStep)   // Next / Previous / the script moved the step: the tree follows it
 		{
 			view.seenStep = walkStep;
@@ -230,17 +231,33 @@ namespace redsquirrel
 		for (const AtlasRow& step : steps)
 			parts.push_back({ step.name, step.label, step.meta, step.detail, step.extra });
 		WalkTree tree = BuildWalkTree(overview->title, parts);
+		bool reading = false;
 		for (const std::string& name : view.opened)
 		{
 			const AtlasPage* page = tree.Find(name) < tree.nodes.size() ? Page(Key("module", name)) : nullptr;   // read once, off the UI thread
 			if (page == nullptr)
+			{
+				reading = reading || tree.Find(name) < tree.nodes.size();
 				continue;
+			}
 			std::vector<WalkFile> files;
 			for (const AtlasSection& section : page->sections)
 				if (section.id == "files")
 					for (const AtlasRow& file : section.rows)
 						files.push_back({ file.relPath.empty() ? file.name : file.relPath, file.detail });
 			AddWalkFolders(tree, name, files);
+		}
+		// The first draw waits for the part the tour opens on: its folders come with its page, and a tree drawn without them
+		// then grows under the pointer (a click aimed at the last node lands on another one). Later opens do not wait.
+		if (!view.shown)
+		{
+			if (reading)
+			{
+				if (!LoadingPlaceholder(theme, 6))
+					EmptyState(theme, ICON_FA_HOURGLASS_HALF, "Reading the first part...");
+				return;
+			}
+			view.shown = true;
 		}
 		std::size_t picked = tree.Find(view.picked);
 		if (picked >= tree.nodes.size())

@@ -10,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <sstream>
 #include <csignal>
 #include <cstdio>
 #include <exception>
@@ -268,6 +269,26 @@ int main(int argc, char** argv)
 	io.IniFilename = layoutFile.c_str();
 	const redsquirrel::RedSquirrelFonts fonts = redsquirrel::LoadRedSquirrelFonts(io, 16.0f, 15.0f);
 	ImGui::StyleColorsDark();
+	{
+		// The UI scale, once at start: the monitor's own (its DPI / 96), or `scale` from ui.toml when it is set.
+		// The fonts follow FontScaleDpi (the atlas draws its glyphs at that size, so the text stays sharp), ImGui's
+		// own style sizes are scaled here, and the theme's metrics take the same factor when the theme is resolved.
+		// At a scale of 1 nothing is touched: the frame is the one it was before. Later moves of the window to a
+		// monitor with another scale are not followed.
+		redsquirrel::Overrides startOverrides;
+		if (std::ifstream file(redsquirrel::UserDataFolder() / "ui.toml"); file)
+		{
+			std::stringstream text;
+			text << file.rdbuf();
+			startOverrides = redsquirrel::Overrides::Parse(text.str());
+		}
+		const float uiScale = redsquirrel::StartScale(startOverrides, window.ContentScale());
+		if (uiScale != 1.0f)
+		{
+			ImGui::GetStyle().ScaleAllSizes(uiScale);
+			ImGui::GetStyle().FontScaleDpi = uiScale;
+		}
+	}
 
 	redsquirrel::LogToFile(redsquirrel::DefaultDataFolder() / "redsquirrel.log");   // a windowed app has no console
 	redsquirrel::ActionLogConfigure({});   // the action log: <data folder>/actions, one JSON line file per day
