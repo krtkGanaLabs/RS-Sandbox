@@ -150,7 +150,8 @@ TEST(RedSquirrelUiSuite, EveryEntryIsComplete)
 	const std::vector<SuiteEntry> entries = ReadManifest(problem);
 	ASSERT_TRUE(problem.empty()) << problem;
 	const std::set<std::string> makers = { "focus", "replay", "git", "guidelines", "llama", "world", "self" };
-	const std::set<std::string> tiers = { "fast", "merge", "full", "nightly" };
+	// "link": scripts that need a build with the APACE link. No tier of the queue includes it, so an OFF build never runs them.
+	const std::set<std::string> tiers = { "fast", "merge", "full", "nightly", "link" };
 	double fastLimit = 0.0;
 	for (const SuiteEntry& entry : entries)
 	{

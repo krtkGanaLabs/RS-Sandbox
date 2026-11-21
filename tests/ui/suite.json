@@ -543,7 +543,7 @@
   {
    "name": "apacelink",
    "maker": "focus",
-   "tier": "full",
+   "tier": "link",
    "limit": 180,
    "frozen": false,
    "purpose": "The APACE link against the simulator: typing run DemoRun opens the run card, Run starts it after the checks, a second run is refused, DemoFail shows its error text, Reset all makes everything idle, and nothing starts with a resource on hardware. Needs a build with REDSQUIRREL_WITH_APACE_LINK."
