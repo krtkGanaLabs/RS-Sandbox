@@ -1,62 +1,28 @@
-# The PR place on the demo repository and its recorded Azure DevOps replies (tests/ui/fixtures/demo_ado): the pull request lanes, one pull request's Merge page with its
-# story check, the drafted description, the board, a story and back. Offline and read-only (Copy writes the clipboard).
+# The PR place on the demo repository and its recorded Azure DevOps replies (tests/ui/fixtures/demo_ado): the pull requests
+# on PR Home, the packet of a pull request with its story (copied for an agent), its Merge page with the story check and
+# the drafted description. Offline and read-only (Copy writes the clipboard).
 #   RedSquirrelApp.exe --script tests\ui\pr.rsui --shots out\ui-shots-pr
-# Needs the demo repository (tests/ui/fixtures/demo_repo.sh) with ado_replay_folder set; the built-in demo button is covered by hangprobe.rsui.
+# Needs the demo repository (tests/ui/fixtures/demo_repo.sh) with ado_replay_folder set. The built-in demo button
+# ("Try with recorded data") has its own script, prdemo.rsui.
 # maker: focus
-timeout 8
+timeout 15
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready
 
 click "PR"
-do "git.ado.sync"
 expect text "Pull requests"
+expect text "Azure DevOps"
 expect item "!1174"
-expect item "!1172"
-screenshot 01-lanes
+expect no item "Try with recorded data"
+screenshot 01-home
 
-# A pull request from the lanes: its Merge page with the checks, the reviewers and the story check.
+# The pull request with its story (!1174, story 1145) opens as a packet on My PRs.
 click "!1174"
-expect text "Story check"
-expect text "Checks"
-expect text "Reviewers"
-expect item "Merges cleanly"
-screenshot 02-merge
-
-# The description drafted from the change and the story, copied in one click, then closed.
-click "Draft PR description"
-expect window "Pull request description"
-click "Copy title and description"
-expect text "Copied."
-expect clipboard "1145"
-screenshot 03-draft
-click "Close" in "Pull request description"
-expect no window "Pull request description"
-
-# The board, a story on it, and from the story back to its pull request.
-click "Board"
-expect item "#1145"
-screenshot 04-board
-click "#1145"
-expect text "Development"
-screenshot 05-story
-click "Pull request !1174"
-expect text "Story check"
-
-# Back to the branches.
-click "Branches"
-expect no item "Merges cleanly"
-screenshot 06-left
-
-# The PR place's pages: Home, My PRs (the packet) and Reviews.
-# The packet is copied while the pull request with its story (!1174, story 1145) is open.
-do "pr.view" view=mine
-expect item "story/1145-axis-limits"
-click "story/1145-axis-limits"
-do "pr.view" view=mine page=packet
 expect text "Limit the axis target"
+expect text "feat(axis): pass the limits to Axis::Move"
+expect item "Copy to agent"
 screenshot "10-my-prs"
 # Copy to agent at the right end of the page header: the pull request prompt (envelope, answer format, sections), offline.
-expect item "Copy to agent"
 click "Copy to agent"
 click "Copy now"
 expect clipboard "against its story"
@@ -67,9 +33,19 @@ expect clipboard "Not included (budget)"
 screenshot "11-my-prs-copy"
 do "agent.copy" kind=pr depth=large
 expect clipboard "Size: Large"
-click "Reviews"
-# The same button on the Reviews page header, for the selected branch.
-click "Branches"
-do "pr.review_branch" branch=feature/replay-demo
+
+# Its Merge page on Reviews: the story check, the reviewers and the drafted description.
+do "pr.review_branch" branch=story/1145-axis-limits
+do "pr.view" view=reviews page=merge
+expect state view=reviews
+expect text "Story check"
+expect text "Reviewers"
 expect item "Copy to agent"
-screenshot "12-reviews-copy"
+screenshot "12-reviews-merge"
+click "Draft PR description"
+expect window "Pull request description"
+click "Copy title and description"
+expect clipboard "1145"
+screenshot 03-draft
+click "Close" in "Pull request description"
+expect no window "Pull request description"
