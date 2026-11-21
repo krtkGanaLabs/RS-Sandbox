@@ -9,23 +9,23 @@ wait ready index
 expect state agent.copy
 
 # By id: Small has the signature and place, Large adds the code around it. Both start with the contents and the budget list.
-do "agent.copy" kind=symbol target=symbol:log_softmax depth=small
+do "agent.copy" kind=symbol target=symbol:Clamp depth=small
 expect clipboard "## Contents"
-expect clipboard "log_softmax"
+expect clipboard "Clamp"
 expect clipboard "Small leaves out on purpose"
-do "agent.copy" kind=symbol target=symbol:log_softmax depth=large
+do "agent.copy" kind=symbol target=symbol:Clamp depth=large
 expect clipboard "## Contents"
 expect clipboard "Code ("
 
 # A selection: the lines and the function around them. Every kind starts with the same envelope (task, goal, answer format).
-do "agent.copy" kind=selection path=src/Axis.cpp first_line=3 last_line=5 depth=small
-expect clipboard "# Explain lines 3-5 of src/Axis.cpp"
+do "agent.copy" kind=selection path=src/Axis.cpp first_line=11 last_line=13 depth=small
+expect clipboard "# Explain lines 11-13 of src/Axis.cpp"
 expect clipboard "## Answer format"
 expect clipboard "enclosing function"
 expect clipboard "Small leaves out on purpose"
 
 # The button on an Atlas page: its tooltip counts the tokens before anything is copied, the popover has Small | Large.
-do "atlas.open" name=log_softmax
+do "atlas.open" name=Clamp
 expect item "Copy to agent"
 hover "Copy to agent"
 expect text "tokens"
