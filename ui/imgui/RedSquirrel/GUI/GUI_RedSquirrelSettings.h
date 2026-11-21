@@ -119,6 +119,7 @@ namespace redsquirrel
 		std::array<char, 512> apaceProgram{};
 		std::array<char, 512> apaceWorkspace{};   // Settings > APACE workspace folder: where the program runs; empty for the default
 		bool apaceLoaded = false;
+		bool apaceLoading = false;   // the two fields are being read from the settings file
 		unsigned long long apaceShownRevision = ~0ull;
 		ApaceRunner::Snapshot apaceShown;
 		bool apaceStickToEnd = true;

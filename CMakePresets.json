@@ -61,6 +61,16 @@
       }
     },
     {
+      "name": "x64-release-apace-demo",
+      "displayName": "x64 Release, APACE link demo",
+      "description": "64-bit with the APACE link ON and the APACE simulator: for showing the link only. Never the package for IT, which keeps the link OFF.",
+      "inherits": "windows-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "REDSQUIRREL_WITH_APACE_LINK": "ON"
+      }
+    },
+    {
       "name": "vs-standalone",
       "displayName": "Visual Studio solution, standalone",
       "description": "Writes out/vs-standalone/RedSquirrel.sln with RedSquirrel's own libraries.",
@@ -117,6 +127,11 @@
     {
       "name": "x64-release-apace",
       "configurePreset": "x64-release-apace"
+    },
+    {
+      "name": "x64-release-apace-demo",
+      "configurePreset": "x64-release-apace-demo",
+      "targets": [ "RedSquirrelApp", "apace_simulator" ]
     },
     {
       "name": "linux-release",

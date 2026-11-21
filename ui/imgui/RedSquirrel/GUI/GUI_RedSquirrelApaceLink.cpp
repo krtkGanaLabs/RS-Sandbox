@@ -121,10 +121,11 @@ namespace redsquirrel
 	{
 		ApaceLinkService::Options options;
 		options.port = linkPort;
-		options.workspace = RedSquirrelCapabilities::Setting("apace_workspace");
-		const std::string settingsProgram = RedSquirrelCapabilities::Setting("apace_program");
-		UiBackground::Instance().Post([this, options, settingsProgram, request = std::move(request), chosenNow = chosen, guard = chosenMutex]() mutable
+		UiBackground::Instance().Post([this, options, request = std::move(request), chosenNow = chosen, guard = chosenMutex]() mutable
 		{
+			// The settings are a file: read here, not on the UI thread.
+			options.workspace = RedSquirrelCapabilities::Setting("apace_workspace");
+			const std::string settingsProgram = RedSquirrelCapabilities::Setting("apace_program");
 			const ApaceRunner::ProgramChoice choice = ApaceRunner::FindProgram(settingsProgram, Variable("APACE_DIR"), OwnFolder());   // reads the disk
 			{
 				std::scoped_lock lock(*guard);

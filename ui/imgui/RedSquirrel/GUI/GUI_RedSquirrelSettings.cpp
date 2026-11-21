@@ -455,10 +455,10 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		apaceNotice->requested = true;
 		const std::string program = ApaceProgram();
 		ApaceRunner::RunOptions options;
-		options.workspace = RedSquirrelCapabilities::Setting("apace_workspace");
 		options.remoteControl = ApaceRunner::LinkBuiltIn();
-		UiBackground::Instance().Post([runner = apaceRunner, notice = apaceNotice, program, options]
+		UiBackground::Instance().Post([runner = apaceRunner, notice = apaceNotice, program, options]() mutable
 		{
+			options.workspace = RedSquirrelCapabilities::Setting("apace_workspace");   // a file: read here, off the UI thread
 			std::string error;
 			runner->Run(program, options, error);
 			{
@@ -485,11 +485,25 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 	// posted to UiBackground (the runner checks the disk and owns the process on its own thread); this page only draws.
 	void GUI_RedSquirrelSettings::DrawRunApace(const RedSquirrelTheme& theme)
 	{
-		if (!apaceLoaded)
+		if (!apaceLoaded && !apaceLoading)
 		{
-			std::snprintf(apaceProgram.data(), apaceProgram.size(), "%s", RedSquirrelCapabilities::Setting("apace_program").c_str());
-			std::snprintf(apaceWorkspace.data(), apaceWorkspace.size(), "%s", RedSquirrelCapabilities::Setting("apace_workspace").c_str());
-			apaceLoaded = true;
+			// The two fields come from the settings file: read in the background, filled in on the UI thread.
+			apaceLoading = true;
+			UiBackground::Instance().Post([this]
+			{
+				const std::string program = RedSquirrelCapabilities::Setting("apace_program");
+				const std::string workspace = RedSquirrelCapabilities::Setting("apace_workspace");
+				UiBackground::Instance().ToUi([this, program, workspace]
+				{
+					if (!apaceLoaded)   // not when a path was set meanwhile
+					{
+						std::snprintf(apaceProgram.data(), apaceProgram.size(), "%s", program.c_str());
+						std::snprintf(apaceWorkspace.data(), apaceWorkspace.size(), "%s", workspace.c_str());
+						apaceLoaded = true;
+					}
+					apaceLoading = false;
+				});
+			});
 		}
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)),
 			"Starts the APACE program named here, as it is: no command line, no shell. Its output shows below; Stop ends it.");
