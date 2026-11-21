@@ -338,6 +338,21 @@ if(TARGET RSCoreTests)
     target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_APACE_SIMULATOR="$<TARGET_FILE:apace_simulator>")
 endif()
 
+# The APACE link reaches the app only with REDSQUIRREL_WITH_APACE_LINK=ON. With it OFF (the default, and always in the IT
+# package) no target of the product may link the link library or the simulator: checked here, at configure time.
+if(REDSQUIRREL_WITH_APACE_LINK)
+    target_link_libraries(RedSquirrelUI PUBLIC RedSquirrelApaceLink)
+else()
+    foreach(productTarget RSCore RedSquirrelCli RedSquirrelUI RedSquirrelApp)
+        foreach(property LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+            get_target_property(linked ${productTarget} ${property})
+            if(linked MATCHES "RedSquirrelApaceLink|ApaceSimulatorCore|ws2_32|wsock32")
+                message(FATAL_ERROR "${productTarget} links socket code (${linked}) although REDSQUIRREL_WITH_APACE_LINK is OFF")
+            endif()
+        endforeach()
+    endforeach()
+endif()
+
 if(MSVC)
     # /utf-8 matters: this source contains no non-ASCII text, but MSVC's default
     # narrow encoding still mangles anything the backend returns if a literal
