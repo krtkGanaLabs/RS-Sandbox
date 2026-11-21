@@ -353,13 +353,13 @@ namespace redsquirrel
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(150.0f));
 			if (ImGui::BeginCombo("##logKind", kindLabel.c_str()))
 			{
-				if (ImGui::Selectable("All kinds", kindBits == AllKindBits()))
+				if (MotionSelectable("All kinds", kindBits == AllKindBits()))
 				{
 					filter.kinds = 0xFFFFFFFFu;
 					dirty = true;
 				}
 				for (const ActionKind kind : kAllKinds)
-					if (ImGui::Selectable(ActionKindName(kind), kindBits == ActionKindBit(kind)))
+					if (MotionSelectable(ActionKindName(kind), kindBits == ActionKindBit(kind)))
 					{
 						filter.kinds = ActionKindBit(kind);
 						dirty = true;
@@ -379,13 +379,13 @@ namespace redsquirrel
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(150.0f));
 			if (ImGui::BeginCombo("##logSource", sourceLabel.c_str()))
 			{
-				if (ImGui::Selectable("All sources", sourceBits == AllSourceBits()))
+				if (MotionSelectable("All sources", sourceBits == AllSourceBits()))
 				{
 					filter.sources = 0xFFFFFFFFu;
 					dirty = true;
 				}
 				for (const ActionSource source : kAllSources)
-					if (ImGui::Selectable(ActionSourceName(source), sourceBits == ActionSourceBit(source)))
+					if (MotionSelectable(ActionSourceName(source), sourceBits == ActionSourceBit(source)))
 					{
 						filter.sources = ActionSourceBit(source);
 						dirty = true;

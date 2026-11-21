@@ -2564,7 +2564,7 @@ namespace redsquirrel
 			if (ImGui::BeginCombo("##prBase", preview.c_str()))
 			{
 				for (const BaseCandidate& candidate : prBases)
-					if (ImGui::Selectable((label(candidate) + "##" + candidate.name).c_str(), candidate.name == prBase))
+					if (MotionSelectable((label(candidate) + "##" + candidate.name).c_str(), candidate.name == prBase))
 					{
 						prBase = candidate.name;
 						if (prBaseChanged)

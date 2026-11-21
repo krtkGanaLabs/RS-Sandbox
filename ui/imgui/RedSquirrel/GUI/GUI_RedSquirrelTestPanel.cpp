@@ -119,13 +119,13 @@ namespace redsquirrel
 			if (IconButton("##testsRefresh", ICON_FA_ROTATE, "Read the suites, history and statistics again"))
 				Refresh();
 			ImGui::SameLine();
-			if (ImGui::Button(ICON_FA_BOX_OPEN "  Add samples"))
+			if (MotionButton(ICON_FA_BOX_OPEN "  Add samples"))
 				bridge.RunPersonCommand("test_samples", Json::object(), "tests:changed");
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Shared checks for any C++ repository (index, googletest), RedSquirrel's own tests and this repository's starters.\n"
 					"Saved for every repository as drafts, each with its chain under Chains > Tests.");
 			ImGui::SameLine();
-			if (ImGui::Button(ICON_FA_PASTE "  Import from clipboard"))
+			if (MotionButton(ICON_FA_PASTE "  Import from clipboard"))
 			{
 				// A suite an agent wrote (test_schema tells it the format): saved as a draft with its flow.
 				const char* clipboard = ImGui::GetClipboardText();
@@ -168,7 +168,7 @@ namespace redsquirrel
 					{
 						const std::string name = suite->value("name", std::string());
 						ImGui::PushID(name.c_str());
-						if (ImGui::Selectable(name.c_str(), chosen == name))
+						if (MotionSelectable(name.c_str(), chosen == name))
 						{
 							chosen = name;
 							lastRun = Json();

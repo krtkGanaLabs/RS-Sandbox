@@ -900,7 +900,7 @@ namespace redsquirrel
 			}
 			ImGui::Text("%d passed, %d failed, %d flaky in %d suites", passed, failed, flaky, static_cast<int>(report.suites.size()));
 			{
-				if (ImGui::Button("Summarize"))
+				if (MotionButton("Summarize"))
 				{
 					summaryNotice = summaryHandler ? summaryHandler(report.seq) : std::string("The Nightly summary is not available here.");
 					if (summaryNotice.empty())
@@ -913,7 +913,7 @@ namespace redsquirrel
 			}
 			if (report.FailedCount() > 0)
 			{
-				if (ImGui::Button("Triage failures"))
+				if (MotionButton("Triage failures"))
 				{
 					triageNotice = triageHandler ? triageHandler(report.seq) : std::string("Failure triage is not available here.");
 					if (triageNotice.empty())

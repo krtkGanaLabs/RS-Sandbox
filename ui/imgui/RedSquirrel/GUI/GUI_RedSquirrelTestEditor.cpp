@@ -1079,7 +1079,7 @@ namespace redsquirrel
 				const float rowHeight = ImGui::GetTextLineHeight();
 				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + dot);
 				const bool selected = static_cast<int>(suiteAt) == suiteIndex && static_cast<int>(testAt) == testIndex;
-				if (ImGui::Selectable((test.name + "##test" + std::to_string(suiteAt) + "_" + std::to_string(testAt)).c_str(), selected))
+				if (MotionSelectable((test.name + "##test" + std::to_string(suiteAt) + "_" + std::to_string(testAt)).c_str(), selected))
 				{
 					suiteIndex = static_cast<int>(suiteAt);
 					testIndex = static_cast<int>(testAt);
