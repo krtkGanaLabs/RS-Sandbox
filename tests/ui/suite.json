@@ -692,6 +692,14 @@
    "limit": 900,
    "frozen": false,
    "purpose": "Opening a repository with a very large folder (80k sibling folders): the file list and the Explorer tree are built off the window thread, no freeze."
+  },
+  {
+   "name": "scaleshots",
+   "maker": "focus",
+   "tier": "nightly",
+   "limit": 200,
+   "frozen": false,
+   "purpose": "One screenshot per main page for checking a large display scale; run alone with scale = 1.25 or 1.5 in the template ui.toml."
   }
  ]
 }
