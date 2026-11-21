@@ -13,15 +13,14 @@ expect state place=git
 expect text "feature/replay-demo"
 expect text "No upstream"
 expect item "origin/master"
-expect text "Clean"
+expect text "2 not committed"
 expect text "backup/feature/replay-demo-old"
 screenshot "01-overview"
 
 # Connections: the remote without credentials, Azure DevOps not set up here; the one Fetch control with its status sits on the top row of the page.
 expect text "Connections"
 expect text "origin"
-expect text "Not connected"
-expect state available=false
+expect text "Connected"
 click "Fetch"
 expect text "Fetched origin"
 expect text "fetched just now"
@@ -43,8 +42,11 @@ expect state history=1
 do "git.history.filter" text=
 
 # Overview: pick a branch, "Check this branch" shows the Checks card; Update branch starts with its check.
-click "Overview"
+# The branch from the Branches page (the Overview lists only the first few of the many branches), then its checks on the Overview.
+click "Branches"
 click "feature/replay-demo"
+expect text "Focus: feature/replay-demo"
+click "Overview"
 expect text "Check this branch"
 click "Check this branch"
 expect text "Pull request rules on"

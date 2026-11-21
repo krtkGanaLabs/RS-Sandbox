@@ -90,7 +90,8 @@ screenshot "07-processes"
 # with the same flows, depth, cards and deliveries.
 click "PR"
 click "Reviews"
-click "feature/replay-demo"
+# By its name: with the many branches of the demo repository the tile is below the fold and the same label heads the branch list.
+do "pr.review_branch" branch=feature/replay-demo
 expect text "Chain files in this change"
 expect text "TestBench for this commit"
 click "Packet"
