@@ -1298,6 +1298,10 @@ namespace redsquirrel
 					phase = 0;
 					return std::nullopt;
 				}
+				// The page moved in the frame of the press (a job finished and its row went from Running to Past): the button is
+				// no longer under the pointer, so the click will not land. Release, then aim again, as for a button that went away.
+				if (active && moved && phase == 2)
+					clickLost = true;
 				if (!active)
 				{
 					if (phase >= 2)
