@@ -1469,7 +1469,9 @@ namespace redsquirrel
 		}
 #ifdef IMGUI_HAS_DOCK
 		// Guide me's drawer sits over this strip: reserving it as a right side bar keeps the places (and what they hold) beside it.
-		if (const float drawer = guideMe.DrawerWidth(theme->Current()); drawer > 0.0f)
+		// The Activity drawer takes the same strip: open, it pushes the page instead of covering it. One strip for both
+		// (they sit on the same edge), as wide as the wider one.
+		if (const float drawer = (std::max)(guideMe.DrawerWidth(theme->Current()), activityOpen ? theme->Current().metrics.Scaled(400.0f) : 0.0f); drawer > 0.0f)
 		{
 			const ImGuiWindowFlags room = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground
 				| ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav;
@@ -2107,7 +2109,8 @@ namespace redsquirrel
 		const RedSquirrelTheme& look = theme->Current();
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
 		const float width = look.metrics.Scaled(400.0f);
-		ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - width, viewport->WorkPos.y), ImGuiCond_Always);
+		// On the viewport's own right edge: the work area now ends where the drawer begins (its strip is reserved in Frame).
+		ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x + viewport->Size.x - width, viewport->WorkPos.y), ImGuiCond_Always);
 		ImGui::SetNextWindowSize(ImVec2(width, viewport->WorkSize.y), ImGuiCond_Always);
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(look.metrics.Scaled(16.0f), look.metrics.Scaled(14.0f)));
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToVec4(look.Get(Token::Surface1)));

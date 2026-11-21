@@ -236,6 +236,21 @@ namespace redsquirrel
 			ImGuiWindowFlags_NoCollapse);
 		if (visible)
 		{
+			if (!ImGui::IsWindowDocked())
+			{
+				// Floating, it stays beside a drawer on the right (Activity, Guide me) instead of under it: moved left,
+				// and made narrower only when it is wider than the room that is left.
+				const ImGuiViewport* viewport = ImGui::GetMainViewport();
+				const float workRight = viewport->WorkPos.x + viewport->WorkSize.x;
+				const ImVec2 windowAt = ImGui::GetWindowPos();
+				const ImVec2 windowSize = ImGui::GetWindowSize();
+				if (windowAt.x + windowSize.x > workRight + 0.5f)
+				{
+					const float fitted = (std::min)(windowSize.x, viewport->WorkSize.x);
+					ImGui::SetWindowSize(ImVec2(fitted, windowSize.y));
+					ImGui::SetWindowPos(ImVec2((std::max)(viewport->WorkPos.x, workRight - fitted), windowAt.y));
+				}
+			}
 			// Sections on the left, the chosen one on the right: like a settings page, not a strip of tabs. Mode comes
 			// first; offline, the model pages are not listed at all.
 			static const char* const kSections[] = { "Models", "Connections and keys", "Local model", "Changes", "Appearance", "Usage", "Mode & Git",
