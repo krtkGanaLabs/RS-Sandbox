@@ -3,6 +3,10 @@
 #include <algorithm>
 #include <unordered_map>
 
+#include "GUI_RedSquirrelThemeRuntime.h"
+#include "GUI_RedSquirrelWidgets.h"
+#include "imgui_internal.h"   // the open popups and their windows
+
 namespace redsquirrel::motion
 {
 	namespace
@@ -51,5 +55,41 @@ namespace redsquirrel::motion
 		found->second.lastSeen = now;
 		const float amount = std::clamp(static_cast<float>((now - found->second.start) / static_cast<double>(seconds)), 0.0f, 1.0f);
 		return (amount * amount * (3.0f - 2.0f * amount));
+	}
+
+	void PageArrives(const RedSquirrelTheme& theme, const char* place, ImVec2 pageMin, ImVec2 pageMax)
+	{
+		const float shown = Appear(theme, ImHashStr(place == nullptr ? "" : place) ^ 0x50414745U, theme.metrics.motionSlow);
+		if (shown >= 1.0f || pageMax.x <= pageMin.x || pageMax.y <= pageMin.y)
+			return;
+		Rgba veil = theme.Get(Token::Surface0);
+		veil.alpha = 1.0f - shown;
+		ImGui::GetForegroundDrawList()->AddRectFilled(pageMin, pageMax, ToU32(veil));
+	}
+
+	void PopupsArrive(const RedSquirrelTheme& theme)
+	{
+		if (!theme.Crisp())
+			return;
+		const ImGuiContext& context = *GImGui;
+		const float rounding = context.Style.PopupRounding;
+		for (int index = 0; index < context.OpenPopupStack.Size; ++index)
+		{
+			ImGuiWindow* popup = context.OpenPopupStack[index].Window;
+			// Drawn this frame and visible: a popup is hidden for its first frame while ImGui sizes it.
+			if (popup == nullptr || !popup->Active || popup->Hidden || popup->DrawList == nullptr)
+				continue;
+			const ImVec2 min = popup->Pos;
+			const ImVec2 max(popup->Pos.x + popup->Size.x, popup->Pos.y + popup->Size.y);
+			ShadowAround(popup->DrawList, min, max, rounding, theme.metrics.Scaled(16.0f), 0.5f);
+			const float shown = Appear(theme, popup->ID ^ 0x504F5055U, theme.metrics.motionFast);
+			if (shown >= 1.0f)
+				continue;
+			ImVec4 veil = context.Style.Colors[ImGuiCol_PopupBg];
+			veil.w *= 1.0f - shown;
+			popup->DrawList->PushClipRect(min, max, false);
+			popup->DrawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(veil), rounding);
+			popup->DrawList->PopClipRect();
+		}
 	}
 }

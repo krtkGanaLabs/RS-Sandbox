@@ -172,6 +172,10 @@ namespace redsquirrel
 	// classic look nothing, and false, so the caller writes its sentence as before:
 	//   if (!LoadingPlaceholder(theme)) TextDisabledWrapped("Reading the callers...");
 	bool LoadingPlaceholder(const RedSquirrelTheme& theme, int lines = 3);
+	// A soft shadow around min..max and nothing inside it, for a shape that is already drawn (a window, a popup): the
+	// shadow in four parts, each clipped to one side outside the rectangle. On the shape's own draw list it lies over
+	// what is behind and under what is in front.
+	void ShadowAround(ImDrawList* drawList, ImVec2 min, ImVec2 max, float rounding, float spread, float strength);
 	// A block that keeps its height: between the two calls draw what there is (a placeholder while loading, the content
 	// after). The block is never shorter than `atLeast` nor than it has been before in this window, so what is under it
 	// does not move when the content arrives, and a click aimed there still lands. Give `atLeast` the height of the

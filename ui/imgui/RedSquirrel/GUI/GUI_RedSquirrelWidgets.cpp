@@ -310,6 +310,24 @@ namespace redsquirrel
 		}
 	}
 
+	void ShadowAround(ImDrawList* drawList, ImVec2 min, ImVec2 max, float rounding, float spread, float strength)
+	{
+		// A draw list cannot draw under what it already holds, so the shadow never reaches inside the rectangle.
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		const ImVec2 screenMin = viewport->Pos;
+		const ImVec2 screenMax(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y);
+		const ImVec2 sides[4][2] = { { screenMin, ImVec2(screenMax.x, min.y) }, { ImVec2(screenMin.x, max.y), screenMax },
+			{ ImVec2(screenMin.x, min.y), ImVec2(min.x, max.y) }, { ImVec2(max.x, min.y), ImVec2(screenMax.x, max.y) } };
+		for (const auto& side : sides)
+		{
+			if (side[1].x <= side[0].x || side[1].y <= side[0].y)
+				continue;
+			drawList->PushClipRect(side[0], side[1], false);
+			SoftShadow(drawList, min, max, rounding, spread, strength);
+			drawList->PopClipRect();
+		}
+	}
+
 	void Skeleton(const RedSquirrelTheme& theme, float width, float height)
 	{
 		const float barHeight = height > 0.0f ? height : ImGui::GetTextLineHeight();
@@ -528,30 +546,10 @@ namespace redsquirrel
 #ifdef IMGUI_HAS_DOCK
 		floating = floating && !ImGui::IsWindowDocked();
 #endif
-		if (floating)
-		{
-			// A soft shadow around the window, on the window's own draw list, so it lies over what is behind the window
-			// and under what is in front. A draw list cannot draw under its own background, so the shadow is drawn in
-			// four parts, each clipped to one side outside the window: above, below, left and right.
-			const ImVec2 min = ImGui::GetWindowPos();
-			const ImVec2 max(min.x + ImGui::GetWindowWidth(), min.y + ImGui::GetWindowHeight());
-			const ImGuiViewport* viewport = ImGui::GetMainViewport();
-			const ImVec2 screenMin = viewport->Pos;
-			const ImVec2 screenMax(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y);
-			const float rounding = theme.metrics.Scaled(10.0f);
-			const float spread = theme.metrics.Scaled(22.0f);
-			ImDrawList* drawList = ImGui::GetWindowDrawList();
-			const ImVec2 sides[4][2] = { { screenMin, ImVec2(screenMax.x, min.y) }, { ImVec2(screenMin.x, max.y), screenMax },
-				{ ImVec2(screenMin.x, min.y), ImVec2(min.x, max.y) }, { ImVec2(max.x, min.y), ImVec2(screenMax.x, max.y) } };
-			for (const auto& side : sides)
-			{
-				if (side[1].x <= side[0].x || side[1].y <= side[0].y)
-					continue;
-				drawList->PushClipRect(side[0], side[1], false);
-				SoftShadow(drawList, min, max, rounding, spread, 0.55f);
-				drawList->PopClipRect();
-			}
-		}
+		if (floating)   // a soft shadow around the window while it floats
+			ShadowAround(ImGui::GetWindowDrawList(), ImGui::GetWindowPos(),
+				ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth(), ImGui::GetWindowPos().y + ImGui::GetWindowHeight()),
+				theme.metrics.Scaled(10.0f), theme.metrics.Scaled(22.0f), 0.55f);
 		return visible;
 	}
 

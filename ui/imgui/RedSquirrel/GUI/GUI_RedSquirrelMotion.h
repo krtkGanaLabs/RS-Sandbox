@@ -15,4 +15,12 @@ namespace redsquirrel::motion
 	// the key was not asked for during a quarter of a second (the page was left and opened again). Staggered: keys that
 	// start in the same frame start 30 ms apart, in the order they ask.
 	float Appear(const RedSquirrelTheme& theme, ImGuiID key, float seconds, bool staggered = false);
+
+	// Both once a frame, after every window was drawn.
+	// The page arrives after a change of place: a veil in the ground colour over pageMin..pageMax, on the foreground
+	// list, gone after motion_slow. `place` names the place in front.
+	void PageArrives(const RedSquirrelTheme& theme, const char* place, ImVec2 pageMin, ImVec2 pageMax);
+	// Every open popup (menus and combo lists too) gets a soft shadow in the crisp look, and its content arrives over
+	// motion_fast. Drawn on the popup's own list: no call at the places that open popups.
+	void PopupsArrive(const RedSquirrelTheme& theme);
 }

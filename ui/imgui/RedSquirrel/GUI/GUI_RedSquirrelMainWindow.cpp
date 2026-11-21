@@ -35,6 +35,7 @@
 #include "RedSquirrelUserData.h"
 #include "RedSquirrelWorkState.h"
 #include "RSCore.h"
+#include "GUI_RedSquirrelMotion.h"
 #include "imgui_internal.h"   // DockBuilder for the first-run layout, window scroll for the glide
 #include <cfloat>
 #include <cmath>
@@ -1517,6 +1518,13 @@ namespace redsquirrel
 		{
 			const SlowScope slow("frame activity");
 			DrawActivityDrawer();
+		}
+		{
+			// After every window: the page arrives when the place changed, and open popups ease in with their shadow.
+			const ImGuiViewport* viewport = ImGui::GetMainViewport();
+			motion::PageArrives(theme->Current(), CurrentPlace().c_str(), viewport->WorkPos,
+				ImVec2(viewport->WorkPos.x + viewport->WorkSize.x, viewport->WorkPos.y + viewport->WorkSize.y));
+			motion::PopupsArrive(theme->Current());
 		}
 		{ const SlowScope slow("frame nightly"); nightly.Frame(); }   // a finished run, the timer
 		{ const SlowScope slow("frame bench"); bench.Frame(); }     // a finished Bench run
