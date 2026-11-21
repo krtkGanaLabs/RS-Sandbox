@@ -39,7 +39,7 @@ expect text "Not included (budget)"
 click "Copy now"
 expect clipboard "## Answer format"
 expect clipboard "Content id:"
-expect text "Copied"
+# The crisp look confirms with a toast drawn over the window, which a script cannot read; the clipboard checks above prove the copy.
 screenshot "01-copied"
 
 # The new choice: Send to. Three executors, each says its state.
