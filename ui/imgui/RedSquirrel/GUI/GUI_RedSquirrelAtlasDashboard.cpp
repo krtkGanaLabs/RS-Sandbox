@@ -576,7 +576,8 @@ namespace redsquirrel
 				bubble.x = static_cast<float>(lines);
 				bubble.y = static_cast<float>(changes);
 				bubble.label = path.substr(path.find_last_of('/') == std::string::npos ? 0 : path.find_last_of('/') + 1);
-				bubble.detail = std::to_string(changes) + (changes == 1 ? " commit" : " commits") + kDot + Grouped(lines) + " lines";
+				bubble.detail = std::to_string(changes) + (changes == 1 ? " commit" : " commits")
+					+ (lines > 0 ? kDot + Grouped(lines) + (lines == 1 ? " line" : " lines") : std::string());   // a file that is gone has no lines to name
 				bubbles.push_back(bubble);
 				paths.push_back(path);
 			}

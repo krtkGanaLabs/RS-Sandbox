@@ -646,11 +646,16 @@ namespace redsquirrel
 		const bool overviewReady = data.overview != nullptr;
 		if (!overviewReady)
 			homeLoadingFrame = ImGui::GetFrameCount();
+		// A count of nothing is left out: "0 classes" under the symbols says less than the empty line.
+		int classesInAll = 0;
+		if (overviewReady)
+			for (const AtlasModuleTile& tile : data.overview->moduleMap)
+				classesInAll += tile.classes;
 		const std::vector<Tile> tiles = {
 			{ "Files", overviewReady ? std::to_string(SumFiles(*data.overview, false)) : std::string(), "with code", overviewReady },
 			// Every symbol the index holds; the classes are the small second line.
 			{ "Symbols", overviewReady ? std::to_string(data.overview->symbols) : std::string(),
-				overviewReady ? std::to_string([&] { int total = 0; for (const AtlasModuleTile& tile : data.overview->moduleMap) total += tile.classes; return total; }()) + " classes" : std::string(),
+				classesInAll > 0 ? std::to_string(classesInAll) + (classesInAll == 1 ? " class" : " classes") : std::string(),
 				overviewReady },
 			{ "Tests", overviewReady ? std::to_string(SumFiles(*data.overview, true)) : std::string(), "files in test parts", overviewReady },
 			{ "Your work", data.ownCommits >= 0 ? std::to_string(data.ownCommits) : std::string(), "commits on this branch", data.ownCommits >= 0 },
@@ -1051,7 +1056,8 @@ namespace redsquirrel
 					if (shown >= 4)
 						break;
 					const std::string fileName = path.find_last_of('/') == std::string::npos ? path : path.substr(path.find_last_of('/') + 1);
-					if (OpenRow(theme, "homeHot" + std::to_string(shown), icons::Hotspot, fileName, std::to_string(changes) + (changes == 1 ? " commit" : " commits") + " \xC2\xB7 " + std::to_string(lines) + (lines == 1 ? " line" : " lines")) && actions.openKey)
+					if (OpenRow(theme, "homeHot" + std::to_string(shown), icons::Hotspot, fileName, std::to_string(changes) + (changes == 1 ? " commit" : " commits")
+						+ (lines > 0 ? " \xC2\xB7 " + std::to_string(lines) + (lines == 1 ? " line" : " lines") : std::string())) && actions.openKey)
 						actions.openKey("file:" + path);
 					++shown;
 				}

@@ -444,7 +444,20 @@ namespace redsquirrel
 	{
 		const Metrics& metrics = theme.metrics;
 		const float badge = metrics.Scaled(32.0f);
-		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		const ImVec2 left = ImGui::GetCursorScreenPos();
+		ImVec2 origin = left;
+		if (theme.Crisp())
+		{
+			// The badge and its sentence sit in the middle of the room, as one block. A sentence long enough to wrap
+			// fills the width, so it starts at the left as before.
+			const float room = ImGui::GetContentRegionAvail().x;
+			const float textRoom = room - badge - metrics.Space(3);
+			if (textRoom > 0.0f)
+			{
+				const float block = badge + metrics.Space(3) + ImGui::CalcTextSize(sentence, nullptr, false, textRoom).x;
+				origin.x += std::floor((std::max)(0.0f, (room - block) * 0.5f));
+			}
+		}
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		drawList->AddCircleFilled(ImVec2(origin.x + badge * 0.5f, origin.y + badge * 0.5f), badge * 0.5f, Tinted(theme.Get(Token::Accent), 0.18f));
 		const ImVec2 iconSize = ImGui::CalcTextSize(icon);
@@ -458,7 +471,7 @@ namespace redsquirrel
 		ImGui::PopTextWrapPos();
 		ImGui::PopStyleColor();
 		ImGui::EndGroup();
-		ImGui::SetCursorScreenPos(ImVec2(origin.x, (std::max)(ImGui::GetCursorScreenPos().y, origin.y + badge)));
+		ImGui::SetCursorScreenPos(ImVec2(left.x, (std::max)(ImGui::GetCursorScreenPos().y, origin.y + badge)));
 		ImGui::Dummy(ImVec2(0.0f, 0.0f));
 	}
 
