@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelWidgets.h"
+#include "GUI_RedSquirrelMotion.h"
 
 #include "GUI_RedSquirrelGuideMe.h"
 #include "imgui_internal.h"
@@ -742,6 +743,8 @@ namespace redsquirrel
 			DrawLoggedText(drawList, ImVec2(x + (widths[static_cast<std::size_t>(index)] - textSize.x) * 0.5f, min.y + (height - textSize.y) * 0.5f), ToU32(on ? (crisp ? theme.Get(Token::Text) : Mix(theme.Get(Token::Text), theme.Get(Token::Accent), 0.25f)) : theme.Get(Token::TextSecondary)), labels[index]);
 			x += widths[static_cast<std::size_t>(index)] + pad;
 		}
+		// What is under the row arrives when another segment is chosen (by a click or by the app).
+		motion::TabArrives(theme, ImGui::GetID("##tabArrives"), *selected, origin.y + outer + ImGui::GetStyle().ItemSpacing.y * 0.5f);
 		ImGui::PopID();
 		ImGui::SetCursorScreenPos(origin);
 		ImGui::Dummy(ImVec2(total, outer));

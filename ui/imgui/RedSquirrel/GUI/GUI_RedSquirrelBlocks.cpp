@@ -142,6 +142,7 @@ namespace redsquirrel
 			Rgba veil = theme.Get(Token::Surface1);
 			veil.alpha = 1.0f - shown;
 			cardVeils.push_back(CardVeil{ shown < 1.0f ? ToU32(veil) : 0, metrics.Scaled(metrics.radiusLarge) });
+			motion::EnterCard();
 		}
 		if (!open)
 			return false;
@@ -197,6 +198,7 @@ namespace redsquirrel
 		{
 			const CardVeil veil = cardVeils.back();
 			cardVeils.pop_back();
+			motion::LeaveCard();
 			if (veil.colour != 0)
 			{
 				// Last on the card's own list, so over its content; drawing only, nothing under it is blocked.

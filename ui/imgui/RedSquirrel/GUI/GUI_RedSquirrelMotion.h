@@ -16,6 +16,16 @@ namespace redsquirrel::motion
 	// start in the same frame start 30 ms apart, in the order they ask.
 	float Appear(const RedSquirrelTheme& theme, ImGuiID key, float seconds, bool staggered = false);
 
+	// Section cards say when they are open, so a veil drawn inside one can take the card's colour instead of the ground's.
+	void EnterCard();
+	void LeaveCard();
+	bool InCard();
+
+	// The content under a row of tabs arrives when another tab is chosen: a veil from `top` down to the end of the
+	// current window's visible part, on the foreground list, gone after motion_slow. `key` names the tab row and
+	// `chosen` the tab in front.
+	void TabArrives(const RedSquirrelTheme& theme, ImGuiID key, int chosen, float top);
+
 	// Both once a frame, after every window was drawn.
 	// The page arrives after a change of place: a veil in the ground colour over pageMin..pageMax, on the foreground
 	// list, gone after motion_slow. `place` names the place in front.

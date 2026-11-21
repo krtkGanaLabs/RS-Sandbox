@@ -25,7 +25,12 @@ namespace redsquirrel::motion
 		constexpr double kStaggerSeconds = 0.03;
 		constexpr int kStaggerMost = 6;
 		constexpr std::size_t kMostKeys = 4096;
+		int openCards = 0;
 	}
+
+	void EnterCard() { ++openCards; }
+	void LeaveCard() { openCards = (std::max)(0, openCards - 1); }
+	bool InCard() { return (openCards > 0); }
 
 	bool On(const RedSquirrelTheme& theme)
 	{
@@ -55,6 +60,23 @@ namespace redsquirrel::motion
 		found->second.lastSeen = now;
 		const float amount = std::clamp(static_cast<float>((now - found->second.start) / static_cast<double>(seconds)), 0.0f, 1.0f);
 		return (amount * amount * (3.0f - 2.0f * amount));
+	}
+
+	void TabArrives(const RedSquirrelTheme& theme, ImGuiID key, int chosen, float top)
+	{
+		const float shown = Appear(theme, ImHashData(&chosen, sizeof(chosen), key), theme.metrics.motionSlow);
+		if (shown >= 1.0f)
+			return;
+		const ImGuiWindow* window = GImGui->CurrentWindow;
+		const ImRect visible = window->InnerClipRect;
+		const float from = (std::max)(top, visible.Min.y);
+		if (from >= visible.Max.y || visible.Max.x <= visible.Min.x)
+			return;
+		// The colour the content lies on: a popup's, a card's, or the ground.
+		ImVec4 veil = (window->Flags & ImGuiWindowFlags_Popup) != 0 ? GImGui->Style.Colors[ImGuiCol_PopupBg]
+			: ToVec4(theme.Get(InCard() ? Token::Surface1 : Token::Surface0));
+		veil.w *= 0.85f * (1.0f - shown);
+		ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(visible.Min.x, from), visible.Max, ImGui::ColorConvertFloat4ToU32(veil));
 	}
 
 	void PageArrives(const RedSquirrelTheme& theme, const char* place, ImVec2 pageMin, ImVec2 pageMax)
