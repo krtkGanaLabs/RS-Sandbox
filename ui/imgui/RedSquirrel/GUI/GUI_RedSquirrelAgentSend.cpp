@@ -87,7 +87,7 @@ namespace redsquirrel
 			if (job.Status() == JobStatus::Running)
 			{
 				ImGui::SameLine();
-				if (ImGui::Button(ICON_FA_STOP "  Stop"))
+				if (MotionButton(ICON_FA_STOP "  Stop"))
 					job.Stop();
 				if (state.selected == 2)
 					TextDisabledWrapped("%s", McpStdioExecutor::kWaiting);
@@ -102,7 +102,7 @@ namespace redsquirrel
 				const bool active = (state.tab == which);
 				if (active)
 					ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Accent)));
-				if (ImGui::Button(tabs[which]))
+				if (MotionButton(tabs[which]))
 					state.tab = which;
 				if (active)
 					ImGui::PopStyleColor();
@@ -210,7 +210,7 @@ namespace redsquirrel
 			if (chosen)
 				ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Accent)));
 			ImGui::BeginDisabled(off);
-			if (ImGui::Button(RowLabel(which), ImVec2(rowWidth * 0.55f, 0.0f)))
+			if (MotionButton(RowLabel(which), ImVec2(rowWidth * 0.55f, 0.0f)))
 				state.selected = which;
 			ImGui::EndDisabled();
 			if (off && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
@@ -231,7 +231,7 @@ namespace redsquirrel
 		Executor& chosen = Pick(state, state.selected);
 		const bool running = (state.job.Valid() && state.job.Status() == JobStatus::Running);
 		ImGui::BeginDisabled(!state.hasPacket || running || chosen.State().kind == ExecutorStateKind::Off);
-		if (ImGui::Button(ICON_FA_PAPER_PLANE "  Send"))
+		if (MotionButton(ICON_FA_PAPER_PLANE "  Send"))
 		{
 			state.sentId = state.packet.contentId;
 			state.sentKind = AgentJobKindName(state.packet.jobKind);

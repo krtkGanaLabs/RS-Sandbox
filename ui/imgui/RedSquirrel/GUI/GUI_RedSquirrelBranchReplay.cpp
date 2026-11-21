@@ -892,7 +892,7 @@ namespace redsquirrel
 				ImGui::PushStyleColor(ImGuiCol_Border, ToVec4(theme.Get(Token::Border)));
 				ImGui::BeginDisabled(!runnable);
 				const std::string mark = kind == RunKind::ReadOnly ? ICON_FA_PLAY "  " : kind == RunKind::Write ? ICON_FA_PEN "  " : ICON_FA_BAN "  ";
-				const bool pressed = ImGui::Button((mark + FitToWidth(line, buttonWidth - ImGui::GetStyle().FramePadding.x * 2.0f - ImGui::CalcTextSize(mark.c_str()).x) + "##runCommand").c_str(), ImVec2(buttonWidth, 0.0f));
+				const bool pressed = MotionButton((mark + FitToWidth(line, buttonWidth - ImGui::GetStyle().FramePadding.x * 2.0f - ImGui::CalcTextSize(mark.c_str()).x) + "##runCommand").c_str(), ImVec2(buttonWidth, 0.0f));
 				ImGui::EndDisabled();
 				ImGui::PopStyleColor(4);
 				ImGui::PopStyleVar(2);
@@ -928,13 +928,13 @@ namespace redsquirrel
 					ImGui::AlignTextToFramePadding();
 					ImGui::TextUnformatted(("Run " + line + "?").c_str());
 					ImGui::SameLine();
-					if (ImGui::Button("Run##askRun"))
+					if (MotionButton("Run##askRun"))
 					{
 						askedKey.clear();
 						RunAdhoc(line, true);
 					}
 					ImGui::SameLine();
-					if (ImGui::Button("Cancel##askCancel"))
+					if (MotionButton("Cancel##askCancel"))
 						askedKey.clear();
 				}
 				ImGui::PopID();
@@ -1150,7 +1150,7 @@ namespace redsquirrel
 						notice = error;
 				}
 				static const char* const sideNames[] = { "master", "mine", "both" };
-				if (ImGui::Button((std::string(ICON_FA_CIRCLE_CHECK) + (side == 2 ? " Confirm keep both##" : " Confirm and mark resolved##") + file.path).c_str()))
+				if (MotionButton((std::string(ICON_FA_CIRCLE_CHECK) + (side == 2 ? " Confirm keep both##" : " Confirm and mark resolved##") + file.path).c_str()))
 					Do("resolve", file.path + "=" + sideNames[side]);
 				ImGui::SameLine();
 				if (ChipButton(theme, "Mark resolved (edited)"))
@@ -1164,7 +1164,7 @@ namespace redsquirrel
 				else
 				{
 					TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Mark %s resolved although it may still have conflict markers?", file.path.c_str());
-					if (ImGui::Button("Confirm mark anyway"))
+					if (MotionButton("Confirm mark anyway"))
 						Do("mark_anyway", file.path);
 					ImGui::SameLine();
 					if (ChipButton(theme, "Not yet"))
@@ -1190,11 +1190,11 @@ namespace redsquirrel
 			launchTests(true);
 		if (!view.setup.buildCommand.empty() || !view.setup.testCommand.empty())
 		{
-			if (!view.setup.buildCommand.empty() && ImGui::Button("Confirm build"))
+			if (!view.setup.buildCommand.empty() && MotionButton("Confirm build"))
 				Do("build", std::string());
 			if (!view.setup.buildCommand.empty() && !view.setup.testCommand.empty())
 				ImGui::SameLine();
-			if (!view.setup.testCommand.empty() && ImGui::Button("Confirm tests"))
+			if (!view.setup.testCommand.empty() && MotionButton("Confirm tests"))
 				Do("test", std::string());
 		}
 		else
@@ -1229,7 +1229,7 @@ namespace redsquirrel
 		TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Abort the cherry-pick, check out %s at %s and delete %s? The backup %s stays.",
 			view.state.originalBranch.c_str(), view.state.originalHead.substr(0, 7).c_str(),
 			view.state.newBranch.empty() ? "nothing" : view.state.newBranch.c_str(), view.state.backupBranch.c_str());
-		if (ImGui::Button("Confirm abort"))
+		if (MotionButton("Confirm abort"))
 			Do("abort", std::string());
 		if (!view.outcomeOk)
 		{
@@ -1309,7 +1309,7 @@ namespace redsquirrel
 			{
 				const ReplayState& replay = view.state;
 				TextDisabledWrapped("%d of %d picked.", static_cast<int>(replay.picked), static_cast<int>(replay.picks.size()));
-				if (ImGui::Button("Confirm pick next group"))
+				if (MotionButton("Confirm pick next group"))
 					Do("pick", std::string());   // Confirm pick all is in the card's header row
 			}
 			break;
@@ -1458,7 +1458,7 @@ namespace redsquirrel
 		{
 			right -= ImGui::CalcTextSize(confirmLabel).x + ImGui::GetStyle().FramePadding.x * 2.0f;
 			ImGui::SetCursorScreenPos(ImVec2(right, buttonY));
-			if (ImGui::Button(confirmLabel))
+			if (MotionButton(confirmLabel))
 				Do(confirmOperation, confirmArgument);
 			right -= theme.metrics.Scaled(8.0f);
 		}

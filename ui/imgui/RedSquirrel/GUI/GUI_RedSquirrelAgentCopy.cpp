@@ -571,7 +571,7 @@ namespace redsquirrel
 				ImGui::Spacing();
 			}
 			ImGui::BeginDisabled(!slot.ok);
-			if (ImGui::Button(ICON_FA_COPY "  Copy now"))
+			if (MotionButton(ICON_FA_COPY "  Copy now"))
 			{
 				Put(slot, slot.kind.empty() ? std::string("button") : slot.kind, buttonId, pageRequest);   // the kind the script checks with AgentCopyLastKind
 				copied = true;
@@ -580,7 +580,7 @@ namespace redsquirrel
 			if (!extras.saveName.empty())
 			{
 				ImGui::SameLine();
-				if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save .md"))
+				if (MotionButton(ICON_FA_FLOPPY_DISK "  Save .md"))
 				{
 					const std::filesystem::path file = DefaultDataFolder() / "Share" / (extras.saveName + ".md");
 					std::error_code error;

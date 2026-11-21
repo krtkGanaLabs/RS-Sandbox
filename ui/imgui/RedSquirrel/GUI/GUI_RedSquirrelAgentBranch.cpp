@@ -761,16 +761,16 @@ namespace redsquirrel
 						last.testsRun.empty() ? "" : "; tests: ", last.testsRun.c_str());
 				}
 				ImGui::BeginDisabled(busy);
-				if (ImGui::Button("Continue") && driver.proceed)
+				if (MotionButton("Continue") && driver.proceed)
 					driver.proceed();
 				if (driver.proceedAuto)
 				{
 					ImGui::SameLine();
-					if (ImGui::Button("Continue in auto mode"))
+					if (MotionButton("Continue in auto mode"))
 						driver.proceedAuto();
 				}
 				ImGui::SameLine();
-				if (ImGui::Button("Stop here") && driver.stop)
+				if (MotionButton("Stop here") && driver.stop)
 					driver.stop();
 				ImGui::EndDisabled();
 				TextDisabledWrapped("The job waits here for you. Review the commits below while it waits.");
@@ -808,7 +808,7 @@ namespace redsquirrel
 				}
 				const int acceptable = AgentAcceptAllCount(record);
 				ImGui::BeginDisabled(busy || acceptable == 0);
-				if (ImGui::Button("Accept all"))
+				if (MotionButton("Accept all"))
 				{
 					{
 						std::lock_guard<std::mutex> guard(store.lock);
@@ -831,7 +831,7 @@ namespace redsquirrel
 			ImGui::Text("Branch %s is ready. Merge it yourself.", record.branch.c_str());
 			TextDisabledWrapped("RedSquirrel never merges and never pushes. Run the command in your repository, on %s, or look at the branch in the Git place first.",
 				record.baseBranch.empty() ? "your branch" : record.baseBranch.c_str());
-			if (ImGui::Button("Copy merge command"))
+			if (MotionButton("Copy merge command"))
 			{
 				const std::string command = AgentMergeCommand(record);
 				ImGui::SetClipboardText(command.c_str());
@@ -840,7 +840,7 @@ namespace redsquirrel
 				slot->noticeError = false;
 			}
 			ImGui::SameLine();
-			if (ImGui::Button("Open in Git place"))
+			if (MotionButton("Open in Git place"))
 			{
 				std::function<void()> open;
 				{
@@ -857,11 +857,11 @@ namespace redsquirrel
 		// ---- discard and delete ----
 		ImGui::Spacing();
 		ImGui::BeginDisabled(busy || !worktreeThere);
-		const bool askDiscard = ImGui::Button("Discard job");
+		const bool askDiscard = MotionButton("Discard job");
 		ImGui::EndDisabled();
 		ImGui::SameLine();
 		ImGui::BeginDisabled(busy || !facts.branchExists || worktreeThere);
-		const bool askDelete = ImGui::Button("Delete branch");
+		const bool askDelete = MotionButton("Delete branch");
 		ImGui::EndDisabled();
 		if (askDiscard)
 			ImGui::OpenPopup("Discard job?##agentDiscard");
@@ -874,7 +874,7 @@ namespace redsquirrel
 		{
 			ImGui::TextWrapped("This removes the worktree folder %s. Work in it that is not committed is lost.", record.worktree.c_str());
 			ImGui::TextWrapped("The branch %s and its %d commits stay; Delete branch is a separate step.", record.branch.c_str(), record.Live());
-			if (ImGui::Button("Discard job and remove worktree"))
+			if (MotionButton("Discard job and remove worktree"))
 			{
 				const std::shared_ptr<JobCore> core = slot->core;
 				SubmitOp(slot, "Agent discard job", [core](AgentJobRecord& work)
@@ -889,7 +889,7 @@ namespace redsquirrel
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::SameLine();
-			if (ImGui::Button("Keep the worktree"))
+			if (MotionButton("Keep the worktree"))
 				ImGui::CloseCurrentPopup();
 			ImGui::EndPopup();
 		}
@@ -902,7 +902,7 @@ namespace redsquirrel
 				ImGui::BulletText("%s", subject.c_str());
 			if (facts.subjects.empty())
 				TextDisabledWrapped("No commits.");
-			if (ImGui::Button("Delete branch and its commits"))
+			if (MotionButton("Delete branch and its commits"))
 			{
 				SubmitOp(slot, "Agent delete branch", [](AgentJobRecord& work)
 					{
@@ -915,7 +915,7 @@ namespace redsquirrel
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::SameLine();
-			if (ImGui::Button("Keep the branch"))
+			if (MotionButton("Keep the branch"))
 				ImGui::CloseCurrentPopup();
 			ImGui::EndPopup();
 		}
@@ -1023,7 +1023,7 @@ namespace redsquirrel
 					}
 					together += " together";
 					ImGui::BeginDisabled(busy);
-					if (ImGui::Button(together.c_str()))
+					if (MotionButton(together.c_str()))
 					{
 						AgentRewrite request;
 						request.skip = conflict.together;
@@ -1042,7 +1042,7 @@ namespace redsquirrel
 							});
 					}
 					ImGui::SameLine();
-					if (ImGui::Button("Keep it"))
+					if (MotionButton("Keep it"))
 					{
 						std::lock_guard<std::mutex> guard(store.lock);
 						slot->hasConflict = false;
@@ -1056,7 +1056,7 @@ namespace redsquirrel
 				const bool onBranch = (commit.review != AgentReview::Skipped);
 				const bool failedTests = (commit.testsResult == "failed");
 				ImGui::BeginDisabled(!decidable || commit.review != AgentReview::Unreviewed);
-				if (ImGui::Button(((failedTests ? "Accept anyway " : "Accept ") + number).c_str()))
+				if (MotionButton(((failedTests ? "Accept anyway " : "Accept ") + number).c_str()))
 				{
 					{
 						std::lock_guard<std::mutex> guard(store.lock);
@@ -1067,7 +1067,7 @@ namespace redsquirrel
 				ImGui::EndDisabled();
 				ImGui::SameLine();
 				ImGui::BeginDisabled(!decidable || !onBranch || !worktreeThere);
-				if (ImGui::Button(("Skip " + number).c_str()))
+				if (MotionButton(("Skip " + number).c_str()))
 				{
 					AgentRewrite request;
 					request.skip.insert(card);
@@ -1086,7 +1086,7 @@ namespace redsquirrel
 						});
 				}
 				ImGui::SameLine();
-				if (ImGui::Button(("Edit message " + number).c_str()))
+				if (MotionButton(("Edit message " + number).c_str()))
 				{
 					editor.card = static_cast<int>(card);
 					editor.old = commit.subject;
@@ -1108,9 +1108,9 @@ namespace redsquirrel
 					ImGui::InputText("##agentCommitMessage", editor.text.data(), editor.text.size(),
 						ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_CallbackEdit, EditCallback);
 					TextDisabledWrapped("The first line of the message. The reason below it and the Agent-Job line stay.");
-					const bool save = ImGui::Button("Save message");
+					const bool save = MotionButton("Save message");
 					ImGui::SameLine();
-					const bool cancel = ImGui::Button("Cancel");
+					const bool cancel = MotionButton("Cancel");
 					if (save)
 					{
 						const std::string subject = editor.text.data();
