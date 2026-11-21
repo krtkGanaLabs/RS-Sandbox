@@ -4,6 +4,8 @@
 #   story/1114-mine is checked out with 2 own commits; bugfix/1174-empty has none; story/1031-old has 1;
 #   30 filler branches. The repository is <folder>/focus-demo.
 set -e
+# The demo repository replaces this fixture once it is there (same folder name, focus-demo): one repository for almost every click script.
+if [ -f "$(dirname "$0")/demo_repo.sh" ]; then exec bash "$(dirname "$0")/demo_repo.sh" "$@"; fi
 folder="$1"
 [ -n "$folder" ] || { echo "usage: focus_repo.sh <folder>" >&2; exit 2; }
 repo="$folder/focus-demo"
