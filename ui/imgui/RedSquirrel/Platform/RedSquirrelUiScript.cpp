@@ -1138,7 +1138,14 @@ namespace redsquirrel
 		ImGuiIO& io = ImGui::GetIO();
 		const Step& step = steps[current];
 		if (step.verb == "click" || step.verb == "hover")
-			holdingHover = false;   // the next pointer step takes the mouse
+		{
+			// The next pointer step takes the mouse once it has aimed. Until then the pointer stays where the last hover left it: else a
+			// focused window follows the real cursor at once, the hover panel closes, and what the step looks for is gone before it is seen.
+			if (phase == 0 && holdingHover)
+				io.AddMousePosEvent(targetX, targetY);
+			else
+				holdingHover = false;
+		}
 		else if (holdingHover)
 			io.AddMousePosEvent(targetX, targetY);   // the backend would otherwise report the real cursor and the tooltip closes
 		if (phase == 0)
