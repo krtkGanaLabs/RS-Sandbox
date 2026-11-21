@@ -536,10 +536,23 @@ int main(int argc, char** argv)
 	redsquirrel::UiBackground::Instance().Shutdown();
 	bridgeStorage.reset();
 #ifdef REDSQUIRREL_WITH_APACE_LINK
-	redsquirrel::GUI_RedSquirrelApaceLink::Instance().Shutdown();   // its one task ends before the hub joins its workers
+	redsquirrel::GUI_RedSquirrelApaceLink::Instance().Shutdown();   // its one task ends before the hub cancels the rest
 #endif
-	redsquirrel::TaskHub::Instance().Shutdown();
-	redsquirrel::RedSquirrelFocusHub::Shutdown();
+	// The save has run (UiBackground::Shutdown) and the core, with its database writer, is closed (bridgeStorage). What is left
+	// are stragglers: tasks get the cancel and at most 500 ms to end, then the process ends at once instead of joining them.
+	redsquirrel::TaskHub::Instance().CancelAll();
+	const auto graceEnd = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+	while (!redsquirrel::TaskHub::Instance().Snapshot().active.empty() && std::chrono::steady_clock::now() < graceEnd)
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	for (const redsquirrel::TaskInfo& straggler : redsquirrel::TaskHub::Instance().Snapshot().active)
+		redsquirrel::Log(redsquirrel::LogLevel::Warning, "Closing: still running, not waiting: " + straggler.title + " (" + redsquirrel::TaskStateName(straggler.state) + ", " + redsquirrel::TaskLaneName(straggler.lane) + ")");
+	redsquirrel::Log(redsquirrel::LogLevel::Info, "Closing: saved and closed, ending the process");
+	redsquirrel::ActionLogFlush();   // the IT action log keeps its last entries
+	redsquirrel::LogFlush();   // the process ends below without running exit hooks
+#ifdef _WIN32
+	TerminateProcess(GetCurrentProcess(), static_cast<UINT>(exitCode));   // as the watchdog: no DLL detach code that can wait on a stopped thread's lock
+#endif
+	std::_Exit(exitCode);
 	{
 		std::lock_guard<std::mutex> lock(closing->mutex);
 		closing->staticsStarting = true;
