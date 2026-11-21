@@ -86,8 +86,12 @@ namespace redsquirrel
 		// Checks the line, sends it, reads the state again and judges by confirmed (may be empty: then "ok" confirms).
 		ApaceCommandRecord Send(const std::string& line, const Confirmed& confirmed = {});
 		void Close();
+		// Every distinct reply line the parser had no use for, as "<verb>: <line>". Each is also written to the log once.
+		std::vector<std::string> UnexpectedLines() const;
 
 	private:
+		void NoteUnexpected(const std::string& verb, const std::vector<std::string>& lines);
+		std::vector<std::string> unexpectedSeen;   // under state
 		std::shared_ptr<const ApaceLinkSnapshot> PollLocked();
 		void Record(const ApaceCommandRecord& record);
 

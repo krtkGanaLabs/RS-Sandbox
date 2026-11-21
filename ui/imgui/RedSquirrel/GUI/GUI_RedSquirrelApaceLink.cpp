@@ -101,16 +101,25 @@ namespace redsquirrel
 		service->SetOnChanged([token = redraw.Capture()] { UiBackground::Instance().ToUi(token, [] {}); });
 	}
 
-	void GUI_RedSquirrelApaceLink::Shutdown()
+	void GUI_RedSquirrelApaceLink::StopService()
 	{
 		redraw.Bump();
 		service->Shutdown();
 		service->WaitUntilIdle(std::chrono::seconds(5));
 	}
 
+	void GUI_RedSquirrelApaceLink::Shutdown()
+	{
+		StopService();
+		// The app ends without destroying its statics, so the runner's destructor never runs: the program it started is
+		// ended here, as closing RedSquirrel always ended it. Otherwise it would stay behind, holding its port.
+		runner->Stop();
+		runner->WaitUntilDone(std::chrono::seconds(5));
+	}
+
 	void GUI_RedSquirrelApaceLink::UsePort(int port)
 	{
-		Shutdown();
+		StopService();   // only the connection changes; a running program is left alone
 		redraw = UiTokenSource();
 		service = std::make_unique<ApaceLinkService>(TaskHub::Instance(), *runner, MakeApaceTcpTransport(port));
 		service->SetOnChanged([token = redraw.Capture()] { UiBackground::Instance().ToUi(token, [] {}); });
@@ -229,6 +238,8 @@ namespace redsquirrel
 	{
 		const ApaceAppState& app = snapshot.app;
 		Chip(theme, snapshot.reachable ? "ready##apaceChipReady" : "not running##apaceChipReady", snapshot.reachable ? Token::Success : Token::TextMuted);
+		if (snapshot.reachable && app.user == "simulator")
+			Chip(theme, "SIMULATOR, not APACE##apaceChipSimulator", Token::Warning);   // the stand-in says who it is
 		if (snapshot.reachable && app.known)
 		{
 			const std::string simulation = app.simulation ? (app.resourcesOnHardware > 0 ? "simulation, " + std::to_string(app.resourcesOnHardware) + " on hardware" : "simulation")

@@ -1,6 +1,9 @@
 #include "RedSquirrelApaceLinkClient.h"
 
+#include <algorithm>
 #include <thread>
+
+#include "RedSquirrelLog.h"
 
 namespace redsquirrel
 {
@@ -127,15 +130,21 @@ namespace redsquirrel
 		else
 		{
 			snapshot->reachable = true;
-			ParseApaceProcessList(list.text, snapshot->processes);
+			std::vector<std::string> unexpected;
+			ParseApaceProcessList(list.text, snapshot->processes, &unexpected);
+			NoteUnexpected("process.list", unexpected);
 			const ApaceReply app = transport->Exchange("app.state", timing.reply);
+			unexpected.clear();
 			if (KindOfApaceReply(app) == ApaceReplyKind::Ok)
-				ParseApaceAppState(app.text, snapshot->app);
+				ParseApaceAppState(app.text, snapshot->app, &unexpected);
+			NoteUnexpected("app.state", unexpected);
 			if (!watchedName.empty() && CheckApaceLine(watchedName).empty())
 			{
 				const ApaceReply detail = transport->Exchange("process.state " + watchedName, timing.reply);
+				unexpected.clear();
 				if (KindOfApaceReply(detail) == ApaceReplyKind::Ok)
-					ParseApaceProcessState(detail.text, snapshot->watched);
+					ParseApaceProcessState(detail.text, snapshot->watched, &unexpected);
+				NoteUnexpected("process.state", unexpected);
 			}
 		}
 		std::lock_guard<std::mutex> lock(state);
@@ -143,6 +152,27 @@ namespace redsquirrel
 		snapshot->revision = ++revision;
 		published = snapshot;
 		return published;
+	}
+
+	void ApaceLinkClient::NoteUnexpected(const std::string& verb, const std::vector<std::string>& lines)
+	{
+		for (const std::string& line : lines)
+		{
+			const std::string entry = verb + ": " + line;
+			{
+				std::lock_guard<std::mutex> lock(state);
+				if (unexpectedSeen.size() >= 200 || std::find(unexpectedSeen.begin(), unexpectedSeen.end(), entry) != unexpectedSeen.end())
+					continue;   // each distinct line once: the state is polled several times a second
+				unexpectedSeen.push_back(entry);
+			}
+			Log(LogLevel::Warning, "APACE link: unexpected line in the reply to " + entry);
+		}
+	}
+
+	std::vector<std::string> ApaceLinkClient::UnexpectedLines() const
+	{
+		std::lock_guard<std::mutex> lock(state);
+		return unexpectedSeen;
 	}
 
 	void ApaceLinkClient::Record(const ApaceCommandRecord& record)
@@ -174,6 +204,8 @@ namespace redsquirrel
 
 		const ApaceReply reply = transport->Exchange(ApaceWireLine(line), timing.reply);
 		const ApaceReplyKind kind = KindOfApaceReply(reply);
+		if (reply.arrived && reply.text.rfind("ok", 0) != 0 && reply.text.rfind("err", 0) != 0 && reply.text.rfind("pong", 0) != 0)
+			NoteUnexpected(line.substr(0, line.find(' ')), { reply.text.substr(0, reply.text.find('\n')) });   // neither ok nor err
 		if (kind == ApaceReplyKind::Refused || kind == ApaceReplyKind::Unsupported)
 		{
 			record.outcome = ApaceCommandOutcome::Refused;

@@ -1226,6 +1226,11 @@ namespace redsquirrel
 		// Wrapped at the window's edge: in a narrow window or at a large scale the sentence takes a second line
 		// instead of being cut.
 		ImGui::PushTextWrapPos(0.0f);
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		if (mode == 2)   // Link: nothing is stubbed, so the sample banner would not be true
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), ICON_FA_FLASK "  Link: each test runs its APACE process through the link, in simulation only.");
+		else
+#endif
 		if (sample)
 			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_FLASK "  Sample suites: stub data until .redsquirrel/tests holds suites. Runs are simulated.");
 		else
