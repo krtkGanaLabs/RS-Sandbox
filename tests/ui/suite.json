@@ -437,7 +437,7 @@
   },
   {
    "name": "places",
-   "maker": "focus",
+   "maker": "llama",
    "tier": "fast",
    "limit": 40,
    "frozen": false,

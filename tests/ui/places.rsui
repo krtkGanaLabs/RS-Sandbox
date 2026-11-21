@@ -1,7 +1,7 @@
 # The Code place's sections (Atlas, Walkthrough, Code view, Survey, Wiki) and the Ask view's context panel.
 #   RedSquirrelApp.exe --script tests\ui\places.rsui --shots out\ui-shots-places
 # Needs a repository open; the Wiki step uses its docs folder.
-# maker: focus
+# maker: llama
 timeout 30
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.
 wait ready index
