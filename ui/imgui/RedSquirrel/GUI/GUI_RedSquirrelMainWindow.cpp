@@ -1566,7 +1566,26 @@ namespace redsquirrel
 		ImGui::SetNextWindowSize(viewport->WorkSize);
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToVec4(current.Get(Token::Surface0)));
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBringToFrontOnFocus;
-		if (ImGui::Begin("###RedSquirrel/PageError", nullptr, flags))
+		if (ImGui::Begin("###RedSquirrel/PageError", nullptr, flags) && current.Crisp())
+		{
+			// The crisp look: the same sentence, in a card of reading width in the upper middle of the page, with the
+			// look's own type and spacing. The sentence is one text item, as before, so it is found the same way.
+			const StyleScope style(current);
+			const float cardWidth = (std::max)(1.0f, (std::min)(current.metrics.Scaled(640.0f), viewport->WorkSize.x - current.metrics.Scaled(48.0f)));
+			ImGui::SetCursorPos(ImVec2(std::floor((viewport->WorkSize.x - cardWidth) * 0.5f), current.metrics.Scaled(72.0f)));
+			if (ImGui::BeginChild("##pageErrorWrap", ImVec2(cardWidth, 0.0f), ImGuiChildFlags_AutoResizeY, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground))
+			{
+				if (BeginSectionCard(current, "##pageErrorCard", "This page stopped", {}, ICON_FA_TRIANGLE_EXCLAMATION))
+				{
+					ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(current.Get(Token::Error)));
+					ImGui::TextWrapped("This page stopped: %s. Switch page to retry.", failedText.c_str());
+					ImGui::PopStyleColor();
+				}
+				EndSectionCard();
+			}
+			ImGui::EndChild();
+		}
+		else if (!current.Crisp())
 		{
 			ImGui::Dummy(ImVec2(0.0f, 24.0f));
 			ImGui::Indent(24.0f);
