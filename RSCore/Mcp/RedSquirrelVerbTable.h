@@ -14,7 +14,7 @@ namespace redsquirrel
 	//
 	// Classes: "read" (looks only), "view" (changes what is shown), "input" (mouse and keys, can press any
 	// button), "edit" (changes a process), "config" (swaps configuration, quits), "file" (writes or reads a
-	// path), "motion" (moves the machine), "stop" (Stop, Abort: always allowed), "ask" (a person at the
+	// path), "motion" (moves the machine), "stop" (Stop, Atop: always allowed), "ask" (a person at the
 	// machine decides), "simulation" (allowed in simulation, else asked). A verb the table does not know
 	// is "refuse".
 	struct VerbTable

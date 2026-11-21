@@ -129,6 +129,8 @@ TEST(RedSquirrelRemoteTools, TheVerbTableClassesRawCommandsByVerb)
 	EXPECT_TRUE(table.IsReadOnly("ping"));
 	EXPECT_FALSE(table.IsReadOnly("sim.speed 2"));
 	EXPECT_EQ(table.ClassOf("axes.cmd X Stop"), "stop");
+	EXPECT_EQ(table.ClassOf("axes.cmd X Atop"), "stop");                // the abort word, as APACE spells it
+	EXPECT_EQ(table.ClassOf("axes.cmd X Abort"), "refuse");             // APACE rejects "Abort", so the table does not know it
 	EXPECT_EQ(table.ClassOf("axes.cmd X StartAbs 100 1000 1000 1000"), "motion");
 	EXPECT_EQ(table.ClassOf("axes.cmd X BrakeRel"), "ask");
 	EXPECT_EQ(table.ClassOf("axes.cmd X Teleport"), "refuse");        // unknown commands are refused
