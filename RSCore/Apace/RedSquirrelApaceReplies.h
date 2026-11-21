@@ -72,9 +72,11 @@ namespace redsquirrel
 		std::vector<ApaceNodeRow> nodes;
 	};
 
-	bool ParseApaceAppState(std::string_view text, ApaceAppState& state);
-	bool ParseApaceProcessList(std::string_view text, std::vector<ApaceProcessRow>& rows);
-	bool ParseApaceProcessState(std::string_view text, ApaceProcessDetail& detail);
+	// unexpected: when given, every line of the reply the parser has no use for is added to it (an unknown key, a row
+	// with too few columns, text between rows), so a difference between APACE's replies and these shapes shows in the log.
+	bool ParseApaceAppState(std::string_view text, ApaceAppState& state, std::vector<std::string>* unexpected = nullptr);
+	bool ParseApaceProcessList(std::string_view text, std::vector<ApaceProcessRow>& rows, std::vector<std::string>* unexpected = nullptr);
+	bool ParseApaceProcessState(std::string_view text, ApaceProcessDetail& detail, std::vector<std::string>* unexpected = nullptr);
 
 	// "State_Running" -> "Running"; anything else as it is.
 	std::string ApaceStateLabel(std::string_view state);

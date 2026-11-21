@@ -114,6 +114,39 @@ TEST(RedSquirrelApaceReplies, TheProcessStateHasAHeaderAndNodeRows)
 	EXPECT_FALSE(ParseApaceProcessState("err no process 'P'", detail));
 }
 
+TEST(RedSquirrelApaceReplies, LinesTheParserHasNoUseForAreCollected)
+{
+	std::vector<std::string> unexpected;
+	ApaceAppState state;
+	ASSERT_TRUE(ParseApaceAppState("ok\nsim=1\nfuture=7\nsome text\nlogin=1", state, &unexpected));
+	EXPECT_EQ(unexpected, (std::vector<std::string>{ "future=7", "some text" }));
+	unexpected.clear();
+	std::vector<ApaceProcessRow> rows;
+	ASSERT_TRUE(ParseApaceProcessList("(none)", rows, &unexpected));
+	EXPECT_TRUE(unexpected.empty());
+	ASSERT_TRUE(ParseApaceProcessList("A\tState_Idle exec=- err=0\nnot a row\nB\tRunning", rows, &unexpected));
+	EXPECT_EQ(unexpected, (std::vector<std::string>{ "not a row", "B\tRunning" }));
+	unexpected.clear();
+	ApaceProcessDetail detail;
+	ASSERT_TRUE(ParseApaceProcessState("ok P\tState_Idle exec=- err=0\tnodes=1\nP\t1\tA\tWait\tState_Idle\t0\t-\nshort\trow", detail, &unexpected));
+	EXPECT_EQ(unexpected, (std::vector<std::string>{ "short\trow" }));
+}
+
+TEST(RedSquirrelApaceLinkClient, AnUnexpectedReplyLineIsNotedOnceWithItsVerb)
+{
+	ApaceLinkClient client(std::make_unique<ScriptedApaceTransport>([](const std::string& line)
+	{
+		ApaceReply reply;
+		reply.arrived = true;
+		reply.text = (line == "process.list") ? "A\tState_Idle exec=- err=0\nwarming up" : (line == "app.state") ? "ok\nsim=1\nnewKey=3" : "done";
+		return reply;
+	}), ApaceLinkClient::Timing{ 1000ms, 1, 0ms });
+	client.Poll();
+	client.Poll();   // the same lines again: noted once
+	client.Send("process.pause A");
+	EXPECT_EQ(client.UnexpectedLines(), (std::vector<std::string>{ "process.list: warming up", "app.state: newKey=3", "process.pause: done" }));
+}
+
 TEST(RedSquirrelApaceReplies, AReplyIsOkRefusedUnsupportedOrNothing)
 {
 	ApaceReply reply;

@@ -229,6 +229,8 @@ namespace redsquirrel
 	{
 		const ApaceAppState& app = snapshot.app;
 		Chip(theme, snapshot.reachable ? "ready##apaceChipReady" : "not running##apaceChipReady", snapshot.reachable ? Token::Success : Token::TextMuted);
+		if (snapshot.reachable && app.user == "simulator")
+			Chip(theme, "SIMULATOR, not APACE##apaceChipSimulator", Token::Warning);   // the stand-in says who it is
 		if (snapshot.reachable && app.known)
 		{
 			const std::string simulation = app.simulation ? (app.resourcesOnHardware > 0 ? "simulation, " + std::to_string(app.resourcesOnHardware) + " on hardware" : "simulation")

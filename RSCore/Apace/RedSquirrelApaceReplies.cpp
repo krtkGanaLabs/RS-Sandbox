@@ -65,6 +65,12 @@ namespace redsquirrel
 			return false;
 		}
 
+		void Unexpected(std::vector<std::string>* unexpected, std::string_view line)
+		{
+			if (unexpected != nullptr && !line.empty())
+				unexpected->emplace_back(line.substr(0, 200));
+		}
+
 		// The value of "key=" inside a text of words, "" when the key is missing.
 		std::string_view ValueOf(std::string_view text, std::string_view key)
 		{
@@ -103,17 +109,27 @@ namespace redsquirrel
 		return {};
 	}
 
-	bool ParseApaceAppState(std::string_view text, ApaceAppState& state)
+	bool ParseApaceAppState(std::string_view text, ApaceAppState& state, std::vector<std::string>* unexpected)
 	{
 		state = {};
 		if (!StartsWith(text, "ok"))
+		{
+			Unexpected(unexpected, text.substr(0, text.find('\n')));
 			return false;
+		}
+		bool first = true;
 		for (std::string_view line : Split(text, '\n'))
 		{
 			line = WithoutCarriageReturn(line);
 			const std::size_t equals = line.find('=');
 			if (equals == std::string_view::npos)
+			{
+				if (!first)
+					Unexpected(unexpected, line);   // the first line is "ok"
+				first = false;
 				continue;
+			}
+			first = false;
 			const std::string_view key = line.substr(0, equals);
 			const std::string_view value = line.substr(equals + 1);
 			if (key == "login") state.loggedIn = Truthy(value);
@@ -139,22 +155,32 @@ namespace redsquirrel
 				state.executionActive = (!state.executing.empty() || Truthy(value));
 			}
 			else if (key == "running") state.running = Names(value);
+			else Unexpected(unexpected, line);   // a key this build does not know
 		}
 		state.known = true;
 		return true;
 	}
 
-	bool ParseApaceProcessList(std::string_view text, std::vector<ApaceProcessRow>& rows)
+	bool ParseApaceProcessList(std::string_view text, std::vector<ApaceProcessRow>& rows, std::vector<std::string>* unexpected)
 	{
 		rows.clear();
 		if (StartsWith(text, "err"))
+		{
+			Unexpected(unexpected, text.substr(0, text.find('\n')));
 			return false;   // the list itself has no "ok" line: rows, or "(none)"
+		}
 		for (std::string_view line : Split(text, '\n'))
 		{
 			line = WithoutCarriageReturn(line);
 			const std::vector<std::string_view> columns = Split(line, '\t');
 			if (columns.size() < 2 || columns[0].empty())
-				continue;   // the "ok" line, "(none)", anything that is not a row
+			{
+				if (line != "(none)" && !StartsWith(line, "ok"))
+					Unexpected(unexpected, line);   // not a row
+				continue;
+			}
+			if (!StartsWith(columns[1], "State_"))
+				Unexpected(unexpected, line);   // a row, but its state text has another shape
 			ApaceProcessRow row;
 			row.name = std::string(columns[0]);
 			row.state = std::string(columns[1].substr(0, columns[1].find(' ')));
@@ -168,11 +194,14 @@ namespace redsquirrel
 		return true;
 	}
 
-	bool ParseApaceProcessState(std::string_view text, ApaceProcessDetail& detail)
+	bool ParseApaceProcessState(std::string_view text, ApaceProcessDetail& detail, std::vector<std::string>* unexpected)
 	{
 		detail = {};
 		if (!StartsWith(text, "ok "))
+		{
+			Unexpected(unexpected, text.substr(0, text.find('\n')));
 			return false;
+		}
 		const std::vector<std::string_view> lines = Split(text, '\n');
 		const std::vector<std::string_view> header = Split(WithoutCarriageReturn(lines.front()).substr(3), '\t');
 		detail.name = std::string(header[0]);
@@ -188,7 +217,10 @@ namespace redsquirrel
 		{
 			const std::vector<std::string_view> columns = Split(WithoutCarriageReturn(lines[index]), '\t');
 			if (columns.size() < 5)
+			{
+				Unexpected(unexpected, WithoutCarriageReturn(lines[index]));
 				continue;
+			}
 			ApaceNodeRow node;
 			node.path = std::string(OrEmpty(columns[0]));
 			node.id = std::string(columns[1]);

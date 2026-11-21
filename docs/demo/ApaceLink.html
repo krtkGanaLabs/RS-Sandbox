@@ -63,10 +63,37 @@ ol li,ul li{margin:4px 0}.ok{color:var(--ok)}.no{color:var(--no)}
 <li>The demo build is a separate preset, <code>x64-release-apace-demo</code>, which builds RedSquirrel with the link and the simulator. Point Settings &rsaquo; Run APACE at the simulator and the demo runs without APACE.</li>
 </ul>
 
+<h2>Checklist for a run against APACE itself</h2>
+<p>The same card, page and test suites work against the simulator or against APACE in global simulation: the link talks to whatever answers on the port set in Settings &rsaquo; Run APACE, on this PC.</p>
+<table>
+<tr><th>Before you start</th><th>Why</th></tr>
+<tr><td>APACE is a build with remote control, on this PC</td><td>Otherwise nothing answers on the port and the first step fails after 20 seconds.</td></tr>
+<tr><td>The port in "APACE link port" is the one APACE listens on</td><td>The default is 8790, or <code>APACE_REMOTE_CONTROL_PORT</code> when set.</td></tr>
+<tr><td>No machine is connected, or its hardware is off</td><td>The link starts nothing while any resource is on hardware, but simulation should not be the only safeguard.</td></tr>
+<tr><td>Somebody is logged in to APACE and the licence is valid or demo</td><td>Both are checked; without them the run stops at the state check.</td></tr>
+<tr><td>Nothing unsaved in APACE that you need</td><td>Close and Restart from RedSquirrel do not save.</td></tr>
+<tr><td>The process starts by homing its axes</td><td>Switching global simulation on invalidates homing.</td></tr>
+</table>
+<table>
+<tr><th>Step on the card</th><th>What it expects</th><th>If it fails</th></tr>
+<tr><td>APACE is running</td><td>An answer on the port, or the program starts and answers within 20 s</td><td>Check the program path, the build and the port</td></tr>
+<tr><td>Find the process</td><td>The name, or the start of it, fits exactly one listed process</td><td>Pick it from the list on the card</td></tr>
+<tr><td>Check APACE's state</td><td>Logged in, licence valid, the process not already running</td><td>Log in, or reset the process</td></tr>
+<tr><td>Simulation is on</td><td>Global simulation on, or switched on now; then nothing on hardware</td><td>APACE refuses the switch while something runs or an axis moves</td></tr>
+<tr><td>Start the process</td><td>APACE accepts, and the state read afterwards shows it running</td><td>The card shows APACE's own reason</td></tr>
+</table>
+<p><b>How to tell the simulator from APACE on screen.</b></p>
+<ul>
+<li>The link shows a chip <b>SIMULATOR, not APACE</b> next to "ready" whenever the stand-in answers. With APACE that chip is absent.</li>
+<li>The simulator's own window carries the same words in its title bar, and Settings &rsaquo; Run APACE shows <code>apace_simulator.exe</code> as the program.</li>
+<li>The simulator lists made-up processes (DemoRun, DemoFail, SuitePass&hellip;) and three axes; APACE lists your own.</li>
+</ul>
+<p>Reply lines the link does not expect are written to RedSquirrel's log once each, with the request they answered, so a difference between APACE's answers and what the link was built for shows up in the first run.</p>
+
 <h2>Open points</h2>
 <ul>
 <li>Not yet tried against APACE itself, only against the simulator.</li>
 <li>Switching simulation on from here invalidates homing; the card says so.</li>
-<li>Running integration test suites through the link is planned, not built.</li>
+<li>Integration tests run through the link in a mode of their own (Tests &rsaquo; Integration, Link): one APACE process per test, judged by how it ends. Passing inputs to a process and reading values back are not possible yet.</li>
 </ul>
 </main></body></html>
