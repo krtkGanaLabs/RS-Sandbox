@@ -6,7 +6,13 @@
 set -e
 # For a click run (the queue: target folder "<id>-<script>/fx" or RS_UI_SCRIPT set; the Nightly check: "fixtures/<script>") the demo repository replaces this fixture, under the same
 # folder name focus-demo: one repository for almost every click script. The unit tests (review eval, review jobs) keep the small one below.
-if [ -f "$(dirname "$0")/demo_repo.sh" ] && { [ -n "$RS_UI_SCRIPT" ] || [ "$(basename "$1")" = fx ] || [ "$(basename "$(dirname "$1")")" = fixtures ]; }; then
+# The script of a click run, when the caller says or shows it; "# fixture: small" in its header keeps the small repository below
+# (prreview: the seeded review findings of tests/eval/reviews.json are lines of the small repository).
+script="${RS_UI_SCRIPT:-$(basename "$(dirname "$1")" | sed 's/^.*[0-9]-//')}"
+if [ "$(basename "$(dirname "$1")")" = fixtures ]; then script="$(basename "$1")"; fi
+file="$(dirname "$0")/../$script.rsui"
+small=no; if [ -f "$file" ] && grep -q '^# fixture: small' "$file"; then small=yes; fi
+if [ "$small" = no ] && [ -f "$(dirname "$0")/demo_repo.sh" ] && { [ -n "$RS_UI_SCRIPT" ] || [ "$(basename "$1")" = fx ] || [ "$(basename "$(dirname "$1")")" = fixtures ]; }; then
   # Made once per version of demo_repo.sh and unpacked for every run after that (Git Bash on Windows needs over half a minute
   # to make it, the hashes are the same every time): <run root>/demo-repo-cache/<hash>.tar beside the run folders.
   cache="$(dirname "$(dirname "$1")")/demo-repo-cache"
@@ -25,9 +31,6 @@ if [ -f "$(dirname "$0")/demo_repo.sh" ] && { [ -n "$RS_UI_SCRIPT" ] || [ "$(bas
   echo "demo repo: unpacked $key"
   # A script that works on another branch than feature/replay-demo says so in its header ("# fixture: branch <name>"). The queue
   # names the script in RS_UI_SCRIPT or runs it in a folder "<id>-<script>/fx"; the branch is checked out before the index is made.
-  script="${RS_UI_SCRIPT:-$(basename "$(dirname "$1")" | sed 's/^.*[0-9]-//')}"
-  if [ "$(basename "$(dirname "$1")")" = fixtures ]; then script="$(basename "$1")"; fi
-  file="$(dirname "$0")/../$script.rsui"
   if [ -f "$file" ]; then
     branch="$(sed -n 's/^# fixture: branch \([^ \r]*\).*$/\1/p' "$file" | head -1)"
     if [ -n "$branch" ]; then git -C "$1/focus-demo" switch -q "$branch"; echo "demo repo: on $branch for $script"; fi
