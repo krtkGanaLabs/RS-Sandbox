@@ -17,6 +17,8 @@ do "code.section" section=atlas
 expect item "##atlasFind"
 click "PR"
 click "My PRs"
+# The list is settled once the pull requests from Azure DevOps are in: a click before that was lost.
+expect text "PR !1174"
 click "feature/replay-demo"
 expect text "Copy to agent"
 click "Clear focus"
