@@ -381,7 +381,7 @@ namespace redsquirrel
 
 			ImGui::Spacing();
 			const std::string atlasPart = isPart ? chosen.id : chosen.parent != 0 ? tree.nodes[chosen.parent].id : steps[walkStep].name;
-			if (ImGui::Button(ICON_FA_MAP "  Open in Atlas"))
+			if (MotionButton(ICON_FA_MAP "  Open in Atlas"))
 				OpenTab(Key("module", atlasPart));
 			ImGui::SameLine();
 			bool done = walkDone.count(steps[walkStep].name) > 0;
@@ -398,13 +398,13 @@ namespace redsquirrel
 			ImGui::Separator();
 			ImGui::Spacing();
 			ImGui::BeginDisabled(walkStep == 0);
-			if (ImGui::Button(ICON_FA_ARROW_LEFT "  Previous step"))
+			if (MotionButton(ICON_FA_ARROW_LEFT "  Previous step"))
 				WalkMove(-1);
 			ImGui::EndDisabled();
 			ImGui::SameLine();
 			const bool last = walkStep + 1 >= steps.size();
 			// Next marks this step as read: going on is the usual way of saying so.
-			if (ImGui::Button(last ? ICON_FA_CIRCLE_CHECK "  Finish the tour" : "Next step  " ICON_FA_ARROW_RIGHT))
+			if (MotionButton(last ? ICON_FA_CIRCLE_CHECK "  Finish the tour" : "Next step  " ICON_FA_ARROW_RIGHT))
 				WalkMove(1);
 			if (walkStep + 1 < steps.size())   // asked again: Next may have just moved to the last step
 			{
@@ -469,7 +469,7 @@ namespace redsquirrel
 		const char* atlasLabel = ICON_FA_MAP "  Open in Atlas##codeViewAtlas";
 		const float buttonWidth = ImGui::CalcTextSize(atlasLabel, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
 		ImGui::SameLine((std::max)(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - buttonWidth));
-		if (ImGui::Button(atlasLabel))
+		if (MotionButton(atlasLabel))
 			OpenFile(lastFile, lastLine);
 		ImGui::Separator();
 		if (ImGui::BeginChild("##codeViewBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
@@ -628,7 +628,7 @@ namespace redsquirrel
 					const auto& [path, count] = survey.topFiles[index];
 					ImGui::PushID(static_cast<int>(index));
 					const std::string label = std::to_string(count) + "  " + path + "##surveyFile" + std::to_string(index);
-					if (ImGui::Selectable(label.c_str()))
+					if (MotionSelectable(label.c_str()))
 						OpenFile(path, 0);
 					if (ImGui::IsItemHovered())
 						ImGui::SetTooltip("Open %s", path.c_str());
@@ -745,15 +745,15 @@ namespace redsquirrel
 		const bool entered = ImGui::InputTextWithHint("##wikiFolder", "A folder of Markdown pages: absolute, or inside the repository (docs)",
 			wikiFolderInput.data(), wikiFolderInput.size(), ImGuiInputTextFlags_EnterReturnsTrue);
 		ImGui::SameLine();
-		if (ImGui::Button("Set") || entered)
+		if (MotionButton("Set") || entered)
 			setFolder(wikiFolderInput.data());
 		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_ROTATE "  Fetch"))
+		if (MotionButton(ICON_FA_ROTATE "  Fetch"))
 			ScanWiki();
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Read the folder again");
 		ImGui::SameLine();
-		if (ImGui::Button("Clear"))
+		if (MotionButton("Clear"))
 		{
 			setFolder("");
 			RedSquirrelCapabilities::SetSetting("wiki_guidelines", "");   // the guidelines are a page of that folder
@@ -860,7 +860,7 @@ namespace redsquirrel
 						if (indent > 0.0f)
 							ImGui::Indent(indent);
 						const std::string label = std::string(closed ? ICON_FA_FOLDER : ICON_FA_FOLDER_OPEN) + "  " + folders[depth] + "##wikiFolder" + prefix;
-						if (ImGui::Selectable(label.c_str(), false))
+						if (MotionSelectable(label.c_str(), false))
 						{
 							if (closed)
 								wikiClosedFolders.erase(prefix);
@@ -880,7 +880,7 @@ namespace redsquirrel
 					ImGui::Indent(indent);
 				const bool pinned = file == guidelines;
 				const std::string label = std::string(pinned ? ICON_FA_THUMBTACK : ICON_FA_FILE_LINES) + "  " + name + "##wikiFile" + file;
-				if (ImGui::Selectable(label.c_str(), file == wikiShown))
+				if (MotionSelectable(label.c_str(), file == wikiShown))
 					wikiShown = file;
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("%s", file.c_str());

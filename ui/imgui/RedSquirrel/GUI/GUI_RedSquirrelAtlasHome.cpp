@@ -248,7 +248,7 @@ namespace redsquirrel
 		std::size_t modulesBytes = 0;
 		for (const auto& [title, markdown] : modulePages)
 			modulesBytes += markdown.size();
-		if (ImGui::Button(ICON_FA_FILE_EXPORT "  Export"))
+		if (MotionButton(ICON_FA_FILE_EXPORT "  Export"))
 			ImGui::OpenPopup("##export");
 		// Wide enough for a choice and its size on one line, wherever the button sits (the right edge squeezed it).
 		ImGui::SetNextWindowSizeConstraints(ImVec2(theme.metrics.Scaled(440.0f), 0.0f), ImVec2(theme.metrics.Scaled(440.0f), FLT_MAX));
@@ -290,7 +290,7 @@ namespace redsquirrel
 				const bool measuring = choice.scope == 2 && modulePages.empty();
 				const std::string size = measuring ? std::string("measuring...") : SizeLabel(choice.bytes);
 				ImGui::BeginDisabled(measuring);
-				if (ImGui::Selectable(choice.label, false, ImGuiSelectableFlags_None, ImVec2(theme.metrics.Scaled(300.0f), 0.0f)))
+				if (MotionSelectable(choice.label, false, ImGuiSelectableFlags_None, ImVec2(theme.metrics.Scaled(300.0f), 0.0f)))
 				{
 					const std::string path = WriteExport(FileNamePartForExport(page.title, choice.scope), bundle(choice.scope));
 					ImGui::SetClipboardText(path.c_str());
@@ -559,7 +559,7 @@ namespace redsquirrel
 		const bool typing = ImGui::IsItemActive();
 		const ImVec2 lineMin = ImGui::GetItemRectMin();
 		ImGui::SameLine();
-		const bool run = ImGui::Button("Run", ImVec2(runWidth, 0.0f));
+		const bool run = MotionButton("Run", ImVec2(runWidth, 0.0f));
 		if ((entered || run) && notebookInput[0] != '\0')
 		{
 			RunNotebook(notebookInput.data());
@@ -634,7 +634,7 @@ namespace redsquirrel
 		if (editingNote == pageKey)
 		{
 			// Editing: the Markdown in the editor, its formatting row on hover; Save writes the file in place.
-			if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save"))
+			if (MotionButton(ICON_FA_FLOPPY_DISK "  Save"))
 			{
 				store.Update(own, noteDraft);
 				InvalidateListings();
@@ -645,7 +645,7 @@ namespace redsquirrel
 				return;
 			}
 			ImGui::SameLine();
-			if (ImGui::Button(ICON_FA_XMARK "  Cancel"))
+			if (MotionButton(ICON_FA_XMARK "  Cancel"))
 				editingNote.clear();
 			ImGui::SameLine();
 			ImGui::TextDisabled("%s", team ? "A team page: commit the file to share the change." : "Your own note.");
@@ -656,28 +656,28 @@ namespace redsquirrel
 			ImGui::PopTextWrapPos();
 			return;
 		}
-		if (ImGui::Button(ICON_FA_PEN "  Edit"))
+		if (MotionButton(ICON_FA_PEN "  Edit"))
 		{
 			editingNote = pageKey;
 			noteDraft = store.Read(own);
 		}
 		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_COPY "  Copy as Markdown"))
+		if (MotionButton(ICON_FA_COPY "  Copy as Markdown"))
 			ImGui::SetClipboardText(store.Read(own).c_str());
 		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_FILE_EXPORT "  Export"))
+		if (MotionButton(ICON_FA_FILE_EXPORT "  Export"))
 		{
 			const std::string path = WriteExport(own, store.Read(own));
 			ImGui::SetClipboardText(path.c_str());
 			homeMessage = "Saved " + path + " (path copied).";
 		}
 		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_TRASH "  Remove note"))
+		if (MotionButton(ICON_FA_TRASH "  Remove note"))
 			ImGui::OpenPopup("##removeNote");
 		if (ImGui::BeginPopup("##removeNote"))
 		{
 			ImGui::TextUnformatted("Remove this note for good?");
-			if (ImGui::Button("Remove"))
+			if (MotionButton("Remove"))
 			{
 				store.Remove(own);
 				InvalidateListings();
@@ -689,7 +689,7 @@ namespace redsquirrel
 				return;
 			}
 			ImGui::SameLine();
-			if (ImGui::Button("Keep"))
+			if (MotionButton("Keep"))
 				ImGui::CloseCurrentPopup();
 			ImGui::EndPopup();
 		}
@@ -805,7 +805,7 @@ namespace redsquirrel
 	void GUI_RedSquirrelAtlas::DrawImportButton(const RedSquirrelTheme& theme)
 	{
 		// Import, the way in for pages written elsewhere: hover for where it goes and where it comes from.
-		if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import"))
+		if (MotionButton(ICON_FA_FILE_IMPORT "  Import"))
 			ImGui::OpenPopup("##import");
 		if (!BeginHoverPanel("##import", theme.metrics.Scaled(420.0f), false, false, theme.metrics.Scaled(6.0f)))
 			return;
@@ -818,7 +818,7 @@ namespace redsquirrel
 		LeadIcon(theme, icons::Tip, Token::TextMuted);
 		TextDisabledWrapped(importPlace == 1 ? "Written to the repository's .redsquirrel/atlas: commit it and everyone has the page."
 			: "Kept in your data folder, for this repository.");
-		if (ImGui::Button(ICON_FA_CLIPBOARD "  From the clipboard", ImVec2(ImGui::GetContentRegionAvail().x, 0.0f)))
+		if (MotionButton(ICON_FA_CLIPBOARD "  From the clipboard", ImVec2(ImGui::GetContentRegionAvail().x, 0.0f)))
 		{
 			const char* clipboard = ImGui::GetClipboardText();
 			if (clipboard == nullptr || Trim(clipboard).empty())
@@ -832,7 +832,7 @@ namespace redsquirrel
 		ImGui::InputTextWithHint("##importPath", "docs/design/Decisions.md or a full path", importPath.data(), importPath.size());
 		ImGui::SameLine();
 		ImGui::BeginDisabled(importPath[0] == '\0');
-		if (ImGui::Button(ICON_FA_FOLDER_OPEN "  From this file", ImVec2(row[1], 0.0f)))
+		if (MotionButton(ICON_FA_FOLDER_OPEN "  From this file", ImVec2(row[1], 0.0f)))
 		{
 			ImportPage(importPath.data(), "");
 			ImGui::CloseCurrentPopup();

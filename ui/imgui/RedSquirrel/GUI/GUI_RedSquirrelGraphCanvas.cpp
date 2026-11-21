@@ -179,7 +179,7 @@ namespace redsquirrel
 			if (ImGui::Begin(name.c_str(), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking
 				| ImGuiWindowFlags_NoMove))
 			{
-				if (ImGui::Button(ICON_FA_XMARK "  Close") || ImGui::IsKeyPressed(ImGuiKey_Escape))
+				if (MotionButton(ICON_FA_XMARK "  Close") || ImGui::IsKeyPressed(ImGuiKey_Escape))
 				{
 					view.full = false;
 					view.zoom = 0.0f;

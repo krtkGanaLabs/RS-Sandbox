@@ -413,12 +413,12 @@ namespace redsquirrel
 		if (tab.view == 1)
 		{
 			placeOnRow(0.0f);
-			if (ImGui::Button(showOutline ? ICON_FA_LIST "  Hide the list" : ICON_FA_LIST "  In this file"))
+			if (MotionButton(showOutline ? ICON_FA_LIST "  Hide the list" : ICON_FA_LIST "  In this file"))
 				showOutline = !showOutline;
 			if (overlays != nullptr)
 			{
 				placeOnRow(0.0f);
-				if (ImGui::Button(overlays->Shown() ? ICON_FA_LAYER_GROUP "  Hide context##overlay" : ICON_FA_LAYER_GROUP "  Context##overlay"))
+				if (MotionButton(overlays->Shown() ? ICON_FA_LAYER_GROUP "  Hide context##overlay" : ICON_FA_LAYER_GROUP "  Context##overlay"))
 					overlays->Toggle();
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("Findings, callers, tests and the story beside the code, with marks in the gutter");
@@ -453,19 +453,19 @@ namespace redsquirrel
 		placeOnRow((std::max)(actionsX, ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + style.ItemSpacing.x));
 		if (withAtlasButton)
 		{
-			if (ImGui::Button(atlasLabel))
+			if (MotionButton(atlasLabel))
 				showInAtlas(tab.relPath);
 			placeOnRow(0.0f);
 		}
 		if (withChat)
 		{
 			BeginGreyed(modelChat);
-			if (ImGui::Button(askLabel) && modelChat.allowed)
+			if (MotionButton(askLabel) && modelChat.allowed)
 				chat.Prefill("Explain what " + tab.relPath + " does and how it fits in.");
 			EndGreyed(modelChat);
 			placeOnRow(0.0f);
 			BeginGreyed(modelChat);
-			if (ImGui::Button(pinLabel) && modelChat.allowed)
+			if (MotionButton(pinLabel) && modelChat.allowed)
 				chat.PinFile(tab.relPath);
 			EndGreyed(modelChat);
 			if (modelChat.allowed && ImGui::IsItemHovered())
@@ -484,7 +484,7 @@ namespace redsquirrel
 			ContextCardButton(theme, "##fileContext", "file:" + relPath, relPath, [context] { return context; });
 			placeOnRow(0.0f);
 		}
-		if (ImGui::Button(pathLabel))
+		if (MotionButton(pathLabel))
 			ImGui::SetClipboardText(tab.relPath.c_str());
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Copy the path: %s", tab.relPath.c_str());
@@ -641,7 +641,7 @@ namespace redsquirrel
 		{
 			const FeatureState askModel = RedSquirrelCapabilities::Check(Feature::Chat);
 			BeginGreyed(askModel);
-			if (ImGui::Button((std::string(ICON_FA_COMMENTS "  Ask about ") + range).c_str()) && askModel.allowed)
+			if (MotionButton((std::string(ICON_FA_COMMENTS "  Ask about ") + range).c_str()) && askModel.allowed)
 				chat.Prefill("About " + tab.relPath + " " + range + ":\n```cpp\n" + pickedText() + "```\n");
 			EndGreyed(askModel);
 			ImGui::SameLine();
@@ -651,10 +651,10 @@ namespace redsquirrel
 				[path = tab.relPath, first = tab.picked.first, last = tab.picked.last]
 				{ return Json{ { "kind", "selection" }, { "path", path }, { "first_line", first }, { "last_line", last } }; });
 		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_COPY "  Copy"))
+		if (MotionButton(ICON_FA_COPY "  Copy"))
 			ImGui::SetClipboardText(pickedText().c_str());
 		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_XMARK "##clear"))
+		if (MotionButton(ICON_FA_XMARK "##clear"))
 			tab.picked = {};
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Clear the selection");
@@ -782,7 +782,7 @@ namespace redsquirrel
 			ImGui::PushID(static_cast<int>(index));
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
 			const float rowWidth = ImGui::GetContentRegionAvail().x;
-			if (ImGui::Selectable("##file", false, 0, ImVec2(rowWidth, rowHeight)) && !row.name.empty())
+			if (MotionSelectable("##file", false, 0, ImVec2(rowWidth, rowHeight)) && !row.name.empty())
 			{
 				if (go)
 					go(row.name, "");   // like a link: this tab moves to that file, back returns here
@@ -834,7 +834,7 @@ namespace redsquirrel
 			tab.lastOpened = entry->name;
 		}
 		const bool opened = entry != nullptr && entry->open;
-		if (ImGui::Selectable("##inside", opened, ImGuiSelectableFlags_AllowOverlap, ImVec2(rowWidth, rowHeight)) && entry != nullptr)
+		if (MotionSelectable("##inside", opened, ImGuiSelectableFlags_AllowOverlap, ImVec2(rowWidth, rowHeight)) && entry != nullptr)
 		{
 			if (!entry->open)
 				Go(tab, "fn:" + entry->name);   // opening a function is a place: back closes it again
@@ -1346,7 +1346,7 @@ namespace redsquirrel
 			{
 				const float rowWidth = ImGui::GetContentRegionAvail().x;
 				PushCodeFont(codeFont);
-				const bool clicked = ImGui::Selectable((label + "##" + id).c_str(), false, ImGuiSelectableFlags_None, ImVec2(rowWidth, 0.0f));
+				const bool clicked = MotionSelectable((label + "##" + id).c_str(), false, ImGuiSelectableFlags_None, ImVec2(rowWidth, 0.0f));
 				PopCodeFont(codeFont);
 				if (!detail.empty())
 				{

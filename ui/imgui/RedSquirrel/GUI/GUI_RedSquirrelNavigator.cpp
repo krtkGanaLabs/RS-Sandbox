@@ -573,7 +573,7 @@ namespace redsquirrel
 						}
 						name += "...";
 					}
-					if (ImGui::Selectable((name + "##chatSession" + groups[group].first).c_str(), false))
+					if (MotionSelectable((name + "##chatSession" + groups[group].first).c_str(), false))
 					{
 						if (folded)
 							foldedChatSessions.erase(groups[group].first);
@@ -690,14 +690,14 @@ namespace redsquirrel
 			if (HasFolderPicker())
 			{
 				ImGui::SameLine();
-				if (ImGui::Button(ICON_FA_FOLDER_OPEN "##browse"))
+				if (MotionButton(ICON_FA_FOLDER_OPEN "##browse"))
 					if (const std::optional<std::string> picked = PickFolder("Open a repository"))
 						std::snprintf(openPath.data(), openPath.size(), "%s", picked->c_str());
 			}
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(360.0f));
 			ImGui::InputTextWithHint("##name", "Name (optional)", openName.data(), openName.size());
 			ImGui::BeginDisabled(openPath[0] == '\0');
-			if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Open and index"))
+			if (MotionButton(ICON_FA_FOLDER_OPEN "  Open and index"))
 			{
 				bridge.OpenRepository(openPath.data(), openName.data());
 				ImGui::CloseCurrentPopup();
@@ -1103,7 +1103,7 @@ namespace redsquirrel
 				const std::vector<float> foot = stacked ? std::vector<float>{ footWidth, footWidth }
 					: RowWidths(theme, { ICON_FA_PLUS "  Open a folder...", ICON_FA_PEN "  Workspace" }, footWidth);
 				const float footX = ImGui::GetCursorScreenPos().x;
-				if (ImGui::Button((FitToWidth(ICON_FA_PLUS "  Open a folder...", foot[0] - framePadding) + "##openFolder").c_str(), ImVec2(foot[0], 0.0f)))
+				if (MotionButton((FitToWidth(ICON_FA_PLUS "  Open a folder...", foot[0] - framePadding) + "##openFolder").c_str(), ImVec2(foot[0], 0.0f)))
 				{
 					if (HasFolderPicker())
 						AskForRepository();
@@ -1112,7 +1112,7 @@ namespace redsquirrel
 				}
 				if (!stacked)
 					ImGui::SameLine();
-				if (ImGui::Button((FitToWidth(ICON_FA_PEN "  Workspace", foot[1] - framePadding) + "##workspaceFolderButton").c_str(), ImVec2(foot[1], 0.0f)))
+				if (MotionButton((FitToWidth(ICON_FA_PEN "  Workspace", foot[1] - framePadding) + "##workspaceFolderButton").c_str(), ImVec2(foot[1], 0.0f)))
 				{
 					std::snprintf(workspaceInput.data(), workspaceInput.size(), "%s", folder.c_str());
 					ImGui::OpenPopup("##workspaceFolder");
@@ -1131,7 +1131,7 @@ namespace redsquirrel
 				{
 					ImGui::SetNextItemWidth(theme.metrics.Scaled(340.0f));
 					ImGui::InputTextWithHint("##folder", "The folder that holds your repositories, e.g. D:\\0_Code", workspaceInput.data(), workspaceInput.size());
-					if (ImGui::Button("Use this folder"))
+					if (MotionButton("Use this folder"))
 					{
 						RedSquirrelCapabilities::SetSetting("workspace_folder", workspaceInput.data());
 						scannedFor.clear();

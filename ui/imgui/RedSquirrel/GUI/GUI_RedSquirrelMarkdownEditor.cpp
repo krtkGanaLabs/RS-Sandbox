@@ -201,7 +201,7 @@ namespace redsquirrel
 				for (const Swatch& swatch : kSwatches)
 				{
 					ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(swatch.tone)));
-					if (ImGui::Selectable((std::string(ICON_FA_CIRCLE "  ") + swatch.name).c_str()))
+					if (MotionSelectable((std::string(ICON_FA_CIRCLE "  ") + swatch.name).c_str()))
 					{
 						const std::string colour = swatch.name;
 						edit = [&, colour] { return WrapSelection(text, begin, end, "<span style=\"color:" + colour + "\">", "</span>"); };
@@ -212,10 +212,10 @@ namespace redsquirrel
 			}
 			if (ImGui::BeginPopup("##mdCallout"))
 			{
-				if (ImGui::Selectable(ICON_FA_QUOTE_LEFT "  Quote"))
+				if (MotionSelectable(ICON_FA_QUOTE_LEFT "  Quote"))
 					edit = [&] { return PrefixLines(text, begin, end, "> "); };
 				for (const char* kind : kCallouts)
-					if (ImGui::Selectable((std::string("[!") + kind + "]").c_str()))
+					if (MotionSelectable((std::string("[!") + kind + "]").c_str()))
 					{
 						const std::string mark = std::string("> [!") + kind + "]\n";
 						edit = [&, mark]

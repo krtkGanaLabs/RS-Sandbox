@@ -817,7 +817,7 @@ namespace redsquirrel
 		Tab* tab = Active();
 		(void)tab;   // back and forward sit in the side bar, for the whole app
 		// Home: the repository's page in this tab; with Ctrl, in a new tab.
-		if (ImGui::Button(ICON_FA_MAP "##home"))
+		if (MotionButton(ICON_FA_MAP "##home"))
 		{
 			if (ImGui::GetIO().KeyCtrl)
 			{
@@ -1004,7 +1004,7 @@ namespace redsquirrel
 						ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.5f);
 					}
 					const std::string label = changed > 0 ? layer.modules[index] + "  " + std::to_string(changed) : layer.modules[index];
-					if (ImGui::Button(label.c_str()))
+					if (MotionButton(label.c_str()))
 						Navigate(Key("module", layer.modules[index]));
 					if (changed > 0)
 					{
@@ -1474,7 +1474,7 @@ namespace redsquirrel
 			if (RedSquirrelCapabilities::ChatPanel())
 			{
 				ImGui::SameLine();
-				if (ImGui::Button(ICON_FA_COMMENTS "  Ask about this"))
+				if (MotionButton(ICON_FA_COMMENTS "  Ask about this"))
 					chat.Prefill(question);
 			}
 			if (RedSquirrelCapabilities::Handoff())

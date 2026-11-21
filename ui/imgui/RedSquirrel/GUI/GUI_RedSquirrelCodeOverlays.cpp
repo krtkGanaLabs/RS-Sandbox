@@ -351,7 +351,7 @@ namespace redsquirrel
 			const Token tone = ToneOf(Rank(finding));
 			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tone)));
 			const std::string row = std::to_string(finding.line) + "  " + finding.message;
-			const bool clicked = ImGui::Selectable(("##finding" + std::to_string(index)).c_str(), finding.line == line, 0,
+			const bool clicked = MotionSelectable(("##finding" + std::to_string(index)).c_str(), finding.line == line, 0,
 				ImVec2(0.0f, ImGui::GetTextLineHeight()));
 			ImGui::PopStyleColor();
 			ImGui::SameLine(theme.metrics.Space(3));

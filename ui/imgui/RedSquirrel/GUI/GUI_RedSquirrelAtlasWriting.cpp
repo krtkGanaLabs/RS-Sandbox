@@ -277,14 +277,14 @@ namespace redsquirrel
 			ImGui::Spacing();
 			ImGui::Spacing();
 			ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Accent)));
-			if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Write the Atlas"))
+			if (MotionButton(ICON_FA_WAND_MAGIC_SPARKLES "  Write the Atlas"))
 			{
 				AskWriting("repository");
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::PopStyleColor();
 			ImGui::SameLine();
-			if (ImGui::Button("Not now"))
+			if (MotionButton("Not now"))
 			{
 				questionDismissed = true;
 				ImGui::CloseCurrentPopup();
