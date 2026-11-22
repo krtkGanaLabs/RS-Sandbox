@@ -19,6 +19,7 @@
 #include <tree_sitter/api.h>
 
 #include "RedSquirrelFileRules.h"
+#include "RedSquirrelPaths.h"
 #include "RedSquirrelRules.h"
 #include "RedSquirrelVersion.h"
 #include "nlohmann/json.hpp"
@@ -1218,7 +1219,7 @@ namespace redsquirrel
 		const auto add = [&](const fs::path& path)
 		{
 			if (IsSource(path))
-				files.push_back(fs::relative(path, base, error).generic_string());
+				files.push_back(ToUtf8(fs::relative(path, base, error)));
 		};
 		std::vector<fs::path> starts;
 		if (relPaths.empty())
@@ -1667,7 +1668,7 @@ namespace redsquirrel
 				result["properties"] = { { "source", finding.citation.Label() } };
 			results.push_back(result);
 		}
-		std::string rootUri = "file:///" + fs::path(run.root).generic_string();
+		std::string rootUri = "file:///" + ToUtf8(FromUtf8(run.root));
 		if (rootUri.rfind("file:////", 0) == 0)
 			rootUri.erase(7, 1);
 		if (!rootUri.empty() && rootUri.back() != '/')
