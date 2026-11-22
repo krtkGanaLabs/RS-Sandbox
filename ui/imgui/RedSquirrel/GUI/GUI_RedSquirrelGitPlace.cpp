@@ -689,7 +689,10 @@ namespace redsquirrel
 		// The newest local branches (git lists them by date); a click focuses one, All branches opens the full page.
 		std::vector<const GitBranchRow*> rows;
 		for (const GitBranchRow& row : data.branches)
-			if (!row.remote && rows.size() < 8)
+			if (!row.remote && row.current)
+				rows.push_back(&row);   // pinned on top, whatever its date
+		for (const GitBranchRow& row : data.branches)
+			if (!row.remote && !row.current && rows.size() < 8)
 				rows.push_back(&row);
 		if (BeginSectionCard(theme, "##gitRecentBranches", "Branches", { HeaderChip{ std::to_string(rows.size()), ChipState::Info } }, icons::Branch))
 		{
@@ -711,6 +714,16 @@ namespace redsquirrel
 				{
 					ImGui::SameLine();
 					StateChip(theme, "checked out", ChipState::Info, icons::Ok);
+				}
+				if (IsMerged(row, data.divergence, data.divergenceBase))
+				{
+					ImGui::SameLine();
+					StateChip(theme, "merged", ChipState::Neutral, icons::Ok);
+				}
+				else if (IsStale(row) && !row.current)
+				{
+					ImGui::SameLine();
+					StateChip(theme, "stale", ChipState::Neutral, icons::History);
 				}
 				ImGui::PopID();
 			}
