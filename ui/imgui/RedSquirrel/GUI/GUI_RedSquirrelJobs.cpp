@@ -2941,6 +2941,24 @@ namespace redsquirrel
 		ImGui::End();
 	}
 
+	// Whether a job's folder lies under the app data folder cannot change for a job. It is asked once per job: the path resolve it needs touches the disk,
+	// and the state is read every frame while a job is open (a slow disk stalled that frame for a second).
+	static bool JobFolderUnderAppData(const std::string& jobId)
+	{
+		static std::mutex cacheLock;
+		static std::map<std::string, bool> known;
+		{
+			std::lock_guard<std::mutex> guard(cacheLock);
+			const auto found = known.find(jobId);
+			if (found != known.end())
+				return found->second;
+		}
+		const bool inside = AgentIsInside(DataFolder(), AgentJobFolder(DataFolder(), jobId));
+		std::lock_guard<std::mutex> guard(cacheLock);
+		known[jobId] = inside;
+		return inside;
+	}
+
 	Json JobsStateJson()
 	{
 		EnsureLoaded();
@@ -3020,7 +3038,7 @@ namespace redsquirrel
 		json["job_stop_reason"] = meta.StopReason();
 		json["job_journal_steps"] = view.journal.size();
 		json["job_journal_saved"] = (view.journalFile && static_cast<std::size_t>(view.saved) == view.journal.size()) ? "yes" : "no";
-		json["job_under_appdata"] = AgentIsInside(DataFolder(), AgentJobFolder(DataFolder(), meta.id)) ? "yes" : "no";
+		json["job_under_appdata"] = JobFolderUnderAppData(meta.id) ? "yes" : "no";
 		json["job_budget_steps_used"] = meta.budget.stepsUsed;
 		json["job_budget_steps_limit"] = meta.budget.stepsLimit;
 		json["job_budget_tokens_used"] = meta.budget.tokensUsed;
