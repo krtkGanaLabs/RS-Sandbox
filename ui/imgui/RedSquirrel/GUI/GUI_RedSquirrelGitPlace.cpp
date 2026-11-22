@@ -144,6 +144,21 @@ namespace redsquirrel
 				[](unsigned char left, unsigned char right) { return std::tolower(left) == std::tolower(right); }) != text.end());
 		}
 
+		// What to do about a git read that failed, from what the error says.
+		std::string NextStepFor(const std::string& error)
+		{
+			std::string lower;
+			for (const char letter : error)
+				lower += static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
+			if (lower.find("not a git repository") != std::string::npos)
+				return "Next: open the repository's top folder (the one that holds .git), or pick another repository on Home.";
+			if (lower.find("timed out") != std::string::npos || lower.find("timeout") != std::string::npos)
+				return "Next: git took too long (a big repository or a slow disk). Press Fetch or Refresh at the top to read again.";
+			if (lower.find("not a branch name") != std::string::npos || lower.find("unknown revision") != std::string::npos || lower.find("bad revision") != std::string::npos)
+				return "Next: the base is not in this repository any more. Pick another base on Overview.";
+			return "Next: press Fetch or Refresh at the top to read again; if it repeats, run git status in a terminal to see why.";
+		}
+
 		bool LooksLikeHash(const std::string& text)
 		{
 			return (text.size() >= 4 && text.size() <= 40 && std::all_of(text.begin(), text.end(), [](unsigned char letter) { return std::isxdigit(letter) != 0; }));
@@ -714,6 +729,7 @@ namespace redsquirrel
 		if (!overview.error.empty())
 		{
 			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", overview.error.c_str());
+			TextDisabledWrapped("%s", NextStepFor(overview.error).c_str());
 			return;
 		}
 		if (overview.repository)
@@ -923,7 +939,10 @@ namespace redsquirrel
 				toggle(noMergesLabel, "##historyNoMerges", noMerges);
 			}
 			if (!data.historyError.empty())
+			{
 				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", data.historyError.c_str());
+				TextDisabledWrapped("%s", NextStepFor(data.historyError).c_str());
+			}
 			else if (!focused && !HistoryRead(data))
 			{
 				// Not read yet (or read again for a new filter): say so, instead of "No commits match" for a moment.
@@ -1050,7 +1069,10 @@ namespace redsquirrel
 		PageHeader(theme, ICON_FA_CODE_BRANCH, "Branches", "Pick a branch to focus it: every page then follows it. Only a local backup/ branch can be deleted here, "
 			"after a confirm; a remote branch never is, and nothing is pushed.");
 		if (!data.branchesError.empty())
+		{
 			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", data.branchesError.c_str());
+			TextDisabledWrapped("%s", NextStepFor(data.branchesError).c_str());
+		}
 		const FocusData focus = RedSquirrelFocusHub::Instance().Snapshot();
 		const std::string base = data.divergenceBase.empty() ? std::string("origin/master") : data.divergenceBase;
 		BeginSplitPane(theme, "##gitBranchSplit", (std::max)(theme.metrics.Scaled(560.0f), ImGui::GetContentRegionAvail().x * 0.6f));
