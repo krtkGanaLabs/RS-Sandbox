@@ -464,7 +464,9 @@ namespace redsquirrel
 			groupTitle("Notes");
 			for (const NoteInfo& note : SharedNotes().List())
 				itemRow(Kind::SharedNote, note.id, ICON_FA_BOOK, note.title, "shared");
-			for (const NoteInfo& note : bridge.Notes(repoId).List())
+			std::vector<NoteInfo> personalNotes = bridge.Notes(repoId).List();
+			std::stable_sort(personalNotes.begin(), personalNotes.end(), [](const NoteInfo& left, const NoteInfo& right) { return left.date > right.date; });   // newest first, as in the tree
+			for (const NoteInfo& note : personalNotes)
 				itemRow(Kind::Note, note.id, note.kind == "imported" ? ICON_FA_FILE_IMPORT : ICON_FA_BOOKMARK, note.title, note.date);
 			groupTitle("Cards");
 			for (const PromptContext& context : contexts)
