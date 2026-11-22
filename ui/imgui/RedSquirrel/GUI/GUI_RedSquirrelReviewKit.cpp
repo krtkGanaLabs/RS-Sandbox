@@ -394,6 +394,13 @@ namespace redsquirrel
 			return;
 		const float width = ImGui::GetContentRegionAvail().x;
 		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+		if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+		{
+			if (advanced)
+				advanced = false;   // Esc steps back first
+			else
+				ImGui::CloseCurrentPopup();
+		}
 		if (advanced)
 		{
 			if (Link(theme, "##back", ICON_FA_ARROW_LEFT "  Back"))
@@ -510,6 +517,7 @@ namespace redsquirrel
 		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
 		if (MotionButton(done, ImVec2(doneWidth, 0.0f)))
 			ImGui::CloseCurrentPopup();
+		ImGui::SetItemDefaultFocus();   // Enter is Done
 		ImGui::PopStyleColor(3);
 		ImGui::PopTextWrapPos();
 		ImGui::EndPopup();
