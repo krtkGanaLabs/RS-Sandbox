@@ -980,6 +980,13 @@ namespace redsquirrel
 					if (withHistory)
 						page.history = ReadHistory(root, module);
 					tile.changes = page.history.commits;
+					// What kind of part it is and how big, first: a part with one file or no neighbours still says what it is.
+					if (module != ".")
+					{
+						const std::string role = ModuleRoleName(module);
+						page.sentences.push_back((role == "tests" ? std::string("Test code") : "A " + role) + ": " + Plural(count, "file", "files")
+							+ (tile.classes > 0 ? ", " + Plural(tile.classes, "class", "classes") : std::string()) + ".");
+					}
 					page.moduleMap.push_back(std::move(tile));
 				}
 				Trim(files, 15);
