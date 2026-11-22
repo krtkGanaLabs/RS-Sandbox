@@ -199,6 +199,23 @@ static void UseDemoAdoReplayForScript(const std::filesystem::path& scriptFile, c
 	std::ofstream(settingsFile, std::ios::binary | std::ios::trunc) << document.dump(1, '\t');
 }
 
+// A last guard for the way out: when the process has not ended `seconds` after this call (a destructor or a join that waits on a
+// thread that never answers), it is ended from this thread. The log is flushed first, and on Windows the process is ended without
+// the DLL detach code, which can wait forever on a lock a stopped thread held.
+static void EndProcessAfter(int seconds, int exitCode)
+{
+	std::thread([seconds, exitCode]
+	{
+		std::this_thread::sleep_for(std::chrono::seconds(seconds));
+		redsquirrel::Log(redsquirrel::LogLevel::Warning, "Closing did not end in " + std::to_string(seconds) + " s; ending the process");
+		redsquirrel::LogFlush();
+#ifdef _WIN32
+		TerminateProcess(GetCurrentProcess(), static_cast<UINT>(exitCode));
+#endif
+		std::_Exit(exitCode);
+	}).detach();
+}
+
 int main(int argc, char** argv)
 {
 #ifdef _WIN32
@@ -307,7 +324,12 @@ int main(int argc, char** argv)
 	while (!bridge.CoreReady())
 	{
 		if (!window.BeginFrame())
-			return 0;   // closed while starting: the bridge waits for the core start to end, then stops it
+		{
+			// Closed while starting: the bridge waits for the core start to end, then stops it. A start that hangs (a locked
+			// database, say) must not keep the closed window's process alive, so the way out has a limit.
+			EndProcessAfter(20, 0);
+			return 0;
+		}
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
 		ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->WorkPos.y + viewport->WorkSize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
 		if (ImGui::Begin("##starting", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
