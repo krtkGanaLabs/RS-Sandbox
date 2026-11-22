@@ -381,7 +381,7 @@ namespace redsquirrel
 			{ "Chats", std::to_string(chats), "Every chat, kept by day; nothing is lost when the app closes.", "", Token::Border, {} },
 			{ "Remembered", std::to_string(facts), "Facts and decisions the chat was asked to remember.", "", Token::Border, {} },
 		};
-		if (BeginSectionCard(theme, "##memoryKinds", "What is kept", { HeaderChip{ std::to_string(chats + notes + shared + facts) + " items", ChipState::Info } }, icons::Backup))
+		if (BeginSectionCard(theme, "##memoryKinds", "What is kept", { HeaderChip{ std::to_string(chats + notes + shared + facts) + (chats + notes + shared + facts == 1 ? " item" : " items"), ChipState::Info } }, icons::Backup))
 		{
 			const int clicked = CardGrid(theme, "##kinds", cards, 240.0f);
 			if (clicked == 0)
