@@ -1826,8 +1826,8 @@ namespace redsquirrel
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 		const ImVec2 at = ImGui::GetCursorScreenPos();
 		const float lineHeight = ImGui::GetFrameHeight();
-		ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(at.x + dot + 2.0f, at.y + lineHeight * 0.5f), dot, changes->colour != 0 ? changes->colour : ToU32(theme.Get(Token::Accent)));
-		ImGui::Dummy(ImVec2(dot * 2.0f + 6.0f, lineHeight));
+		ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(at.x + dot + theme.metrics.Scaled(2.0f), at.y + lineHeight * 0.5f), dot, changes->colour != 0 ? changes->colour : ToU32(theme.Get(Token::Accent)));
+		ImGui::Dummy(ImVec2(dot * 2.0f + theme.metrics.Scaled(6.0f), lineHeight));
 		ImGui::SameLine();
 		ImGui::AlignTextToFramePadding();
 		ImGui::TextUnformatted(("Changed in " + changes->label).c_str());
