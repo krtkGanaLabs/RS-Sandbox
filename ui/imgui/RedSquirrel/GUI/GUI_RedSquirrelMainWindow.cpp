@@ -1061,6 +1061,12 @@ namespace redsquirrel
 			reviewPanel.SetRepositoryRoot(FromUtf8(repository->rootPath));
 			codeOverlays.SetRoot(FromUtf8(repository->rootPath));
 		}
+		else
+		{
+			// No repository open (the last one was removed): no folder of the old one stays behind in the review and overlay panels.
+			reviewPanel.SetRepositoryRoot(std::filesystem::path());
+			codeOverlays.SetRoot(std::filesystem::path());
+		}
 		memoryPanel.SetRepository(navigator.RepositoryId());
 		if (const std::string picked = startSetup.TakeContinue(); !picked.empty())
 			OpenKey(picked);
