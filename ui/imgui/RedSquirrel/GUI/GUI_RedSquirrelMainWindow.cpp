@@ -2478,11 +2478,13 @@ namespace redsquirrel
 						const char* icon = info.state == TaskState::Failed ? icons::Failed : info.state == TaskState::Cancelled ? icons::Warning : icons::Ok;
 						ImGui::TextColored(ToVec4(look.Get(tone)), "%s", icon);
 						ImGui::SameLine();
+						const float historyTextX = ImGui::GetCursorPosX();   // the state line sits under the title, not under the icon
 						ImGui::PushTextWrapPos(0.0f);
 						ImGui::TextUnformatted(info.title.c_str());
 						const int ago = info.finishedAt > 0.0 ? static_cast<int>(wallNow - info.finishedAt) : -1;
 						const std::string when = ago < 0 ? std::string() : ago < 60 ? "just now" : ago < 3600 ? std::to_string(ago / 60) + " min ago"
 							: ago < 86400 ? std::to_string(ago / 3600) + " h ago" : std::to_string(ago / 86400) + (ago < 172800 ? " day ago" : " days ago");
+						ImGui::SetCursorPosX(historyTextX);
 						TextColoredWrapped(ToVec4(look.Get(Token::TextMuted)), "%s%s%s", TaskStateName(info.state), when.empty() ? "" : (" · " + when).c_str(),
 							info.message.empty() ? "" : (" · " + info.message).c_str());
 						ImGui::PopTextWrapPos();
