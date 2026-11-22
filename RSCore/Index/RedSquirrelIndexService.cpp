@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <exception>
+#include <string>
 
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
@@ -302,8 +304,20 @@ namespace redsquirrel
 		for (const std::shared_ptr<Subscriber>& subscriber : handlers)   // no lock of the service is held while a handler runs
 		{
 			std::lock_guard<std::mutex> calling(subscriber->calling);
-			if (!subscriber->removed)
+			if (subscriber->removed)
+				continue;
+			try
+			{
 				subscriber->handler(change);
+			}
+			catch (const std::exception& problem)
+			{
+				Log(LogLevel::Warning, std::string("An index change handler stopped: ") + problem.what());   // the others still get the change
+			}
+			catch (...)
+			{
+				Log(LogLevel::Warning, "An index change handler stopped: unknown error");
+			}
 		}
 	}
 
