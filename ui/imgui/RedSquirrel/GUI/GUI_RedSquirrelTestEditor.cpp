@@ -1529,7 +1529,7 @@ namespace redsquirrel
 				DrawRunBar(theme);
 			}
 			else
-				EmptyState(theme, icons::Test, "No test in this suite yet: add one with + Test.");
+				EmptyState(theme, icons::Test, suites.empty() ? "No suites yet: put suite files in .redsquirrel/tests, then pick a test here." : "No test in this suite yet: add one with + Test.");
 		}
 		ImGui::EndChild();
 		ImGui::SameLine(0.0f, gap);
@@ -1563,6 +1563,9 @@ namespace redsquirrel
 			wanted = wanted.substr(1);
 		ImGui::Spacing();
 		const float dot = theme.metrics.Scaled(14.0f);
+		int shownTests = 0;
+		if (suites.empty())
+			ImGui::TextWrapped("No suites yet. Put suite files in .redsquirrel/tests and they show up here.");
 		for (std::size_t suiteAt = 0; suiteAt < suites.size(); ++suiteAt)
 		{
 			IntegrationSuite& suite = suites[suiteAt];
@@ -1580,6 +1583,7 @@ namespace redsquirrel
 					match = match || Lower(tag).find(wanted) != std::string::npos;
 				if (!match)
 					continue;
+				++shownTests;
 				const ImVec2 at = ImGui::GetCursorScreenPos();
 				const float rowHeight = ImGui::GetTextLineHeight();
 				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + dot);
@@ -1601,6 +1605,8 @@ namespace redsquirrel
 			}
 			ImGui::TreePop();
 		}
+		if (!suites.empty() && shownTests == 0 && !wanted.empty())
+			ImGui::TextWrapped("No test matches \"%s\". Clear the filter to see every test.", tagFilter.c_str());
 		ImGui::Spacing();
 		if (ChipButton(theme, ICON_FA_PLUS "  Test") && !suites.empty())
 		{
