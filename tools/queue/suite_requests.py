@@ -9,7 +9,7 @@ Lines, in order:
     test * suite=RedSquirrelTests
     test * suite=RedSquirrelGearRecorderTests
     uitestset <maker> a,b,c limit=<longest limit of the set>      one line per maker (focus, replay, git, guidelines, llama)
-    uitest <name> limit=<seconds>                                 each world script alone (it needs its own world, not a shared set)
+    uitestset <maker> <name> limit=<seconds>                      each world script alone, with its maker (world, self): it needs its own world, not a shared set
     uitest hangprobe work=hang limit=<seconds>                    nightly only: a probe for freezes, not a pass/fail walk
 The unit tests come first, so a script list that drifted from the manifest fails before any app starts.
 With --notes, the nightly tier also prints the nightly extras (steps that are not click scripts, such as the scale run) as '#' comment
@@ -55,7 +55,7 @@ def request_lines(scripts, tier):
         if group:
             lines.append("uitestset %s %s limit=%d" % (maker, ",".join(s["name"] for s in group), max(int(s["limit"]) for s in group)))
     for script in sorted((s for s in chosen if s["maker"] in SINGLE_MAKERS), key=lambda s: s["name"]):
-        lines.append("uitest %s limit=%d" % (script["name"], int(script["limit"])))
+        lines.append("uitestset %s %s limit=%d" % (script["maker"], script["name"], int(script["limit"])))   # the queue wants the maker on every line
     for script in sorted((s for s in chosen if s["name"] in HANG_PROBES), key=lambda s: s["name"]):
         lines.append("uitest %s work=hang limit=%d" % (script["name"], int(script["limit"])))
     return lines
