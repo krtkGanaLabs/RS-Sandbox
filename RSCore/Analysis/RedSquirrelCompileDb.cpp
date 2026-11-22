@@ -9,6 +9,8 @@
 #include <map>
 #include <sstream>
 
+#include "RedSquirrelPaths.h"
+
 namespace redsquirrel
 {
 	namespace
@@ -46,7 +48,7 @@ namespace redsquirrel
 			{
 				return slashed;
 			}
-			return fs::path(slashed).lexically_normal().generic_string();
+			return ToUtf8(FromUtf8(slashed).lexically_normal());
 		}
 
 		std::string JoinPath(const std::string& base, const std::string& relative)
@@ -537,10 +539,10 @@ namespace redsquirrel
 		{
 			return result;
 		}
-		result.push_back(root.generic_string());
+		result.push_back(ToUtf8(root));
 		if (fs::is_directory(root / "build", error))
 		{
-			result.push_back((root / "build").generic_string());
+			result.push_back(ToUtf8(root / "build"));
 		}
 
 		std::vector<std::string> presets;
@@ -551,7 +553,7 @@ namespace redsquirrel
 			{
 				if (item.is_directory(error))
 				{
-					presets.push_back(item.path().generic_string());
+					presets.push_back(ToUtf8(item.path()));
 				}
 			}
 		}
@@ -560,7 +562,7 @@ namespace redsquirrel
 		{
 			if (item.is_directory(error) && item.path().filename().string().rfind("cmake-build-", 0) == 0)
 			{
-				clionFolders.push_back(item.path().generic_string());
+				clionFolders.push_back(ToUtf8(item.path()));
 			}
 		}
 		std::sort(presets.begin(), presets.end());
@@ -572,7 +574,7 @@ namespace redsquirrel
 
 	std::string LocalCompileDbFolder(const std::string& dataFolder, const std::string& repoId)
 	{
-		return (fs::path(dataFolder) / "compiledb" / repoId).generic_string();
+		return ToUtf8(FromUtf8(dataFolder) / "compiledb" / FromUtf8(repoId));
 	}
 
 	CompileDb FindCompileDb(const std::string& repoRoot, const std::vector<std::string>& extraFolders)
