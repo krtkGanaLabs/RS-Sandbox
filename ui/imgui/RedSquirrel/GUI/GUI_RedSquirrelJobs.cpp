@@ -1546,12 +1546,12 @@ namespace redsquirrel
 			SectionLabel(theme, "Bisect table");
 			if (ImGui::BeginTable("##bisectTable", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerH))
 			{
-				ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 80.0f);
-				ImGui::TableSetupColumn("Commit", ImGuiTableColumnFlags_WidthFixed, 70.0f);
+				ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(80.0f));
+				ImGui::TableSetupColumn("Commit", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(70.0f));
 				ImGui::TableSetupColumn("Subject");
-				ImGui::TableSetupColumn("Build", ImGuiTableColumnFlags_WidthFixed, 80.0f);
-				ImGui::TableSetupColumn("Test", ImGuiTableColumnFlags_WidthFixed, 70.0f);
-				ImGui::TableSetupColumn("Result", ImGuiTableColumnFlags_WidthFixed, 60.0f);
+				ImGui::TableSetupColumn("Build", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(80.0f));
+				ImGui::TableSetupColumn("Test", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(70.0f));
+				ImGui::TableSetupColumn("Result", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(60.0f));
 				ImGui::TableHeadersRow();
 				for (const BisectTry& each : result->tries)
 				{
