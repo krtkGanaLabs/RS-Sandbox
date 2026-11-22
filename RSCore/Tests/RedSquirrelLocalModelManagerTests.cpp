@@ -3,6 +3,8 @@
 #include <atomic>
 #include <filesystem>
 #include <fstream>
+#include <memory>
+#include <stdexcept>
 #include <thread>
 
 #include "RedSquirrelFakeLlama.h"
@@ -252,4 +254,75 @@ TEST(LocalModelManager, WithTheModelOffTheRulesAnswerAndSayWhy)
 	EXPECT_NE(chosen.note.find("Answered by rules"), std::string::npos);
 	const AnswerChoice failed = ChooseAnswerSource("local", LocalModelManager::Status::Failed, "The model stopped again. Start it by hand.");
 	EXPECT_NE(failed.note.find("the local model is off: The model stopped again"), std::string::npos);
+}
+
+namespace
+{
+	// The stand-in backend, except that Alive() throws as many times as it is told to (the watcher is its only caller here).
+	class ThrowingAliveBackend : public LocalModelBackend
+	{
+	public:
+		ThrowingAliveBackend(std::unique_ptr<LocalModelBackend> inner, std::shared_ptr<std::atomic<int>> throwsLeft)
+			: inner(std::move(inner)), throwsLeft(std::move(throwsLeft)) {}
+		bool Start(const LocalModelSettings& settings, std::string& error, const std::atomic<bool>& cancel) override { return inner->Start(settings, error, cancel); }
+		void Stop() override { inner->Stop(); }
+		bool Alive() const override
+		{
+			if (throwsLeft->load() > 0)
+			{
+				--*throwsLeft;
+				throw std::runtime_error("the process check broke");
+			}
+			return inner->Alive();
+		}
+		void Crash() override { inner->Crash(); }
+
+	private:
+		std::unique_ptr<LocalModelBackend> inner;
+		std::shared_ptr<std::atomic<int>> throwsLeft;
+	};
+}
+
+// The watcher thread looks at the process every watchSeconds; a throw there used to end the process. Now the look is lost,
+// a line is logged, and the watcher still notices a real crash afterwards (and restarts the model).
+TEST(LocalModelManager, TheWatcherSurvivesABackendThatThrowsWhenItIsLookedAt)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_manager_throwing_alive";
+	std::filesystem::remove_all(folder);
+	std::filesystem::create_directories(folder);
+	std::ofstream(folder / "llama-server") << "x";
+	std::ofstream(folder / "a.gguf") << "weights";
+	LocalModelSettings settings;
+	settings.program = folder / "llama-server";
+	settings.model = folder / "a.gguf";
+	settings.port = 18181;
+	LocalModelOptions options;
+	options.healthSeconds = 0.05;
+	options.watchSeconds = 0.02;
+	options.loadSeconds = 5.0;
+	TaskHub hub;
+	const auto stand = std::make_shared<FakeLlamaServer>(FakeLlamaServer::Options{ 30, 5 });
+	const auto throwsLeft = std::make_shared<std::atomic<int>>(0);
+	{
+		LocalModelManager manager(hub, [&]
+		{
+			return std::unique_ptr<LocalModelBackend>(new ThrowingAliveBackend(MakeFakeLlamaBackend(stand), throwsLeft));
+		}, MakeFakeLlamaTransport(stand), options);
+		manager.Start(settings);
+		ASSERT_TRUE(manager.WaitFor(LocalModelManager::Status::Ready, 5.0));
+		*throwsLeft = 3;
+		for (int waited = 0; throwsLeft->load() > 0 && waited < 2000; ++waited)
+			std::this_thread::sleep_for(std::chrono::milliseconds(2));
+		EXPECT_EQ(throwsLeft->load(), 0);   // the watcher looked three times and met the throw each time
+		EXPECT_EQ(manager.State(), LocalModelManager::Status::Ready);
+		manager.Crash();
+		const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		while (manager.Restarts() == 0 && std::chrono::steady_clock::now() < until)
+			std::this_thread::sleep_for(std::chrono::milliseconds(2));
+		EXPECT_EQ(manager.Restarts(), 1);   // the same watcher thread saw the crash
+		EXPECT_TRUE(manager.WaitFor(LocalModelManager::Status::Ready, 5.0));
+		manager.Stop();
+	}
+	hub.WaitForIdle(5.0);
+	std::filesystem::remove_all(folder);
 }

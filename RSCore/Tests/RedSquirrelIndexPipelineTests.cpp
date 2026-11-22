@@ -1,10 +1,12 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <map>
+#include <stdexcept>
 
 #include "RSCore.h"
 #include "RedSquirrelIds.h"
@@ -658,4 +660,32 @@ TEST_F(IndexPipelineTest, TheStatusSnapshotAdvancesAndIsReadWithoutTheServiceLoc
 	EXPECT_EQ(found->second.lastRun->filesParsed, 60);
 	EXPECT_EQ(found->second.progress.stage, "completed");
 	EXPECT_EQ(core.Indexing().Snapshot(repository.id).progress.stage, "completed");   // the old API reads the same board
+}
+
+TEST_F(IndexPipelineTest, AThrowingChangeHandlerDoesNotKeepTheOthersFromTheChange)
+{
+	Write("src/Axis.cpp", "void Home() {}\n");
+	RSCore& core = RSCore::Instance();
+	std::atomic<int> thrown{ 0 };
+	std::atomic<int> told{ 0 };
+	// Subscribers are told in the order they subscribed: both throwing ones come before the one that must still hear it.
+	const int first = core.Indexing().Subscribe([&](const IndexChange&)
+	{
+		++thrown;
+		throw std::runtime_error("handler broke");
+	});
+	const int second = core.Indexing().Subscribe([&](const IndexChange&)
+	{
+		++thrown;
+		throw 7;
+	});
+	const int third = core.Indexing().Subscribe([&](const IndexChange&) { ++told; });
+	ASSERT_TRUE(core.Indexing().Start(repository.id));
+	for (int wait = 0; wait < 2000 && told.load() == 0; ++wait)
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	core.Indexing().Unsubscribe(first);
+	core.Indexing().Unsubscribe(second);
+	core.Indexing().Unsubscribe(third);
+	EXPECT_EQ(thrown.load(), 2);
+	EXPECT_EQ(told.load(), 1);
 }

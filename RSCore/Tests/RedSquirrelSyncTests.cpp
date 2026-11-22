@@ -937,3 +937,25 @@ TEST_F(SyncTest, AWatchersFirstLookEndsWhenItsTaskIsCancelled)
 	live.Stop();
 	EXPECT_TRUE(live.Stopped());
 }
+
+// The watcher thread calls the change callback; something thrown there (not even a std::exception) must cost that one look,
+// not the process, and the change is offered again at the next look.
+TEST_F(SyncTest, TheIndexWatcherKeepsWatchingAfterACallbackThrowsSomethingThatIsNotAnException)
+{
+	Write(folder / "tree" / "a.cpp", "void A() {}\n");
+	std::atomic<int> calls{ 0 };
+	IndexWatcher::Callbacks callbacks;
+	callbacks.filesChanged = [&]() -> bool
+	{
+		if (++calls == 1)
+			throw 42;
+		return true;
+	};
+	callbacks.projectsChanged = [] {};
+	IndexWatcher watcher(folder / "tree", FileRules(IndexSettings()), callbacks, 0.0,
+		[] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); });
+	watcher.Start(0.01);
+	Write(folder / "tree" / "b.cpp", "void B() {}\n");
+	EXPECT_TRUE(WaitUntil([&] { return (calls.load() >= 2); }, 10.0));
+	watcher.Stop();
+}
