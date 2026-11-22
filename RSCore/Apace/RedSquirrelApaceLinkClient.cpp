@@ -127,22 +127,35 @@ namespace redsquirrel
 		{
 			snapshot->problem = list.error;
 		}
+		else if (ApaceReplySaysStalled(list))
+		{
+			// APACE is there but its window is held: keep what was last known, so nothing on screen is cleared.
+			const std::shared_ptr<const ApaceLinkSnapshot> last = Snapshot();
+			*snapshot = *last;
+			snapshot->reachable = true;
+			snapshot->stalled = true;
+			snapshot->problem = std::string(kApaceStalledText);
+		}
 		else
 		{
 			snapshot->reachable = true;
 			std::vector<std::string> unexpected;
-			ParseApaceProcessList(list.text, snapshot->processes, &unexpected);
+			ParseApaceProcessList(list.text, snapshot->processes, &unexpected, &snapshot->stillActive);
 			NoteUnexpected("process.list", unexpected);
 			const ApaceReply app = transport->Exchange("app.state", timing.reply);
 			unexpected.clear();
-			if (KindOfApaceReply(app) == ApaceReplyKind::Ok)
+			if (ApaceReplySaysStalled(app))
+				snapshot->app = Snapshot()->app;   // stalled in between: the last known state stays
+			else if (KindOfApaceReply(app) == ApaceReplyKind::Ok)
 				ParseApaceAppState(app.text, snapshot->app, &unexpected);
 			NoteUnexpected("app.state", unexpected);
 			if (!watchedName.empty() && CheckApaceLine(watchedName).empty())
 			{
 				const ApaceReply detail = transport->Exchange("process.state " + watchedName, timing.reply);
 				unexpected.clear();
-				if (KindOfApaceReply(detail) == ApaceReplyKind::Ok)
+				if (ApaceReplySaysStalled(detail))
+					snapshot->watched = Snapshot()->watched;
+				else if (KindOfApaceReply(detail) == ApaceReplyKind::Ok)
 					ParseApaceProcessState(detail.text, snapshot->watched, &unexpected);
 				NoteUnexpected("process.state", unexpected);
 			}
@@ -209,7 +222,7 @@ namespace redsquirrel
 		if (kind == ApaceReplyKind::Refused || kind == ApaceReplyKind::Unsupported)
 		{
 			record.outcome = ApaceCommandOutcome::Refused;
-			record.detail = ApaceReplyReason(reply);
+			record.detail = ApaceReplySaysStalled(reply) ? std::string(kApaceStalledText) : ApaceReplyReason(reply);
 			Record(record);
 			PollLocked();
 			return record;

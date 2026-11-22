@@ -144,6 +144,16 @@ TEST(RedSquirrelApaceRun, ApaceIsStartedWhenItDoesNotAnswerAndTheChainStopsWhenI
 	EXPECT_EQ(report.steps[0].detail, "started");
 }
 
+TEST(RedSquirrelApaceRun, AStalledApaceStopsTheChainWithItsOwnMessage)
+{
+	RunFixture link;
+	link.Set([](ApaceSimulator::Switches& switches) { switches.stalled = true; });
+	const ApaceRunReport report = RunApaceProcess(link.client, "DemoRun");
+	EXPECT_FALSE(report.started);
+	EXPECT_EQ(report.failure, std::string(kApaceStalledText));
+	EXPECT_FALSE(link.WasSent("process.run DemoRun"));
+}
+
 TEST(RedSquirrelApaceRun, AnUnclearNameAsksWhichProcess)
 {
 	RunFixture link;

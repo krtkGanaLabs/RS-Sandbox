@@ -34,6 +34,20 @@ expect text "DemoRun is already running"
 expect state apace_process_DemoRun=Done
 screenshot "03-done"
 
+# Two run cards in one chat: each keeps its own run. While the second card's process runs, the first card's rows stay
+# exactly as they were (it is no longer the live card), instead of switching to the other process or to nothing.
+expect state apace_card_first_nodes=Done,Done,Done,Done,Done
+click "##RedSquirrelInput"
+type "run DemoFail"
+press Enter
+expect state apace_card_count=2
+expect state apace_card_first_live=no
+do "apace.run" process=DemoFail
+expect state apace_process_DemoFail=Error
+expect state apace_card_first_nodes=Done,Done,Done,Done,Done
+expect text "target 480.0 is outside the travel range 0 to 300"
+screenshot "03b-two-cards"
+
 # The APACE page: the process that fails shows its node and the error text.
 do "settings.open" page=run_apace
 expect text "APACE workspace folder"
@@ -80,6 +94,26 @@ expect text "node WaitVacuum (NodeWait) is in Error: vacuum was not reached with
 expect text "Wait: SuitePassC reached Done"
 expect text "2 pass"
 screenshot "07-suite-second-fails"
+
+# APACE's window held by a dialog: a known answer. The cards say so, offer the retry, and keep what they showed.
+click "Ask"
+do "test.apace_simulator_set" switch=stalled value=1
+expect state apace_link_stalled=yes
+expect text "APACE isn't responding: a dialog may be open in APACE"
+expect item "##apaceCardRun"
+expect state apace_card_first_nodes=Done,Done,Done,Done,Done
+do "test.apace_simulator_set" switch=stalled value=0
+expect state apace_link_stalled=no
+
+# An execution APACE still holds after the run is over: the link resets what it started, and the card keeps the states
+# the run ended with.
+do "test.apace_simulator_set" switch=leaveactive value=1
+do "apace.run" process=DemoRun
+expect state apace_link_auto_reset=DemoRun
+expect state apace_process_DemoRun=Idle
+expect state apace_link_still_active=none
+expect state apace_card_first_nodes=Done,Done,Done,Done,Done
+do "test.apace_simulator_set" switch=leaveactive value=0
 
 # Connect from the page: Close ends the simulator, Start asks in the small window, Connect starts it again and the window
 # closes by itself once APACE answers.

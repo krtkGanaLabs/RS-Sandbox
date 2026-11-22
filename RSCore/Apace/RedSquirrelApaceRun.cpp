@@ -94,6 +94,11 @@ namespace redsquirrel
 			Finish(report, Found, "APACE does not answer: " + snapshot->problem, "", hooks);
 			return report;
 		}
+		if (snapshot->stalled)
+		{
+			Finish(report, Found, std::string(kApaceStalledText), "", hooks);
+			return report;
+		}
 		report.process = ResolveApaceProcess(asked, snapshot->processes, report.choices);
 		if (report.process.empty())
 		{

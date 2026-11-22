@@ -160,6 +160,31 @@ namespace redsquirrel
 		});
 	}
 
+	void GUI_RedSquirrelApaceLink::MarkRunCard(std::size_t index)
+	{
+		runCard = index;
+		hasRunCard = true;
+		liveCard = index;
+		hasLiveCard = true;
+		CardState& card = cards[index];
+		card.awaitingEnd = true;
+		card.finished = false;
+		card.hasReport = false;   // the report of an earlier run of this card is not this run's
+		card.reportBefore = service->RunReport();
+	}
+
+	void GUI_RedSquirrelApaceLink::RunProcess(const std::string& process)
+	{
+		for (auto card = cards.rbegin(); card != cards.rend(); ++card)
+			if (SameName(card->second.wanted, process))
+			{
+				MarkRunCard(card->first);
+				break;
+			}
+		service->Watch(process);
+		Ask([process](ApaceLinkService& link) { link.RequestRun(process); });
+	}
+
 	Json GUI_RedSquirrelApaceLink::StateJson() const
 	{
 		const std::shared_ptr<const ApaceLinkSnapshot> snapshot = service->Snapshot();
@@ -176,6 +201,20 @@ namespace redsquirrel
 				: connectPhase == ConnectPhase::Connected ? "connected" : "failed" } };
 		for (const ApaceProcessRow& row : snapshot->processes)
 			state["apace_process_" + row.name] = ApaceStateLabel(row.state);   // apace_process_DemoRun=Done
+		// The run cards of the chat: how many, and what the first one shows (its rows must not change while a later card runs).
+		std::string stillActive;
+		for (const std::string& name : snapshot->stillActive)
+			stillActive += (stillActive.empty() ? "" : ",") + name;
+		state["apace_link_stalled"] = snapshot->stalled ? "yes" : "no";
+		state["apace_link_still_active"] = stillActive.empty() ? std::string("none") : stillActive;
+		state["apace_link_auto_reset"] = lastAutoReset.empty() ? std::string("none") : lastAutoReset;
+		state["apace_card_count"] = std::to_string(cards.size());
+		std::string firstNodes;
+		if (!cards.empty())
+			for (const ApaceNodeRow& node : cards.begin()->second.nodes.nodes)
+				firstNodes += (firstNodes.empty() ? "" : ",") + ApaceStateLabel(node.state);
+		state["apace_card_first_nodes"] = firstNodes.empty() ? std::string("none") : firstNodes;
+		state["apace_card_first_live"] = (!cards.empty() && hasLiveCard && liveCard == cards.begin()->first) ? "yes" : "no";
 		return state;
 	}
 
@@ -264,11 +303,50 @@ namespace redsquirrel
 	{
 		service->Show();
 		const std::shared_ptr<const ApaceLinkSnapshot> snapshot = service->Snapshot();
-		const std::shared_ptr<const ApaceRunReport> report = service->RunReport();
-		std::string& picked = pickedOnCard[index];
+		CardState& card = cards[index];
+		std::string& picked = card.picked;
 		const std::string wanted = picked.empty() ? asked : picked;
-		const bool mine = !report->asked.empty() && SameName(report->asked, wanted);   // the last chain was this card's
+		card.wanted = wanted;
+		if (!card.seen)
+		{
+			// A card that appears becomes the live one; every other card keeps what it last showed.
+			card.seen = true;
+			liveCard = index;
+			hasLiveCard = true;
+			if (!wanted.empty())
+				service->Watch(wanted);
+		}
+		const bool live = hasLiveCard && liveCard == index;
+		// The chain's report belongs to the card whose Run asked for it; that card keeps its own copy.
+		const std::shared_ptr<const ApaceRunReport> shared = service->RunReport();
+		if (hasRunCard && runCard == index && shared != card.reportBefore && !shared->asked.empty() && SameName(shared->asked, wanted))
+		{
+			card.report = *shared;
+			card.hasReport = true;
+		}
+		const ApaceRunReport* report = &card.report;
+		const bool mine = card.hasReport;
 		const std::string process = (mine && !report->process.empty()) ? report->process : wanted;
+		// New node states only for the live card, and only a complete snapshot of its own process: the rows stay
+		// until then, they are never cleared first.
+		if (live && !card.finished && snapshot->watched.known && SameName(snapshot->watched.name, process))
+			card.nodes = snapshot->watched;
+		// This card's own run: when its process is over and the card shows that end, the states are frozen. If APACE
+		// still holds the execution (it blocks closing APACE and editing graphs), the link resets it, as it started it.
+		if (card.awaitingEnd && mine && !report->started && !report->failure.empty())
+			card.awaitingEnd = false;   // the chain stopped before the start
+		if (card.awaitingEnd && mine && report->started)
+			for (const ApaceProcessRow& row : snapshot->processes)
+				if (row.name == process && ApaceStateIsOver(row.state) && card.nodes.state == row.state)
+				{
+					card.awaitingEnd = false;
+					card.finished = true;
+					if (std::find(snapshot->stillActive.begin(), snapshot->stillActive.end(), process) != snapshot->stillActive.end())
+					{
+						service->RequestCommand("process.reset " + process);
+						lastAutoReset = process;
+					}
+				}
 
 		ImGui::PushID(static_cast<int>(index));
 		BeginCard(theme);
@@ -293,25 +371,33 @@ namespace redsquirrel
 		// Several processes fit, or none was named: pick one. Otherwise the nodes of the process, live.
 		const bool mustPick = process.empty() || (mine && !report->choices.empty() && report->process.empty());
 		const float listHeight = theme.metrics.Scaled(150.0f);
+		BeginSteadyHeight("apaceCardBody");
 		if (mustPick)
 		{
 			ImGui::TextDisabled("Which process?");
 			if (DrawProcessList(theme, snapshot->processes, picked, listHeight))
+			{
+				liveCard = index;
+				hasLiveCard = true;
+				card.nodes = ApaceProcessDetail();
 				service->Watch(picked);
+			}
 		}
 		else
 		{
-			if (snapshot->watched.name != process)
-				service->Watch(process);
-			DrawNodeList(theme, snapshot->watched.name == process ? snapshot->watched : ApaceProcessDetail(), listHeight);
+			DrawNodeList(theme, card.nodes, listHeight);
 		}
+		EndSteadyHeight(listHeight);
 
 		const bool busy = service->Busy() && mine && !report->started && report->failure.empty();
 		ImGui::BeginDisabled(process.empty() || busy);
-		if (MotionButton(ICON_FA_PLAY "  Run##apaceCardRun"))
+		// While APACE's window is held the same button is the retry.
+		if (MotionButton(snapshot->stalled ? ICON_FA_ROTATE "  Retry##apaceCardRun" : ICON_FA_PLAY "  Run##apaceCardRun"))
 		{
 			if (!snapshot->reachable)
 				OpenConnect(ConnectPhase::Connecting);   // pressing Run was the question: show APACE being reached
+			MarkRunCard(index);
+			service->Watch(process);
 			Ask([process](ApaceLinkService& link) { link.RequestRun(process); });
 		}
 		ImGui::EndDisabled();
@@ -324,10 +410,25 @@ namespace redsquirrel
 			service->RequestCommand("process.resetall");
 		ImGui::EndDisabled();
 		ImGui::SameLine();
-		ImGui::TextDisabled(snapshot->reachable ? "state polled" : "waiting for APACE");
+		if (!snapshot->stillActive.empty())
+		{
+			// APACE still holds an execution that is over: say which, and offer the reset that clears it.
+			std::string names;
+			for (const std::string& name : snapshot->stillActive)
+				names += (names.empty() ? "" : ", ") + name;
+			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "APACE still has %s active", names.c_str());
+			ImGui::SameLine();
+			if (MotionButton("Reset##apaceCardResetActive"))
+				for (const std::string& name : snapshot->stillActive)
+					service->RequestCommand("process.reset " + name);
+		}
+		else
+		{
+			ImGui::TextDisabled(snapshot->reachable ? "state polled" : "waiting for APACE");
+		}
 
 		// One reserved line for why it stopped, so the card keeps its height.
-		const std::string failure = mine ? report->failure : std::string();
+		const std::string failure = snapshot->stalled ? std::string(kApaceStalledText) : mine ? report->failure : std::string();
 		TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", failure.empty() ? " " : failure.c_str());
 		EndCard(theme);
 		ImGui::PopID();
@@ -536,7 +637,10 @@ namespace redsquirrel
 		ImGui::BeginChild("##apaceMiddle", ImVec2(third, height), ImGuiChildFlags_Borders);
 		ImGui::TextUnformatted("Processes");
 		if (DrawProcessList(theme, snapshot->processes, selectedOnPage, theme.metrics.Scaled(90.0f)))
+		{
 			service->Watch(selectedOnPage);
+			hasLiveCard = false;   // the page looks at another process now: the cards keep what they showed
+		}
 		const std::string process = selectedOnPage;
 		ImGui::BeginDisabled(process.empty());
 		if (MotionButton("Run##apacePageRun"))

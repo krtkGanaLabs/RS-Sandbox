@@ -44,7 +44,8 @@ namespace redsquirrel
 				[](const ApaceSimulator::SimulatedNode& node) { return node.state == "State_Error"; }));
 			const std::string& state = process.state;
 			const std::string shown = (state == "State_Paused") ? "State_Ready" : state;
-			const char* exec = (state == "State_Running") ? "active,running" : (state == "State_Paused") ? "active,paused" : (state == "State_Error") ? "active" : "-";
+			const char* exec = (state == "State_Running") ? "active,running" : (state == "State_Paused") ? "active,paused"
+				: (state == "State_Error" || (state == "State_Done" && process.leftActive)) ? "active" : "-";
 			return (shown + " exec=" + exec + " err=" + std::to_string(errors));
 		}
 
@@ -95,6 +96,7 @@ namespace redsquirrel
 	{
 		process.state = "State_Idle";
 		process.current = -1;
+		process.leftActive = false;
 		process.intoNode = std::chrono::milliseconds(0);
 		for (SimulatedNode& node : process.nodes)
 		{
@@ -129,6 +131,7 @@ namespace redsquirrel
 		if (process.current + 1 == static_cast<int>(process.nodes.size()))
 		{
 			process.state = "State_Done";
+			process.leftActive = switches.leaveActive;
 			return;
 		}
 		++process.current;
@@ -187,6 +190,13 @@ namespace redsquirrel
 		std::string text;   // like APACE: rows only, no "ok" line
 		for (const SimulatedProcess& process : processes)
 			text += (text.empty() ? "" : "\n") + process.name + "\t" + StateText(process) + (process.name == "DemoRun" ? "\t<open>" : "");
+		// Like APACE: a note after the rows while an execution that is over is still held.
+		std::string held;
+		for (const SimulatedProcess& process : processes)
+			if (process.leftActive)
+				held += (held.empty() ? "" : ", ") + process.name;
+		if (!held.empty())
+			text += "\n(execution active in: " + held + " - this blocks closing the app and editing graphs; clear it with \"process.reset\")";
 		return (text.empty() ? std::string("(none)") : text);
 	}
 
@@ -236,9 +246,13 @@ namespace redsquirrel
 			else if (name == "hardware") switches.resourceOnHardware = on;
 			else if (name == "newverbs") switches.newVerbs = on;
 			else if (name == "slow") switches.answerSlowly = on;
-			else return "err simulator.set <simulation|login|licence|hardware|newverbs|slow> <0|1>";
+			else if (name == "stalled") switches.stalled = on;
+			else if (name == "leaveactive") switches.leaveActive = on;
+			else return "err simulator.set <simulation|login|licence|hardware|newverbs|slow|stalled|leaveactive> <0|1>";
 			return "ok " + name + "=" + (on ? "1" : "0");
 		}
+		if (switches.stalled)
+			return "err pump stalled: no imgui frame for 3000 ms";   // every verb but ping, as when a dialog holds APACE's window
 		if (verb == "help")
 			return "ok ping help process.list app.state process.state sim.on process.run process.pause process.continue process.step process.reset process.resetall axes.list axes.cmd quit";
 		if (verb == "process.list")
