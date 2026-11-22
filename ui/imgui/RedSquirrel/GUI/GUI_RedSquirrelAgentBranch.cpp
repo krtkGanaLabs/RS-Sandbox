@@ -908,6 +908,8 @@ namespace redsquirrel
 		ImGui::SetNextWindowSizeConstraints(ImVec2(theme.metrics.Scaled(480.0f), 0.0f), ImVec2(theme.metrics.Scaled(640.0f), 600.0f));
 		if (ImGui::BeginPopupModal("Delete branch?##agentDelete", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
 		{
+			if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+				ImGui::CloseCurrentPopup();   // Esc cancels, but never while a text input or drag is active
 			ImGui::TextWrapped("This deletes the branch %s. These commits would be lost:", record.branch.c_str());
 			for (const std::string& subject : facts.subjects)
 				ImGui::BulletText("%s", subject.c_str());
@@ -926,8 +928,9 @@ namespace redsquirrel
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::SameLine();
-			if (MotionButton("Keep the branch"))
+			if (PrimaryButton(theme, "Keep the branch"))   // the safe choice is the default: Enter keeps
 				ImGui::CloseCurrentPopup();
+			ImGui::SetItemDefaultFocus();
 			ImGui::EndPopup();
 		}
 
