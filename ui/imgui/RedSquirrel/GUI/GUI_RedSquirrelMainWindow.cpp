@@ -2469,7 +2469,7 @@ namespace redsquirrel
 						ImGui::TextUnformatted(info.title.c_str());
 						const int ago = info.finishedAt > 0.0 ? static_cast<int>(wallNow - info.finishedAt) : -1;
 						const std::string when = ago < 0 ? std::string() : ago < 60 ? "just now" : ago < 3600 ? std::to_string(ago / 60) + " min ago"
-							: std::to_string(ago / 3600) + " h ago";
+							: ago < 86400 ? std::to_string(ago / 3600) + " h ago" : std::to_string(ago / 86400) + (ago < 172800 ? " day ago" : " days ago");
 						TextColoredWrapped(ToVec4(look.Get(Token::TextMuted)), "%s%s%s", TaskStateName(info.state), when.empty() ? "" : (" · " + when).c_str(),
 							info.message.empty() ? "" : (" · " + info.message).c_str());
 						ImGui::PopTextWrapPos();
