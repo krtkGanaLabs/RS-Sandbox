@@ -2325,7 +2325,7 @@ namespace redsquirrel
 			const float rowHeight = RowHeight(look);
 			const auto drawRow = [&](const GUI_RedSquirrelChat::BackgroundTask& task)
 			{
-				ImGui::PushID(task.label.c_str());
+				ImGui::PushID((task.label + "#" + std::to_string(task.taskId)).c_str());   // two tasks may share a label
 				ImDrawList* list = ImGui::GetWindowDrawList();
 				const ImVec2 start = ImGui::GetCursorScreenPos();
 				const float full = ImGui::GetContentRegionAvail().x;
