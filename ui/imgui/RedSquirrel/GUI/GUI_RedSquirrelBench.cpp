@@ -272,7 +272,7 @@ namespace redsquirrel
 			if (!everRan || run == nullptr || run->lanes.empty())
 			{
 				const int planned = (std::max)(1, RedSquirrelCapabilities::Setting("bench_shards").empty() ? DefaultBenchShards(std::thread::hardware_concurrency()) : std::atoi(RedSquirrelCapabilities::Setting("bench_shards").c_str()));
-				const std::string line = running ? std::string("Starting: the lanes appear in a moment.") : "Build, then the tests as " + std::to_string(planned) + " shards in parallel, then the serial-only tests. Never run.";
+				const std::string line = running ? std::string("Starting: the lanes appear in a moment.") : "Never run. Press Run all: build, then the tests as " + std::to_string(planned) + " shards in parallel, then the serial-only tests.";
 				EmptyState(theme, ICON_FA_GAUGE_HIGH, line.c_str());
 			}
 			else
