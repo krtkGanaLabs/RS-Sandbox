@@ -494,6 +494,10 @@ namespace redsquirrel
 				{
 					unit.failed = true;
 				}
+				catch (...)
+				{
+					unit.failed = true;   // a thrown non-std type must not end the process from a worker thread
+				}
 				if (!unit.scratch.empty())
 				{
 					std::error_code error;
