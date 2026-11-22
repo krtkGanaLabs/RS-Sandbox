@@ -459,7 +459,7 @@ namespace redsquirrel
 		const std::string id = notes.Save("imported", page);
 		if (id.empty())
 		{
-			error = "Could not save the page under " + ToUtf8(notes.Folder());
+			error = "Could not save the page under " + ToUtf8(notes.Folder()) + ". Check that the folder can be written.";
 			return;
 		}
 		agentPages[branch] = id;
