@@ -432,13 +432,17 @@ namespace redsquirrel
 				const std::function<void()>& open = {}) {
 				ImGui::PushID((std::string("kept") + std::to_string(static_cast<int>(what)) + id).c_str());
 				const std::string text = std::string(icon) + "  " + (title.empty() ? std::string("Untitled") : title) + (detail.empty() ? "" : "   " + detail);
-				if (MotionSelectable((text + "##item").c_str(), false))
+				// Fitted to the row, the whole text in the tooltip when it was cut.
+				const std::string shownText = FitToWidth(text, ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(24.0f));
+				if (MotionSelectable((shownText + "##item").c_str(), false))
 				{
 					if (open)
 						open();
 					else
 						Select(what, id);
 				}
+				if (shownText != text && ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s", text.c_str());
 				ImGui::PopID();
 			};
 			const auto groupTitle = [&](const char* title) {
