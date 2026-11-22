@@ -262,15 +262,20 @@ namespace redsquirrel
 		const std::shared_ptr<const ApaceProcessCatalog> catalog = service->Catalog();
 		lastProcessProperty = value;
 		ImGui::TextUnformatted("Process");
-		ImGui::SetNextItemWidth(theme.metrics.Scaled(220.0f));
-		if (ImGui::BeginCombo("##apaceProcessCombo", value.c_str()))
+		// The dropdown: a button that opens the list of names (a plain list, so a click script can use it too).
+		if (MotionButton(((value.empty() ? std::string("pick a process") : value) + "  " ICON_FA_CARET_DOWN "##apaceProcessCombo").c_str()))
+			ImGui::OpenPopup("##apaceProcessList");
+		if (ImGui::BeginPopup("##apaceProcessList"))
 		{
 			if (catalog->names.empty())
 				ImGui::TextDisabled("%s", CatalogLabel(*catalog).c_str());
 			for (const std::string& name : catalog->names)
 				if (MotionSelectable((name + "##apaceProcessPick").c_str(), name == value))
+				{
 					value = name;
-			ImGui::EndCombo();
+					ImGui::CloseCurrentPopup();
+				}
+			ImGui::EndPopup();
 		}
 		// Free text stays possible: a process APACE does not list yet, or one of another workspace.
 		char typed[256] = {};
