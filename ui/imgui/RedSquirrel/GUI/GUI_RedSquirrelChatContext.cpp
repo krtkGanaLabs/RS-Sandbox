@@ -56,7 +56,7 @@ namespace redsquirrel
 		context.text = text;
 		const bool saved = session.IsOpen() && !session.Contexts().Save(context).empty();
 		promptContextsReadAt = -100.0;
-		timeline.AddNotice(!saved ? "Could not save it." : shape == CardShape::Header
+		timeline.AddNotice(!saved ? "Could not save it. Check Settings > Your data, then try again." : shape == CardShape::Header
 			? "Kept as a header: it goes before every request and brief. Memory lists it."
 			: "Kept as a footer: it goes after every request and brief. Memory lists it.");
 	}

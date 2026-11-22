@@ -73,7 +73,7 @@ namespace redsquirrel
 		}
 		else if (!feed->InjectFile(root / FromUtf8(file), source))
 		{
-			error = "Could not read " + file + " as a page inside the repository";
+			error = "Could not read " + file + " as a page inside the repository. Check that the file exists and is HTML.";
 			return false;
 		}
 		open = true;

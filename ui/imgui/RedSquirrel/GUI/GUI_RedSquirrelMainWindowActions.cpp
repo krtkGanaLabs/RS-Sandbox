@@ -1637,7 +1637,7 @@ namespace redsquirrel
 				std::ofstream(program, std::ios::trunc) << "stand-in for llama-server\n";
 				std::ofstream(model, std::ios::trunc) << "stand-in weights\n";
 				if (!std::filesystem::is_regular_file(program, error) || !std::filesystem::is_regular_file(model, error))
-					return no("Could not write the stand-in files in " + ToUtf8(folder));
+					return no("Could not write the stand-in files in " + ToUtf8(folder) + ". Check that the folder can be written.");
 				static const std::shared_ptr<FakeLlamaServer> stand = std::make_shared<FakeLlamaServer>();
 				LocalModelManager::Shared().UseBackend([] { return MakeFakeLlamaBackend(stand); }, MakeFakeLlamaTransport(stand));
 				bridge.SaveLocalModelSettings({ { "program", ToUtf8(program) }, { "model", ToUtf8(model) }, { "use_gpu", true }, { "context", 8192 }, { "threads", 0 },
