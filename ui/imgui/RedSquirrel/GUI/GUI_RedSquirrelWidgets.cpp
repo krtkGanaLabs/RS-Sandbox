@@ -1656,13 +1656,16 @@ namespace redsquirrel
 				}
 			};
 			static std::unordered_map<Key, float, KeyHash> widths;
+			static Key probe{ nullptr, 0.0f, std::string() };   // reused: a lookup, hit or miss, copies the text into kept room instead of allocating
 			if (widths.size() > 8192)
 				widths.clear();
-			Key key{ font, size, text };
-			if (const auto found = widths.find(key); found != widths.end())
+			probe.font = font;
+			probe.size = size;
+			probe.text.assign(text);
+			if (const auto found = widths.find(probe); found != widths.end())
 				return found->second;
 			const float width = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str(), text.c_str() + text.size()).x;
-			widths.emplace(std::move(key), width);
+			widths.emplace(probe, width);
 			return width;
 		}
 
