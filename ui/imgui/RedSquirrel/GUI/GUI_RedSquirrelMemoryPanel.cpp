@@ -714,7 +714,7 @@ namespace redsquirrel
 		if (MotionButton(ICON_FA_FLOPPY_DISK "  Save"))
 		{
 			const std::string id = store.Save(editing);
-			message = id.empty() ? "Could not save." : "Saved.";
+			message = id.empty() ? "Could not save. Check that the data folder can be written, then try again." : "Saved.";
 			if (!id.empty())
 				selected = editing.id = id;
 		}
@@ -778,7 +778,7 @@ namespace redsquirrel
 		if (!shared && MotionButton(ICON_FA_USERS "  Share with the team"))
 		{
 			const std::string id = SharedNotes().Save("shared", noteText, title);
-			message = id.empty() ? "Could not share." : "Shared: it is in .redsquirrel/atlas; commit it for the team.";
+			message = id.empty() ? "Could not share. Check that the repository folder can be written, then try again." : "Shared: it is in .redsquirrel/atlas; commit it for the team.";
 		}
 		ImGui::SameLine();
 		if (MotionButton(ICON_FA_TRASH "  Remove"))
