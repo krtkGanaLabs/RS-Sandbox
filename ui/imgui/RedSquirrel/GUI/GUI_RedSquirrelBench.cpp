@@ -360,7 +360,11 @@ namespace redsquirrel
 					ImGui::Spacing();
 					SectionLabel(theme, "Slowest tests");
 					for (const BenchTest& test : run->slowest)
-						ImGui::Text("%8s   %s", Seconds(test.seconds).c_str(), test.name.c_str());
+					{
+						ImGui::PushID(test.name.c_str());
+						FittedText(Seconds(test.seconds) + "   " + test.name, ImGui::GetContentRegionAvail().x);
+						ImGui::PopID();
+					}
 				}
 				if (!run->suggestion.text.empty())
 				{
