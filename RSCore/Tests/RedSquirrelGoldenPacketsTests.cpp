@@ -198,5 +198,6 @@ TEST(GoldenPackets, Generate)
 	WriteText(out / "cases.json", document.dump(1) + "\n");
 	EXPECT_TRUE(leaks.empty()) << "packets with the secret value or this PC's repository path: " << leaks.dump();
 	EXPECT_GE(written, plan["packets"].size() * 9 / 10);
-	std::filesystem::remove_all(folder);
+	std::error_code ignored;   // the core still holds the database here (CoreGuard stops it after); the next run clears the folder
+	std::filesystem::remove_all(folder, ignored);
 }
