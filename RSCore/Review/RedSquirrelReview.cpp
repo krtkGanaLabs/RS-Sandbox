@@ -378,7 +378,7 @@ namespace redsquirrel
 			text += "\n" + report.pullRequest;
 		if (!report.instructions.empty())
 			text += "\n## Team review rules\n\n" + report.instructions + (report.instructions.back() == '\n' ? "" : "\n");
-		text += "\n```rs-report\n" + ReviewToJson(report).dump() + "\n```\n";
+		text += "\n```rs-report\n" + ReviewToJson(report).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) + "\n```\n";
 		return text;
 	}
 
