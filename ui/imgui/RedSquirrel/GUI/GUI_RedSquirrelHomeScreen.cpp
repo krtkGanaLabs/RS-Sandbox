@@ -691,13 +691,17 @@ namespace redsquirrel
 			for (const AtlasModuleTile& tile : data.overview->moduleMap)
 				classesInAll += tile.classes;
 		const std::vector<Tile> tiles = {
-			{ "Files", overviewReady ? std::to_string(SumFiles(*data.overview, false)) : std::string(), "with code", overviewReady },
+			{ "Files", overviewReady ? std::to_string(SumFiles(*data.overview, false)) : std::string(),
+				overviewReady && SumFiles(*data.overview, false) == 0 ? "none indexed yet: open Atlas" : overviewReady && SumFiles(*data.overview, false) == 1 ? "file with code" : "with code", overviewReady },
 			// Every symbol the index holds; the classes are the small second line.
 			{ "Symbols", overviewReady ? std::to_string(data.overview->symbols) : std::string(),
-				classesInAll > 0 ? std::to_string(classesInAll) + (classesInAll == 1 ? " class" : " classes") : std::string(),
+				classesInAll > 0 ? std::to_string(classesInAll) + (classesInAll == 1 ? " class" : " classes")
+					: (overviewReady && data.overview->symbols == 0 ? std::string("none indexed yet") : std::string()),
 				overviewReady },
-			{ "Tests", overviewReady ? std::to_string(SumFiles(*data.overview, true)) : std::string(), "files in test parts", overviewReady },
-			{ "Your work", data.ownCommits >= 0 ? std::to_string(data.ownCommits) : std::string(), "commits on this branch", data.ownCommits >= 0 },
+			{ "Tests", overviewReady ? std::to_string(SumFiles(*data.overview, true)) : std::string(),
+				overviewReady && SumFiles(*data.overview, true) == 0 ? "no test files found" : overviewReady && SumFiles(*data.overview, true) == 1 ? "file in test parts" : "files in test parts", overviewReady },
+			{ "Your work", data.ownCommits >= 0 ? std::to_string(data.ownCommits) : std::string(),
+				data.ownCommits == 0 ? "none beyond the base yet" : data.ownCommits == 1 ? "commit on this branch" : "commits on this branch", data.ownCommits >= 0 },
 		};
 		const float gap = theme.metrics.Space(3);
 		const float tileWidth = std::floor((width - gap * 3.0f) / 4.0f);
