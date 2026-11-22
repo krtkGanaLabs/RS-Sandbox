@@ -914,7 +914,10 @@ namespace redsquirrel
 			newTemplate = templates.empty() ? std::string() : templates.front()->key;
 		SectionLabel(theme, "New playbook");
 		ImGui::SetNextItemWidth(-1.0f);
+		if (ImGui::IsWindowAppearing())
+			ImGui::SetKeyboardFocusHere();   // type the name at once
 		InputHint("##newPlaybookName", "Name", newName);
+		const bool enterPressed = ImGui::IsItemFocused() && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false));
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 		SectionLabel(theme, "Start from");
 		if (MotionSelectable("Blank: Start and End only##tplBlank", newTemplate.empty(), ImGuiSelectableFlags_NoAutoClosePopups))
@@ -929,7 +932,7 @@ namespace redsquirrel
 				ImGui::SetTooltip("%s", card.purpose.c_str());
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
-		if (PrimaryButton(theme, "Create##newPlaybookCreate", !newName.empty()))
+		if (PrimaryButton(theme, "Create##newPlaybookCreate", !newName.empty()) || (enterPressed && !newName.empty()))
 		{
 			AskNew(newTemplate, newName);
 			ImGui::CloseCurrentPopup();
