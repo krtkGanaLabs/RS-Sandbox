@@ -1958,7 +1958,10 @@ namespace redsquirrel
 			if (meta.Active())
 			{
 				ImGui::SameLine();
-				if (MotionButton("Stop job"))
+				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::Error)));   // the one way out of a running job reads as such
+				const bool stopPressed = MotionButton("Stop job");
+				ImGui::PopStyleColor();
+				if (stopPressed)
 					StopJob(entry->id);
 			}
 			if (meta.IsTask())
