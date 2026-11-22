@@ -1018,6 +1018,16 @@ namespace redsquirrel
 					else if (!usedBy.rows.empty() && ModuleRoleName(module) == "library")
 						page.sentences.push_back("No test part includes it.");
 				}
+				// Where the work went lately (git, eight weeks), by file name; nothing when there is no history to read.
+				if (!page.history.hotFiles.empty())
+				{
+					std::vector<std::string> hotNames;
+					for (std::size_t index = 0; index < page.history.hotFiles.size() && index < 3; ++index)
+						hotNames.push_back(FileName(page.history.hotFiles[index].first));
+					page.sentences.push_back("Changed most lately: " + NameList(hotNames) + ".");
+				}
+				else if (withHistory && page.history.commits == 0 && !page.history.recent.empty())
+					page.sentences.push_back("No commit touched it in the last eight weeks.");
 				Trim(uses);
 				Trim(usedBy);
 				page.sections.push_back(std::move(usedBy));
