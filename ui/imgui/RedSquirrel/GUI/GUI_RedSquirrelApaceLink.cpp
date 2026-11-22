@@ -13,6 +13,7 @@
 #include "GUI_RedSquirrelSquirrel.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelActionLog.h"
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelUserData.h"
@@ -119,6 +120,29 @@ namespace redsquirrel
 		ConfigureInBackground();
 	}
 
+	std::string GUI_RedSquirrelApaceLink::TargetText() const
+	{
+		const std::shared_ptr<const ApaceProcessCatalog> catalog = service->Catalog();
+		std::string workspace;
+		{
+			const std::lock_guard<std::mutex> lock(targetMutex);
+			workspace = targetWorkspace;
+		}
+		return (std::string(catalog && catalog->simulator ? "SIMULATOR" : "APACE") + ", port " + std::to_string(linkPort.load()) + ", workspace "
+			+ (workspace.empty() ? std::string("the program's own folder") : workspace));
+	}
+
+	void GUI_RedSquirrelApaceLink::StopFromCard(const std::string& process, bool abort, const ApaceLinkSnapshot& snapshot)
+	{
+		const std::chrono::steady_clock::time_point started = ActionClock();
+		service->RequestCommand("process.pause " + process);
+		for (const std::string& axis : snapshot.app.axisNames)
+			service->RequestCommand("axes.cmd " + axis + " " + (abort ? std::string(kApaceAbortShown) : std::string("Stop")));
+		lastCardStop = abort ? "abort" : "stop";
+		ActionRecordAt(ActionKind::Apace, std::string(abort ? "Abort " : "Stop ") + process, "asked", started,
+			"from the run card: the process paused, " + std::to_string(snapshot.app.axisNames.size()) + (abort ? " axes aborted" : " axes stopped"));
+	}
+
 	void GUI_RedSquirrelApaceLink::StopService()
 	{
 		redraw.Bump();
@@ -155,6 +179,10 @@ namespace redsquirrel
 		UiBackground::Instance().Post([this, options]() mutable
 		{
 			options.workspace = RedSquirrelCapabilities::Setting("apace_workspace");
+			{
+				const std::lock_guard<std::mutex> lock(targetMutex);
+				targetWorkspace = options.workspace;
+			}
 			options.catalogFile = UserDataFolder() / "apace-processes.json";
 			service->Configure(options);
 		});
@@ -311,6 +339,10 @@ namespace redsquirrel
 				return;
 			}
 			options.workspace = RedSquirrelCapabilities::Setting("apace_workspace");
+			{
+				const std::lock_guard<std::mutex> lock(targetMutex);
+				targetWorkspace = options.workspace;
+			}
 			const std::string settingsProgram = RedSquirrelCapabilities::Setting("apace_program");
 			const ApaceRunner::ProgramChoice choice = ApaceRunner::FindProgram(settingsProgram, Variable("APACE_DIR"), OwnFolder());   // reads the disk
 			{
@@ -377,6 +409,8 @@ namespace redsquirrel
 		state["apace_catalog_count"] = std::to_string(catalog->names.size());
 		state["apace_suggestions"] = std::to_string(suggestShown);
 		state["apace_did_you_mean"] = lastDidYouMean.empty() ? std::string("none") : lastDidYouMean;
+		state["apace_card_last_stop"] = lastCardStop.empty() ? std::string("none") : lastCardStop;
+		state["apace_link_revealed"] = lastRevealedStep.empty() ? std::string("none") : lastRevealedStep;
 		state["apace_property_process"] = lastProcessProperty.empty() ? std::string("none") : lastProcessProperty;
 		static const char* const kStatusNames[] = { "not_connected", "simulator", "simulation", "not_in_simulation" };
 		state["apace_status_chip"] = kStatusNames[StatusOf(*snapshot)];
@@ -641,12 +675,42 @@ namespace redsquirrel
 		ImGui::BeginDisabled(process.empty() || !snapshot->reachable);
 		if (MotionButton(ICON_FA_PAUSE "  Pause##apaceCardPause"))
 			service->RequestCommand("process.pause " + process);
+		if (card.awaitingEnd)
+		{
+			// Only on the card whose process runs. Stop goes at once; Abort asks first, inside the card.
+			ImGui::SameLine();
+			if (MotionButton(ICON_FA_STOP "  Stop##apaceCardStop"))
+			{
+				card.confirmAbort = false;
+				StopFromCard(process, false, *snapshot);
+			}
+			ImGui::SameLine();
+			if (MotionButton("Abort##apaceCardAbort"))
+				card.confirmAbort = true;
+		}
+		else
+		{
+			card.confirmAbort = false;
+		}
 		ImGui::SameLine();
 		if (MotionButton(ICON_FA_ROTATE_LEFT "  Reset all##apaceCardReset"))
 			service->RequestCommand("process.resetall");
 		ImGui::EndDisabled();
 		ImGui::SameLine();
-		if (!snapshot->stillActive.empty())
+		if (card.confirmAbort)
+		{
+			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "Abort every axis now?");
+			ImGui::SameLine();
+			if (MotionButton("Abort##apaceCardAbortYes"))
+			{
+				card.confirmAbort = false;
+				StopFromCard(process, true, *snapshot);
+			}
+			ImGui::SameLine();
+			if (MotionButton("Keep running##apaceCardAbortNo"))
+				card.confirmAbort = false;
+		}
+		else if (!snapshot->stillActive.empty())
 		{
 			// APACE still holds an execution that is over: say which, and offer the reset that clears it.
 			std::string names;

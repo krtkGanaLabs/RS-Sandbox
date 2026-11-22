@@ -61,6 +61,10 @@ namespace redsquirrel
 		void Shutdown();
 		// The simulator of a click script listens on its own port: the link talks to that one from now on.
 		void UsePort(int port);
+		// What a Link run went against, for its report: APACE or SIMULATOR, the port and the workspace.
+		std::string TargetText() const;
+		// For the click scripts: the failed step last shown on the canvas, spaces as underscores.
+		void NoteRevealedStep(std::string step) { for (char& letter : step) if (letter == ' ') letter = '_'; lastRevealedStep = step; }
 		int Port() const { return linkPort.load(); }
 
 	private:
@@ -92,6 +96,7 @@ namespace redsquirrel
 			bool awaitingEnd = false;      // its Run was pressed and its process is not over yet
 			std::shared_ptr<const ApaceRunReport> reportBefore;   // the chain report that was there when Run was pressed: not this run's
 			bool finished = false;         // its run is over: the node states are frozen as they ended
+			bool confirmAbort = false;     // Abort was pressed: the card asks before it sends it
 		};
 		std::map<std::size_t, CardState> cards;
 		std::size_t liveCard = 0;
@@ -106,6 +111,12 @@ namespace redsquirrel
 		bool suggestHovered = false;       // the suggestion list was under the mouse last frame: it stays for the click
 		int suggestShown = 0;              // how many names the list showed last (state for scripts)
 		std::string lastDidYouMean;        // the names the last "did you mean" offered
+		mutable std::mutex targetMutex;
+		std::string targetWorkspace;       // the workspace setting as last read in the background
+		std::string lastCardStop;          // stop or abort: what a run card last sent
+		// Stop (or, after the confirm, Abort) from a run card: the process pauses and every axis gets the command.
+		void StopFromCard(const std::string& process, bool abort, const ApaceLinkSnapshot& snapshot);
+		std::string lastRevealedStep;      // the failed step of a Link run last shown on the canvas
 		std::string lastProcessProperty;   // the Process property last drawn in the Integration inspector
 		void MarkRunCard(std::size_t index);
 		std::shared_ptr<std::mutex> chosenMutex = std::make_shared<std::mutex>();

@@ -756,6 +756,152 @@ namespace redsquirrel
 				suite.tests.push_back(LinkTest(process, false, ""));
 			return suite;
 		}
+
+		// The two suites the simulator's processes make: one all green, one whose second process ends in an error.
+		std::vector<IntegrationSuite> SimulatorLinkSuites()
+		{
+			return { LinkSuite("Link: all pass", { "SuitePassA", "SuitePassB", "SuitePassC" }), LinkSuite("Link: second fails", { "SuitePassA", "SuiteFailB", "SuitePassC" }) };
+		}
+	}
+
+	// A suite one of the Link header's buttons adds: kept for a reload, and opened in the editor.
+	void GUI_RedSquirrelTestEditor::KeepLinkSuite(const IntegrationSuite& suite, bool replace)
+	{
+		const auto sameName = [&suite](const IntegrationSuite& each) { return (each.name == suite.name); };
+		const auto shown = std::find_if(suites.begin(), suites.end(), sameName);
+		if (shown == suites.end())
+			suites.push_back(suite);
+		else if (replace)
+			*shown = suite;
+		const auto kept = std::find_if(linkAdded.begin(), linkAdded.end(), sameName);
+		if (kept == linkAdded.end())
+			linkAdded.push_back(suite);
+		else if (replace)
+			*kept = suite;
+	}
+
+	// The sample suites, added once. With a process list kept from APACE they name its first processes, as samples
+	// to change; with the simulator's list, or none, they are the simulator's own two.
+	void GUI_RedSquirrelTestEditor::AddLinkSamples()
+	{
+		const std::shared_ptr<const ApaceProcessCatalog> catalog = GUI_RedSquirrelApaceLink::Instance().Service().Catalog();
+		std::vector<IntegrationSuite> samples = SimulatorLinkSuites();
+		if (catalog && !catalog->simulator && !catalog->names.empty())
+		{
+			const std::size_t count = (std::min)(catalog->names.size(), static_cast<std::size_t>(3));
+			samples = { LinkSuite("Sample: first APACE process", { catalog->names.front() }),
+				LinkSuite("Sample: first APACE processes", std::vector<std::string>(catalog->names.begin(), catalog->names.begin() + static_cast<std::ptrdiff_t>(count))) };
+		}
+		std::size_t added = 0;
+		std::string first;
+		for (const IntegrationSuite& sample : samples)
+		{
+			const bool there = std::any_of(suites.begin(), suites.end(), [&sample](const IntegrationSuite& suite) { return (suite.name == sample.name); });
+			KeepLinkSuite(sample, false);
+			if (!there)
+			{
+				++added;
+				if (first.empty())
+					first = sample.name;
+			}
+		}
+		noticeWarns = false;
+		if (added == 0)
+		{
+			notice = "The APACE sample suites are already there.";
+			return;
+		}
+		for (std::size_t index = 0; index < suites.size(); ++index)
+			if (suites[index].name == first)
+			{
+				suiteIndex = static_cast<int>(index);
+				testIndex = 0;
+			}
+		notice = "Added " + std::to_string(added) + " APACE sample suites. They are samples: change the processes to your own.";
+	}
+
+	// The suite to run before a demo: one short process through the whole checked chain (APACE answers, simulation
+	// on, nothing on hardware, run, reset all).
+	void GUI_RedSquirrelTestEditor::UseSmokeSuite()
+	{
+		const std::shared_ptr<const ApaceProcessCatalog> catalog = GUI_RedSquirrelApaceLink::Instance().Service().Catalog();
+		if (!catalog || catalog->names.empty())
+		{
+			notice = "APACE smoke: connect once to fill the process list.";
+			noticeWarns = true;
+			return;
+		}
+		const std::string process = catalog->Has("__Homing") ? "__Homing" : catalog->Has("_Homing") ? "_Homing" : catalog->names.front();
+		KeepLinkSuite(LinkSuite("APACE smoke", { process }), true);
+		for (std::size_t index = 0; index < suites.size(); ++index)
+			if (suites[index].name == "APACE smoke")
+			{
+				suiteIndex = static_cast<int>(index);
+				testIndex = 0;
+			}
+		page = 0;
+		notice = "APACE smoke: connect, simulation check, " + process + ", reset all. Run the suite to try it.";
+		noticeWarns = false;
+	}
+
+	bool GUI_RedSquirrelTestEditor::DrawLinkReport(const RedSquirrelTheme& theme)
+	{
+		if (linkReport.number == 0)
+			return false;
+		SectionTitle(theme, ("APACE link run #" + std::to_string(linkReport.number) + " \xC2\xB7 " + linkReport.suite).c_str());
+		TextDisabledWrapped("%s", ("Target: " + linkReport.target + (linkReport.finished ? "" : " \xC2\xB7 still running")).c_str());
+		if (ImGui::BeginTable("##linkReportTable", 5, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
+		{
+			ImGui::TableSetupColumn("Process", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+			ImGui::TableSetupColumn("Verdict", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(70.0f));
+			ImGui::TableSetupColumn("Failing node", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+			ImGui::TableSetupColumn("APACE error", ImGuiTableColumnFlags_WidthStretch, 4.0f);
+			ImGui::TableSetupColumn("Duration", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(80.0f));
+			ImGui::TableHeadersRow();
+			for (const LinkVerdict& each : linkReport.tests)
+			{
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(each.process.c_str());
+				ImGui::TableNextColumn();
+				if (each.verdict.empty())
+					ImGui::TextDisabled("running");
+				else
+					ImGui::TextColored(ToVec4(theme.Get(StatusTone(each.verdict))), "%s", each.verdict.c_str());
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(each.node.empty() ? "-" : each.node.c_str());
+				ImGui::TableNextColumn();
+				ImGui::TextWrapped("%s", each.error.empty() ? "-" : each.error.c_str());
+				ImGui::TableNextColumn();
+				ImGui::Text("%.1f s", each.milliseconds / 1000.0);
+			}
+			ImGui::EndTable();
+		}
+		ImGui::BeginDisabled(!linkReport.finished);
+		const bool exportClicked = ChipButton(theme, "Export (Markdown)##linkReportExport");
+		ImGui::EndDisabled();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+		return exportClicked;
+	}
+
+	std::string GUI_RedSquirrelTestEditor::LinkReportMarkdown() const
+	{
+		const auto cell = [](std::string text)
+		{
+			for (char& letter : text)
+				if (letter == '|' || letter == '\n' || letter == '\r')
+					letter = ' ';
+			return (text.empty() ? std::string("-") : text);
+		};
+		std::string text = "# APACE link run #" + std::to_string(linkReport.number) + "\n\n- Suite: " + linkReport.suite + "\n- Target: " + linkReport.target
+			+ "\n\n| Process | Verdict | Failing node | APACE error | Duration |\n|---|---|---|---|---|\n";
+		for (const LinkVerdict& each : linkReport.tests)
+		{
+			char seconds[32];
+			std::snprintf(seconds, sizeof(seconds), "%.1f s", each.milliseconds / 1000.0);
+			text += "| " + cell(each.process) + " | " + cell(each.verdict) + " | " + cell(each.node) + " | " + cell(each.error) + " | " + seconds + " |\n";
+		}
+		return text;
 	}
 
 	std::string GUI_RedSquirrelTestEditor::UseLinkSuite(const std::string& suiteName)
@@ -768,8 +914,7 @@ namespace redsquirrel
 
 	bool GUI_RedSquirrelTestEditor::ApplyLinkSuite()
 	{
-		const std::vector<IntegrationSuite> samples = { LinkSuite("Link: all pass", { "SuitePassA", "SuitePassB", "SuitePassC" }),
-			LinkSuite("Link: second fails", { "SuitePassA", "SuiteFailB", "SuitePassC" }) };
+		const std::vector<IntegrationSuite> samples = SimulatorLinkSuites();
 		for (const IntegrationSuite& sample : samples)
 			if (std::none_of(suites.begin(), suites.end(), [&sample](const IntegrationSuite& suite) { return suite.name == sample.name; }))
 				suites.push_back(sample);
@@ -799,16 +944,31 @@ namespace redsquirrel
 		const int testAt = current.tests[linkRun.at].second;
 		const IntegrationTest& test = suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)];
 		const std::string process = linkRun.process;
-		const auto record = [this, suiteAt, testAt, now](const std::string& text, const char* result, double since, bool timed)
+		const auto record = [this, suiteAt, testAt, now, &test](const std::string& text, const char* result, double since, bool timed)
 		{
 			RunStep step;
 			step.suite = suiteAt;
 			step.test = testAt;
+			// The step of the test the line belongs to, so a failed line leads to its node on the canvas.
+			const std::string kind = text.rfind("Setup", 0) == 0 ? "Setup" : text.rfind("Call", 0) == 0 ? "Call" : text.rfind("Wait", 0) == 0 ? "WaitEvent" : "";
+			for (std::size_t nodeAt = 0; nodeAt < test.nodes.size() && step.node < 0; ++nodeAt)
+				if (test.nodes[nodeAt].kind == kind)
+					step.node = static_cast<int>(nodeAt);
 			step.text = text;
 			step.result = result;
 			step.milliseconds = static_cast<int>((now - since) * 1000.0);
 			step.timed = timed;
 			current.steps.push_back(step);
+			// The report's row of this test: a failed line ends it, and so does the wait that passed.
+			const bool waited = text.rfind("Wait", 0) == 0;
+			if (!linkReport.tests.empty() && linkReport.tests.back().verdict.empty() && (std::string(result) == "fail" || (waited && std::string(result) == "pass")))
+			{
+				LinkVerdict& verdict = linkReport.tests.back();
+				verdict.verdict = result;
+				verdict.milliseconds = static_cast<int>((now - linkTestStarted) * 1000.0);
+				if (std::string(result) == "fail")
+					verdict.error = text;
+			}
 		};
 		const auto nextTest = [this]
 		{
@@ -825,6 +985,9 @@ namespace redsquirrel
 		{
 			linkRun.process = LinkProperty(test, "Process");
 			linkRun.phaseStarted = now;
+			linkTestStarted = now;
+			linkReport.tests.push_back({});
+			linkReport.tests.back().process = linkRun.process;
 			if (linkRun.process.empty())
 			{
 				record("No step of this test names an APACE process (property Process)", "fail", now, false);
@@ -886,6 +1049,14 @@ namespace redsquirrel
 			else
 			{
 				std::string failing;
+				std::string failingNode;
+				std::string failingError;
+				for (const ApaceNodeRow& node : snapshot->watched.nodes)
+					if (node.state == "State_Error")
+					{
+						failingNode = node.name + " (" + node.type + ")";
+						failingError = node.error;
+					}
 				for (const ApaceNodeRow& node : snapshot->watched.nodes)
 					if (node.state == "State_Error")
 						failing = "node " + node.name + " (" + node.type + ") is in Error: " + (node.error.empty() ? std::string("no text") : node.error);
@@ -898,6 +1069,11 @@ namespace redsquirrel
 					record("Wait: " + process + " reached Done, an error was expected", "fail", linkRun.phaseStarted, true);
 				else
 					record("Wait: " + process + ", " + failing, (wantedText.empty() || failing.find(wantedText) != std::string::npos) ? "pass" : "fail", linkRun.phaseStarted, true);
+				if (!failingNode.empty() && !linkReport.tests.empty())
+				{
+					linkReport.tests.back().node = failingNode;
+					linkReport.tests.back().error = failingError.empty() ? std::string("no text") : failingError;
+				}
 			}
 			service.RequestCommand("process.resetall");
 			linkRun.phase = 3;
@@ -965,6 +1141,9 @@ namespace redsquirrel
 #ifdef REDSQUIRREL_WITH_APACE_LINK
 		if (!linkSuiteWanted.empty())
 			ApplyLinkSuite();   // a reload keeps the link suite that was opened
+		for (const IntegrationSuite& added : linkAdded)
+			if (std::none_of(suites.begin(), suites.end(), [&added](const IntegrationSuite& suite) { return (suite.name == added.name); }))
+				suites.push_back(added);
 #endif
 	}
 
@@ -1105,6 +1284,10 @@ namespace redsquirrel
 				suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)].status = "running";
 			linkRun = LinkRun();
 			linkRun.active = true;
+			linkReport = LinkReport();
+			linkReport.number = current.number;
+			linkReport.suite = label;
+			linkReport.target = GUI_RedSquirrelApaceLink::Instance().TargetText();
 			notice = "Link run #" + std::to_string(current.number) + " · " + label + ": through the APACE link, in simulation only.";
 			noticeWarns = false;
 			return;
@@ -1134,6 +1317,7 @@ namespace redsquirrel
 			if (!TickLink())
 				return;
 			linkRun.active = false;
+			linkReport.finished = true;
 		}
 		else
 #endif
@@ -1237,7 +1421,15 @@ namespace redsquirrel
 		if (mode == 2)
 			ImGui::SameLine();
 		if (mode == 2)
+		{
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), ICON_FA_FLASK "  Link: each test runs its APACE process through the link, in simulation only.");
+			ImGui::SameLine();
+			if (ChipButton(theme, "Add APACE sample suites##apaceAddSamples"))
+				AddLinkSamples();
+			ImGui::SameLine();
+			if (ChipButton(theme, "APACE smoke##apaceSmoke"))
+				UseSmokeSuite();
+		}
 		else
 #endif
 		if (sample)
@@ -1504,6 +1696,21 @@ namespace redsquirrel
 			EmptyState(theme, icons::Folder, "Open a repository to see the test as a playbook.");
 			return;
 		}
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		if (!revealStep.empty())
+		{
+			// Held for a moment, so the view the canvas takes when a flow opens does not undo it.
+			for (const std::unique_ptr<FlowNode>& node : testFlow->Graph()->Nodes())
+				if (node->name == revealStep)
+				{
+					testFlow->SelectNode(node->id);
+					testFlow->RevealNode(*node);
+					GUI_RedSquirrelApaceLink::Instance().NoteRevealedStep(revealStep);
+				}
+			if (ImGui::GetTime() > revealUntil)
+				revealStep.clear();
+		}
+#endif
 		testFlow->DrawEmbedded(theme, ImGui::GetContentRegionAvail());
 		std::string last = "last run: " + test.status;
 		ImGui::TextColored(ToVec4(theme.Get(StatusTone(test.status))), "%s", last.c_str());
@@ -1969,6 +2176,25 @@ namespace redsquirrel
 							ImGui::SameLine();
 						}
 					}
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+					// A failed step of a Link run leads to its node: the test opens in the editor with the node picked and in view.
+					if (run->link && step.result == "fail" && step.node >= 0 && step.suite >= 0 && step.test >= 0
+						&& static_cast<std::size_t>(step.node) < suites[static_cast<std::size_t>(step.suite)].tests[static_cast<std::size_t>(step.test)].nodes.size())
+					{
+						if (MotionSelectable((step.text + "##linkFailStep").c_str()))
+						{
+							suiteIndex = step.suite;
+							testIndex = step.test;
+							page = 0;
+							centreTab = 0;
+							revealStep = suites[static_cast<std::size_t>(step.suite)].tests[static_cast<std::size_t>(step.test)].nodes[static_cast<std::size_t>(step.node)].text;
+							revealUntil = ImGui::GetTime() + 0.6;
+						}
+						if (ImGui::IsItemHovered())
+							ImGui::SetTooltip("Show this step on the canvas");
+					}
+					else
+#endif
 					if (step.milliseconds > 1)
 						ImGui::Text("%s · %d ms", step.text.c_str(), step.milliseconds);
 					else

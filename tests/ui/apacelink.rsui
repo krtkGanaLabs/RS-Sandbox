@@ -143,6 +143,32 @@ expect text "Wait: SuitePassC reached Done"
 expect text "2 pass"
 screenshot "07-suite-second-fails"
 
+# The run is a report: target, and per test the process, verdict, failing node, APACE's error text and the duration.
+# Export writes the Markdown file, and only on that click.
+do "tests.tab" tab=reports
+expect text "SIMULATOR, port 18793"
+expect text "WaitVacuum (NodeWait)"
+expect text "vacuum was not reached within 500 ms"
+screenshot "07a-link-report"
+click "##linkReportExport"
+expect text "Saved "
+do "tests.tab" tab=integration
+
+# The failed step leads to its node: the test opens in the editor with the step picked and in view.
+click "##linkFailStep"
+expect state apace_link_revealed=SuiteFailB_until_Done,_timeout_60_s
+expect text "Last result"
+screenshot "07b-failed-step-on-canvas"
+
+# The Link header's buttons: the sample suites are added once, and the smoke suite runs one short process.
+click "##apaceAddSamples"
+expect text "The APACE sample suites are already there."
+click "##apaceSmoke"
+expect text "APACE smoke: connect, simulation check, _Homing, reset all."
+do "tests.integration.run"
+expect text "Wait: _Homing reached Done"
+expect text "1 pass"
+
 # APACE's window held by a dialog: a known answer. The cards say so, offer the retry, and keep what they showed.
 click "Ask"
 do "test.apace_simulator_set" switch=stalled value=1
@@ -162,6 +188,18 @@ expect state apace_process_DemoRun=Idle
 expect state apace_link_still_active=none
 expect state apace_card_first_nodes=Done,Done,Done,Done,Done
 do "test.apace_simulator_set" switch=leaveactive value=0
+
+# Stop and Abort from the running card: Stop goes at once, Abort asks first inside the card. Both pause the process.
+click "Ask"
+do "apace.run" process=DemoRun
+click "##apaceCardStop"
+expect state apace_card_last_stop=stop
+click "##apaceCardAbort"
+expect text "Abort every axis now?"
+screenshot "07c-abort-confirm"
+click "##apaceCardAbortYes"
+expect state apace_card_last_stop=abort
+expect no text "Abort every axis now?"
 
 # Connect from the page: Close ends the simulator, Start asks in the small window, Connect starts it again and the window
 # closes by itself once APACE answers.
