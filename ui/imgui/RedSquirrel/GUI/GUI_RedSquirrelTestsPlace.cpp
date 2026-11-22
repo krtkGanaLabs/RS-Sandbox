@@ -1494,7 +1494,7 @@ namespace redsquirrel
 					if (PrimaryButton(theme, ICON_FA_PLAY "  Run the checks", !(enabled.empty() || (scope == 2 && scopePath.empty()) || waitsForBranch)))
 						Start();
 					ImGui::SameLine();
-					StateChip(theme, (std::to_string(enabled.size()) + " checks").c_str(), ChipState::Neutral);
+					StateChip(theme, (std::to_string(enabled.size()) + (enabled.size() == 1 ? " check" : " checks")).c_str(), ChipState::Neutral);
 					if (waitsForBranch)
 					{
 						ImGui::SameLine();
@@ -1612,13 +1612,13 @@ namespace redsquirrel
 					view.severityDone = true;
 				}
 				const int errors = view.errors, warnings = view.warnings, notes = view.notes;
-				std::vector<HeaderChip> chips = { { std::to_string(shown->findings.size()) + " findings", ChipState::Neutral } };
+				std::vector<HeaderChip> chips = { { std::to_string(shown->findings.size()) + (shown->findings.size() == 1 ? " finding" : " findings"), ChipState::Neutral } };
 				if (errors > 0)
-					chips.push_back({ std::to_string(errors) + " errors", ChipState::Bad });
+					chips.push_back({ std::to_string(errors) + (errors == 1 ? " error" : " errors"), ChipState::Bad });
 				if (warnings > 0)
-					chips.push_back({ std::to_string(warnings) + " warnings", ChipState::Warn });
+					chips.push_back({ std::to_string(warnings) + (warnings == 1 ? " warning" : " warnings"), ChipState::Warn });
 				if (notes > 0)
-					chips.push_back({ std::to_string(notes) + " notes", ChipState::Info });
+					chips.push_back({ std::to_string(notes) + (notes == 1 ? " note" : " notes"), ChipState::Info });
 				for (const AnalysisToolSummary& tool : shownTools)
 					chips.push_back({ AnalyserShort(tool.id) + " " + std::to_string(tool.findings), ChipState::Info });
 				int fromCache = 0;
