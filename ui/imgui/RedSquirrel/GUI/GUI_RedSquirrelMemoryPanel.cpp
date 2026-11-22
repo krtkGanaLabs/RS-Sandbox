@@ -807,8 +807,9 @@ namespace redsquirrel
 				return;
 			}
 			ImGui::SameLine();
-			if (MotionButton("Keep"))
+			if (PrimaryButton(theme, "Keep"))   // the safe choice is the default: Enter keeps
 				ImGui::CloseCurrentPopup();
+			ImGui::SetItemDefaultFocus();
 			ImGui::EndPopup();
 		}
 		if (!message.empty())
