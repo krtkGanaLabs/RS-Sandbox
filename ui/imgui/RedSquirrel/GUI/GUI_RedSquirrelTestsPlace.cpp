@@ -467,7 +467,7 @@ namespace redsquirrel
 		std::error_code fileError;
 		if (source.empty() || !std::filesystem::is_regular_file(source, fileError))
 		{
-			reportsNotice = "No file at " + path;
+			reportsNotice = "No file at " + path + ". Check the path and try again.";
 			reportsNoticeWarns = true;
 			return reportsNotice;
 		}
@@ -584,7 +584,7 @@ namespace redsquirrel
 					}
 					else
 					{
-						place.reportsNotice = "Could not open " + name;
+						place.reportsNotice = "Could not open " + name + ". Check that the file still exists.";
 						place.reportsNoticeWarns = true;
 						return;
 					}
@@ -1751,7 +1751,7 @@ namespace redsquirrel
 		{
 			std::string problem;
 			if (!SaveBaseline(file, made, problem))
-				UiBackground::Instance().ToUi([this, problem, branchName] { notice = "The baseline of " + branchName + " was not saved: " + problem; });
+				UiBackground::Instance().ToUi([this, problem, branchName] { notice = "The baseline of " + branchName + " was not saved: " + problem + ". Run the checks again to retry."; });
 		});
 		baseline = made;
 		homeRun.reset();   // Home compares again with the new baseline
@@ -2532,7 +2532,7 @@ namespace redsquirrel
 		{
 			std::string problem;
 			if (!WriteFileAtomic(file, text, problem, false))
-				UiBackground::Instance().ToUi([this, problem] { prNotice = "Could not save the report: " + problem; });
+				UiBackground::Instance().ToUi([this, problem] { prNotice = "Could not save the report: " + problem + ". Check the reports folder and try again."; });
 		});
 		prNotice = "Saved " + ToUtf8(file);
 		return prNotice;
