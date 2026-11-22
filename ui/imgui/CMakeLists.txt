@@ -374,7 +374,7 @@ else()
 endif()
 # Precompiled headers for the UI library (option in the top CMakeLists.txt). Standard library and JSON only: ImGui headers are not stable enough.
 if(REDSQUIRREL_PCH)
-    target_precompile_headers(RedSquirrelUI PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${REDSQUIRREL_PCH_STD};<nlohmann/json.hpp>>")
+    target_precompile_headers(RedSquirrelUI PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${REDSQUIRREL_PCH_STD};<nlohmann/json.hpp$<ANGLE-R>>")
 endif()
 
 install(TARGETS RedSquirrelApp RUNTIME DESTINATION .)
@@ -413,7 +413,7 @@ if(REDSQUIRREL_BUILD_TESTS OR TARGET GTest::gtest_main)
         RedSquirrel/Platform/RedSquirrelUiScript.cpp RedSquirrel/Platform/RedSquirrelGolden.cpp RedSquirrel/Platform/RedSquirrelPng.cpp
         RedSquirrel/GUI/GUI_RedSquirrelPictureFile.cpp)
     if(REDSQUIRREL_PCH)
-        target_precompile_headers(RedSquirrelTests PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${REDSQUIRREL_PCH_STD};<nlohmann/json.hpp>;<gtest/gtest.h>>")
+        target_precompile_headers(RedSquirrelTests PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${REDSQUIRREL_PCH_STD};<nlohmann/json.hpp$<ANGLE-R>;<gtest/gtest.h$<ANGLE-R>>")
         # The ImGui sources and the sources shared with the app (also used by the other programs) keep their own flags and headers.
         set_property(SOURCE ${_redsquirrelTestsOwn} PROPERTY SKIP_PRECOMPILE_HEADERS ON)
     endif()

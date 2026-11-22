@@ -397,7 +397,7 @@ endif()
 # Precompiled headers (option in the top CMakeLists.txt; not defined when RSCore is built inside APACE, which then builds as before).
 # PRIVATE: the programs that link RSCore do not inherit it. nlohmann/json.hpp comes with the include folder above.
 if(REDSQUIRREL_PCH)
-    target_precompile_headers(RSCore PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${REDSQUIRREL_PCH_STD};<nlohmann/json.hpp>;<sqlite3.h>>")
+    target_precompile_headers(RSCore PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${REDSQUIRREL_PCH_STD};<nlohmann/json.hpp$<ANGLE-R>;<sqlite3.h$<ANGLE-R>>")
 endif()
 
 # The flow presets ship as files: next to rs (copied after each build) and, for builds run from the build folder, found
@@ -630,7 +630,7 @@ if(TARGET GTest::gtest_main)
     endif()
     target_link_libraries(RSCoreTests PRIVATE RSCore RedSquirrelApaceLink ApaceSimulatorCore GTest::gtest_main)
     if(REDSQUIRREL_PCH)
-        target_precompile_headers(RSCoreTests PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${REDSQUIRREL_PCH_STD};<nlohmann/json.hpp>;<gtest/gtest.h>>")
+        target_precompile_headers(RSCoreTests PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${REDSQUIRREL_PCH_STD};<nlohmann/json.hpp$<ANGLE-R>;<gtest/gtest.h$<ANGLE-R>>")
     endif()
     if(REDSQUIRREL_UNITY_TESTS)
         # Batches of 8 files. Files that include windows.h or define a macro of their own (REQUIRE_GIT_SEED), and the shared fixture sources, stay

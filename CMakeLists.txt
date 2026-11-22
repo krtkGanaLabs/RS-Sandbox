@@ -24,14 +24,15 @@ if(MSVC)
 endif()
 # Faster builds. REDSQUIRREL_PCH precompiles a small, stable set of headers (standard library, nlohmann/json, sqlite3) for RSCore, the UI
 # library and the two unit test programs; no project header goes in, so editing one never rebuilds the precompiled header. Switch it off
-# (-DREDSQUIRREL_PCH=OFF) when hunting a missing #include: the precompiled header hides it.
+# (-DREDSQUIRREL_PCH=OFF) when hunting a missing #include: the precompiled header hides it. A '>' inside the C++-only
+# generator expression closes it early, so each header name ends in $<ANGLE-R>.
 option(REDSQUIRREL_PCH "Precompile the common standard library, JSON and SQLite headers" ON)
 # Unity build of RSCoreTests and RedSquirrelTests: sources are glued into batches. Each test file keeps its helpers in an anonymous
 # namespace, so equal names in two files (Write, Git, Folder, MakeRepo...) clash inside a batch; a trial decides if it is worth fixing them.
 option(REDSQUIRREL_UNITY_TESTS "Unity build for the unit test programs (RSCoreTests, RedSquirrelTests)" OFF)
 set(REDSQUIRREL_PCH_STD
-    <algorithm> <array> <atomic> <chrono> <cstdint> <filesystem> <fstream> <functional> <map> <memory> <mutex> <optional>
-    <set> <sstream> <string> <string_view> <unordered_map> <unordered_set> <vector>)
+    <algorithm$<ANGLE-R> <array$<ANGLE-R> <atomic$<ANGLE-R> <chrono$<ANGLE-R> <cstdint$<ANGLE-R> <filesystem$<ANGLE-R> <fstream$<ANGLE-R> <functional$<ANGLE-R> <map$<ANGLE-R> <memory$<ANGLE-R> <mutex$<ANGLE-R> <optional$<ANGLE-R>
+    <set$<ANGLE-R> <sstream$<ANGLE-R> <string$<ANGLE-R> <string_view$<ANGLE-R> <unordered_map$<ANGLE-R> <unordered_set$<ANGLE-R> <vector$<ANGLE-R>)
 add_subdirectory(ui/imgui)
 
 # Visual Studio solutions (tools\solutions.cmd): F5 starts the app, not ALL_BUILD.
