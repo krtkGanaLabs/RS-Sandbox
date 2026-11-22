@@ -462,7 +462,10 @@ namespace redsquirrel
 			if (shown == 0)
 				EmptyState(theme, icons::Note, "No chats yet.");
 			groupTitle("Notes");
-			for (const NoteInfo& note : SharedNotes().List())
+			const std::vector<NoteInfo> teamNotes = SharedNotes().List();
+			if (teamNotes.empty() && bridge.Notes(repoId).List().empty())
+				TextDisabledWrapped("No notes yet. Use Save as note on an Atlas result, or Import an agent page beside Copy to agent.");
+			for (const NoteInfo& note : teamNotes)
 				itemRow(Kind::SharedNote, note.id, ICON_FA_BOOK, note.title, "shared");
 			std::vector<NoteInfo> personalNotes = bridge.Notes(repoId).List();
 			std::stable_sort(personalNotes.begin(), personalNotes.end(), [](const NoteInfo& left, const NoteInfo& right) { return left.date > right.date; });   // newest first, as in the tree
@@ -478,6 +481,8 @@ namespace redsquirrel
 					[this, key] { if (!key.empty() && openKey) openKey(key); });
 			}
 			groupTitle("Remembered");
+			if (Db().facts.empty())
+				TextDisabledWrapped("Nothing remembered yet. Say "remember ..." in a chat and it is kept here.");
 			std::size_t factsListed = 0;
 			for (const MemoryEntry& entry : Db().facts)
 			{
