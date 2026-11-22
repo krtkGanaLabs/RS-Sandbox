@@ -1625,8 +1625,8 @@ namespace redsquirrel
 		if (const char* value = std::getenv("REDSQUIRREL_THREADCHECK_WARN"))
 			text = value;
 #endif
-		// Warning by default until the startup callers are moved off the UI thread; REDSQUIRREL_THREADCHECK_WARN=0 makes it a FAIL.
-		return (text.empty() || (text != "0" && text != "off" && text != "false"));
+		// A FAIL by default; REDSQUIRREL_THREADCHECK_WARN=1 (or on, true) keeps it a warning for a frozen script that cannot be fixed yet.
+		return (text == "1" || text == "on" || text == "true");
 	}
 
 	void RedSquirrelUiScript::NoteThreadChecks(const std::vector<ThreadCheckViolation>& violations, bool warnOnly)
@@ -1816,7 +1816,7 @@ namespace redsquirrel
 		}
 		else
 		{
-			markdown << "Work that belongs off the UI thread ran on it (a warning row above for now; REDSQUIRREL_THREADCHECK_WARN=0 makes it a FAIL): " << threadViolations.size() << " distinct place(s).\n\n"
+			markdown << "Work that belongs off the UI thread ran on it (a FAIL row above; REDSQUIRREL_THREADCHECK_WARN=1 makes it a warning): " << threadViolations.size() << " distinct place(s).\n\n"
 					 << "| What | Thread | UI area | Where | Count | Called from |\n|---|---|---|---|---|---|\n";
 			for (const ThreadCheckViolation& violation : threadViolations)
 				markdown << "| " << violation.what << " | " << violation.role << " | " << (violation.area.empty() ? "-" : violation.area) << " | `" << violation.file << ":" << violation.line << "` | " << violation.count << " | " << (violation.callers.empty() ? "-" : violation.callers) << " |\n";
