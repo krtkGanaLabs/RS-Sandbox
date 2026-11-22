@@ -537,8 +537,8 @@ namespace redsquirrel
 		if (!cards.empty())
 			return cards;
 		// Then the text: "# Heading" lines, "## path:line heading" document hits, "[kind] name  path:line  (extra)" lines.
-		static const std::regex document(R"(^## ([^\s:]+):(\d+)\s*(.*)$)");
-		static const std::regex line(R"(^(.*?\S)\s{2,}([^\s:]+\.[A-Za-z0-9]+):(\d+)\s*(.*)$)");
+		static const std::regex document(R"(^## ([^\s:]+):(\d{1,9})\s*(.*)$)");
+		static const std::regex line(R"(^(.*?\S)\s{2,}([^\s:]+\.[A-Za-z0-9]+):(\d{1,9})\s*(.*)$)");
 		std::istringstream lines(text);
 		std::string row;
 		std::string group;
