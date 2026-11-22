@@ -377,6 +377,7 @@ namespace redsquirrel
 		state["apace_catalog_count"] = std::to_string(catalog->names.size());
 		state["apace_suggestions"] = std::to_string(suggestShown);
 		state["apace_did_you_mean"] = lastDidYouMean.empty() ? std::string("none") : lastDidYouMean;
+		state["apace_link_revealed"] = lastRevealedStep.empty() ? std::string("none") : lastRevealedStep;
 		state["apace_property_process"] = lastProcessProperty.empty() ? std::string("none") : lastProcessProperty;
 		static const char* const kStatusNames[] = { "not_connected", "simulator", "simulation", "not_in_simulation" };
 		state["apace_status_chip"] = kStatusNames[StatusOf(*snapshot)];

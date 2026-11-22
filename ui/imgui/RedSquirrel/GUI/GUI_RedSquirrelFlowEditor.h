@@ -109,6 +109,8 @@ namespace redsquirrel
 		CanvasView CanvasViewNow() const;
 		void ScrollCanvas(float x, float y);
 		void ScrollCanvasPage(float across, float down) { ScrollCanvas(across * canvasSize.x * 0.9f, down * canvasSize.y * 0.9f); }
+		// Puts a node in the middle of the canvas, with the pan the scroll bars move.
+		void RevealNode(const FlowNode& node) { if (canvasSize.x > 0.0f) pan = ImVec2(canvasSize.x * 0.5f / zoom - node.position.x, canvasSize.y * 0.5f / zoom - node.position.y); }
 		bool RunWasDry() const { return viewDry; }
 		NodeState StateOf(NodeId node) const;
 		std::string LastValueFrom(NodeId node) const;

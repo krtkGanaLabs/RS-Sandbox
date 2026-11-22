@@ -151,6 +151,8 @@ namespace redsquirrel
 			std::shared_ptr<const ApaceRunReport> reportBefore;   // the chain's report before this test asked for its own
 		};
 		LinkRun linkRun;
+		std::string revealStep;        // a failed step clicked in the step log: picked and put in view on the canvas
+		double revealUntil = 0.0;
 		std::string linkSuiteWanted;   // the link sample suite to open; kept so a reload of the suites opens it again
 		bool ApplyLinkSuite();
 		bool TickLink();   // true when the link run is over

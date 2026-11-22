@@ -143,6 +143,12 @@ expect text "Wait: SuitePassC reached Done"
 expect text "2 pass"
 screenshot "07-suite-second-fails"
 
+# The failed step leads to its node: the test opens in the editor with the step picked and in view.
+click "##linkFailStep"
+expect state apace_link_revealed=SuiteFailB_until_Done,_timeout_60_s
+expect text "Last result"
+screenshot "07b-failed-step-on-canvas"
+
 # APACE's window held by a dialog: a known answer. The cards say so, offer the retry, and keep what they showed.
 click "Ask"
 do "test.apace_simulator_set" switch=stalled value=1

@@ -61,6 +61,8 @@ namespace redsquirrel
 		void Shutdown();
 		// The simulator of a click script listens on its own port: the link talks to that one from now on.
 		void UsePort(int port);
+		// For the click scripts: the failed step last shown on the canvas, spaces as underscores.
+		void NoteRevealedStep(std::string step) { for (char& letter : step) if (letter == ' ') letter = '_'; lastRevealedStep = step; }
 		int Port() const { return linkPort.load(); }
 
 	private:
@@ -106,6 +108,7 @@ namespace redsquirrel
 		bool suggestHovered = false;       // the suggestion list was under the mouse last frame: it stays for the click
 		int suggestShown = 0;              // how many names the list showed last (state for scripts)
 		std::string lastDidYouMean;        // the names the last "did you mean" offered
+		std::string lastRevealedStep;      // the failed step of a Link run last shown on the canvas
 		std::string lastProcessProperty;   // the Process property last drawn in the Integration inspector
 		void MarkRunCard(std::size_t index);
 		std::shared_ptr<std::mutex> chosenMutex = std::make_shared<std::mutex>();

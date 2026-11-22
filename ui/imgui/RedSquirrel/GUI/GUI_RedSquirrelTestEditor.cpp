@@ -796,11 +796,16 @@ namespace redsquirrel
 		const int testAt = current.tests[linkRun.at].second;
 		const IntegrationTest& test = suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)];
 		const std::string process = linkRun.process;
-		const auto record = [this, suiteAt, testAt, now](const std::string& text, const char* result, double since, bool timed)
+		const auto record = [this, suiteAt, testAt, now, &test](const std::string& text, const char* result, double since, bool timed)
 		{
 			RunStep step;
 			step.suite = suiteAt;
 			step.test = testAt;
+			// The step of the test the line belongs to, so a failed line leads to its node on the canvas.
+			const std::string kind = text.rfind("Setup", 0) == 0 ? "Setup" : text.rfind("Call", 0) == 0 ? "Call" : text.rfind("Wait", 0) == 0 ? "WaitEvent" : "";
+			for (std::size_t nodeAt = 0; nodeAt < test.nodes.size() && step.node < 0; ++nodeAt)
+				if (test.nodes[nodeAt].kind == kind)
+					step.node = static_cast<int>(nodeAt);
 			step.text = text;
 			step.result = result;
 			step.milliseconds = static_cast<int>((now - since) * 1000.0);
@@ -1499,6 +1504,21 @@ namespace redsquirrel
 			EmptyState(theme, icons::Folder, "Open a repository to see the test as a playbook.");
 			return;
 		}
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		if (!revealStep.empty())
+		{
+			// Held for a moment, so the view the canvas takes when a flow opens does not undo it.
+			for (const std::unique_ptr<FlowNode>& node : testFlow->Graph()->Nodes())
+				if (node->name == revealStep)
+				{
+					testFlow->SelectNode(node->id);
+					testFlow->RevealNode(*node);
+					GUI_RedSquirrelApaceLink::Instance().NoteRevealedStep(revealStep);
+				}
+			if (ImGui::GetTime() > revealUntil)
+				revealStep.clear();
+		}
+#endif
 		testFlow->DrawEmbedded(theme, ImGui::GetContentRegionAvail());
 		std::string last = "last run: " + test.status;
 		ImGui::TextColored(ToVec4(theme.Get(StatusTone(test.status))), "%s", last.c_str());
@@ -1961,6 +1981,25 @@ namespace redsquirrel
 							ImGui::SameLine();
 						}
 					}
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+					// A failed step of a Link run leads to its node: the test opens in the editor with the node picked and in view.
+					if (run->link && step.result == "fail" && step.node >= 0 && step.suite >= 0 && step.test >= 0
+						&& static_cast<std::size_t>(step.node) < suites[static_cast<std::size_t>(step.suite)].tests[static_cast<std::size_t>(step.test)].nodes.size())
+					{
+						if (MotionSelectable((step.text + "##linkFailStep").c_str()))
+						{
+							suiteIndex = step.suite;
+							testIndex = step.test;
+							page = 0;
+							centreTab = 0;
+							revealStep = suites[static_cast<std::size_t>(step.suite)].tests[static_cast<std::size_t>(step.test)].nodes[static_cast<std::size_t>(step.node)].text;
+							revealUntil = ImGui::GetTime() + 0.6;
+						}
+						if (ImGui::IsItemHovered())
+							ImGui::SetTooltip("Show this step on the canvas");
+					}
+					else
+#endif
 					if (step.milliseconds > 1)
 						ImGui::Text("%s · %d ms", step.text.c_str(), step.milliseconds);
 					else
