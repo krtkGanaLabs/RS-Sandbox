@@ -89,6 +89,32 @@ namespace redsquirrel
 			return (severity == "error" ? Token::Error : severity == "warning" ? Token::Warning : Token::Info);
 		}
 
+		// One line for the top of Overview: where the checked-out branch stands against its server branch, what is not committed, and the next safe step.
+		std::string StandingLine(const GitOverview& overview)
+		{
+			if (overview.branch.empty())
+				return "Detached HEAD: check out a branch before changing anything. Nothing here pushes.";
+			std::string line = overview.branch + ": ";
+			if (overview.upstream.empty())
+				line += "not on the server yet";
+			else if (overview.ahead == 0 && overview.behind == 0)
+				line += "level with " + overview.upstream;
+			else
+				line += std::to_string(overview.ahead) + " ahead, " + std::to_string(overview.behind) + " behind " + overview.upstream;
+			line += overview.dirty.empty() ? ", nothing uncommitted. " : ", " + std::to_string(overview.dirty.size()) + " uncommitted. ";
+			if (!overview.dirty.empty())
+				line += "Next: commit or stash your changes before updating.";
+			else if (overview.lastFetch.empty() && !overview.remotes.empty())
+				line += "Next: Fetch to see what the server has.";
+			else if (overview.behind > 0)
+				line += "Next: Update branch brings the new commits in; a backup is made first.";
+			else if (overview.ahead > 0)
+				line += "Next: your commits are local only; RedSquirrel never pushes, so push from your own git or tool.";
+			else
+				line += "Nothing to do.";
+			return line;
+		}
+
 		bool LooksLikeHash(const std::string& text)
 		{
 			return (text.size() >= 4 && text.size() <= 40 && std::all_of(text.begin(), text.end(), [](unsigned char letter) { return std::isxdigit(letter) != 0; }));
@@ -659,6 +685,8 @@ namespace redsquirrel
 			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", overview.error.c_str());
 			return;
 		}
+		if (overview.repository)
+			TextDisabledWrapped("%s", StandingLine(overview).c_str());
 		BeginCardColumns(theme, "##gitCards");
 		NextCardCell();
 		if (BeginSectionCard(theme, "##gitRepository", "Branch",
