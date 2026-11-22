@@ -1556,6 +1556,8 @@ namespace redsquirrel
 			notice.clear();
 		ImGui::Spacing();
 		InputString("##tagFilter", tagFilter, "Filter · tag or name");
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Type part of a test name, or a tag such as #motion");
 		std::string wanted = Lower(tagFilter);
 		if (wanted.rfind("tag:", 0) == 0)
 			wanted = wanted.substr(4);
