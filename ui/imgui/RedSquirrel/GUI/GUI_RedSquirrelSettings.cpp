@@ -2048,8 +2048,8 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			most = (std::max)(most, day.input + day.output);
 		}
 		const auto thousands = [](long long value) { return value >= 10000 ? std::to_string(value / 1000) + "k" : std::to_string(value); };
-		ImGui::Text("%s in · %s out · %s read from the cache · %d runs", thousands(input).c_str(), thousands(output).c_str(),
-			thousands(cached).c_str(), runs);
+		ImGui::Text("%s in · %s out · %s read from the cache · %d %s", thousands(input).c_str(), thousands(output).c_str(),
+			thousands(cached).c_str(), runs, runs == 1 ? "run" : "runs");
 		ImGui::Spacing();
 		// One bar per day: input and output together, the longest day full width.
 		const float barWidth = (std::min)(ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(200.0f), theme.metrics.Scaled(520.0f));
@@ -2066,7 +2066,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 				theme.metrics.Scaled(4.0f));
 			ImGui::Dummy(ImVec2(barWidth, height));
 			ImGui::SameLine();
-			TextColoredWrapped(muted, "%s · %d runs", thousands(day.input + day.output).c_str(), day.runs);
+			TextColoredWrapped(muted, "%s · %d %s", thousands(day.input + day.output).c_str(), day.runs, day.runs == 1 ? "run" : "runs");
 		}
 		ImGui::Spacing();
 		SectionTitle(theme, "By where it ran");
