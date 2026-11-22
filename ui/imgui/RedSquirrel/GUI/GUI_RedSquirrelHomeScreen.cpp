@@ -582,10 +582,13 @@ namespace redsquirrel
 		{
 			line += (line.empty() ? std::string() : std::string(" \xC2\xB7 ")) + part;
 		};
-		if (!data.indexedAt.empty())
-			add("indexed " + data.indexedAt);
+		// The branch first (what you are on), then when the index was made; an open repository without an index says so.
 		if (current != data.repositories.end() && !current->branch.empty())
 			add("branch " + current->branch + (data.branchSha.empty() ? std::string() : " @ " + data.branchSha));
+		if (!data.indexedAt.empty())
+			add("indexed " + data.indexedAt);
+		else if (current != data.repositories.end() && !current->indexing)
+			add("not indexed yet");
 		if (line.empty())
 			line = "Open a repository to index it on this PC.";
 
@@ -596,20 +599,22 @@ namespace redsquirrel
 		draw->AddCircleFilled(ImVec2(origin.x + badge * 0.5f, origin.y + badge * 0.5f), badge * 0.5f, ToU32(Mix(theme.Get(Token::Surface0), accent, 0.18f)));
 		const ImVec2 iconSize = ImGui::CalcTextSize(ICON_FA_FOLDER_OPEN);
 		DrawLoggedText(draw, ImVec2(origin.x + (badge - iconSize.x) * 0.5f, origin.y + (badge - iconSize.y) * 0.5f), ToU32(accent), ICON_FA_FOLDER_OPEN);
-		ImGui::SetCursorScreenPos(ImVec2(origin.x + badge + theme.metrics.Space(3), origin.y - theme.metrics.Scaled(2.0f)));
-		ImGui::BeginGroup();
-		TitleText(theme, name.c_str());
-		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", line.c_str());
-		ImGui::EndGroup();
-		const float bottom = (std::max)(ImGui::GetCursorScreenPos().y, origin.y + badge);
-
-		// Search and the primary Open Atlas at the right of the row.
+		// The buttons sit at the right of the row; the words on the left stop before them (fitted, so nothing runs under a button).
 		const float framePad = ImGui::GetStyle().FramePadding.x * 2.0f;
 		const float openWidth = ImGui::CalcTextSize(ICON_FA_DIAGRAM_PROJECT "  Open Atlas").x + framePad;
 		const float searchWidth = ImGui::CalcTextSize(ICON_FA_MAGNIFYING_GLASS "  Search").x + framePad;
 		const float guideWidth = ImGui::CalcTextSize(ICON_FA_ROUTE "  Guide me").x + framePad;
 		const float spacing = ImGui::GetStyle().ItemSpacing.x;
-		ImGui::SetCursorScreenPos(ImVec2(origin.x + (std::max)(badge, width - openWidth - searchWidth - guideWidth - spacing * 2.0f), origin.y + (badge - ImGui::GetFrameHeight()) * 0.5f));
+		const float buttonsLeft = origin.x + (std::max)(badge, width - openWidth - searchWidth - guideWidth - spacing * 2.0f);
+		const float textLeft = origin.x + badge + theme.metrics.Space(3);
+		ImGui::SetCursorScreenPos(ImVec2(textLeft, origin.y - theme.metrics.Scaled(2.0f)));
+		ImGui::BeginGroup();
+		TitleText(theme, name.c_str());
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", Fit(line, (std::max)(0.0f, buttonsLeft - textLeft - theme.metrics.Space(3))).c_str());
+		ImGui::EndGroup();
+		const float bottom = (std::max)(ImGui::GetCursorScreenPos().y, origin.y + badge);
+
+		ImGui::SetCursorScreenPos(ImVec2(buttonsLeft, origin.y + (badge - ImGui::GetFrameHeight()) * 0.5f));
 		if (SecondaryButton(theme, ICON_FA_ROUTE "  Guide me##homeGuide") && actions.run)
 			actions.run("guideme.open", nlohmann::json::object());
 		if (ImGui::IsItemHovered())
