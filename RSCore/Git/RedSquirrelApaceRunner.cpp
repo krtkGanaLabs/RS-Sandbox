@@ -161,7 +161,17 @@ namespace redsquirrel
 		RecordApace(program, "start", runStarted);
 		RunOptions resolved = options;
 		resolved.workspace = snapshot.workspace;
-		supervisor = std::thread([this, program, resolved] { Supervise(program, resolved); });
+		supervisor = std::thread([this, program, resolved]
+		{
+			try
+			{
+				Supervise(program, resolved);
+			}
+			catch (...)
+			{
+				Finish(Phase::Failed, -1, "The run stopped by an error");   // else the phase stays Running and the thread ends the process
+			}
+		});
 		return true;
 	}
 
