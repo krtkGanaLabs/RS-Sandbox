@@ -1042,7 +1042,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			"Saved every 30 seconds and when RedSquirrel closes. Keys and tokens are never written: they stay in the SecretStore.");
 		ImGui::Spacing();
 		LeadIcon(theme, icons::Folder, Token::TextMuted);
-		ImGui::TextUnformatted(ToUtf8(folder).c_str());
+		FittedText(ToUtf8(folder), ImGui::GetContentRegionAvail().x);   // a long path is cut with the whole path as its tooltip
 		TextDisabledWrapped("%s", data.LastSaved().c_str());
 		if (ChipButton(theme, ICON_FA_FOLDER_OPEN "  Open the folder"))
 		{
