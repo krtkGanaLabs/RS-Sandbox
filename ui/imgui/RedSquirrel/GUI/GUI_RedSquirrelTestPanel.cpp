@@ -175,7 +175,8 @@ namespace redsquirrel
 							nightly = false;
 						}
 						const std::string trust = suite->value("trust", std::string());
-						TextColoredWrapped(ToVec4(theme.Get(TrustTone(trust))), "%s · %zu tests · %s%s", trust.c_str(), ArrayOf(*suite, "tests").size(),
+						const std::size_t testCount = ArrayOf(*suite, "tests").size();
+						TextColoredWrapped(ToVec4(theme.Get(TrustTone(trust))), "%s · %zu %s · %s%s", trust.c_str(), testCount, testCount == 1 ? "test" : "tests",
 							suite->value("owner", std::string()).c_str(), suite->value("usesApace", false) ? " · APACE" : "");
 						ImGui::PopID();
 					}
