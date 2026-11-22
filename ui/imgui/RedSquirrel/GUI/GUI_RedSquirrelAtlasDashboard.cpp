@@ -637,8 +637,10 @@ namespace redsquirrel
 		tiles.push_back({ "Files", files == nullptr ? "0" : Grouped(static_cast<int>(files->rows.size())), Token::Text, "with code" });
 		if (own != nullptr && own->classes > 0)   // "0 classes" says less than leaving the tile out
 			tiles.push_back({ "Classes", Grouped(own->classes), Token::Text, "" });
-		tiles.push_back({ "Used by modules", usedBy == nullptr ? "0" : std::to_string(usedBy->rows.size()), Token::Text, "" });
-		tiles.push_back({ "Uses modules", uses == nullptr ? "0" : std::to_string(uses->rows.size()), Token::Text, "" });
+		if (usedBy != nullptr && !usedBy->rows.empty())   // "0" says less than leaving the tile out
+			tiles.push_back({ "Used by modules", std::to_string(usedBy->rows.size()), Token::Text, "" });
+		if (uses != nullptr && !uses->rows.empty())
+			tiles.push_back({ "Uses modules", std::to_string(uses->rows.size()), Token::Text, "" });
 		if (page.history.commits > 0 || !page.history.recent.empty())
 			tiles.push_back({ "Changed, 30 days", (page.history.capped ? "\xE2\x89\xA5" : "") + std::to_string(page.history.lastThirtyDays), Token::Text, "",
 				&page.history.weekly });
