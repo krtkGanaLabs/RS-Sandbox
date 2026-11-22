@@ -255,7 +255,7 @@ namespace redsquirrel
 				{
 					const std::int64_t seconds = (std::max)(std::int64_t(0), static_cast<std::int64_t>(std::time(nullptr)) - status.fetchedAt);
 					info.lastSync = seconds < 60 ? "just now" : seconds < 3600 ? std::to_string(seconds / 60) + " min ago"
-						: seconds < 86400 ? std::to_string(seconds / 3600) + " h ago" : std::to_string(seconds / 86400) + " days ago";
+						: seconds < 86400 ? std::to_string(seconds / 3600) + " h ago" : std::to_string(seconds / 86400) + (seconds / 86400 == 1 ? " day ago" : " days ago");
 				}
 			}
 			return info;
@@ -726,7 +726,7 @@ namespace redsquirrel
 			// While indexing the chip still says "symbols" (the count so far), so a script's click "symbols" and a person's eye find the same chip.
 			if (repository != nullptr)
 				status = navigator.Index().running ? navigator.Index().Describe() + "  ·  " + std::to_string(repository->symbols) + " symbols"
-					: std::to_string(repository->files) + " files  ·  " + std::to_string(repository->symbols) + " symbols";
+					: std::to_string(repository->files) + (repository->files == 1 ? " file" : " files") + "  ·  " + std::to_string(repository->symbols) + " symbols";
 			const bool failing = !lastFailure.empty() && ImGui::GetTime() < lastFailureUntil;
 			if (failing)
 				status = ICON_FA_TRIANGLE_EXCLAMATION "  A request failed";
@@ -1703,7 +1703,7 @@ namespace redsquirrel
 			tasks.push_back({ "Indexing " + repository->name + " · " + navigator.Index().Describe(), MascotHead::Working, [this] { ShowPlace(0); },
 				[this, id = repository->id] { bridge.CancelIndex(id); } });
 		else if (withIdle && repository != nullptr && !navigator.Index().running)
-			tasks.push_back({ "Index · " + std::to_string(repository->files) + " files, up to date", MascotHead::Done, {} });
+			tasks.push_back({ "Index · " + std::to_string(repository->files) + (repository->files == 1 ? " file" : " files") + ", up to date", MascotHead::Done, {} });
 		GitWatcher& git = bridge.Git();
 		if (git.Fetching() && !fetching)
 			tasks.push_back({ "Fetching the remote branches", MascotHead::Reading, [this] { ShowPlace(1); } });
