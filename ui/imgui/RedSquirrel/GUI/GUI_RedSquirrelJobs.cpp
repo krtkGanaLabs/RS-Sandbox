@@ -734,6 +734,15 @@ namespace redsquirrel
 			ImGui::SameLine();
 			const std::string status = meta.endReason.empty() ? meta.status : meta.status + ": " + meta.endReason;
 			StateChip(theme, status.c_str(), StatusTone(meta));
+			if (meta.Active() && meta.budget.stepsLimit > 0)
+			{
+				ImGui::SameLine();
+				const float fraction = (std::min)(static_cast<float>(meta.budget.stepsUsed) / static_cast<float>(meta.budget.stepsLimit), 1.0f);
+				const float barHeight = ImGui::GetFrameHeight() * 0.6f;
+				ImGui::ProgressBar(fraction, ImVec2(theme.metrics.Scaled(64.0f), barHeight), "");
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s\n%.1f of %d minutes, %d of %d tokens", meta.budget.Summary().c_str(), meta.budget.minutesUsed, meta.budget.minutesLimit, meta.budget.tokensUsed, meta.budget.tokensLimit);
+			}
 			ImGui::SameLine();
 			ImGui::TextDisabled("%s  Started %s", meta.budget.Summary().c_str(), ShortTime(meta.started).c_str());
 			ImGui::SameLine();
