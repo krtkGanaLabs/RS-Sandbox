@@ -1222,9 +1222,12 @@ namespace redsquirrel
 					{
 						const std::string oldId = row.id;
 						bridge.OpenRepository(*picked, row.name);
-						if (repoId == oldId)
-							repoId.clear();
-						bridge.RemoveRepository(oldId);
+						if (*picked != row.rootPath)   // the same folder again (it came back): opening it is all there is to do
+						{
+							if (repoId == oldId)
+								SelectRepository(std::string());
+							bridge.RemoveRepository(oldId);
+						}
 					}
 				}
 				else
