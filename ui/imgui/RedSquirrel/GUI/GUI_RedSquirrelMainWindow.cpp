@@ -1856,8 +1856,8 @@ namespace redsquirrel
 			const MascotHead head = mood == MascotMood::Failed ? MascotHead::Failed : mood == MascotMood::Waiting ? MascotHead::Waiting
 				: mood == MascotMood::Thinking || mood == MascotMood::Planning ? MascotHead::Thinking : mood == MascotMood::Review ? MascotHead::Reading
 				: mood == MascotMood::Building ? MascotHead::Working : mood == MascotMood::Paused ? MascotHead::Paused : MascotHead::Done;
-			GUI_RedSquirrelMascot::DrawHead(drawList, ImVec2(min.x + 4.0f, min.y + 3.0f), height - 6.0f, head, look, now);
-			DrawFittedText(drawList, ImVec2(min.x + height + 6.0f, min.y + (height - ImGui::GetTextLineHeight()) * 0.5f), ImVec2(min.x + width - height * 0.3f, min.y + height),
+			GUI_RedSquirrelMascot::DrawHead(drawList, ImVec2(min.x + look.metrics.Scaled(4.0f), min.y + look.metrics.Scaled(3.0f)), height - look.metrics.Scaled(6.0f), head, look, now);
+			DrawFittedText(drawList, ImVec2(min.x + height + look.metrics.Scaled(6.0f), min.y + (height - ImGui::GetTextLineHeight()) * 0.5f), ImVec2(min.x + width - height * 0.3f, min.y + height),
 				label, ToU32(look.Get(tone)));
 		}
 		if (hovered)
