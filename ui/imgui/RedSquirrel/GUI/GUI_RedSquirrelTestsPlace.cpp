@@ -68,6 +68,26 @@ namespace redsquirrel
 
 	namespace
 	{
+		// The "path:line" button that opens the file at the line. A long path keeps its file name (".../Name.cpp:12"); the tooltip has all of it.
+		bool WhereButton(const std::string& path, int line)
+		{
+			const std::string suffix = ":" + std::to_string(line);
+			const float room = ImGui::GetContentRegionAvail().x * 0.4f;
+			std::string shown = path;
+			if (ImGui::CalcTextSize((path + suffix).c_str()).x > room)
+			{
+				const std::size_t slash = path.find_last_of('/');
+				const std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+				shown = "\xE2\x80\xA6/" + name;
+				if (ImGui::CalcTextSize((shown + suffix).c_str()).x > room)
+					shown = FitToWidth(name, (std::max)(room - ImGui::CalcTextSize(suffix.c_str()).x, 20.0f));
+			}
+			const bool clicked = ImGui::SmallButton((shown + suffix).c_str());
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s%s\nOpen the file at this line", path.c_str(), suffix.c_str());
+			return clicked;
+		}
+
 		// A check's severity as the run's rules rated it (its checkInfo), else the catalogue's; "note" when unknown.
 		std::string CheckSeverity(const StaticRun& run, const std::string& id)
 		{
@@ -1882,8 +1902,7 @@ namespace redsquirrel
 				ImGui::PushID(static_cast<int>(index));
 				ImGui::TextColored(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK);
 				ImGui::SameLine();
-				const std::string where = entry.path + ":" + std::to_string(entry.line);
-				if (ImGui::SmallButton(where.c_str()) && openFile)
+				if (WhereButton(entry.path, entry.line) && openFile)
 					openFile(entry.path, entry.line);
 				ImGui::SameLine();
 				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s · %s", CheckName(run, entry.check).c_str(), entry.message.c_str());
@@ -2011,8 +2030,7 @@ namespace redsquirrel
 					ImGui::PushID(&finding);
 					SeverityMark(theme, FindingSeverity(finding).c_str());
 					ImGui::SameLine();
-					const std::string where = finding.path + ":" + std::to_string(finding.line);
-					if (ImGui::SmallButton(where.c_str()) && openFile)
+					if (WhereButton(finding.path, finding.line) && openFile)
 						openFile(finding.path, finding.line);
 					ImGui::SameLine();
 					ImGui::PushTextWrapPos(0.0f);
@@ -2043,8 +2061,7 @@ namespace redsquirrel
 			const std::string severity = FindingSeverity(finding);
 			SeverityMark(theme, severity.c_str());
 			ImGui::SameLine();
-			const std::string where = finding.path + ":" + std::to_string(finding.line);
-			if (ImGui::SmallButton(where.c_str()) && openFile)
+			if (WhereButton(finding.path, finding.line) && openFile)
 				openFile(finding.path, finding.line);
 			ImGui::SameLine();
 			StateChip(theme, tool.empty() ? "RedSquirrel" : AnalyserShort(tool).c_str(), tool.empty() ? ChipState::Neutral : ChipState::Info);
@@ -2705,8 +2722,7 @@ namespace redsquirrel
 			ImGui::SameLine();
 			if (!finding.path.empty())
 			{
-				const std::string where = finding.path + ":" + std::to_string(finding.line);
-				if (ImGui::SmallButton(where.c_str()) && openFile)
+				if (WhereButton(finding.path, finding.line) && openFile)
 					openFile(finding.path, finding.line);
 				ImGui::SameLine();
 			}
