@@ -926,6 +926,10 @@ namespace redsquirrel
 				for (const ModuleFile& file : ModuleFiles(module))
 					names.push_back(file.relPath);
 				const ReadingNeighbours around = NeighboursOf(names, relPath);
+				// Where it sits among its siblings, so the previous/next links read as a walk through the part.
+				if (const auto at = std::find(names.begin(), names.end(), relPath); names.size() > 1 && at != names.end())
+					page.sentences.push_back("File " + std::to_string(at - names.begin() + 1) + " of " + std::to_string(names.size())
+						+ (module == "." ? std::string(" at the top level.") : " in `" + module + "`."));
 				if (around.previous < names.size())
 					page.previous = FileRow(names[around.previous]);
 				if (around.next < names.size())
