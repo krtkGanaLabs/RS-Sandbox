@@ -344,6 +344,8 @@ namespace redsquirrel
 		openName = flow ? name : std::string();
 		presetId.clear();
 		runKey = flow ? "flow:" + name : std::string();
+		if (flow)
+			library.Mark(runKey);   // its card stays highlighted in the list
 		dirty = false;
 		status = warnings.empty() ? std::string() : warnings.front();
 		if (!flow)
@@ -514,10 +516,10 @@ namespace redsquirrel
 		dirty = false;
 		openName = flow->name;
 		status = "Saving " + ToUtf8(plan.file.filename()) + "...";
-		UiBackground::Instance().Post([this, plan = std::move(plan), where]
+		UiBackground::Instance().Post([this, plan = std::move(plan), where, savedName = openName]
 		{
 			const std::string problem = FlowLibrary::WriteSave(plan);
-			UiBackground::Instance().ToUi([this, problem, file = plan.file, where]
+			UiBackground::Instance().ToUi([this, problem, file = plan.file, where, savedName]
 			{
 				if (!problem.empty())
 				{
@@ -525,6 +527,7 @@ namespace redsquirrel
 					status = problem;
 					return;
 				}
+				library.Mark("flow:" + savedName);   // the saved playbook's card is found, highlighted, in the list
 				status = "Saved " + ToUtf8(file.filename()) + (where == FlowOrigin::Team ? " in the repository; commit it for the team" : " for you");
 			});
 		});
@@ -3763,6 +3766,7 @@ namespace redsquirrel
 		LoadGraph(std::move(graph), std::string());
 		presetId = id;
 		runKey = "preset:" + id;
+		library.Mark(runKey);
 		presetNeedsModel = entry->needsModel;
 		openNeedsModel = entry->needsModel;
 		status = warnings.empty() ? "Playbook " + entry->name + ": Save keeps a copy as yours." : warnings.front();

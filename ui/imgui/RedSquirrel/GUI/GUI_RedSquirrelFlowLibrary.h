@@ -43,8 +43,9 @@ namespace redsquirrel
 	// The cards in as many columns as fit, at least minWidth each; the index of the one clicked, or -1.
 	// With runClicked given the cards have their Run button; *runClicked is the index of the card whose button was
 	// pressed, or -1.
+	// With scrollTo given, the card with that key is scrolled into view once it is drawn, and *scrollTo is cleared.
 	int FlowCardGrid(const RedSquirrelTheme& theme, const char* id, const std::vector<FlowCardInfo>& cards, float minWidth, const std::string& selectedKey,
-		int* runClicked = nullptr);
+		int* runClicked = nullptr, std::string* scrollTo = nullptr);
 
 	// The last run of each flow and preset, kept in UserData/flow-runs.json so the cards can say how it went. UI thread.
 	// The file is read and written on a worker: the cards show what is known and gain the saved runs when they arrive.
@@ -135,6 +136,9 @@ namespace redsquirrel
 		std::string AskKey(Request what, const std::string& key);                       // any card
 		std::string Preview(const std::string& key);   // opens the sheet on a card ("" closes it); empty when shown
 		const std::string& PreviewKey() const { return sheetKey; }
+		// The card of the playbook that was opened or saved: it stays highlighted in the list and is scrolled into view
+		// once, also while the editor has the right side. "" forgets it.
+		void Mark(const std::string& key) { markKey = key; scrollKey = key; }
 
 	private:
 		bool Matches(const FlowCardInfo& card) const;
@@ -168,6 +172,8 @@ namespace redsquirrel
 		std::string tag;                    // "" any
 		std::string search;
 		std::string sheetKey;               // the card the preview sheet shows; "" none
+		std::string markKey;                // the card kept highlighted (the sheet's, or the one opened or saved); "" none
+		std::string scrollKey;              // the card to scroll to on the next draw; "" none
 		std::string sheetFor;               // the key the steps below were read for
 		std::vector<std::string> sheetSteps;
 		std::string sheetAsks;              // what the flow's Start asks for: question, branch, file

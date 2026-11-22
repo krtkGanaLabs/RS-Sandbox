@@ -193,7 +193,7 @@ namespace redsquirrel
 	}
 
 	int FlowCardGrid(const RedSquirrelTheme& theme, const char* id, const std::vector<FlowCardInfo>& cards, float minWidth, const std::string& selectedKey,
-		int* runClicked)
+		int* runClicked, std::string* scrollTo)
 	{
 		const float gap = theme.metrics.Space(3);
 		const float room = ImGui::GetContentRegionAvail().x;
@@ -215,6 +215,11 @@ namespace redsquirrel
 				clicked = static_cast<int>(index);
 			if (runPressed)
 				*runClicked = static_cast<int>(index);
+			if (scrollTo != nullptr && !scrollTo->empty() && cards[index].key == *scrollTo)
+			{
+				ImGui::SetScrollHereY(0.5f);
+				scrollTo->clear();
+			}
 		}
 		ImGui::PopID();
 		return clicked;
@@ -306,6 +311,8 @@ namespace redsquirrel
 			feedbackShown.clear();
 			feedbackLocal.clear();
 			sheetKey.clear();
+			markKey.clear();
+			scrollKey.clear();
 			sheetFor.clear();
 			StartFeedbackLoad();
 		}
@@ -615,6 +622,7 @@ namespace redsquirrel
 		if (key.empty())
 		{
 			sheetKey.clear();
+			markKey.clear();
 			return {};
 		}
 		LibraryNow();   // asked for by a click or a script: the cards must be there
@@ -627,6 +635,7 @@ namespace redsquirrel
 			editingNote = false;
 		}
 		sheetKey = key;
+		markKey = key;
 		return {};
 	}
 
@@ -1061,7 +1070,7 @@ namespace redsquirrel
 				first = false;
 				SectionLabel(theme, (name + "  \xC2\xB7  " + std::to_string(cards.size())).c_str());
 				int runAt = -1;
-				const int clicked = FlowCardGrid(theme, ("##grid" + name).c_str(), cards, 250.0f, sheetKey, &runAt);
+				const int clicked = FlowCardGrid(theme, ("##grid" + name).c_str(), cards, 250.0f, markKey.empty() ? sheetKey : markKey, &runAt, &scrollKey);
 				if (runAt >= 0)
 				{
 					// The same request as Run in the preview. When it cannot run, the preview opens and says why.
@@ -1079,6 +1088,7 @@ namespace redsquirrel
 				}
 			}
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
+			scrollKey.clear();   // not in the list (filtered out): no scrolling later, for a card that turns up
 		}
 		ImGui::EndChild();
 	}
