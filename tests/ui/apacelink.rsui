@@ -143,6 +143,17 @@ expect text "Wait: SuitePassC reached Done"
 expect text "2 pass"
 screenshot "07-suite-second-fails"
 
+# The run is a report: target, and per test the process, verdict, failing node, APACE's error text and the duration.
+# Export writes the Markdown file, and only on that click.
+do "tests.tab" tab=reports
+expect text "SIMULATOR, port 18793"
+expect text "WaitVacuum (NodeWait)"
+expect text "vacuum was not reached within 500 ms"
+screenshot "07a-link-report"
+click "##linkReportExport"
+expect text "Saved "
+do "tests.tab" tab=integration
+
 # The failed step leads to its node: the test opens in the editor with the step picked and in view.
 click "##linkFailStep"
 expect state apace_link_revealed=SuiteFailB_until_Done,_timeout_60_s

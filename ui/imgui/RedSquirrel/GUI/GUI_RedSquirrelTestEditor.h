@@ -90,6 +90,9 @@ namespace redsquirrel
 		// Link mode (only in a build with the APACE link): the two sample suites that run APACE processes are added when
 		// missing, the named one is opened and the mode becomes Link. Returns why not, or nothing.
 		std::string UseLinkSuite(const std::string& suiteName);
+		// The last Link run as a report (Tests > Reports): drawn there; true when Export was clicked. Nothing is written here.
+		bool DrawLinkReport(const RedSquirrelTheme& theme);
+		std::string LinkReportMarkdown() const;
 #endif
 		std::string RunSuite();
 		std::size_t SuiteCount() const { return suites.size(); }
@@ -155,6 +158,24 @@ namespace redsquirrel
 		double revealUntil = 0.0;
 		std::string linkSuiteWanted;   // the link sample suite to open; kept so a reload of the suites opens it again
 		bool ApplyLinkSuite();
+		struct LinkVerdict
+		{
+			std::string process;
+			std::string verdict;   // pass, fail; empty while it runs
+			std::string node;      // the APACE node that ended in an error
+			std::string error;     // APACE's error text, or why the test could not run
+			int milliseconds = 0;
+		};
+		struct LinkReport
+		{
+			int number = 0;        // 0: no Link run yet
+			std::string suite;
+			std::string target;
+			std::vector<LinkVerdict> tests;
+			bool finished = false;
+		};
+		LinkReport linkReport;
+		double linkTestStarted = 0.0;
 		void AddLinkSamples();     // the Link header's button: the sample suites, once
 		void UseSmokeSuite();      // the Link header's button: the one-process suite to run before a demo
 		void KeepLinkSuite(const IntegrationSuite& suite, bool replace);

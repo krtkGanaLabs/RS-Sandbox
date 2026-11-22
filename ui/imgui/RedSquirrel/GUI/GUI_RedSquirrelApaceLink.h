@@ -61,6 +61,8 @@ namespace redsquirrel
 		void Shutdown();
 		// The simulator of a click script listens on its own port: the link talks to that one from now on.
 		void UsePort(int port);
+		// What a Link run went against, for its report: APACE or SIMULATOR, the port and the workspace.
+		std::string TargetText() const;
 		// For the click scripts: the failed step last shown on the canvas, spaces as underscores.
 		void NoteRevealedStep(std::string step) { for (char& letter : step) if (letter == ' ') letter = '_'; lastRevealedStep = step; }
 		int Port() const { return linkPort.load(); }
@@ -109,6 +111,8 @@ namespace redsquirrel
 		bool suggestHovered = false;       // the suggestion list was under the mouse last frame: it stays for the click
 		int suggestShown = 0;              // how many names the list showed last (state for scripts)
 		std::string lastDidYouMean;        // the names the last "did you mean" offered
+		mutable std::mutex targetMutex;
+		std::string targetWorkspace;       // the workspace setting as last read in the background
 		std::string lastCardStop;          // stop or abort: what a run card last sent
 		// Stop (or, after the confirm, Abort) from a run card: the process pauses and every axis gets the command.
 		void StopFromCard(const std::string& process, bool abort, const ApaceLinkSnapshot& snapshot);

@@ -2262,6 +2262,29 @@ namespace redsquirrel
 		}
 		PageHeader(theme, ICON_FA_FILE_LINES, "Reports", ("Every report made for " + repoName + ", newest first: the runs and packets to open again, and the files exported from them. "
 			"index.json lists them (rs schema get report-index).").c_str());
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		// The last run through the APACE link. Export writes its Markdown file, and only on that click.
+		if (testEditor.DrawLinkReport(theme))
+		{
+			const std::filesystem::path file = ReportsFolder() / ("apace-link-" + Stamp() + ".md");
+			reportsNotice = "Saving " + ToUtf8(file.filename()) + " ...";
+			reportsNoticeWarns = false;
+			SubmitReportJob("Save report " + ToUtf8(file.filename()), [text = testEditor.LinkReportMarkdown(), file](TaskContext&) -> ReportDone
+				{
+					std::error_code error;
+					std::filesystem::create_directories(file.parent_path(), error);
+					std::string problem;
+					const bool written = WriteFileAtomic(file, text, problem, false);
+					return [written, problem, file](GUI_RedSquirrelTestsPlace& place)
+					{
+						place.reportsNotice = written ? "Saved " + ToUtf8(file) : problem;
+						place.reportsNoticeWarns = !written;
+						place.reportsReadAt = -100.0;
+						place.reportsListing.clear();
+					};
+				});
+		}
+#endif
 		// Import a report: a static report or packet JSON from anywhere (another PC, a colleague, an agent).
 		BeginSectionCard(theme, "##reportImport", "Import a report", {}, icons::File);
 		const float buttonWidth = theme.metrics.Scaled(120.0f);

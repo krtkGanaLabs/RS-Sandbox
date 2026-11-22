@@ -841,6 +841,66 @@ namespace redsquirrel
 		noticeWarns = false;
 	}
 
+	bool GUI_RedSquirrelTestEditor::DrawLinkReport(const RedSquirrelTheme& theme)
+	{
+		if (linkReport.number == 0)
+			return false;
+		SectionTitle(theme, ("APACE link run #" + std::to_string(linkReport.number) + " \xC2\xB7 " + linkReport.suite).c_str());
+		TextDisabledWrapped("%s", ("Target: " + linkReport.target + (linkReport.finished ? "" : " \xC2\xB7 still running")).c_str());
+		if (ImGui::BeginTable("##linkReportTable", 5, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
+		{
+			ImGui::TableSetupColumn("Process", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+			ImGui::TableSetupColumn("Verdict", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(70.0f));
+			ImGui::TableSetupColumn("Failing node", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+			ImGui::TableSetupColumn("APACE error", ImGuiTableColumnFlags_WidthStretch, 4.0f);
+			ImGui::TableSetupColumn("Duration", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(80.0f));
+			ImGui::TableHeadersRow();
+			for (const LinkVerdict& each : linkReport.tests)
+			{
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(each.process.c_str());
+				ImGui::TableNextColumn();
+				if (each.verdict.empty())
+					ImGui::TextDisabled("running");
+				else
+					ImGui::TextColored(ToVec4(theme.Get(StatusTone(each.verdict))), "%s", each.verdict.c_str());
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(each.node.empty() ? "-" : each.node.c_str());
+				ImGui::TableNextColumn();
+				ImGui::TextWrapped("%s", each.error.empty() ? "-" : each.error.c_str());
+				ImGui::TableNextColumn();
+				ImGui::Text("%.1f s", each.milliseconds / 1000.0);
+			}
+			ImGui::EndTable();
+		}
+		ImGui::BeginDisabled(!linkReport.finished);
+		const bool exportClicked = ChipButton(theme, "Export (Markdown)##linkReportExport");
+		ImGui::EndDisabled();
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+		return exportClicked;
+	}
+
+	std::string GUI_RedSquirrelTestEditor::LinkReportMarkdown() const
+	{
+		const auto cell = [](std::string text)
+		{
+			for (char& letter : text)
+				if (letter == '|' || letter == '\n' || letter == '\r')
+					letter = ' ';
+			return (text.empty() ? std::string("-") : text);
+		};
+		std::string text = "# APACE link run #" + std::to_string(linkReport.number) + "\n\n- Suite: " + linkReport.suite + "\n- Target: " + linkReport.target
+			+ "\n\n| Process | Verdict | Failing node | APACE error | Duration |\n|---|---|---|---|---|\n";
+		for (const LinkVerdict& each : linkReport.tests)
+		{
+			char seconds[32];
+			std::snprintf(seconds, sizeof(seconds), "%.1f s", each.milliseconds / 1000.0);
+			text += "| " + cell(each.process) + " | " + cell(each.verdict) + " | " + cell(each.node) + " | " + cell(each.error) + " | " + seconds + " |\n";
+		}
+		return text;
+	}
+
 	std::string GUI_RedSquirrelTestEditor::UseLinkSuite(const std::string& suiteName)
 	{
 		linkSuiteWanted = suiteName;
@@ -896,6 +956,16 @@ namespace redsquirrel
 			step.milliseconds = static_cast<int>((now - since) * 1000.0);
 			step.timed = timed;
 			current.steps.push_back(step);
+			// The report's row of this test: a failed line ends it, and so does the wait that passed.
+			const bool waited = text.rfind("Wait", 0) == 0;
+			if (!linkReport.tests.empty() && linkReport.tests.back().verdict.empty() && (std::string(result) == "fail" || (waited && std::string(result) == "pass")))
+			{
+				LinkVerdict& verdict = linkReport.tests.back();
+				verdict.verdict = result;
+				verdict.milliseconds = static_cast<int>((now - linkTestStarted) * 1000.0);
+				if (std::string(result) == "fail")
+					verdict.error = text;
+			}
 		};
 		const auto nextTest = [this]
 		{
@@ -912,6 +982,9 @@ namespace redsquirrel
 		{
 			linkRun.process = LinkProperty(test, "Process");
 			linkRun.phaseStarted = now;
+			linkTestStarted = now;
+			linkReport.tests.push_back({});
+			linkReport.tests.back().process = linkRun.process;
 			if (linkRun.process.empty())
 			{
 				record("No step of this test names an APACE process (property Process)", "fail", now, false);
@@ -973,6 +1046,14 @@ namespace redsquirrel
 			else
 			{
 				std::string failing;
+				std::string failingNode;
+				std::string failingError;
+				for (const ApaceNodeRow& node : snapshot->watched.nodes)
+					if (node.state == "State_Error")
+					{
+						failingNode = node.name + " (" + node.type + ")";
+						failingError = node.error;
+					}
 				for (const ApaceNodeRow& node : snapshot->watched.nodes)
 					if (node.state == "State_Error")
 						failing = "node " + node.name + " (" + node.type + ") is in Error: " + (node.error.empty() ? std::string("no text") : node.error);
@@ -985,6 +1066,11 @@ namespace redsquirrel
 					record("Wait: " + process + " reached Done, an error was expected", "fail", linkRun.phaseStarted, true);
 				else
 					record("Wait: " + process + ", " + failing, (wantedText.empty() || failing.find(wantedText) != std::string::npos) ? "pass" : "fail", linkRun.phaseStarted, true);
+				if (!failingNode.empty() && !linkReport.tests.empty())
+				{
+					linkReport.tests.back().node = failingNode;
+					linkReport.tests.back().error = failingError.empty() ? std::string("no text") : failingError;
+				}
 			}
 			service.RequestCommand("process.resetall");
 			linkRun.phase = 3;
@@ -1195,6 +1281,10 @@ namespace redsquirrel
 				suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)].status = "running";
 			linkRun = LinkRun();
 			linkRun.active = true;
+			linkReport = LinkReport();
+			linkReport.number = current.number;
+			linkReport.suite = label;
+			linkReport.target = GUI_RedSquirrelApaceLink::Instance().TargetText();
 			notice = "Link run #" + std::to_string(current.number) + " · " + label + ": through the APACE link, in simulation only.";
 			noticeWarns = false;
 			return;
@@ -1224,6 +1314,7 @@ namespace redsquirrel
 			if (!TickLink())
 				return;
 			linkRun.active = false;
+			linkReport.finished = true;
 		}
 		else
 #endif

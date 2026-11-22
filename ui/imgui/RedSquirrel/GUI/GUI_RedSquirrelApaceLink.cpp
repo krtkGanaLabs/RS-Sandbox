@@ -120,6 +120,18 @@ namespace redsquirrel
 		ConfigureInBackground();
 	}
 
+	std::string GUI_RedSquirrelApaceLink::TargetText() const
+	{
+		const std::shared_ptr<const ApaceProcessCatalog> catalog = service->Catalog();
+		std::string workspace;
+		{
+			const std::lock_guard<std::mutex> lock(targetMutex);
+			workspace = targetWorkspace;
+		}
+		return (std::string(catalog && catalog->simulator ? "SIMULATOR" : "APACE") + ", port " + std::to_string(linkPort.load()) + ", workspace "
+			+ (workspace.empty() ? std::string("the program's own folder") : workspace));
+	}
+
 	void GUI_RedSquirrelApaceLink::StopFromCard(const std::string& process, bool abort, const ApaceLinkSnapshot& snapshot)
 	{
 		const std::chrono::steady_clock::time_point started = ActionClock();
@@ -167,6 +179,10 @@ namespace redsquirrel
 		UiBackground::Instance().Post([this, options]() mutable
 		{
 			options.workspace = RedSquirrelCapabilities::Setting("apace_workspace");
+			{
+				const std::lock_guard<std::mutex> lock(targetMutex);
+				targetWorkspace = options.workspace;
+			}
 			options.catalogFile = UserDataFolder() / "apace-processes.json";
 			service->Configure(options);
 		});
@@ -323,6 +339,10 @@ namespace redsquirrel
 				return;
 			}
 			options.workspace = RedSquirrelCapabilities::Setting("apace_workspace");
+			{
+				const std::lock_guard<std::mutex> lock(targetMutex);
+				targetWorkspace = options.workspace;
+			}
 			const std::string settingsProgram = RedSquirrelCapabilities::Setting("apace_program");
 			const ApaceRunner::ProgramChoice choice = ApaceRunner::FindProgram(settingsProgram, Variable("APACE_DIR"), OwnFolder());   // reads the disk
 			{
