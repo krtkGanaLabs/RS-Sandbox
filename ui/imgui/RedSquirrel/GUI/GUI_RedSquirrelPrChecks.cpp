@@ -114,6 +114,17 @@ namespace redsquirrel
 			return text;
 		}
 
+		// A path cut at its start to fit `width` ("...src/motion/AxisController.cpp"): the file name is the part that matters.
+		std::string FitPathTail(const std::string& path, float width)
+		{
+			if (ImGui::CalcTextSize(path.c_str()).x <= width)
+				return path;
+			std::size_t cut = 0;
+			while (cut + 1 < path.size() && ImGui::CalcTextSize(("\xE2\x80\xA6" + path.substr(cut)).c_str()).x > width)
+				++cut;
+			return "\xE2\x80\xA6" + path.substr(cut);
+		}
+
 		// A small ring: the share of the stack in all findings shown, in the rule's tone.
 		void Donut(const RedSquirrelTheme& theme, float share, Token tone)
 		{
@@ -766,10 +777,11 @@ namespace redsquirrel
 						SeverityMark(theme, check->severity.c_str());
 					ImGui::SameLine();
 					const std::string where = found.finding.path + ":" + std::to_string(found.finding.line);
-					if (ChipButton(theme, where.c_str()) && openFile)
+					const std::string whereShown = FitPathTail(where, (std::max)(theme.metrics.Scaled(120.0f), ImGui::GetContentRegionAvail().x * 0.4f - theme.metrics.Scaled(24.0f)));
+					if (ChipButton(theme, whereShown.c_str()) && openFile)
 						openFile(found.finding.path, found.finding.line);
 					if (ImGui::IsItemHovered())
-						ImGui::SetTooltip("Open in Code at line %d", found.finding.line);
+						ImGui::SetTooltip("Open %s in Code", where.c_str());
 					ImGui::SameLine();
 					const float buttons = theme.metrics.Scaled(170.0f);
 					const float textWidth = (std::max)(theme.metrics.Scaled(80.0f), ImGui::GetContentRegionAvail().x - buttons);
@@ -919,8 +931,10 @@ namespace redsquirrel
 				SeverityMark(theme, FindingSeverity(finding).c_str());
 				ImGui::SameLine();
 				const std::string where = finding.path + (finding.line > 0 ? ":" + std::to_string(finding.line) : std::string());
-				if (SecondaryButton(theme, (where + "##analyserAt").c_str()) && openFile)
+				if (SecondaryButton(theme, (FitPathTail(where, (std::max)(theme.metrics.Scaled(140.0f), ImGui::GetContentRegionAvail().x * 0.35f)) + "##analyserAt").c_str()) && openFile)
 					openFile(finding.path, (std::max)(1, finding.line));
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Open %s in Code", where.c_str());
 				ImGui::SameLine();
 				const std::size_t colon = finding.check.find(':');
 				StateChip(theme, finding.check.substr(0, colon).c_str(), ChipState::Info);
@@ -965,8 +979,10 @@ namespace redsquirrel
 				if (!finding.path.empty())
 				{
 					const std::string where = finding.path + (finding.line > 0 ? ":" + std::to_string(finding.line) : std::string());
-					if (SecondaryButton(theme, (where + "##hygieneAt").c_str()) && openFile)
+					if (SecondaryButton(theme, (FitPathTail(where, (std::max)(theme.metrics.Scaled(140.0f), ImGui::GetContentRegionAvail().x * 0.35f)) + "##hygieneAt").c_str()) && openFile)
 						openFile(finding.path, (std::max)(1, finding.line));
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("Open %s in Code", where.c_str());
 				}
 				else
 					ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), "%s", finding.symbol.c_str());
