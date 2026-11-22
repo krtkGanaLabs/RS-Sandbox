@@ -857,7 +857,7 @@ namespace redsquirrel
 		if (BeginSectionCard(theme, "##nightlyPast", "Past nights", {}, ICON_FA_FILE_LINES))
 		{
 			if (reports.empty())
-				EmptyState(theme, ICON_FA_MOON, "No nights yet: the first report appears here after a run.");
+				EmptyState(theme, ICON_FA_MOON, "No nights yet. Press Run now above, or leave the app open at the scheduled time: the first report appears here.");
 			for (std::size_t index = 0; index < reports.size() && index < 8; ++index)
 			{
 				// One click opens that night's report.
