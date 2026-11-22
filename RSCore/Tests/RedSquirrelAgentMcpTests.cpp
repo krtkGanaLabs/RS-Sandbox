@@ -9,6 +9,7 @@
 #include <istream>
 #include <mutex>
 #include <sstream>
+#include <stdexcept>
 #include <streambuf>
 #include <thread>
 
@@ -684,6 +685,26 @@ TEST_F(AgentMcpTest, CopyToAgentLocalAndMcpUseTheSamePacket)
 	const Json result = JobFile(job, "result.json");
 	EXPECT_EQ(result.dump().find("error"), std::string::npos);
 	EXPECT_EQ(AgentJobLoadFindings(data, job).size(), 1u);
+}
+
+// A request that throws something the handlers do not know (here the packet source) must be answered, not end the worker thread.
+TEST_F(AgentMcpTest, AnUnexpectedThrowInARequestAnswersWithAnInternalErrorAndTheServerGoesOn)
+{
+	AgentMcpConfig config;
+	config.enabled = true;
+	config.dataFolder = data;
+	config.repoRoot = repo;
+	config.packetSource = [](const Json&, AgentPacket&, std::string&) -> bool
+	{
+		throw std::runtime_error("the index is gone");
+	};
+	server = std::make_unique<AgentMcpServer>(config);
+	const Json reply = Rpc("tools/call", { { "name", "packet_get" }, { "arguments", Json::object() } });
+	ASSERT_TRUE(reply.contains("error")) << reply.dump();
+	EXPECT_EQ(reply["error"]["code"], -32603);
+	EXPECT_NE(reply["error"].value("message", std::string()).find("the index is gone"), std::string::npos);
+	EXPECT_EQ(reply["id"], 1);
+	EXPECT_TRUE(Rpc("ping", Json::object(), 2).contains("result"));   // the next request is answered as usual
 }
 
 TEST(AgentMcpSettingsCard, TheCommandLineIsExactAndQuotedWhereNeeded)
