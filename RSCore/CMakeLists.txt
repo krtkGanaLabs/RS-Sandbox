@@ -394,6 +394,11 @@ if(MSVC)
 else()
     target_compile_options(RSCore PRIVATE -Wall -Wextra -Werror)
 endif()
+# Precompiled headers (option in the top CMakeLists.txt; not defined when RSCore is built inside APACE, which then builds as before).
+# PRIVATE: the programs that link RSCore do not inherit it. nlohmann/json.hpp comes with the include folder above.
+if(REDSQUIRREL_PCH)
+    target_precompile_headers(RSCore PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${REDSQUIRREL_PCH_STD};<nlohmann/json.hpp>;<sqlite3.h>>")
+endif()
 
 # The flow presets ship as files: next to rs (copied after each build) and, for builds run from the build folder, found
 # in the source tree.
@@ -624,6 +629,9 @@ if(TARGET GTest::gtest_main)
         target_compile_definitions(RSCoreTests PRIVATE REDSQUIRREL_FAILURE_DIFF_MODEL=1)
     endif()
     target_link_libraries(RSCoreTests PRIVATE RSCore RedSquirrelApaceLink ApaceSimulatorCore GTest::gtest_main)
+    if(REDSQUIRREL_PCH)
+        target_precompile_headers(RSCoreTests PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${REDSQUIRREL_PCH_STD};<nlohmann/json.hpp>;<gtest/gtest.h>>")
+    endif()
     if(NOT REDSQUIRREL_DEMO_DATA)
         # These tests read the recorded demo; without it they are left out.
         get_target_property(rscoreTestSources RSCoreTests SOURCES)

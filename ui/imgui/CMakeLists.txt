@@ -372,6 +372,10 @@ else()
     target_compile_options(RedSquirrelApp PRIVATE -Wall -Wextra)
     target_compile_options(RedSquirrelHostStub PRIVATE -Wall -Wextra)
 endif()
+# Precompiled headers for the UI library (option in the top CMakeLists.txt). Standard library and JSON only: ImGui headers are not stable enough.
+if(REDSQUIRREL_PCH)
+    target_precompile_headers(RedSquirrelUI PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${REDSQUIRREL_PCH_STD};<nlohmann/json.hpp>>")
+endif()
 
 install(TARGETS RedSquirrelApp RUNTIME DESTINATION .)
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../../data/guideme" DESTINATION data)
@@ -405,6 +409,14 @@ if(REDSQUIRREL_BUILD_TESTS OR TARGET GTest::gtest_main)
     target_link_libraries(RedSquirrelTests PRIVATE RedSquirrelGearLog RedSquirrelTheme RedSquirrelChat ${REDSQUIRREL_GTEST_LIBS})
     enable_testing()
     add_test(NAME RedSquirrelTests COMMAND RedSquirrelTests)
+    set(_redsquirrelTestsOwn "${IMGUI_DIR}/imgui.cpp" "${IMGUI_DIR}/imgui_draw.cpp" "${IMGUI_DIR}/imgui_tables.cpp" "${IMGUI_DIR}/imgui_widgets.cpp"
+        RedSquirrel/Platform/RedSquirrelUiScript.cpp RedSquirrel/Platform/RedSquirrelGolden.cpp RedSquirrel/Platform/RedSquirrelPng.cpp
+        RedSquirrel/GUI/GUI_RedSquirrelPictureFile.cpp)
+    if(REDSQUIRREL_PCH)
+        target_precompile_headers(RedSquirrelTests PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${REDSQUIRREL_PCH_STD};<nlohmann/json.hpp>;<gtest/gtest.h>>")
+        # The ImGui sources and the sources shared with the app (also used by the other programs) keep their own flags and headers.
+        set_property(SOURCE ${_redsquirrelTestsOwn} PROPERTY SKIP_PRECOMPILE_HEADERS ON)
+    endif()
 
     # The script runner on a headless ImGui frame (no window, no renderer): it scrolls to text and buttons above, below and inside child windows.
     # Its own program, because the runner's item hooks need ImGui built with IMGUI_ENABLE_TEST_ENGINE (the tests above use the plain build).

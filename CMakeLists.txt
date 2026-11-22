@@ -22,6 +22,13 @@ if(MSVC)
     add_compile_options($<$<CONFIG:Release>:/Zi> $<$<CONFIG:Release>:/FS>)
     add_link_options($<$<CONFIG:Release>:/DEBUG> $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
 endif()
+# Faster builds. REDSQUIRREL_PCH precompiles a small, stable set of headers (standard library, nlohmann/json, sqlite3) for RSCore, the UI
+# library and the two unit test programs; no project header goes in, so editing one never rebuilds the precompiled header. Switch it off
+# (-DREDSQUIRREL_PCH=OFF) when hunting a missing #include: the precompiled header hides it.
+option(REDSQUIRREL_PCH "Precompile the common standard library, JSON and SQLite headers" ON)
+set(REDSQUIRREL_PCH_STD
+    <algorithm> <array> <atomic> <chrono> <cstdint> <filesystem> <fstream> <functional> <map> <memory> <mutex> <optional>
+    <set> <sstream> <string> <string_view> <unordered_map> <unordered_set> <vector>)
 add_subdirectory(ui/imgui)
 
 # Visual Studio solutions (tools\solutions.cmd): F5 starts the app, not ALL_BUILD.
