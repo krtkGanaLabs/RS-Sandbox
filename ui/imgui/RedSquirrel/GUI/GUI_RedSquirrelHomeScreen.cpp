@@ -605,7 +605,13 @@ namespace redsquirrel
 		const float searchWidth = ImGui::CalcTextSize(ICON_FA_MAGNIFYING_GLASS "  Search").x + framePad;
 		const float guideWidth = ImGui::CalcTextSize(ICON_FA_ROUTE "  Guide me").x + framePad;
 		const float spacing = ImGui::GetStyle().ItemSpacing.x;
-		const float buttonsLeft = origin.x + (std::max)(badge, width - openWidth - searchWidth - guideWidth - spacing * 2.0f);
+		// The two other next steps (your branch, the checks) join the row when it has room for them beside the words.
+		const float branchWidth = ImGui::CalcTextSize(ICON_FA_CODE_BRANCH "  My branch").x + framePad;
+		const float checksWidth = ImGui::CalcTextSize(ICON_FA_FLASK "  Run checks").x + framePad;
+		const float basicLeft = origin.x + (std::max)(badge, width - openWidth - searchWidth - guideWidth - spacing * 2.0f);
+		const float moreWidth = branchWidth + checksWidth + spacing * 2.0f;
+		const bool showMore = (basicLeft - moreWidth - (origin.x + badge + theme.metrics.Space(3)) >= theme.metrics.Scaled(320.0f));
+		const float buttonsLeft = showMore ? basicLeft - moreWidth : basicLeft;
 		const float textLeft = origin.x + badge + theme.metrics.Space(3);
 		ImGui::SetCursorScreenPos(ImVec2(textLeft, origin.y - theme.metrics.Scaled(2.0f)));
 		ImGui::BeginGroup();
@@ -615,6 +621,22 @@ namespace redsquirrel
 		const float bottom = (std::max)(ImGui::GetCursorScreenPos().y, origin.y + badge);
 
 		ImGui::SetCursorScreenPos(ImVec2(buttonsLeft, origin.y + (badge - ImGui::GetFrameHeight()) * 0.5f));
+		if (showMore)
+		{
+			if (SecondaryButton(theme, ICON_FA_CODE_BRANCH "  My branch##homeMyBranch") && actions.run)
+				actions.run("pr.view", nlohmann::json{ { "view", "home" } });
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Open the PR place on your branch: its commits against the base, the packet, the review and the checks.");
+			ImGui::SameLine();
+			if (SecondaryButton(theme, ICON_FA_FLASK "  Run checks##homeRunChecks") && actions.run)
+			{
+				actions.run("place.open", { { "place", "tests" } });
+				actions.run("tests.tab", { { "tab", "static" } });
+			}
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Open Tests on the static checks: run them there to see the findings and what is new against the baseline.");
+			ImGui::SameLine();
+		}
 		if (SecondaryButton(theme, ICON_FA_ROUTE "  Guide me##homeGuide") && actions.run)
 			actions.run("guideme.open", nlohmann::json::object());
 		if (ImGui::IsItemHovered())
