@@ -647,6 +647,8 @@ namespace redsquirrel
 			if (MotionButton((std::string(ICON_FA_COMMENTS "  Ask about ") + range).c_str()) && askModel.allowed)
 				chat.Prefill("About " + tab.relPath + " " + range + ":\n```cpp\n" + pickedText() + "```\n");
 			EndGreyed(askModel);
+			if (askModel.allowed && ImGui::IsItemHovered())
+				ImGui::SetTooltip("Put the picked lines in the chat box with a question");
 			ImGui::SameLine();
 		}
 		if (RedSquirrelCapabilities::Handoff())
