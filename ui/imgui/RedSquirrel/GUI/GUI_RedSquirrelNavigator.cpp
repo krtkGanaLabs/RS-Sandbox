@@ -206,8 +206,8 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelNavigator::SelectRepository(const std::string& id)
 	{
-		if (id == repoId || chat.AnyRunWorking())
-			return;   // switching repositories would stop the runs that work right now
+		if (id == repoId || (chat.AnyRunWorking() && !id.empty()))
+			return;   // switching repositories would stop the runs that work right now; forgetting the open one never waits
 		repoId = id;
 		conversations.clear();
 		memory.clear();
@@ -216,6 +216,13 @@ namespace redsquirrel
 		allFiles = std::make_shared<const std::vector<std::string>>();
 		RebuildExplorer();
 		index = {};
+		if (id.empty())
+		{
+			// No repository open (the last or the open one was removed): nothing of the old one stays on show.
+			solutionPending = false;
+			listingFiles = false;
+			return;
+		}
 		const RepositoryRow* row = CurrentRepository();
 		chat.SetRepository(id, row != nullptr ? row->rootPath : std::string());
 		code.SetRepository(id);
@@ -667,7 +674,7 @@ namespace redsquirrel
 		if (!removeId.empty())
 		{
 			if (removeId == repoId)
-				repoId.clear();
+				SelectRepository(std::string());
 			bridge.RemoveRepository(removeId);
 		}
 		TextDisabledWrapped("Right-click a project to remove it from the list.");
@@ -1080,7 +1087,7 @@ namespace redsquirrel
 								if (ChipButton(theme, ICON_FA_XMARK, chip))
 								{
 									if (repository.id == repoId)
-										repoId.clear();
+										SelectRepository(std::string());
 									bridge.RemoveRepository(repository.id);
 								}
 								if (ImGui::IsItemHovered())
@@ -1220,7 +1227,7 @@ namespace redsquirrel
 			{
 				const std::string oldId = row.id;
 				if (repoId == oldId)
-					repoId.clear();
+					SelectRepository(std::string());
 				bridge.RemoveRepository(oldId);
 			}
 		}
