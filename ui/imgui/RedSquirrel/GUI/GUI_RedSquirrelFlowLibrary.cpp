@@ -1014,6 +1014,35 @@ namespace redsquirrel
 				else if (SecondaryButton(theme, "Clear search and filters##clearFiltersEmpty"))
 					ClearFilters();
 			}
+			// The playbooks run lately, newest first, to open again in one click; hidden while a search or a filter narrows the list.
+			if (!Filtered())
+			{
+				std::vector<const FlowCardInfo*> recent;
+				for (const std::string& recentKey : runs.Recent(4))
+				{
+					const auto found = std::find_if(all.begin(), all.end(), [&](const FlowCardInfo& card) { return (card.key == recentKey); });
+					if (found != all.end())
+						recent.push_back(&*found);
+				}
+				if (!recent.empty())
+				{
+					SectionLabel(theme, "Recent");
+					for (std::size_t index = 0; index < recent.size(); ++index)
+					{
+						const FlowCardInfo& card = *recent[index];
+						const std::string label = Fit(card.name, theme.metrics.Scaled(160.0f)) + "##recentChip" + std::to_string(index);
+						const float chipWidth = ImGui::CalcTextSize(label.c_str(), nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+						const float rowRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;   // the cursor is at the row's start
+						if (index > 0 && ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + chipWidth <= rowRight)
+							ImGui::SameLine();
+						if (ChipButton(theme, label.c_str()))
+							Preview(card.key == sheetKey ? std::string() : card.key);
+						if (ImGui::IsItemHovered())
+							ImGui::SetTooltip("%s: %s \xC2\xB7 %s", card.name.c_str(), card.lastRun.c_str(), ShortTime(card.lastRunAt).c_str());
+					}
+					GroupSeparator(theme);
+				}
+			}
 			std::vector<std::string> order(kShownSections.begin(), kShownSections.end());
 			for (const FlowCardInfo& card : all)
 				if (std::find(order.begin(), order.end(), card.section) == order.end())
