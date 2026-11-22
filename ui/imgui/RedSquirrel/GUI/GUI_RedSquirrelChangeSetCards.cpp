@@ -82,7 +82,7 @@ namespace redsquirrel
 			Banner(theme, Token::Warning, "Not checked out", ("The branch's head is not what is checked out (" + changeSet.value("checkedOut", std::string()) +
 				"). Callers of removed or renamed symbols come from the checked-out tree; check out the branch for the head's own callers.").c_str());
 		SectionTitle(theme, "Changes");
-		TextDisabledWrapped("%zu symbols, compared symbol by symbol: moving or re-indenting is not a change", symbols.size());
+		TextDisabledWrapped("%zu %s, compared symbol by symbol: moving or re-indenting is not a change", symbols.size(), (symbols.size() == 1 ? "symbol" : "symbols"));
 
 		const float spacing = ImGui::GetStyle().ItemSpacing.x;
 		const float available = ImGui::GetContentRegionAvail().x;
@@ -128,8 +128,8 @@ namespace redsquirrel
 				const std::size_t outside = callers.size() - static_cast<std::size_t>(inChange);
 				const std::size_t tests = ArrayOf(symbol, "testsReaching").size();
 				TextColoredWrapped(ToVec4(theme.Get(outside > 0 && change != "body changed" ? Token::Warning : Token::TextSecondary)),
-					ICON_FA_ARROW_RIGHT_TO_BRACKET "  %zu callers outside the change%s   " ICON_FA_FLASK "  %zu tests",
-					outside, inChange > 0 ? (" (+" + std::to_string(inChange) + " in it)").c_str() : "", tests);
+					ICON_FA_ARROW_RIGHT_TO_BRACKET "  %zu %s outside the change%s   " ICON_FA_FLASK "  %zu %s",
+					outside, (outside == 1 ? "caller" : "callers"), inChange > 0 ? (" (+" + std::to_string(inChange) + " in it)").c_str() : "", tests, (tests == 1 ? "test" : "tests"));
 				if (symbol.value("callersFrom", std::string()) == "checked-out tree")
 				{
 					TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_CODE_BRANCH "  callers from the checked-out tree");

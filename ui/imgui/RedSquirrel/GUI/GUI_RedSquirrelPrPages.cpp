@@ -585,7 +585,7 @@ namespace redsquirrel
 					ImGui::TextColored(ToVec4(theme.Get(Token::Text)), "Story  %d", focus.workItemId);
 				ImGui::TextColored(ToVec4(theme.Get(Token::Text)), "%s \xE2\x86\x92 %s @ %s", branch.c_str(), focus.base.c_str(), focus.baseSha.c_str());
 				const std::size_t fileCount = found != reviews.end() ? ArrayOf(found->second.report, "files").size() : focus.files.size();
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%zu commits \xC2\xB7 %zu files", focus.commits.size(), fileCount);
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%zu %s \xC2\xB7 %zu %s", focus.commits.size(), (focus.commits.size() == 1 ? "commit" : "commits"), fileCount, (fileCount == 1 ? "file" : "files"));
 				if (pullRequest.known)
 				{
 					ImGui::TextColored(ToVec4(theme.Get(Token::Info)), "!%d  %s", pullRequest.id, pullRequest.title.c_str());
@@ -849,7 +849,7 @@ namespace redsquirrel
 				for (const FlowNodeChange& change : changes)
 					(change.added ? added : removed) += 1;
 				IconLabel(theme, icons::File, Token::TextMuted, path.c_str());
-				TextDisabledWrapped("%d nodes added, %d removed", added, removed);
+				TextDisabledWrapped("%d %s added, %d removed", added, (added == 1 ? "node" : "nodes"), removed);
 				for (const FlowNodeChange& change : changes)
 				{
 					const std::string kind = change.type.rfind("Node", 0) == 0 ? change.type.substr(4) : change.type;

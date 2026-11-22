@@ -208,7 +208,7 @@ namespace redsquirrel
 		if (!plan.figure.nodes.empty())
 		{
 			ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-			if (ImGui::TreeNode("##figure", "Figure (%zu functions)", plan.figure.nodes.size()))
+			if (ImGui::TreeNode("##figure", "Figure (%zu %s)", plan.figure.nodes.size(), (plan.figure.nodes.size() == 1 ? "function" : "functions")))
 			{
 				DrawGraphCanvas(theme, plan.figure, plan.figureView,
 					ImVec2(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(220.0f)), true);

@@ -629,7 +629,7 @@ namespace redsquirrel
 		const int items = static_cast<int>(packet.value("contents", Json::array()).size());
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 		LeadIcon(theme, icons::Note, Token::TextMuted);
-		TextDisabledWrapped("Gather Context: %d items with path:line, %d left out for the token budget, %d name-only hits.", items, cut,
+		TextDisabledWrapped("Gather Context: %d %s with path:line, %d left out for the token budget, %d name-only hits.", items, (items == 1 ? "item" : "items"), cut,
 			static_cast<int>(packet.value("nameOnly", Json::array()).size()));
 	}
 
