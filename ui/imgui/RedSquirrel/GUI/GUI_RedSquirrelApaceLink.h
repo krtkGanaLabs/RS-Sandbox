@@ -73,12 +73,17 @@ namespace redsquirrel
 			bool hasReport = false;
 			ApaceRunReport report;         // this card's own chain, copied while it is the card that asked for it
 			ApaceProcessDetail nodes;      // the node states last shown; replaced only by a complete newer snapshot
+			bool awaitingEnd = false;      // its Run was pressed and its process is not over yet
+			std::shared_ptr<const ApaceRunReport> reportBefore;   // the chain report that was there when Run was pressed: not this run's
+			bool finished = false;         // its run is over: the node states are frozen as they ended
 		};
 		std::map<std::size_t, CardState> cards;
 		std::size_t liveCard = 0;
 		bool hasLiveCard = false;
 		std::size_t runCard = 0;           // the card whose Run started the last chain
 		bool hasRunCard = false;
+		std::string lastAutoReset;         // the process the link reset by itself after its own run ended
+		void MarkRunCard(std::size_t index);
 		std::shared_ptr<std::mutex> chosenMutex = std::make_shared<std::mutex>();
 		std::shared_ptr<ApaceRunner::ProgramChoice> chosen = std::make_shared<ApaceRunner::ProgramChoice>();
 	};

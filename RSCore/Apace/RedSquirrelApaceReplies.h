@@ -21,6 +21,10 @@ namespace redsquirrel
 	// The reason of a refusal without "err refused " or "err ", or why nothing arrived.
 	std::string ApaceReplyReason(const ApaceReply& reply);
 	inline constexpr std::string_view kApaceUnsupportedText = "not supported by this APACE build";
+	// APACE answers, but its window is not drawing (a dialog of the system or a debugger holds it): it says so instead of
+	// doing what was asked. A known reply, not an unexpected one.
+	bool ApaceReplySaysStalled(const ApaceReply& reply);
+	inline constexpr std::string_view kApaceStalledText = "APACE isn't responding: a dialog may be open in APACE";
 
 	struct ApaceAppState
 	{
@@ -75,7 +79,10 @@ namespace redsquirrel
 	// unexpected: when given, every line of the reply the parser has no use for is added to it (an unknown key, a row
 	// with too few columns, text between rows), so a difference between APACE's replies and these shapes shows in the log.
 	bool ParseApaceAppState(std::string_view text, ApaceAppState& state, std::vector<std::string>* unexpected = nullptr);
-	bool ParseApaceProcessList(std::string_view text, std::vector<ApaceProcessRow>& rows, std::vector<std::string>* unexpected = nullptr);
+	// stillActive: the processes APACE names in its note that an execution is still active (it blocks closing APACE and
+	// editing graphs until a reset).
+	bool ParseApaceProcessList(std::string_view text, std::vector<ApaceProcessRow>& rows, std::vector<std::string>* unexpected = nullptr,
+		std::vector<std::string>* stillActive = nullptr);
 	bool ParseApaceProcessState(std::string_view text, ApaceProcessDetail& detail, std::vector<std::string>* unexpected = nullptr);
 
 	// "State_Running" -> "Running"; anything else as it is.

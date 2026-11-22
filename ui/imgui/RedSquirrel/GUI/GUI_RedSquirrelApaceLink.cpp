@@ -160,15 +160,25 @@ namespace redsquirrel
 		});
 	}
 
+	void GUI_RedSquirrelApaceLink::MarkRunCard(std::size_t index)
+	{
+		runCard = index;
+		hasRunCard = true;
+		liveCard = index;
+		hasLiveCard = true;
+		CardState& card = cards[index];
+		card.awaitingEnd = true;
+		card.finished = false;
+		card.hasReport = false;   // the report of an earlier run of this card is not this run's
+		card.reportBefore = service->RunReport();
+	}
+
 	void GUI_RedSquirrelApaceLink::RunProcess(const std::string& process)
 	{
 		for (auto card = cards.rbegin(); card != cards.rend(); ++card)
 			if (SameName(card->second.wanted, process))
 			{
-				runCard = card->first;
-				hasRunCard = true;
-				liveCard = card->first;
-				hasLiveCard = true;
+				MarkRunCard(card->first);
 				break;
 			}
 		service->Watch(process);
@@ -192,6 +202,12 @@ namespace redsquirrel
 		for (const ApaceProcessRow& row : snapshot->processes)
 			state["apace_process_" + row.name] = ApaceStateLabel(row.state);   // apace_process_DemoRun=Done
 		// The run cards of the chat: how many, and what the first one shows (its rows must not change while a later card runs).
+		std::string stillActive;
+		for (const std::string& name : snapshot->stillActive)
+			stillActive += (stillActive.empty() ? "" : ",") + name;
+		state["apace_link_stalled"] = snapshot->stalled ? "yes" : "no";
+		state["apace_link_still_active"] = stillActive.empty() ? std::string("none") : stillActive;
+		state["apace_link_auto_reset"] = lastAutoReset.empty() ? std::string("none") : lastAutoReset;
 		state["apace_card_count"] = std::to_string(cards.size());
 		std::string firstNodes;
 		if (!cards.empty())
@@ -303,7 +319,7 @@ namespace redsquirrel
 		const bool live = hasLiveCard && liveCard == index;
 		// The chain's report belongs to the card whose Run asked for it; that card keeps its own copy.
 		const std::shared_ptr<const ApaceRunReport> shared = service->RunReport();
-		if (hasRunCard && runCard == index && !shared->asked.empty() && SameName(shared->asked, wanted))
+		if (hasRunCard && runCard == index && shared != card.reportBefore && !shared->asked.empty() && SameName(shared->asked, wanted))
 		{
 			card.report = *shared;
 			card.hasReport = true;
@@ -313,8 +329,24 @@ namespace redsquirrel
 		const std::string process = (mine && !report->process.empty()) ? report->process : wanted;
 		// New node states only for the live card, and only a complete snapshot of its own process: the rows stay
 		// until then, they are never cleared first.
-		if (live && snapshot->watched.known && SameName(snapshot->watched.name, process))
+		if (live && !card.finished && snapshot->watched.known && SameName(snapshot->watched.name, process))
 			card.nodes = snapshot->watched;
+		// This card's own run: when its process is over and the card shows that end, the states are frozen. If APACE
+		// still holds the execution (it blocks closing APACE and editing graphs), the link resets it, as it started it.
+		if (card.awaitingEnd && mine && !report->started && !report->failure.empty())
+			card.awaitingEnd = false;   // the chain stopped before the start
+		if (card.awaitingEnd && mine && report->started)
+			for (const ApaceProcessRow& row : snapshot->processes)
+				if (row.name == process && ApaceStateIsOver(row.state) && card.nodes.state == row.state)
+				{
+					card.awaitingEnd = false;
+					card.finished = true;
+					if (std::find(snapshot->stillActive.begin(), snapshot->stillActive.end(), process) != snapshot->stillActive.end())
+					{
+						service->RequestCommand("process.reset " + process);
+						lastAutoReset = process;
+					}
+				}
 
 		ImGui::PushID(static_cast<int>(index));
 		BeginCard(theme);
@@ -359,14 +391,12 @@ namespace redsquirrel
 
 		const bool busy = service->Busy() && mine && !report->started && report->failure.empty();
 		ImGui::BeginDisabled(process.empty() || busy);
-		if (MotionButton(ICON_FA_PLAY "  Run##apaceCardRun"))
+		// While APACE's window is held the same button is the retry.
+		if (MotionButton(snapshot->stalled ? ICON_FA_ROTATE "  Retry##apaceCardRun" : ICON_FA_PLAY "  Run##apaceCardRun"))
 		{
 			if (!snapshot->reachable)
 				OpenConnect(ConnectPhase::Connecting);   // pressing Run was the question: show APACE being reached
-			runCard = index;
-			hasRunCard = true;
-			liveCard = index;
-			hasLiveCard = true;
+			MarkRunCard(index);
 			service->Watch(process);
 			Ask([process](ApaceLinkService& link) { link.RequestRun(process); });
 		}
@@ -380,10 +410,25 @@ namespace redsquirrel
 			service->RequestCommand("process.resetall");
 		ImGui::EndDisabled();
 		ImGui::SameLine();
-		ImGui::TextDisabled(snapshot->reachable ? "state polled" : "waiting for APACE");
+		if (!snapshot->stillActive.empty())
+		{
+			// APACE still holds an execution that is over: say which, and offer the reset that clears it.
+			std::string names;
+			for (const std::string& name : snapshot->stillActive)
+				names += (names.empty() ? "" : ", ") + name;
+			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "APACE still has %s active", names.c_str());
+			ImGui::SameLine();
+			if (MotionButton("Reset##apaceCardResetActive"))
+				for (const std::string& name : snapshot->stillActive)
+					service->RequestCommand("process.reset " + name);
+		}
+		else
+		{
+			ImGui::TextDisabled(snapshot->reachable ? "state polled" : "waiting for APACE");
+		}
 
 		// One reserved line for why it stopped, so the card keeps its height.
-		const std::string failure = mine ? report->failure : std::string();
+		const std::string failure = snapshot->stalled ? std::string(kApaceStalledText) : mine ? report->failure : std::string();
 		TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", failure.empty() ? " " : failure.c_str());
 		EndCard(theme);
 		ImGui::PopID();

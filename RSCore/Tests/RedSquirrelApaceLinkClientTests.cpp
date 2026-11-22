@@ -147,6 +147,54 @@ TEST(RedSquirrelApaceLinkClient, AnUnexpectedReplyLineIsNotedOnceWithItsVerb)
 	EXPECT_EQ(client.UnexpectedLines(), (std::vector<std::string>{ "process.list: warming up", "app.state: newKey=3", "process.pause: done" }));
 }
 
+TEST(RedSquirrelApaceReplies, TheNoteAboutAnActiveExecutionIsReadNotReported)
+{
+	std::vector<ApaceProcessRow> rows;
+	std::vector<std::string> unexpected;
+	std::vector<std::string> stillActive;
+	ASSERT_TRUE(ParseApaceProcessList("A\tState_Done exec=active err=0\n(execution active in: A, B - this blocks closing the app and editing graphs; clear it with \"process.reset\")",
+		rows, &unexpected, &stillActive));
+	EXPECT_EQ(rows.size(), 1u);
+	EXPECT_TRUE(unexpected.empty());
+	EXPECT_EQ(stillActive, (std::vector<std::string>{ "A", "B" }));
+}
+
+TEST(RedSquirrelApaceLinkClient, AStalledApaceKeepsTheLastStateAndIsNotAnUnexpectedLine)
+{
+	LinkFixture link;
+	link.client.Watch("DemoRun");
+	ASSERT_EQ(link.client.Poll()->processes.size(), 6u);
+	ApaceSimulator::Switches switches;
+	switches.stalled = true;
+	link.simulator.SetSwitches(switches);
+	const std::shared_ptr<const ApaceLinkSnapshot> stalled = link.client.Poll();
+	EXPECT_TRUE(stalled->reachable);
+	EXPECT_TRUE(stalled->stalled);
+	EXPECT_EQ(stalled->processes.size(), 6u) << "what was known stays on screen";
+	EXPECT_EQ(stalled->watched.nodes.size(), 5u);
+	EXPECT_TRUE(link.client.UnexpectedLines().empty());
+	const ApaceCommandRecord run = link.client.Send("process.run DemoRun");
+	EXPECT_EQ(run.outcome, ApaceCommandOutcome::Refused);
+	EXPECT_EQ(run.detail, std::string(kApaceStalledText));
+	switches.stalled = false;
+	link.simulator.SetSwitches(switches);
+	EXPECT_FALSE(link.client.Poll()->stalled);
+}
+
+TEST(RedSquirrelApaceLinkClient, AnExecutionLeftActiveIsListedUntilAReset)
+{
+	LinkFixture link;
+	ApaceSimulator::Switches switches;
+	switches.leaveActive = true;
+	link.simulator.SetSwitches(switches);
+	ASSERT_EQ(link.client.Send("process.run DemoRun").outcome, ApaceCommandOutcome::Confirmed);
+	link.simulator.Advance(10s);
+	EXPECT_EQ(link.client.Poll()->stillActive, (std::vector<std::string>{ "DemoRun" }));
+	EXPECT_EQ(link.client.Send("process.reset DemoRun").outcome, ApaceCommandOutcome::Confirmed);
+	EXPECT_TRUE(link.client.Poll()->stillActive.empty());
+	EXPECT_TRUE(link.client.UnexpectedLines().empty());
+}
+
 TEST(RedSquirrelApaceReplies, AReplyIsOkRefusedUnsupportedOrNothing)
 {
 	ApaceReply reply;

@@ -25,6 +25,8 @@ namespace redsquirrel
 			bool resourceOnHardware = false;
 			bool newVerbs = true;        // off: answers like an older APACE, "err unknown verb"
 			bool answerSlowly = false;   // the listener waits before each answer
+			bool stalled = false;        // answers like an APACE whose window is held by a dialog: "err pump stalled ..."
+			bool leaveActive = false;    // a finished process keeps its execution active until a reset, and the list says so
 		};
 
 		struct SimulatedNode
@@ -44,6 +46,7 @@ namespace redsquirrel
 			int failingNode = -1;               // index of the node that fails, -1 for none
 			std::string failText;
 			int current = -1;                   // the node that runs or stopped, -1 before a start
+			bool leftActive = false;            // Done, but its execution is still held until a reset
 			std::chrono::milliseconds intoNode{ 0 };
 		};
 

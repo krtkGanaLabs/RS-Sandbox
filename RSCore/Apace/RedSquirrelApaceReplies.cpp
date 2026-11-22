@@ -1,5 +1,6 @@
 #include "RedSquirrelApaceReplies.h"
 
+#include <algorithm>
 #include <cstdlib>
 
 namespace redsquirrel
@@ -79,6 +80,11 @@ namespace redsquirrel
 					return word.substr(key.size() + 1);
 			return {};
 		}
+	}
+
+	bool ApaceReplySaysStalled(const ApaceReply& reply)
+	{
+		return (reply.arrived && StartsWith(reply.text, "err pump stalled"));
 	}
 
 	ApaceReplyKind KindOfApaceReply(const ApaceReply& reply)
@@ -161,9 +167,11 @@ namespace redsquirrel
 		return true;
 	}
 
-	bool ParseApaceProcessList(std::string_view text, std::vector<ApaceProcessRow>& rows, std::vector<std::string>* unexpected)
+	bool ParseApaceProcessList(std::string_view text, std::vector<ApaceProcessRow>& rows, std::vector<std::string>* unexpected, std::vector<std::string>* stillActive)
 	{
 		rows.clear();
+		if (stillActive != nullptr)
+			stillActive->clear();
 		if (StartsWith(text, "err"))
 		{
 			Unexpected(unexpected, text.substr(0, text.find('\n')));
@@ -173,6 +181,22 @@ namespace redsquirrel
 		{
 			line = WithoutCarriageReturn(line);
 			const std::vector<std::string_view> columns = Split(line, '\t');
+			constexpr std::string_view activeNote = "(execution active in: ";
+			if (StartsWith(line, activeNote))
+			{
+				// "(execution active in: <process>[, <process>] - this blocks ...)": the names up to " - " or the bracket.
+				std::string_view names = line.substr(activeNote.size());
+				names = names.substr(0, (std::min)(names.find(" - "), names.find(')')));
+				if (stillActive != nullptr)
+					for (std::string_view name : Split(names, ','))
+					{
+						while (!name.empty() && name.front() == ' ')
+							name.remove_prefix(1);
+						if (!name.empty())
+							stillActive->emplace_back(name);
+					}
+				continue;
+			}
 			if (columns.size() < 2 || columns[0].empty())
 			{
 				if (line != "(none)" && !StartsWith(line, "ok"))

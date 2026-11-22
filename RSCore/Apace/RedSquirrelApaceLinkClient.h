@@ -37,6 +37,8 @@ namespace redsquirrel
 	{
 		bool reachable = false;
 		std::string problem;                  // why not reachable
+		bool stalled = false;                 // APACE answers but its window does not draw; the rest is what was last known
+		std::vector<std::string> stillActive; // processes APACE says still have an active execution: a reset clears it
 		ApaceAppState app;
 		std::vector<ApaceProcessRow> processes;
 		ApaceProcessDetail watched;           // the nodes of the process a card or the page shows
