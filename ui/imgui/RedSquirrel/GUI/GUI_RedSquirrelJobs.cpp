@@ -849,7 +849,7 @@ namespace redsquirrel
 				const float indent = theme.metrics.Scaled(14.0f) * static_cast<float>(row.depth);
 				if (row.depth > 0)
 					ImGui::Indent(indent);   // a row of a nested flow sits under its Run flow row
-				ImGui::TextUnformatted(row.step.c_str());
+				FittedText(row.step, ImGui::GetContentRegionAvail().x);
 				if (row.depth > 0)
 					ImGui::Unindent(indent);
 				ImGui::TableNextColumn();
@@ -859,7 +859,7 @@ namespace redsquirrel
 				ImGui::TableNextColumn();
 				ImGui::TextUnformatted(row.outcome.c_str());
 				ImGui::TableNextColumn();
-				ImGui::TextUnformatted(row.reason.c_str());
+				FittedText(row.reason, ImGui::GetContentRegionAvail().x);
 				ImGui::TableNextColumn();
 				ImGui::TextUnformatted(row.model.c_str());
 				ImGui::TableNextColumn();
@@ -867,7 +867,7 @@ namespace redsquirrel
 				ImGui::TableNextColumn();
 				ImGui::Text("%d", row.tokens);
 				ImGui::TableNextColumn();
-				ImGui::TextUnformatted((row.state == "done" ? row.result : row.state + ": " + row.result).c_str());
+				FittedText((row.state == "done" ? row.result : row.state + ": " + row.result), ImGui::GetContentRegionAvail().x);
 			}
 			ImGui::EndTable();
 		}
