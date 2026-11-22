@@ -873,6 +873,13 @@ namespace redsquirrel
 				TextDisabledWrapped("No step has run yet.");
 				return;
 			}
+			if (view.meta.Active())
+			{
+				// The newest step first, so a long journal need not be scrolled to see how far the job got.
+				const AgentJobEntry& newest = view.journal.back();
+				const ImVec4 dim = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+				FittedText("Latest: step " + std::to_string(newest.n) + ", " + newest.step + (newest.tool.empty() ? std::string() : " with " + newest.tool), ImGui::GetContentRegionAvail().x, &dim);
+			}
 			if (merge != nullptr && merge->nestedCap > 0)
 				ImGui::Text("Nested %d of %d", merge->nestedSteps, merge->nestedCap);   // the nested flow's steps against its own cap
 			if (!ImGui::BeginTable("##jobJournal", 11, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp))
