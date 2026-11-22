@@ -680,9 +680,13 @@ namespace redsquirrel
 			// window or at a large scale they are cut there instead of being drawn under the chips.
 			static float rightGroupLeft = 0.0f;
 			const bool cutLeftNames = rightGroupLeft > ImGui::GetCursorScreenPos().x;
+			// "Clear focus" is drawn right before the chips when the text is cut; the names stop before it, so the two never overlap.
+			const float clearReserve = (cutLeftNames && RedSquirrelFocusHub::Instance().Brief().kind != FocusKind::Repo)
+				? (ImGui::CalcTextSize("Clear focus").x + ImGui::GetStyle().FramePadding.x * 2.0f + gap) : 0.0f;
+			const float namesLeftX = ImGui::GetCursorScreenPos().x;
 			if (cutLeftNames)
-				ImGui::PushClipRect(ImVec2(ImGui::GetCursorScreenPos().x, ImGui::GetWindowPos().y),
-					ImVec2(rightGroupLeft - gap, ImGui::GetWindowPos().y + ImGui::GetWindowHeight()), true);
+				ImGui::PushClipRect(ImVec2(namesLeftX, ImGui::GetWindowPos().y),
+					ImVec2(rightGroupLeft - gap - clearReserve, ImGui::GetWindowPos().y + ImGui::GetWindowHeight()), true);
 			ImGui::TextUnformatted("RedSquirrel");
 			const RepositoryRow* repository = navigator.CurrentRepository();
 			ImGui::SameLine(0.0f, gap);
@@ -722,6 +726,13 @@ namespace redsquirrel
 				const float focusStart = ImGui::GetCursorScreenPos().x;
 				namesWantedEnd = focusStart + ImGui::CalcTextSize(focusText.c_str()).x + (clearable ? gap * 0.6f + clearWidth : 0.0f);
 				const bool focusFits = namesWantedEnd <= namesEnd;
+				if (cutLeftNames)
+				{
+					// The focus part may use the room up to the chips: widen the clip the names were drawn in.
+					ImGui::PopClipRect();
+					ImGui::PushClipRect(ImVec2(namesLeftX, ImGui::GetWindowPos().y),
+						ImVec2(rightGroupLeft - gap, ImGui::GetWindowPos().y + ImGui::GetWindowHeight()), true);
+				}
 				ImGui::AlignTextToFramePadding();   // also for the button alone: it keeps the height of the text line
 				if (focusFits)
 					ImGui::TextUnformatted(focusText.c_str());
