@@ -401,11 +401,124 @@ namespace redsquirrel
 			return (shown + " takes " + takes + (takes == "1" ? " parameter" : " parameters") + ", the call in `" + callerName + "` passes " + passes);
 		}
 
+		bool HasExtension(const std::string& path, std::initializer_list<const char*> extensions)
+		{
+			for (const char* extension : extensions)
+			{
+				const std::string text = extension;
+				if (path.size() > text.size() && path.compare(path.size() - text.size(), text.size(), text) == 0)
+					return true;
+			}
+			return false;
+		}
+
+		bool IsHeaderPath(const std::string& path)
+		{
+			return HasExtension(path, { ".h", ".hpp", ".hh", ".hxx" });
+		}
+
+		bool IsImplementationPath(const std::string& path)
+		{
+			return HasExtension(path, { ".cpp", ".cc", ".cxx", ".c" });
+		}
+
+		// The file name without its folders and extension.
+		std::string FileStem(const std::string& path)
+		{
+			const std::size_t slash = path.find_last_of('/');
+			const std::string name = (slash == std::string::npos ? path : path.substr(slash + 1));
+			const std::size_t dot = name.find_last_of('.');
+			return (dot == std::string::npos ? name : name.substr(0, dot));
+		}
+
+		std::size_t CommonPrefixLength(const std::string& left, const std::string& right)
+		{
+			std::size_t length = 0;
+			while (length < left.size() && length < right.size() && left[length] == right[length])
+				++length;
+			return length;
+		}
+
+		// The other half of a changed header (the source of the same name) or of a changed source (its header): the file of the same stem and the
+		// other kind that shares the most of the path (the same folder first, then include/x and src/x); the smaller path when equal. Empty when none.
+		std::string PairedPath(const std::string& relPath, const std::vector<std::string>& all, const std::set<std::string>& excluded)
+		{
+			const bool header = IsHeaderPath(relPath);
+			if (!header && !IsImplementationPath(relPath))
+				return std::string();
+			const std::string stem = FileStem(relPath);
+			std::string best;
+			std::size_t bestScore = 0;
+			for (const std::string& path : all)
+			{
+				if (path == relPath || excluded.count(path) != 0 || FileStem(path) != stem || !(header ? IsImplementationPath(path) : IsHeaderPath(path)))
+					continue;
+				const std::size_t score = CommonPrefixLength(path, relPath);
+				if (best.empty() || score > bestScore || (score == bestScore && path < best))
+				{
+					best = path;
+					bestScore = score;
+				}
+			}
+			return best;
+		}
+
+		// The first line (1-based) that declares or defines the function `shortName`: the name is called like a function and what stands before it
+		// is a return type or a qualifier (no '=', '(', '.', ';' or arrow, and not return, if, ...). A line that also carries `qualifier::name` wins;
+		// 0 when there is none.
+		int FunctionHeadLine(const std::vector<std::string>& lines, const std::string& shortName, const std::string& qualifier)
+		{
+			const std::string qualified = (qualifier.empty() ? std::string() : qualifier + "::" + shortName);
+			for (int pass = (qualified.empty() ? 1 : 0); pass < 2; ++pass)
+				for (std::size_t at = 0; at < lines.size(); ++at)
+				{
+					const std::string& line = lines[at];
+					const std::string trimmed = Trim(line);
+					if (trimmed.empty() || trimmed[0] == '/' || trimmed[0] == '*' || trimmed[0] == '#' || !HasWord(line, shortName, true))
+						continue;
+					if (pass == 0 && line.find(qualified) == std::string::npos)
+						continue;
+					for (std::size_t found = line.find(shortName); found != std::string::npos; found = line.find(shortName, found + 1))
+					{
+						if (!HasWord(line.substr(found), shortName, true) || !IsWordAt(line, found, shortName.size()))
+							continue;
+						const std::string before = Trim(line.substr(0, found));
+						const std::string firstWord = before.substr(0, before.find_first_of(" \t<("));
+						static const std::set<std::string> statements = { "return", "if", "else", "while", "for", "switch", "case", "throw", "co_return", "do", "delete", "new" };
+						if (before.empty() || before.find_first_of("=(.;") != std::string::npos || before.find("->") != std::string::npos || statements.count(firstWord) != 0)
+							break;
+						return static_cast<int>(at) + 1;
+					}
+				}
+			return 0;
+		}
+
+		bool LooksLikeTestPath(const std::string& path)
+		{
+			std::string lower = path;
+			std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			return (lower.find("test") != std::string::npos);
+		}
+
+		// The line (1-based) of the test case macro that holds `line` (TEST, TEST_F, TEST_CASE, ...), looking back at most 80 lines; 0 when none.
+		int TestCaseStart(const std::vector<std::string>& lines, int line)
+		{
+			static const char* const heads[] = { "TEST(", "TEST_F(", "TEST_P(", "TYPED_TEST(", "TEST_CASE(", "TEST_CASE_METHOD(", "SCENARIO(", "BOOST_AUTO_TEST_CASE(", "BOOST_FIXTURE_TEST_CASE(" };
+			for (int number = (std::min)(line, static_cast<int>(lines.size())); number >= 1 && number > line - 80; --number)
+			{
+				const std::string trimmed = Trim(lines[static_cast<std::size_t>(number - 1)]);
+				for (const char* head : heads)
+					if (trimmed.rfind(head, 0) == 0)
+						return number;
+			}
+			return 0;
+		}
+
 		const char* const kSectionTitles[] = { "Callee bodies", "Call sites", "Tests that reach the change", "Last commits", "Class family",
-			"Types used (definitions)", "Whole files", "Changed code", "Callers and callees", "Types used" };
+			"Types used (definitions)", "Whole files", "Changed code", "Callers and callees", "Types used", "Other half of the changed files" };
 
 		// The order the sections are read in.
-		const ContextGroup kReadingOrder[] = { ContextGroup::Changed, ContextGroup::Signature, ContextGroup::TypeDeclaration, ContextGroup::TypeBody,
+		const ContextGroup kReadingOrder[] = { ContextGroup::Changed, ContextGroup::Signature, ContextGroup::TypeDeclaration, ContextGroup::TypeBody, ContextGroup::Pair,
 			ContextGroup::CallSite, ContextGroup::CalleeBody, ContextGroup::Test, ContextGroup::Family, ContextGroup::Commits, ContextGroup::WholeFile };
 
 		std::string AddCapped(std::string text, std::size_t limit)
@@ -433,6 +546,7 @@ namespace redsquirrel
 		case ContextGroup::Changed: return "changed code";
 		case ContextGroup::Signature: return "signatures";
 		case ContextGroup::TypeDeclaration: return "type declarations";
+		case ContextGroup::Pair: return "paired files";
 		}
 		return "";
 	}
@@ -498,7 +612,166 @@ namespace redsquirrel
 		return Declaration(SplitLines(text), line);
 	}
 
-	PrContext GatherContext(const std::vector<ContextChangedFile>& files, const ContextIndex& index, ContextDepth depth, int budgetTokens, std::chrono::seconds timeLimit)
+	PrContext GatherNeighbours(const std::vector<ContextChangedFile>& files, const ContextIndex& index)
+	{
+		PrContext context;
+		context.depth = ContextDepth::Small;
+		std::set<std::string> seen;
+		std::map<std::string, std::vector<std::string>> fileLines;   // read once
+		std::set<std::string> changedFiles;
+		for (const ContextChangedFile& file : files)
+			changedFiles.insert(file.relPath);
+		const auto linesOf = [&](const std::string& relPath) -> const std::vector<std::string>&
+		{
+			auto found = fileLines.find(relPath);
+			if (found == fileLines.end())
+				found = fileLines.emplace(relPath, SplitLines(index.readFile ? index.readFile(relPath) : std::string())).first;
+			return found->second;
+		};
+		const auto add = [&](ContextGroup group, const std::string& title, const std::string& relPath, int line, const std::string& text)
+		{
+			if (!seen.insert(std::string(ContextGroupName(group)) + "|" + title + "|" + relPath + ":" + std::to_string(line)).second)
+				return;
+			ContextItem item;
+			item.group = group;
+			item.title = title;
+			item.relPath = relPath;
+			item.line = line;
+			item.text = text;
+			item.tokens = EstimateTokens(text) + 12;   // the heading
+			context.items.push_back(std::move(item));
+		};
+		const auto bodyOf = [&](const ContextSymbol& symbol, int maxLines, int& first, int& last) -> std::string
+		{
+			const std::vector<std::string>& lines = linesOf(symbol.relPath);
+			if (lines.empty() || symbol.line < 1 || symbol.line > static_cast<int>(lines.size()))
+				return {};
+			first = symbol.line;
+			last = BodyEnd(lines, symbol.line, maxLines);
+			return Slice(lines, first, last, maxLines);
+		};
+		const std::vector<std::string> allFiles = (index.listFiles ? index.listFiles() : index.referenceFiles ? index.referenceFiles() : std::vector<std::string>());
+		const auto addLeftOut = [&](const std::string& phrase)
+		{
+			if (context.leftOut.size() < 12 && std::find(context.leftOut.begin(), context.leftOut.end(), phrase) == context.leftOut.end())
+				context.leftOut.push_back(phrase);
+		};
+		int pairItems = 0;
+		std::set<std::string> pairsDone;
+		for (const ContextChangedFile& file : files)
+		{
+			const std::string pairPath = PairedPath(file.relPath, allFiles, changedFiles);
+			if (pairPath.empty() || !pairsDone.insert(pairPath).second)
+				continue;
+			const std::vector<std::string>& pairLines = linesOf(pairPath);
+			int shownFromFile = 0;
+			for (const ContextFunction& function : file.functions)
+			{
+				if (pairLines.empty() || shownFromFile >= 4 || pairItems >= 8)
+					break;
+				const std::string shortName = ShortName(function.name);
+				const std::size_t scope = function.name.rfind("::");
+				const std::string owner = (scope == std::string::npos ? std::string() : ShortName(function.name.substr(0, scope)));
+				const int head = FunctionHeadLine(pairLines, shortName, owner);
+				if (head == 0)
+					continue;
+				const bool prototype = IsPrototype(pairLines, head);
+				const int last = BodyEnd(pairLines, head, prototype ? 3 : kPairBodyLines);
+				add(ContextGroup::Pair, "pair of " + function.name, pairPath, head,
+					std::string(prototype ? "Declaration" : "Definition") + " of `" + function.name + "` in the paired " + (IsHeaderPath(pairPath) ? "header" : "source")
+					+ " " + Where(pairPath, head) + (last > head ? "-" + std::to_string(last) : std::string()) + ":\n" + Fence(Slice(pairLines, head, last, prototype ? 6 : kPairBodyLines)));
+				++shownFromFile;
+				++pairItems;
+			}
+			if (shownFromFile == 0)
+				addLeftOut(pairPath + " (other half of " + file.relPath + (file.functions.empty() ? ")" : ", no matching function found)"));
+		}
+
+		int testItems = 0;
+		std::set<std::string> testKeys;
+		std::vector<std::string> testPaths;
+		bool testPathsMade = false;
+		for (const ContextChangedFile& file : files)
+			for (const ContextFunction& function : file.functions)
+			{
+				if (testItems >= kSmallTestsMost)
+				{
+					addLeftOut("tests reaching " + function.name + " (at most " + std::to_string(kSmallTestsMost) + " test cases shown)");
+					continue;
+				}
+				const std::vector<std::string> reaching = (index.testsReaching ? index.testsReaching(function.name) : std::vector<std::string>());
+				bool shown = false;
+				std::size_t used = reaching.size();
+				for (std::size_t at = 0; at < reaching.size() && !shown && index.locate; ++at)
+				{
+					const std::optional<ContextSymbol> found = index.locate(reaching[at]);
+					if (!found || changedFiles.count(found->relPath) != 0)
+						continue;   // a test of this change is in the diff already
+					used = at;
+					shown = true;
+					if (testKeys.insert(reaching[at]).second)
+					{
+						int first = 0, last = 0;
+						const std::string body = bodyOf(*found, kSmallTestLines, first, last);
+						add(ContextGroup::Test, "test " + reaching[at] + " reaches " + function.name, found->relPath, found->line,
+							"`" + reaching[at] + "` " + Where(found->relPath, first) + "-" + std::to_string(last) + ":\n" + Fence(body));
+						++testItems;
+					}
+				}
+				if (shown && reaching.size() > 1)
+				{
+					std::string others;
+					int named = 0;
+					for (std::size_t at = 0; at < reaching.size() && named < 2; ++at)
+						if (at != used)
+						{
+							const std::optional<ContextSymbol> other = (index.locate ? index.locate(reaching[at]) : std::nullopt);
+							others += (others.empty() ? "" : ", ") + reaching[at] + (other ? " " + Where(other->relPath, other->line) : std::string());
+							++named;
+						}
+					addLeftOut(std::to_string(reaching.size() - 1) + " more test" + (reaching.size() == 2 ? " reaches " : "s reach ") + function.name + " (" + others + ")");
+				}
+				if (shown || !index.readFile)
+					continue;
+				// The index links no test to it: the first test file that calls it by name, from the enclosing test case on.
+				if (!testPathsMade)
+				{
+					for (const std::string& path : allFiles)
+						if (IsSourceFile(path) && LooksLikeTestPath(path) && changedFiles.count(path) == 0)
+							testPaths.push_back(path);
+					std::sort(testPaths.begin(), testPaths.end());
+					if (testPaths.size() > 40)
+						testPaths.resize(40);
+					testPathsMade = true;
+				}
+				const std::string shortName = ShortName(function.name);
+				for (const std::string& path : testPaths)
+				{
+					const std::vector<std::string>& lines = linesOf(path);
+					for (std::size_t at = 0; at < lines.size(); ++at)
+						if (HasWord(lines[at], shortName, true))
+						{
+							const int hit = static_cast<int>(at) + 1;
+							const int start = TestCaseStart(lines, hit);
+							const int first = (start > 0 ? start : (std::max)(hit - 3, 1));
+							const int last = (start > 0 ? BodyEnd(lines, start, kSmallTestLines) : (std::min)(hit + 8, static_cast<int>(lines.size())));
+							add(ContextGroup::Test, "test code in " + path + " calls " + function.name, path, first,
+								"Calls `" + function.name + "` at " + Where(path, hit) + " (not linked by the index) " + Where(path, first) + "-" + std::to_string(last) + ":\n"
+								+ Fence(Slice(lines, first, last, kSmallTestLines)));
+							++testItems;
+							shown = true;
+							break;
+						}
+					if (shown)
+						break;
+				}
+			}
+
+		return context;
+	}
+
+	PrContext GatherContext(const std::vector<ContextChangedFile>& files, const ContextIndex& index, ContextDepth depth, int budgetTokens, std::chrono::seconds timeLimit,
+		bool neighbours)
 	{
 		const auto startedAt = std::chrono::steady_clock::now();
 		PrContext context;
@@ -719,6 +992,18 @@ namespace redsquirrel
 			}
 		}
 
+		// Small: the neighbours of the change (the other half of a changed file, the first test that reaches it); shown here, so not again as name-only hits.
+		if (!full && neighbours)
+		{
+			PrContext found = GatherNeighbours(files, index);
+			for (ContextItem& item : found.items)
+			{
+				linkedFiles.insert(item.relPath);
+				context.items.push_back(std::move(item));
+			}
+			context.leftOut = std::move(found.leftOut);
+		}
+
 		// Plain text matches of a changed function's name in files the resolver did not link to it.
 		if (index.listFiles && index.readFile)
 		{
@@ -784,7 +1069,7 @@ namespace redsquirrel
 			if (item.included)
 				total += item.tokens;
 		const ContextGroup cutOrder[] = { ContextGroup::CalleeBody, ContextGroup::CallSite, ContextGroup::Test, ContextGroup::Commits, ContextGroup::Family,
-			ContextGroup::TypeBody, ContextGroup::WholeFile };
+			ContextGroup::TypeBody, ContextGroup::WholeFile, ContextGroup::Pair };
 		for (const ContextGroup group : cutOrder)
 			for (auto item = context.items.rbegin(); item != context.items.rend() && total > context.budgetTokens; ++item)
 				if (item->group == group && item->included)
@@ -812,7 +1097,7 @@ namespace redsquirrel
 		text += "\n## Not included (budget)\n\n";
 		bool any = false;
 		for (const ContextGroup group : { ContextGroup::CalleeBody, ContextGroup::CallSite, ContextGroup::Test, ContextGroup::Commits, ContextGroup::Family,
-			ContextGroup::TypeBody, ContextGroup::WholeFile })
+			ContextGroup::TypeBody, ContextGroup::WholeFile, ContextGroup::Pair })
 		{
 			std::string line;
 			int count = 0;
@@ -830,8 +1115,15 @@ namespace redsquirrel
 		}
 		if (!any)
 			text += "Nothing was cut.\n";
+		if (context.depth == ContextDepth::Small && !context.leftOut.empty())
+		{
+			text += "\nExists, not shown: ";
+			for (std::size_t at = 0; at < context.leftOut.size(); ++at)
+				text += (at == 0 ? "" : "; ") + context.leftOut[at];
+			text += ".\n";
+		}
 		if (context.depth == ContextDepth::Small)
-			text += "\nSmall depth: call sites, callee bodies, tests, class family, commits and whole files are left out on purpose; ask for the Full depth to get them.\n";
+			text += "\nSmall depth: call sites, callee bodies, class family, commits and whole files are left out on purpose, and of the tests only the first case per changed function; ask for the Full depth to get them.\n";
 		for (const ContextGroup group : kReadingOrder)
 		{
 			bool heading = false;
@@ -877,7 +1169,7 @@ namespace redsquirrel
 			nameOnly.push_back({ { "function", hit.function }, { "path", hit.relPath }, { "line", hit.line }, { "text", hit.text } });
 		return { { "depth", ContextDepthName(context.depth) }, { "budgetTokens", context.budgetTokens }, { "tokens", context.tokens }, { "partial", context.partial },
 			{ "filesRead", context.filesRead }, { "filesTotal", context.filesTotal }, { "contents", contents },
-			{ "notIncluded", notIncluded }, { "nameOnly", nameOnly }, { "items", items } };
+			{ "notIncluded", notIncluded }, { "nameOnly", nameOnly }, { "leftOut", context.leftOut }, { "items", items } };
 	}
 
 	std::string ChangesMarkdown(const std::vector<ContextChangedFile>& files)

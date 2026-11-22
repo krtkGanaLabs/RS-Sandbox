@@ -80,8 +80,9 @@ namespace redsquirrel
 	const char* ContextDepthName(ContextDepth depth);   // "small", "full"
 
 	// The kinds of item, in the order they are cut when the budget is short (the first is cut first). Changed code,
-	// caller and callee signatures and the used types' declarations are never cut.
-	enum class ContextGroup { CalleeBody, CallSite, Test, Commits, Family, TypeBody, WholeFile, Changed, Signature, TypeDeclaration };
+	// caller and callee signatures and the used types' declarations are never cut. Pair (the other half of a changed header or source file)
+	// is cut last of the cuttable ones; it comes after the others in this list only so the numbers of the older groups stay.
+	enum class ContextGroup { CalleeBody, CallSite, Test, Commits, Family, TypeBody, WholeFile, Changed, Signature, TypeDeclaration, Pair };
 	const char* ContextGroupName(ContextGroup group);
 
 	struct ContextItem
@@ -112,6 +113,7 @@ namespace redsquirrel
 		int tokens = 0;                      // of the included items
 		std::vector<ContextItem> items;      // all, in reading order; included says which are in the text
 		std::vector<NameOnlyHit> nameOnly;
+		std::vector<std::string> leftOut;    // Small: what exists around the change but was not put in, one short phrase each (see GatherContext)
 		bool partial = false;                // the time allowed ran out: only filesRead of filesTotal changed files were read
 		int filesRead = 0;
 		int filesTotal = 0;
@@ -124,13 +126,23 @@ namespace redsquirrel
 	constexpr int kCalleeBodyMaxLines = 15;   // a callee's body is shown only when it is this short
 	constexpr int kChangedFunctionLines = 300;   // a changed function is shown whole up to this many lines
 	constexpr int kCallSiteLines = 5;
+	constexpr int kPairBodyLines = 40;       // Small: a function of the other half of a changed file is shown up to this many lines
+	constexpr int kSmallTestLines = 30;      // Small: the first test case that reaches a changed function is shown up to this many lines
+	constexpr int kSmallTestsMost = 3;       // Small: at most this many test cases in all
 
 	int EstimateTokens(const std::string& text);   // about four characters to a token
 
 	// Reads changed files one after the other and stops when timeLimit has passed (a big change of 1500 files must not run
 	// for ever): the result then has partial set and says how many files it got through.
+	// Small also brings the neighbours of the change, within the budget: for a changed header its paired source and for a changed source its
+	// paired header (only the matching functions, not the file) and the first test case that reaches each changed function (trimmed); what
+	// exists but was left out is named in leftOut. `neighbours` false (the callers that pick their own groups) leaves them out.
 	PrContext GatherContext(const std::vector<ContextChangedFile>& files, const ContextIndex& index, ContextDepth depth, int budgetTokens = 0,
-		std::chrono::seconds timeLimit = std::chrono::seconds(25));
+		std::chrono::seconds timeLimit = std::chrono::seconds(25), bool neighbours = true);
+
+	// Small's neighbours alone, with no budget and no ids: the Pair and Test items and leftOut (see GatherContext). The Copy to agent packet takes
+	// them from here and fits them to its own budget.
+	PrContext GatherNeighbours(const std::vector<ContextChangedFile>& files, const ContextIndex& index);
 
 	// Leaves out items until the included ones fit the budget (cut order above, the last of a group first) and sets tokens.
 	// Also used by the agent context, so every packet cuts the same way.

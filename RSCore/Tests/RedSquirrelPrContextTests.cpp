@@ -109,6 +109,153 @@ TEST(PrContext, SmallHasChangedCodeSignaturesAndTypesOnly)
 	EXPECT_NE(text.find("src/Drive.cpp:1"), std::string::npos);
 }
 
+namespace
+{
+	// A header with its source in another folder (include/ and src/, as a library has them) and a test file.
+	std::map<std::string, std::string> BrakeFiles()
+	{
+		return { { "include/ruckig/brake.hpp", "class BrakeProfile {\npublic:\n    void finalize(double& ps) {\n        integrate(ps, 1e-12);\n    }\n    void get_position_brake_trajectory(double v0, double a0);\n};\n" },
+			{ "src/ruckig/brake.cpp", "#include \"brake.hpp\"\n\nvoid BrakeProfile::get_position_brake_trajectory(double v0, double a0) {\n    t[0] = v0;\n    t[1] = a0;\n}\n\nvoid BrakeProfile::finalize(double& ps) {\n    x = 1;\n}\n" },
+			{ "test/test_target.cpp", "#include <catch.hpp>\n\nTEST_CASE(\"finalize\")\n{\n    BrakeProfile profile;\n    profile.finalize(value);\n    CHECK(value == 1);\n}\n\nTEST_CASE(\"other\")\n{\n}\n" } };
+	}
+
+	ContextIndex BrakeIndex(bool linkedTests)
+	{
+		const std::map<std::string, std::string> files = BrakeFiles();
+		ContextIndex index;
+		index.readFile = [files](const std::string& path) { const auto found = files.find(path); return found == files.end() ? std::string() : found->second; };
+		index.listFiles = [files]
+		{
+			std::vector<std::string> names;
+			for (const auto& [path, text] : files)
+				names.push_back(path);
+			return names;
+		};
+		if (linkedTests)
+		{
+			index.testsReaching = [](const std::string&) { return std::vector<std::string>{ "Catch_finalize", "Catch_other" }; };
+			index.locate = [](const std::string& name) -> std::optional<ContextSymbol>
+			{
+				if (name == "Catch_finalize")
+					return ContextSymbol{ name, "test/test_target.cpp", 3, "function" };
+				if (name == "Catch_other")
+					return ContextSymbol{ name, "test/test_target.cpp", 10, "function" };
+				return std::nullopt;
+			};
+		}
+		return index;
+	}
+
+	std::vector<ContextChangedFile> ChangedHeader()
+	{
+		ContextChangedFile file;
+		file.relPath = "include/ruckig/brake.hpp";
+		file.patch = "@@ -3,3 +3,3 @@\n     void finalize(double& ps) {\n-        integrate(ps);\n+        integrate(ps, 1e-12);\n     }\n";
+		file.added = 1;
+		file.removed = 1;
+		file.functions.push_back({ "BrakeProfile::finalize", "include/ruckig/brake.hpp", 3, 5, false, false });
+		return { file };
+	}
+
+	std::vector<ContextChangedFile> ChangedSource()
+	{
+		ContextChangedFile file;
+		file.relPath = "src/ruckig/brake.cpp";
+		file.patch = "@@ -4,3 +4,3 @@\n     t[0] = v0;\n-    t[1] = 0;\n+    t[1] = a0;\n }\n";
+		file.added = 1;
+		file.removed = 1;
+		file.functions.push_back({ "BrakeProfile::get_position_brake_trajectory", "src/ruckig/brake.cpp", 3, 6, false, false });
+		return { file };
+	}
+}
+
+TEST(PrContext, SmallBringsTheDefinitionFromThePairedSourceOfAChangedHeader)
+{
+	const std::string text = PrContextMarkdown(GatherContext(ChangedHeader(), BrakeIndex(true), ContextDepth::Small));
+	EXPECT_NE(text.find("## Other half of the changed files"), std::string::npos);
+	EXPECT_NE(text.find("Definition of `BrakeProfile::finalize` in the paired source src/ruckig/brake.cpp:8-10:"), std::string::npos);
+	EXPECT_NE(text.find("void BrakeProfile::finalize(double& ps) {\n    x = 1;\n}"), std::string::npos);
+	EXPECT_EQ(text.find("get_position_brake_trajectory"), std::string::npos) << "only the changed function, not the whole file";
+	EXPECT_EQ(text.find("## Name-only hits"), std::string::npos) << "the paired source and the test are shown, so they are not name-only hits again";
+}
+
+TEST(PrContext, SmallBringsOnlyTheDeclarationFromThePairedHeaderOfAChangedSource)
+{
+	const std::string text = PrContextMarkdown(GatherContext(ChangedSource(), BrakeIndex(true), ContextDepth::Small));
+	EXPECT_NE(text.find("Declaration of `BrakeProfile::get_position_brake_trajectory` in the paired header include/ruckig/brake.hpp:6:"), std::string::npos);
+	EXPECT_NE(text.find("    void get_position_brake_trajectory(double v0, double a0);\n```"), std::string::npos);
+	EXPECT_EQ(text.find("integrate(ps, 1e-12)"), std::string::npos);
+}
+
+TEST(PrContext, SmallShowsTheFirstTestThatReachesTheChangeAndNamesTheOthers)
+{
+	const PrContext context = GatherContext(ChangedHeader(), BrakeIndex(true), ContextDepth::Small);
+	const std::string text = PrContextMarkdown(context);
+	EXPECT_NE(text.find("`Catch_finalize` test/test_target.cpp:3-8:"), std::string::npos);
+	EXPECT_NE(text.find("CHECK(value == 1);"), std::string::npos);
+	EXPECT_EQ(text.find("`Catch_other` test/test_target.cpp:10"), std::string::npos) << "the first case only";
+	ASSERT_EQ(context.leftOut.size(), 1u);
+	EXPECT_EQ(context.leftOut[0], "1 more test reaches BrakeProfile::finalize (Catch_other test/test_target.cpp:10)");
+	EXPECT_NE(text.find("Exists, not shown: 1 more test reaches BrakeProfile::finalize (Catch_other test/test_target.cpp:10).\n"), std::string::npos);
+}
+
+TEST(PrContext, SmallFindsTheTestFileByNameWhenTheIndexLinksNone)
+{
+	const std::string text = PrContextMarkdown(GatherContext(ChangedHeader(), BrakeIndex(false), ContextDepth::Small));
+	EXPECT_NE(text.find("Calls `BrakeProfile::finalize` at test/test_target.cpp:6 (not linked by the index) test/test_target.cpp:3-8:"), std::string::npos);
+	EXPECT_NE(text.find("TEST_CASE(\"finalize\")"), std::string::npos);
+	EXPECT_EQ(text.find("TEST_CASE(\"other\")"), std::string::npos);
+}
+
+TEST(PrContext, SmallNeighboursAreCutByTheBudgetTestsFirstAndNamed)
+{
+	const PrContext whole = GatherContext(ChangedHeader(), BrakeIndex(true), ContextDepth::Small);
+	int testTokens = 0;
+	for (const ContextItem& item : whole.items)
+		if (item.group == ContextGroup::Test)
+			testTokens += item.tokens;
+	ASSERT_GT(testTokens, 0);
+	const PrContext cut = GatherContext(ChangedHeader(), BrakeIndex(true), ContextDepth::Small, whole.tokens - 1);
+	const std::string text = PrContextMarkdown(cut);
+	EXPECT_NE(text.find("- tests (1): test Catch_finalize reaches BrakeProfile::finalize test/test_target.cpp:3"), std::string::npos);
+	EXPECT_EQ(text.find("- paired files ("), std::string::npos) << "the other half stays while the budget allows it";
+	EXPECT_NE(text.find("in the paired source src/ruckig/brake.cpp"), std::string::npos);
+	const PrContext tight = GatherContext(ChangedHeader(), BrakeIndex(true), ContextDepth::Small, 1);
+	EXPECT_NE(PrContextMarkdown(tight).find("- paired files (1): pair of BrakeProfile::finalize src/ruckig/brake.cpp:8"), std::string::npos);
+	for (const ContextItem& item : tight.items)
+		if (item.group == ContextGroup::Changed)
+			EXPECT_TRUE(item.included) << "changed code is never cut";
+}
+
+TEST(PrContext, SmallNamesAPairedFileThatHasNoMatchingFunctionAndKeepsTheSameBytes)
+{
+	ContextChangedFile file = ChangedHeader().front();
+	file.functions.clear();
+	const PrContext context = GatherContext({ file }, BrakeIndex(false), ContextDepth::Small);
+	ASSERT_EQ(context.leftOut.size(), 1u);
+	EXPECT_EQ(context.leftOut[0], "src/ruckig/brake.cpp (other half of include/ruckig/brake.hpp)");
+	EXPECT_EQ(PrContextMarkdown(GatherContext(ChangedHeader(), BrakeIndex(true), ContextDepth::Small)), PrContextMarkdown(GatherContext(ChangedHeader(), BrakeIndex(true), ContextDepth::Small)));
+}
+
+TEST(PrContext, SmallTakesTheFileListFromTheReferenceFilesWhenThereIsNoOther)
+{
+	ContextIndex index = BrakeIndex(false);
+	index.referenceFiles = index.listFiles;
+	index.listFiles = nullptr;
+	EXPECT_NE(PrContextMarkdown(GatherContext(ChangedHeader(), index, ContextDepth::Small)).find("in the paired source src/ruckig/brake.cpp"), std::string::npos);
+}
+
+TEST(PrContext, SmallWithoutNeighboursAndFullLeaveThemOut)
+{
+	const PrContext none = GatherContext(ChangedHeader(), BrakeIndex(true), ContextDepth::Small, 0, std::chrono::seconds(25), false);
+	for (const ContextItem& item : none.items)
+		EXPECT_TRUE(item.group != ContextGroup::Pair && item.group != ContextGroup::Test);
+	EXPECT_TRUE(none.leftOut.empty());
+	const PrContext full = GatherContext(ChangedHeader(), BrakeIndex(true), ContextDepth::Full);
+	for (const ContextItem& item : full.items)
+		EXPECT_NE(item.group, ContextGroup::Pair);
+}
+
 TEST(PrContext, FullAddsCallSitesBodiesTestsFilesAndCommits)
 {
 	const PrContext context = GatherContext(Changed(), MakeIndex(Files()), ContextDepth::Full);

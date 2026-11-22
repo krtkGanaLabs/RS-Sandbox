@@ -361,7 +361,7 @@ namespace redsquirrel
 				ContextFunction fn = function;
 				fn.isNew = true;
 				const PrContext gathered = GatherContext({ ContextChangedFile{ fn.relPath, std::string(), 0, 0, { fn } } }, index,
-					Large() ? ContextDepth::Full : ContextDepth::Small, 1000000);
+					Large() ? ContextDepth::Full : ContextDepth::Small, 1000000, std::chrono::seconds(25), false);
 				int callers = 0;
 				int callees = 0;
 				for (const ContextItem& item : gathered.items)
