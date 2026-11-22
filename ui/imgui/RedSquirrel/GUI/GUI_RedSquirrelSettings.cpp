@@ -1365,11 +1365,18 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		// Read and applied on the background queue (the settings store takes a change from any thread); the page follows on the UI thread.
 		UiBackground::Instance().Post([this, file]
 		{
-			const std::optional<Json> document = ReadJsonWithBackup(file);
+			std::error_code fileError;
+			const bool fileThere = std::filesystem::is_regular_file(file, fileError);
+			const std::optional<Json> document = fileThere ? ReadJsonWithBackup(file) : std::optional<Json>();
 			std::string notice;
 			bool warns = false;
 			bool applySettings = false;
-			if (!document)
+			if (!fileThere)
+			{
+				notice = "There is no file at " + ToUtf8(file) + ". Export the settings first, or type the path of a settings file.";
+				warns = true;
+			}
+			else if (!document)
 			{
 				notice = "Cannot read " + ToUtf8(file) + " as JSON. Pick a settings file exported from RedSquirrel.";
 				warns = true;
