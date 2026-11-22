@@ -416,6 +416,8 @@ namespace redsquirrel
 			placeOnRow(0.0f);
 			if (MotionButton(showOutline ? ICON_FA_LIST "  Hide the list" : ICON_FA_LIST "  In this file"))
 				showOutline = !showOutline;
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Show or hide the list of functions and classes of this file");
 			if (overlays != nullptr)
 			{
 				placeOnRow(0.0f);
