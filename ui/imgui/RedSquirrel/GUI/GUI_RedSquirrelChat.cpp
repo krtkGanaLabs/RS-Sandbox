@@ -1167,7 +1167,7 @@ namespace redsquirrel
 			if (!entry.picture)
 			{
 				if (entry.failed)
-					TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "Could not draw it.");
+					TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "Could not draw it. Check that the repository is indexed, then ask again.");
 				return;
 			}
 			const ExplainView& view = *entry.picture;
@@ -1995,7 +1995,7 @@ namespace redsquirrel
 						pattern.replace(at, subject.size(), "{x}");
 					const bool withSubject = pattern.find("{x}") != std::string::npos;
 					teachMessage = Phrasebook::Teach(session.PersonalPhrasebook(), pattern, kCommands[teachCommand], withSubject ? kArguments[teachCommand] : "",
-						withSubject ? kSlots[teachCommand] : "none") ? "Saved. Ask it again." : "Could not save the phrasebook.";
+						withSubject ? kSlots[teachCommand] : "none") ? "Saved. Ask it again." : "Could not save the phrasebook. Check Settings > Your data, then try again.";
 				}
 				if (!teachMessage.empty())
 				{
