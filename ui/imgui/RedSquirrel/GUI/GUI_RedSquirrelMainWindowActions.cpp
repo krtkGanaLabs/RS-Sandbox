@@ -1698,7 +1698,7 @@ namespace redsquirrel
 			[done](const Json& arguments)
 			{
 				const std::string process = Text(arguments, "process");
-				GUI_RedSquirrelApaceLink::Instance().Ask([process](ApaceLinkService& link) { link.RequestRun(process); });
+				GUI_RedSquirrelApaceLink::Instance().RunProcess(process);
 				return done("Asked APACE to run " + process + "; the card and the APACE page show how it goes");
 			} });
 		// Test only (a running script): the stand-in APACE ("SIMULATOR, not APACE") becomes the APACE program, headless, on the port the

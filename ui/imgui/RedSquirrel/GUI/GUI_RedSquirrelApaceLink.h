@@ -38,6 +38,8 @@ namespace redsquirrel
 
 		// Reads the Settings, finds the program off the UI thread, then hands the request to the service.
 		void Ask(std::function<void(ApaceLinkService&)> request);
+		// The action apace.run: the newest card for that process, when there is one, becomes the card of this run.
+		void RunProcess(const std::string& process);
 		// The state as text, for click scripts: "apace_link_ready=1 ...".
 		Json StateJson() const;
 		void Shutdown();
@@ -61,7 +63,22 @@ namespace redsquirrel
 		UiTokenSource redraw;
 		std::atomic<int> linkPort{ kApaceDefaultPort };
 		std::string selectedOnPage;
-		std::map<std::size_t, std::string> pickedOnCard;   // the process a card runs, once the person picked one of several
+		// What one run card in the chat holds. Each card keeps its own run and its own node states: only the live card (the
+		// newest one, or the one whose Run was pressed last) takes new snapshots; the others show what they last had.
+		struct CardState
+		{
+			bool seen = false;
+			std::string picked;            // the process, once the person picked one of several
+			std::string wanted;            // what the card runs: picked, else what was asked
+			bool hasReport = false;
+			ApaceRunReport report;         // this card's own chain, copied while it is the card that asked for it
+			ApaceProcessDetail nodes;      // the node states last shown; replaced only by a complete newer snapshot
+		};
+		std::map<std::size_t, CardState> cards;
+		std::size_t liveCard = 0;
+		bool hasLiveCard = false;
+		std::size_t runCard = 0;           // the card whose Run started the last chain
+		bool hasRunCard = false;
 		std::shared_ptr<std::mutex> chosenMutex = std::make_shared<std::mutex>();
 		std::shared_ptr<ApaceRunner::ProgramChoice> chosen = std::make_shared<ApaceRunner::ProgramChoice>();
 	};

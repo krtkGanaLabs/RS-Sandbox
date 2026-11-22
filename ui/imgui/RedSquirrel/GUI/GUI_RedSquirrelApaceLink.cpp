@@ -160,6 +160,21 @@ namespace redsquirrel
 		});
 	}
 
+	void GUI_RedSquirrelApaceLink::RunProcess(const std::string& process)
+	{
+		for (auto card = cards.rbegin(); card != cards.rend(); ++card)
+			if (SameName(card->second.wanted, process))
+			{
+				runCard = card->first;
+				hasRunCard = true;
+				liveCard = card->first;
+				hasLiveCard = true;
+				break;
+			}
+		service->Watch(process);
+		Ask([process](ApaceLinkService& link) { link.RequestRun(process); });
+	}
+
 	Json GUI_RedSquirrelApaceLink::StateJson() const
 	{
 		const std::shared_ptr<const ApaceLinkSnapshot> snapshot = service->Snapshot();
@@ -176,6 +191,14 @@ namespace redsquirrel
 				: connectPhase == ConnectPhase::Connected ? "connected" : "failed" } };
 		for (const ApaceProcessRow& row : snapshot->processes)
 			state["apace_process_" + row.name] = ApaceStateLabel(row.state);   // apace_process_DemoRun=Done
+		// The run cards of the chat: how many, and what the first one shows (its rows must not change while a later card runs).
+		state["apace_card_count"] = std::to_string(cards.size());
+		std::string firstNodes;
+		if (!cards.empty())
+			for (const ApaceNodeRow& node : cards.begin()->second.nodes.nodes)
+				firstNodes += (firstNodes.empty() ? "" : ",") + ApaceStateLabel(node.state);
+		state["apace_card_first_nodes"] = firstNodes.empty() ? std::string("none") : firstNodes;
+		state["apace_card_first_live"] = (!cards.empty() && hasLiveCard && liveCard == cards.begin()->first) ? "yes" : "no";
 		return state;
 	}
 
@@ -264,11 +287,34 @@ namespace redsquirrel
 	{
 		service->Show();
 		const std::shared_ptr<const ApaceLinkSnapshot> snapshot = service->Snapshot();
-		const std::shared_ptr<const ApaceRunReport> report = service->RunReport();
-		std::string& picked = pickedOnCard[index];
+		CardState& card = cards[index];
+		std::string& picked = card.picked;
 		const std::string wanted = picked.empty() ? asked : picked;
-		const bool mine = !report->asked.empty() && SameName(report->asked, wanted);   // the last chain was this card's
+		card.wanted = wanted;
+		if (!card.seen)
+		{
+			// A card that appears becomes the live one; every other card keeps what it last showed.
+			card.seen = true;
+			liveCard = index;
+			hasLiveCard = true;
+			if (!wanted.empty())
+				service->Watch(wanted);
+		}
+		const bool live = hasLiveCard && liveCard == index;
+		// The chain's report belongs to the card whose Run asked for it; that card keeps its own copy.
+		const std::shared_ptr<const ApaceRunReport> shared = service->RunReport();
+		if (hasRunCard && runCard == index && !shared->asked.empty() && SameName(shared->asked, wanted))
+		{
+			card.report = *shared;
+			card.hasReport = true;
+		}
+		const ApaceRunReport* report = &card.report;
+		const bool mine = card.hasReport;
 		const std::string process = (mine && !report->process.empty()) ? report->process : wanted;
+		// New node states only for the live card, and only a complete snapshot of its own process: the rows stay
+		// until then, they are never cleared first.
+		if (live && snapshot->watched.known && SameName(snapshot->watched.name, process))
+			card.nodes = snapshot->watched;
 
 		ImGui::PushID(static_cast<int>(index));
 		BeginCard(theme);
@@ -293,18 +339,23 @@ namespace redsquirrel
 		// Several processes fit, or none was named: pick one. Otherwise the nodes of the process, live.
 		const bool mustPick = process.empty() || (mine && !report->choices.empty() && report->process.empty());
 		const float listHeight = theme.metrics.Scaled(150.0f);
+		BeginSteadyHeight("apaceCardBody");
 		if (mustPick)
 		{
 			ImGui::TextDisabled("Which process?");
 			if (DrawProcessList(theme, snapshot->processes, picked, listHeight))
+			{
+				liveCard = index;
+				hasLiveCard = true;
+				card.nodes = ApaceProcessDetail();
 				service->Watch(picked);
+			}
 		}
 		else
 		{
-			if (snapshot->watched.name != process)
-				service->Watch(process);
-			DrawNodeList(theme, snapshot->watched.name == process ? snapshot->watched : ApaceProcessDetail(), listHeight);
+			DrawNodeList(theme, card.nodes, listHeight);
 		}
+		EndSteadyHeight(listHeight);
 
 		const bool busy = service->Busy() && mine && !report->started && report->failure.empty();
 		ImGui::BeginDisabled(process.empty() || busy);
@@ -312,6 +363,11 @@ namespace redsquirrel
 		{
 			if (!snapshot->reachable)
 				OpenConnect(ConnectPhase::Connecting);   // pressing Run was the question: show APACE being reached
+			runCard = index;
+			hasRunCard = true;
+			liveCard = index;
+			hasLiveCard = true;
+			service->Watch(process);
 			Ask([process](ApaceLinkService& link) { link.RequestRun(process); });
 		}
 		ImGui::EndDisabled();
@@ -536,7 +592,10 @@ namespace redsquirrel
 		ImGui::BeginChild("##apaceMiddle", ImVec2(third, height), ImGuiChildFlags_Borders);
 		ImGui::TextUnformatted("Processes");
 		if (DrawProcessList(theme, snapshot->processes, selectedOnPage, theme.metrics.Scaled(90.0f)))
+		{
 			service->Watch(selectedOnPage);
+			hasLiveCard = false;   // the page looks at another process now: the cards keep what they showed
+		}
 		const std::string process = selectedOnPage;
 		ImGui::BeginDisabled(process.empty());
 		if (MotionButton("Run##apacePageRun"))
