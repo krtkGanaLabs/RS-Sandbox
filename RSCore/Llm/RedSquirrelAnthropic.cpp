@@ -80,7 +80,7 @@ namespace redsquirrel
 		HttpRequest http;
 		http.url = JoinUrl(settings.baseUrl, "v1/messages");
 		http.headers = { { "content-type", "application/json" }, { "anthropic-version", "2023-06-01" }, { "x-api-key", apiKey } };
-		http.body = Body(request, settings).dump();
+		http.body = Body(request, settings).dump(-1, ' ', false, Json::error_handler_t::replace);
 		http.timeoutSeconds = settings.timeoutSeconds;
 		return http;
 	}

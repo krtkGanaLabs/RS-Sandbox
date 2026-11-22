@@ -50,7 +50,7 @@ namespace redsquirrel
 				Json calls = Json::array();
 				for (const ToolCall& call : message.toolCalls)
 					calls.push_back({ { "id", call.id }, { "type", "function" },
-						{ "function", { { "name", call.name }, { "arguments", call.arguments.dump() } } } });
+						{ "function", { { "name", call.name }, { "arguments", call.arguments.dump(-1, ' ', false, Json::error_handler_t::replace) } } } });
 				assistant["tool_calls"] = std::move(calls);
 			}
 			return assistant;
@@ -90,7 +90,7 @@ namespace redsquirrel
 		http.headers = { { "content-type", "application/json" } };
 		if (!apiKey.empty())
 			http.headers.push_back({ "authorization", "Bearer " + apiKey });
-		http.body = Body(request, settings).dump();
+		http.body = Body(request, settings).dump(-1, ' ', false, Json::error_handler_t::replace);
 		http.timeoutSeconds = settings.timeoutSeconds;
 		return http;
 	}

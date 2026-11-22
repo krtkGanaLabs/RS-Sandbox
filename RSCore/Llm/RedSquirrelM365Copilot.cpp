@@ -36,7 +36,7 @@ namespace redsquirrel
 		const std::string& text, const std::string& timeZone)
 	{
 		const Json body = { { "message", { { "text", text } } }, { "locationHint", { { "timeZone", timeZone } } } };
-		return { JoinUrl(settings.baseUrl, "copilot/conversations/" + conversationId + "/chat"), Headers(token), body.dump(),
+		return { JoinUrl(settings.baseUrl, "copilot/conversations/" + conversationId + "/chat"), Headers(token), body.dump(-1, ' ', false, Json::error_handler_t::replace),
 			settings.timeoutSeconds };
 	}
 
