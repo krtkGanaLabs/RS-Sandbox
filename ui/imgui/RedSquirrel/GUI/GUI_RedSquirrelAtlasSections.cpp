@@ -304,9 +304,12 @@ namespace redsquirrel
 				const bool open = view.opened.count(node.id) > 0;
 				std::string title = (entry.node == 0 ? std::string(ICON_FA_FOLDER_TREE) : done ? std::string(ICON_FA_CIRCLE_CHECK) : node.expandable ? std::string(open ? ICON_FA_CHEVRON_DOWN : ICON_FA_CHEVRON_RIGHT) : std::string(ICON_FA_FOLDER))
 					+ "  " + node.label;
-				DrawLoggedText(drawList, ImVec2(min.x + pad, min.y + theme.metrics.Scaled(6.0f)), ToU32(theme.Get(chosen ? Token::Accent : Token::Text)), title.c_str());
+				const float lineHeight = ImGui::GetTextLineHeight();
+				DrawFittedText(drawList, ImVec2(min.x + pad, min.y + theme.metrics.Scaled(6.0f)), ImVec2(max.x - pad, min.y + theme.metrics.Scaled(6.0f) + lineHeight), title,
+					ToU32(theme.Get(chosen ? Token::Accent : Token::Text)));   // a long part name is cut with its tooltip, not run out of the node
 				std::string facts = std::to_string(node.files) + (node.files == 1 ? " file" : " files") + (node.role.empty() ? std::string() : " \xC2\xB7 " + node.role);
-				DrawLoggedText(drawList, ImVec2(min.x + pad, min.y + nodeHeight * 0.5f + theme.metrics.Scaled(1.0f)), ToU32(theme.Get(Token::TextMuted)), facts.c_str());
+				DrawFittedText(drawList, ImVec2(min.x + pad, min.y + nodeHeight * 0.5f + theme.metrics.Scaled(1.0f)),
+					ImVec2(max.x - pad, min.y + nodeHeight * 0.5f + theme.metrics.Scaled(1.0f) + lineHeight), facts, ToU32(theme.Get(Token::TextMuted)));
 				if (!clicked)
 					continue;
 				view.picked = node.id;
