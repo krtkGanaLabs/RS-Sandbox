@@ -1969,6 +1969,25 @@ namespace redsquirrel
 				ImGui::SameLine();
 				StateChip(theme, meta.IsAuto() ? "Auto" : "Step by step", meta.IsAuto() ? ChipState::Ok : ChipState::Neutral);
 			}
+			if (meta.Over())
+			{
+				// What now: the result and the step to take, on top of a finished job.
+				std::string failedAt;
+				for (auto row = view.journal.rbegin(); row != view.journal.rend(); ++row)
+					if (row->state != "done" || row->outcome == "refused")
+					{
+						failedAt = row->step + (row->result.empty() ? std::string() : " - " + row->result);
+						break;
+					}
+				std::string advice;
+				if (meta.status == "Done")
+					advice = (meta.IsTask() ? "It finished. Open the commits below, then merge the agent branch yourself or discard the job." : "It finished. The findings are below.");
+				else if (meta.status == "Failed")
+					advice = "It did not finish" + (failedAt.empty() ? std::string(".") : ", last trouble at: " + failedAt + ".") + " Check the journal below, then start the job again from the branch page.";
+				else
+					advice = (meta.StopReason() != "none" ? "It ran out of its " + meta.StopReason() + " budget. Start a new job to do the rest." : "You stopped it. What it did so far stays below; start a new job to go on.");
+				TextDisabledWrapped("What now: %s", advice.c_str());
+			}
 			if (!meta.endReason.empty())
 				TextColoredWrapped(ToVec4(theme.Get(meta.status == "Failed" ? Token::Error : Token::Warning)), "%s", meta.endReason.c_str());
 			// Auto mode: while a step works, Pause after this step turns the job into a step job; the card shows after the step that works now.
