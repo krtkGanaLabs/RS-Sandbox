@@ -135,6 +135,15 @@ namespace redsquirrel
 			return !(baseName.size() > tail.size() && baseName.compare(baseName.size() - tail.size(), tail.size(), tail) == 0);
 		}
 
+		bool ContainsNoCase(const std::string& text, const char* needle)
+		{
+			const std::string wanted(needle);
+			if (wanted.empty())
+				return true;
+			return (std::search(text.begin(), text.end(), wanted.begin(), wanted.end(),
+				[](unsigned char left, unsigned char right) { return std::tolower(left) == std::tolower(right); }) != text.end());
+		}
+
 		bool LooksLikeHash(const std::string& text)
 		{
 			return (text.size() >= 4 && text.size() <= 40 && std::all_of(text.begin(), text.end(), [](unsigned char letter) { return std::isxdigit(letter) != 0; }));
@@ -1037,16 +1046,19 @@ namespace redsquirrel
 		const FocusData focus = RedSquirrelFocusHub::Instance().Snapshot();
 		const std::string base = data.divergenceBase.empty() ? std::string("origin/master") : data.divergenceBase;
 		BeginSplitPane(theme, "##gitBranchSplit", (std::max)(theme.metrics.Scaled(560.0f), ImGui::GetContentRegionAvail().x * 0.6f));
+		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+		ImGui::InputTextWithHint("##branchFilter", ICON_FA_MAGNIFYING_GLASS "  Filter branches", branchFilter, sizeof(branchFilter));
+		const bool filtering = (branchFilter[0] != '\0');
 		for (const bool remote : { false, true })
 		{
 			// The checked-out branch first, then the rest.
 			std::vector<const GitBranchRow*> rows;
 			for (const GitBranchRow& row : data.branches)
-				if (row.remote == remote && row.current)
+				if (row.remote == remote && row.current && ContainsNoCase(row.name, branchFilter))
 					rows.push_back(&row);
 			const std::ptrdiff_t others = static_cast<std::ptrdiff_t>(rows.size());
 			for (const GitBranchRow& row : data.branches)
-				if (row.remote == remote && !row.current)
+				if (row.remote == remote && !row.current && ContainsNoCase(row.name, branchFilter))
 					rows.push_back(&row);
 			// By name, so a branch is always where you look for it (git's order is by date, and equal dates shuffle).
 			std::stable_sort(rows.begin() + others, rows.end(),
@@ -1146,6 +1158,8 @@ namespace redsquirrel
 			};
 			ClippedRows(rows.size(), drawBranchRow);
 			ImGui::EndTable();
+			if (rows.empty() && filtering)
+				ImGui::TextDisabled("No %s branch matches \"%s\".", remote ? "remote" : "local", branchFilter);
 			EndSectionCard();
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 		}

@@ -180,6 +180,7 @@ namespace redsquirrel
 		std::string historyFor;      // base|text|flags the history on show was read for
 		bool firstParent = true;
 		bool noMerges = false;
+		char branchFilter[96] = {};   // the Branches page's filter; kept when the page or the place is left
 		std::string confirmDelete;   // the backup branch whose delete waits for its Confirm
 		std::map<std::filesystem::path, std::shared_ptr<Shared>> sharedByRoot;
 		std::string announcedBase;   // the base last given to baseChanged
