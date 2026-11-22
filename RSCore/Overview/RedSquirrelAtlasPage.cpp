@@ -1179,6 +1179,15 @@ namespace redsquirrel
 					page.sentences.push_back("Defines " + NameList(classNames) + ".");
 				else if (!implemented.empty())
 					page.sentences.push_back("Implements " + NameList(implemented) + (partner.empty() ? "." : ", declared in " + FileName(partner) + "."));
+				else if (!partner.empty())
+					page.sentences.push_back("Goes with `" + FileName(partner) + "`: the header and the source of one unit.");
+				// What the file says it is, in its own opening comment, before anything counted.
+				if (std::string headline = FileHeadline(root, relPath); !headline.empty())
+				{
+					if (headline.size() > 160)
+						headline = headline.substr(0, headline.rfind(' ', 157)) + "...";
+					page.sentences.insert(page.sentences.begin(), std::move(headline));
+				}
 				LinkFileNeighbours(module, relPath);
 				facts.classes = static_cast<int>(classNames.size());
 				facts.functions = functionCount;
