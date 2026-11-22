@@ -636,6 +636,8 @@ namespace redsquirrel
 		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(480.0f), 0.0f));
 		if (ImGui::BeginPopupModal("Add a card", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings))
 		{
+			if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+				ImGui::CloseCurrentPopup();   // Esc cancels, but never while a text input or drag is active
 			// The kind first: it decides where the text goes.
 			static const char* const kKinds[] = { ICON_FA_NOTE_STICKY "  Prompt", ICON_FA_ARROW_UP "  Header", ICON_FA_LAYER_GROUP "  Context",
 				ICON_FA_ARROW_DOWN "  Footer" };
@@ -648,6 +650,8 @@ namespace redsquirrel
 			ImGui::Spacing();
 			ImGui::TextUnformatted("Name");
 			ImGui::SetNextItemWidth(-1.0f);
+			if (ImGui::IsWindowAppearing())
+				ImGui::SetKeyboardFocusHere();   // typing starts in the name
 			ImGui::InputTextWithHint("##cardTitle", cardKind == 0 ? "Review checklist" : cardKind == 1 ? "House style" : cardKind == 2 ? "How motion is gated"
 				: "Close with tests",
 				cardTitle.data(), cardTitle.size());
