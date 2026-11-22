@@ -654,10 +654,11 @@ namespace redsquirrel
 					removed += file.value("removed", 0);
 				}
 				const std::string agentNotes = NotesMarkdown(shown);
+				const std::string notesHash = std::to_string(std::hash<std::string>{}(agentNotes));   // the cache id of both Copy to agent buttons
 				TextDisabledWrapped("PR › Reviews › %s", shown.c_str());
 				DrawFocusBlock(theme, "Reviews", shown);
 				PageHeaderWithAgentCopy(theme, ICON_FA_LIST_CHECK, "Reviews", "The diff, both sides of each changed function, who calls it and the checks, for one branch.", false,
-					"pr|" + shown + "|" + found->second.when + "|" + std::to_string(std::hash<std::string>{}(agentNotes)), shown, agentNotes);
+					"pr|" + shown + "|" + found->second.when + "|" + notesHash, shown, agentNotes);
 				TitleText(theme, shown.c_str());
 				if (const std::string story = adoViews.StoryLabel(shown, 90); !story.empty())
 					TextColoredWrapped(ToVec4(theme.Get(Token::Info)), ICON_FA_BOOKMARK "  %s", story.c_str());
@@ -714,8 +715,8 @@ namespace redsquirrel
 					ImGui::SetTooltip("Copy the agent's answer, then click: it is kept as a note and opens as the Agent page.");
 				ImGui::SameLine();
 				// The one Copy to agent: the pull request prompt of agent_context, Small | Large, the Atlas-page request and Save .md in its popover.
-				CopyToAgentButton(theme, "##prAgent", "pr|" + shown + "|" + found->second.when + "|" + std::to_string(std::hash<std::string>{}(NotesMarkdown(shown))),
-					[branch = shown, notes = NotesMarkdown(shown)] { return Json{ { "kind", "pr" }, { "key", branch }, { "notes", notes } }; }, false,
+				CopyToAgentButton(theme, "##prAgent", "pr|" + shown + "|" + found->second.when + "|" + notesHash,
+					[branch = shown, notes = agentNotes] { return Json{ { "kind", "pr" }, { "key", branch }, { "notes", notes } }; }, false,
 					AgentCopyExtras{ [branch = shown] { return PageRequest("this review of `" + branch + "`"); }, "review-" + shown, nullptr });
 				ImGui::Separator();
 				if (ImGui::BeginChild("##prBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
