@@ -1711,7 +1711,7 @@ namespace redsquirrel
 			tasks.push_back({ "Fetch failed · " + error, MascotHead::Failed, [this] { ShowPlace(1); } });
 		else if (withIdle && !gitRoot.empty() && !git.Fetching())
 		{
-			const std::string fetched = git.Snapshot().lastFetch;
+			const std::string fetched = git.LastFetch();
 			tasks.push_back({ fetched.empty() ? "Not fetched yet" : "Fetched " + fetched, MascotHead::Done, [this] { ShowPlace(1); } });
 		}
 		if (const std::string branchName = reviewPanel.BuildingBranch(); !branchName.empty())

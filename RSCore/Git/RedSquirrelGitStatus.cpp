@@ -378,6 +378,12 @@ namespace redsquirrel
 		return snapshot;
 	}
 
+	std::string GitWatcher::LastFetch() const
+	{
+		std::lock_guard lock(mutex);
+		return snapshot.lastFetch;
+	}
+
 	std::string GitWatcher::LastError() const
 	{
 		std::lock_guard lock(mutex);

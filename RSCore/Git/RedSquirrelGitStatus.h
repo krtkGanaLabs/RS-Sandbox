@@ -112,6 +112,7 @@ namespace redsquirrel
 		void Start(const std::filesystem::path& root);
 		void Stop();
 		GitSnapshot Snapshot() const;
+		std::string LastFetch() const;         // snapshot.lastFetch alone: a mutex and one string, no copy of the branch lists
 		void RefreshSoon();                    // read again, e.g. after the window got the focus back
 		void FetchNow();
 		// 0 turns automatic fetch off. The fetch still waits for a quiet repository.
