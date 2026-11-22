@@ -44,6 +44,7 @@ namespace redsquirrel
 			glfwGetWindowSize(window, &windowWidth, &windowHeight);
 			int areaX = 0, areaY = 0, areaWidth = 0, areaHeight = 0;   // the work area chosen
 			long long bestOverlap = -1;
+			GLFWmonitor* bestMonitor = nullptr;
 			for (int index = 0; index < monitorCount; ++index)
 			{
 				int x = 0, y = 0, width = 0, height = 0;
@@ -57,12 +58,18 @@ namespace redsquirrel
 				{
 					bestOverlap = overlap;
 					areaX = x; areaY = y; areaWidth = width; areaHeight = height;
+					bestMonitor = monitors[index];
 				}
 			}
 			if (bestOverlap < 0)
 				return;   // no monitor reports a work area (headless): the window stays as it is
-			const int newWidth = (std::min)(windowWidth, (std::max)(320, areaWidth - frameLeft - frameRight));
-			const int newHeight = (std::min)(windowHeight, (std::max)(240, areaHeight - frameTop - frameBottom));
+			// Shrink only a window larger than the whole monitor: one that merely overlaps the taskbar keeps its size (the click
+			// scripts and their screenshots rely on the size they ask for); its position is still kept inside the work area.
+			const GLFWvidmode* mode = (bestMonitor != nullptr ? glfwGetVideoMode(bestMonitor) : nullptr);
+			const int limitWidth = (mode != nullptr ? mode->width : areaWidth);
+			const int limitHeight = (mode != nullptr ? mode->height : areaHeight);
+			const int newWidth = (std::min)(windowWidth, (std::max)(320, limitWidth - frameLeft - frameRight));
+			const int newHeight = (std::min)(windowHeight, (std::max)(240, limitHeight - frameTop - frameBottom));
 			const int lowestX = areaX + frameLeft;
 			const int lowestY = areaY + frameTop;
 			const int highestX = (std::max)(lowestX, areaX + areaWidth - frameRight - newWidth);
