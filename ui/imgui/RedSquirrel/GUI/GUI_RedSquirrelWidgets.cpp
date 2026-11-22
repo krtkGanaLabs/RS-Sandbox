@@ -1672,6 +1672,33 @@ namespace redsquirrel
 				return text;
 			if (MeasuredWidth(font, size, kEllipsis) > room)
 				return std::string();
+			// The cut of a long text is the same every frame until the room, the font or the text changes: found once (the search below
+			// measures a dozen prefixes of the text), then read back. Forgotten now and then so the map stays small.
+			struct CutKey
+			{
+				const ImFont* font = nullptr;
+				float size = 0.0f;
+				float room = 0.0f;
+				std::string text;
+				bool operator==(const CutKey& other) const { return (font == other.font && size == other.size && room == other.room && text == other.text); }
+			};
+			struct CutKeyHash
+			{
+				std::size_t operator()(const CutKey& key) const
+				{
+					return (std::hash<std::string>()(key.text) ^ (std::hash<const void*>()(key.font) << 1) ^ (std::hash<float>()(key.size) << 2) ^ (std::hash<float>()(key.room) << 3));
+				}
+			};
+			static std::unordered_map<CutKey, std::string, CutKeyHash> cuts;
+			static CutKey probe;   // reused, so a lookup copies the text into kept room instead of allocating
+			if (cuts.size() > 2048)
+				cuts.clear();
+			probe.font = font;
+			probe.size = size;
+			probe.room = room;
+			probe.text.assign(text);
+			if (const auto found = cuts.find(probe); found != cuts.end())
+				return found->second;
 			std::size_t low = 0;
 			std::size_t high = text.size();
 			while (low < high)
@@ -1685,7 +1712,13 @@ namespace redsquirrel
 			std::string cut = Utf8Prefix(text, low);
 			while (!cut.empty() && cut.back() == ' ')
 				cut.pop_back();
-			return (cut + kEllipsis);
+			std::string result = (cut + kEllipsis);
+			probe.font = font;   // the search above measured through MeasuredWidth only, but the key is set again so it is surely this text's
+			probe.size = size;
+			probe.room = room;
+			probe.text.assign(text);
+			cuts.emplace(probe, result);
+			return result;
 		}
 
 		// Where a name may wrap: after the last natural break that leaves the first line within room.
