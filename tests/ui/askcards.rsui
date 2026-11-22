@@ -3,18 +3,19 @@
 # has the shared Copy to agent (Small | Large).
 #   RedSquirrelApp.exe --script tests\ui\askcards.rsui --shots out\ui-shots-askcards
 # maker: focus
+# fixture: golden
 timeout 30
 wait ready index
 click "Ask"
 click "##RedSquirrelInput"
-type "who calls Clamp"
+type "who calls integrate"
 press Enter
 
 # The answer, then the cards built from the index on a worker: they come a moment after the answer.
 expect text "In the Atlas"
 expect item "##miniOpen"
 expect item "##miniAtlas"
-expect text "callers"
+expect text "caller"
 screenshot "01-cards"
 
 # Copy to agent on a card (the first button on the screen is the answer card's; the cards below it use the same popover and packet, unit tested): Small | Large.

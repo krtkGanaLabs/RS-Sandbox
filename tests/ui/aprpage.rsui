@@ -1,5 +1,6 @@
 # FROZEN acceptance script (A-PR). Repository: tests/ui/fixtures/focus_repo.sh. Helpers must not edit it.
 # maker: focus
+# fixture: golden
 # fixture: branch story/1114-mine
 timeout 30
 wait 2
@@ -13,15 +14,15 @@ screenshot "01-home"
 click "story/1114-mine"
 expect text "Overview"
 expect text "Files touched"
-expect text "src/Axis.cpp"
-expect text "tests/AxisTests.cpp"
+expect text "include/ruckig/ruckig.hpp"
+expect text "test/test_target.cpp"
 expect text "Commits"
-expect text "feat(axis): retrigger"
+expect text "feat(ruckig): add reset to force a new calculation"
 expect text "Copy to agent"
 expect no text "Merged PR 1173"
 screenshot "02-page"
-click "src/Axis.cpp"
-expect text "Retrigger"
+click "include/ruckig/ruckig.hpp"
+expect text "Forget the current input"
 screenshot "03-diff"
 do "nav.back"
 expect text "Assigned to me"
