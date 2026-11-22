@@ -976,12 +976,17 @@ namespace redsquirrel
 		for (const StaticFinding& finding : state.hygiene)
 			hygieneErrors += FindingSeverity(finding) == "error" ? 1 : 0;
 		const std::string hygieneWord = hygieneErrors > 0 ? std::to_string(hygieneErrors) + (hygieneErrors == 1 ? " error" : " errors") : state.hygiene.empty() ? "all fine" : "to look at";
+		const char* hygieneVerdict = hygieneErrors > 0 ? "Fail" : state.hygiene.empty() ? "Pass" : "Warn";
+		const std::string hygieneReason = hygieneErrors > 0 ? std::to_string(hygieneErrors) + (hygieneErrors == 1 ? " rule broken" : " rules broken") + " on the commits: fix it before the pull request."
+			: state.hygiene.empty() ? "The commits follow the team's pull request rules."
+			: std::to_string(state.hygiene.size()) + (state.hygiene.size() == 1 ? " thing" : " things") + " to look at on the commits; none breaks a rule outright.";
 		if (BeginSectionCard(theme, "##prHygieneCard", ("PR hygiene \xC2\xB7 " + std::to_string(state.hygiene.size())).c_str(),
 			{ HeaderChip{ hygieneWord, hygieneErrors > 0 ? ChipState::Bad : state.hygiene.empty() ? ChipState::Ok : ChipState::Warn } }, icons::Guard))
 		{
 			LeadIcon(theme, icons::Tip, Token::Info);
 			TextDisabledWrapped("The team's pull request rules on the commits of %s: subjects, work item, description, tests, branch name, diff content.",
 				branch.c_str());
+			TextColoredWrapped(ToVec4(theme.Get(hygieneErrors > 0 ? Token::Error : state.hygiene.empty() ? Token::Success : Token::Warning)), "%s: %s", hygieneVerdict, hygieneReason.c_str());
 			if (state.hygiene.empty())
 				EmptyState(theme, icons::Ok, "Nothing found: the commits follow the pull request rules.");
 			for (std::size_t index = 0; index < state.hygiene.size(); ++index)
