@@ -1,5 +1,7 @@
 #include "RedSquirrelClipboardQueue.h"
 
+#include <exception>
+#include <string>
 #include <utility>
 
 #include "RedSquirrelActionLog.h"
@@ -113,7 +115,19 @@ namespace redsquirrel
 				return (!stopping && newestSequence == sequence);
 			};
 			const std::chrono::steady_clock::time_point started = ActionClock();
-			ClipboardWriteOutcome outcome = write(text, stillWanted);
+			ClipboardWriteOutcome outcome;
+			try
+			{
+				outcome = write(text, stillWanted);
+			}
+			catch (const std::exception& problem)
+			{
+				outcome.note = std::string("the write threw: ") + problem.what();   // else the thread ends the process and WaitUntilIdle never returns
+			}
+			catch (...)
+			{
+				outcome.note = "the write threw an unknown error";
+			}
 			RecordClipboardWrite(text.size(), outcome, started);
 			guard.lock();
 			writing = false;
