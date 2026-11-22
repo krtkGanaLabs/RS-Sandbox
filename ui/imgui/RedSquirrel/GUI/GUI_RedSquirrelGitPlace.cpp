@@ -1392,9 +1392,8 @@ namespace redsquirrel
 							if (incoming == 0)
 								TextDisabledWrapped("Nothing to bring in: %s has no commit that %s lacks.", data.divergenceBase.c_str(), branch.c_str());
 							else
-								TextDisabledWrapped(own == 1 ? "Would bring in %d commit of %s and replay your %d commit on top; a backup branch is made first. Fetch first to see the server's latest."
-									: "Would bring in %d commit of %s and replay your %d commits on top; a backup branch is made first. Fetch first to see the server's latest.",
-									incoming, data.divergenceBase.c_str(), own);
+								TextDisabledWrapped("Would bring in %d %s of %s and replay your %d %s on top; a backup branch is made first. Fetch first to see the server's latest.",
+									incoming, incoming == 1 ? "commit" : "commits", data.divergenceBase.c_str(), own, own == 1 ? "commit" : "commits");
 						}
 						replay.Draw(theme, branch);
 					}
