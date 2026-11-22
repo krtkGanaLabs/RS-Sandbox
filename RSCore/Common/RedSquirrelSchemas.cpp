@@ -962,8 +962,8 @@ namespace redsquirrel
 				return parsed.value("x-rs-version", parsed.value("version", 0));
 			std::smatch match;
 			static const std::regex xsdVersion("<xs:schema[^>]*version=\"([0-9]+)\"");
-			if (std::regex_search(text, match, xsdVersion))
-				return std::stoi(match[1].str());
+			if (std::regex_search(text, match, xsdVersion) && match[1].length() <= 9)
+				return std::stoi(match[1].str());   // a longer number would not fit an int: unknown, not a throw
 			return 0;
 		}
 
