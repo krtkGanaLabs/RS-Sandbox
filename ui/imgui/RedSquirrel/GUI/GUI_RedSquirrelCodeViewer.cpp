@@ -464,6 +464,8 @@ namespace redsquirrel
 			if (MotionButton(askLabel) && modelChat.allowed)
 				chat.Prefill("Explain what " + tab.relPath + " does and how it fits in.");
 			EndGreyed(modelChat);
+			if (modelChat.allowed && ImGui::IsItemHovered())
+				ImGui::SetTooltip("Put a question about this file in the chat box");
 			placeOnRow(0.0f);
 			BeginGreyed(modelChat);
 			if (MotionButton(pinLabel) && modelChat.allowed)
