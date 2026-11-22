@@ -330,6 +330,8 @@ namespace redsquirrel
 			ImGui::SameLine();
 			if (ImGui::SmallButton(ICON_FA_COPY "##copyFolder"))
 				ImGui::SetClipboardText(folder.c_str());
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Copy the folder path");
 		}
 		EndSectionCard();
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
