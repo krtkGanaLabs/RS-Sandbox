@@ -266,6 +266,11 @@ namespace redsquirrel
 		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(460.0f), 0.0f));
 		if (ImGui::BeginPopupModal("Set up the Atlas", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings))
 		{
+			if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+			{
+				questionDismissed = true;   // Esc is Not now; without this the question would open again next frame
+				ImGui::CloseCurrentPopup();
+			}
 			ImGui::PushTextWrapPos(0.0f);
 			TitleText(theme, (ICON_FA_WAND_MAGIC_SPARKLES "  Write the Atlas with " + model + "?").c_str());
 			ImGui::Spacing();
@@ -282,6 +287,7 @@ namespace redsquirrel
 				AskWriting("repository");
 				ImGui::CloseCurrentPopup();
 			}
+			ImGui::SetItemDefaultFocus();   // Enter writes: the accent button is the default
 			ImGui::PopStyleColor();
 			ImGui::SameLine();
 			if (MotionButton("Not now"))
