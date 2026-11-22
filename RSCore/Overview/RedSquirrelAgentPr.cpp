@@ -240,6 +240,143 @@ namespace redsquirrel
 			return text;
 		}
 
+		bool WordAt(const std::string& text, std::size_t at, std::size_t length)
+		{
+			const auto isWordCharacter = [](char letter) { return (std::isalnum(static_cast<unsigned char>(letter)) != 0 || letter == '_'); };
+			return ((at == 0 || !isWordCharacter(text[at - 1])) && (at + length >= text.size() || !isWordCharacter(text[at + length])));
+		}
+
+		bool ContainsWord(const std::string& text, const std::string& word)
+		{
+			for (std::size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + 1))
+				if (WordAt(text, at, word.size()))
+					return true;
+			return false;
+		}
+
+		// True when the line has `name` followed by an opening parenthesis: a declaration, a definition or a call of that function.
+		bool HasFunctionShape(const std::string& line, const std::string& name)
+		{
+			for (std::size_t at = line.find(name); at != std::string::npos; at = line.find(name, at + 1))
+			{
+				if (!WordAt(line, at, name.size()))
+					continue;
+				std::size_t after = at + name.size();
+				while (after < line.size() && line[after] == ' ')
+					++after;
+				if (after < line.size() && line[after] == '(')
+					return true;
+			}
+			return false;
+		}
+
+		bool IsSourcePath(const std::string& relPath)
+		{
+			for (const char* extension : { ".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".hh", ".hxx", ".inl" })
+			{
+				const std::string text = extension;
+				if (relPath.size() > text.size() && relPath.compare(relPath.size() - text.size(), text.size(), text) == 0)
+					return true;
+			}
+			return false;
+		}
+
+		std::string ShortNameOf(const std::string& name)
+		{
+			const std::size_t at = name.rfind("::");
+			return (at == std::string::npos ? name : name.substr(at + 2));
+		}
+
+		// A name that looks declared in this code base: PascalCase (types, functions, enumerators, macros), kConstant, m_member or member_.
+		bool LooksLikeDeclaredName(const std::string& name)
+		{
+			if (name.size() < 3)
+				return false;
+			const bool pascal = (std::isupper(static_cast<unsigned char>(name[0])) != 0 && name.size() >= 4);
+			const bool constant = (name[0] == 'k' && std::isupper(static_cast<unsigned char>(name[1])) != 0);
+			const bool member = (name.rfind("m_", 0) == 0 || name.back() == '_');
+			return (pascal || constant || member);
+		}
+
+		std::vector<std::string> WordsOf(const std::string& line)
+		{
+			std::vector<std::string> words;
+			std::string word;
+			const auto flush = [&]
+			{
+				if (!word.empty() && std::isdigit(static_cast<unsigned char>(word[0])) == 0)
+					words.push_back(word);
+				word.clear();
+			};
+			for (const char letter : line)
+				if (std::isalnum(static_cast<unsigned char>(letter)) != 0 || letter == '_')
+					word.push_back(letter);
+				else
+					flush();
+			flush();
+			return words;
+		}
+
+		// The names a file's change took out: words on its removed lines that look like a declared name (a function, constant, member or type),
+		// that no added line of the file writes again and that the file no longer has after the change. Comment lines do not count.
+		std::vector<std::string> RemovedNames(const std::string& patch, const std::string& headText)
+		{
+			std::set<std::string> removed;
+			std::set<std::string> written;
+			bool inHunk = false;
+			std::size_t position = 0;
+			while (position < patch.size())
+			{
+				std::size_t end = patch.find('\n', position);
+				if (end == std::string::npos)
+					end = patch.size();
+				std::string line = patch.substr(position, end - position);
+				position = end + 1;
+				if (line.rfind("diff --git", 0) == 0)
+					inHunk = false;
+				else if (line.rfind("@@", 0) == 0)
+					inHunk = true;
+				if (!inHunk || line.empty() || (line[0] != '-' && line[0] != '+'))
+					continue;
+				const bool isRemoved = (line[0] == '-');
+				line = line.substr(1);
+				const std::string code = Trimmed(line.substr(0, line.find("//")));
+				if (code.empty() || code[0] == '*' || code.rfind("/*", 0) == 0)
+					continue;
+				for (const std::string& word : WordsOf(code))
+				{
+					if (!isRemoved)
+						written.insert(word);
+					else if (LooksLikeDeclaredName(word))
+						removed.insert(word);
+				}
+			}
+			std::vector<std::string> names;
+			for (const std::string& name : removed)
+				if (written.count(name) == 0 && !ContainsWord(headText, name))
+					names.push_back(name);
+			return names;
+		}
+
+		// The header that goes with a source file: same folder and name, .h, .hpp, .hh or .hxx, the first one the branch has. Empty when there is none.
+		std::string HeaderOf(const std::string& sourcePath, const std::function<std::string(const std::string&)>& readFile)
+		{
+			const std::size_t dot = sourcePath.rfind('.');
+			const std::size_t slash = sourcePath.find_last_of("/\\");
+			if (dot == std::string::npos || (slash != std::string::npos && dot < slash) || !readFile)
+				return std::string();
+			const std::string extension = sourcePath.substr(dot);
+			if (extension != ".cpp" && extension != ".cc" && extension != ".cxx" && extension != ".c")
+				return std::string();
+			for (const char* headerExtension : { ".h", ".hpp", ".hh", ".hxx" })
+			{
+				const std::string candidate = sourcePath.substr(0, dot) + headerExtension;
+				if (!readFile(candidate).empty())
+					return candidate;
+			}
+			return std::string();
+		}
+
 		struct Section
 		{
 			std::string title;
@@ -338,27 +475,101 @@ namespace redsquirrel
 			sections.push_back({ "Commits", text.empty() ? (noOwnCommits ? NoOwnCommitsText(input) + "\n" : std::string("No commits of its own.\n")) : text });
 		}
 
+		std::map<std::string, std::set<int>> addedByFile;   // the lines the change wrote, by file
+		for (const ContextChangedFile& file : files)
+			addedByFile[file.relPath] = AddedLines(file.patch);
+		std::map<std::string, std::vector<std::string>> linesByFile;   // a file of the branch, read once
+		const auto linesOfFile = [&](const std::string& relPath) -> const std::vector<std::string>&
+		{
+			auto found = linesByFile.find(relPath);
+			if (found == linesByFile.end())
+				found = linesByFile.emplace(relPath, LinesOfText(index.readFile ? index.readFile(relPath) : std::string())).first;
+			return found->second;
+		};
+
+		// Names the change removed, and the code that still mentions them (shown at the end of the callers section)
+		std::string removedNamesText;
+		{
+			struct RemovedName
+			{
+				std::string name;
+				std::string fromFile;
+			};
+			std::vector<RemovedName> removedNames;
+			std::set<std::string> seenNames;
+			for (const ContextChangedFile& file : readable)
+			{
+				if (!IsSourcePath(file.relPath))
+					continue;
+				for (const std::string& name : RemovedNames(file.patch, index.readFile ? index.readFile(file.relPath) : std::string()))
+					if (seenNames.insert(name).second)
+						removedNames.push_back({ name, file.relPath });
+			}
+			std::sort(removedNames.begin(), removedNames.end(), [](const RemovedName& left, const RemovedName& right) { return left.name < right.name; });
+			const std::size_t nameLimit = 12;
+			if (removedNames.size() > nameLimit)
+			{
+				body.notIncluded.push_back(std::to_string(removedNames.size() - nameLimit) + " more removed names not searched for [budget]");
+				removedNames.resize(nameLimit);
+			}
+			if (!removedNames.empty() && !index.referenceFiles)
+				body.notIncluded.push_back("where the " + std::to_string(removedNames.size()) + " removed names are still referenced [the index gave no file list]");
+			else if (!removedNames.empty())
+			{
+				std::vector<std::string> paths = index.referenceFiles();
+				std::sort(paths.begin(), paths.end());
+				paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+				const std::size_t scanLimit = 3000;
+				std::map<std::string, std::vector<std::string>> hits;   // by name: "file:line `code`" in file order
+				std::size_t scanned = 0;
+				for (const std::string& path : paths)
+				{
+					if (scanned >= scanLimit)
+						break;
+					const std::vector<std::string>& lines = linesOfFile(path);
+					if (lines.empty())
+						continue;
+					++scanned;
+					const auto added = addedByFile.find(path);
+					for (std::size_t at = 0; at < lines.size(); ++at)
+						for (const RemovedName& removed : removedNames)
+							if (ContainsWord(lines[at], removed.name))
+								hits[removed.name].push_back(Where(path, static_cast<int>(at) + 1) + " `" + CodeInline(lines[at]) + "`"
+									+ ((added != addedByFile.end() && added->second.count(static_cast<int>(at) + 1) > 0) ? " (added in this PR)" : ""));
+					if (path != paths.back() && scanned == scanLimit)
+						body.notIncluded.push_back("search for the removed names stopped after " + std::to_string(scanLimit) + " of " + std::to_string(paths.size()) + " files [budget]");
+				}
+				std::string text;
+				for (const RemovedName& removed : removedNames)
+				{
+					const std::vector<std::string>& found = hits[removed.name];
+					text += "- `" + removed.name + "` removed from `" + removed.fromFile + "`; ";
+					if (found.empty())
+						text += "no remaining reference in the " + std::to_string(scanned) + " files searched\n";
+					else
+					{
+						text += "still referenced in " + std::to_string(found.size()) + (found.size() == 1 ? " place" : " places") + ":\n";
+						for (std::size_t at = 0; at < found.size() && at < 6; ++at)
+							text += "  - " + found[at] + "\n";
+						if (found.size() > 6)
+							text += "  - and " + std::to_string(found.size() - 6) + " more\n";
+					}
+				}
+				removedNamesText = text;
+			}
+		}
+
 		// Changed functions and callers
 		std::set<std::string> tests;
 		{
 			std::string text;
 			std::string signatureFindings;
 			const std::size_t callerLimit = large ? 12 : 3;
-			std::map<std::string, std::set<int>> addedByFile;   // the lines the change wrote, by file
-			for (const ContextChangedFile& file : files)
-				addedByFile[file.relPath] = AddedLines(file.patch);
-			std::map<std::string, std::vector<std::string>> linesByFile;   // a file of the branch, read once
-			const auto linesOfFile = [&](const std::string& relPath) -> const std::vector<std::string>&
-			{
-				auto found = linesByFile.find(relPath);
-				if (found == linesByFile.end())
-					found = linesByFile.emplace(relPath, LinesOfText(index.readFile ? index.readFile(relPath) : std::string())).first;
-				return found->second;
-			};
 			for (const ContextChangedFile& file : readable)
 			{
 				text += "- `" + file.relPath + "`\n";
 				const std::string headText = index.readFile ? index.readFile(file.relPath) : std::string();
+				const std::string headerPath = HeaderOf(file.relPath, index.readFile);   // the declarations of a source file's functions are in its header
 				for (const ContextFunction& function : file.functions)
 				{
 					text += "  - `" + function.name + "` " + Where(file.relPath, function.start) + (function.isNew ? ", new" : function.signatureChanged ? ", signature changed" : "") + "\n";
@@ -393,12 +604,48 @@ namespace redsquirrel
 						text += "    - and " + std::to_string(callers.size() - callerLimit) + " more callers\n";
 					if (callers.empty())
 						text += "    - no callers found in the index\n";
+					if (!headerPath.empty())
+					{
+						// The declaration in the header, next to the change in the source file: changed with it, or left as it was.
+						const std::vector<std::string>& headerLines = linesOfFile(headerPath);
+						const auto headerAdded = addedByFile.find(headerPath);
+						std::vector<std::string> staleDeclarations;
+						int declarations = 0;
+						for (int number = 1; number <= static_cast<int>(headerLines.size()) && declarations < 3; ++number)
+						{
+							const std::string& headerLine = headerLines[static_cast<std::size_t>(number - 1)];
+							if (Trimmed(headerLine).rfind("//", 0) == 0 || !HasFunctionShape(headerLine, ShortNameOf(function.name)))
+								continue;
+							++declarations;
+							const bool lineChanged = (headerAdded != addedByFile.end() && headerAdded->second.count(number) > 0);
+							const std::string status = (lineChanged ? "changed in this PR" : headerAdded != addedByFile.end() ? "this line unchanged, the header has other changes in this PR" : "not changed in this PR");
+							text += "    - declared in `" + Where(headerPath, number) + "` `" + CodeInline(headerLine) + "` \xE2\x80\x94 " + status + "\n";
+							if (!lineChanged)
+								staleDeclarations.push_back("`" + Where(headerPath, number) + "` `" + CodeInline(headerLine) + "`");
+							else if (large)
+								for (const ContextChangedFile& headerFile : files)
+									if (headerFile.relPath == headerPath)
+										for (const Hunk& hunk : HunksOf(headerFile.patch))
+											if (hunk.newStart <= number && number <= hunk.newEnd)
+											{
+												text += "      ```diff\n";
+												for (const std::string& hunkLine : LinesOfText(CapText(hunk.text, 3000)))
+													text += "      " + hunkLine + "\n";
+												text += "      ```\n";
+											}
+						}
+						if (function.signatureChanged && !staleDeclarations.empty())
+							signatureFindings += "Declaration not updated (`" + function.name + "`): " + NamedCallers(staleDeclarations, 3) + " " + (staleDeclarations.size() == 1 ? "is" : "are") + " unchanged in this PR.\n";
+					}
 					if (index.testsReaching)
 						for (const std::string& test : index.testsReaching(function.name))
 							tests.insert(test);
 				}
 			}
-			sections.push_back({ "Changed functions and callers", text.empty() ? std::string("None.\n") : (signatureFindings.empty() ? text : signatureFindings + "\n" + text) });
+			std::string callersText = (text.empty() ? std::string("None.\n") : (signatureFindings.empty() ? text : signatureFindings + "\n" + text));
+			if (!removedNamesText.empty())
+				callersText += "\nRemoved by this change, and what still mentions it:\n\n" + removedNamesText;
+			sections.push_back({ "Changed functions and callers", callersText });
 		}
 
 		// File outlines from the index, changed functions marked: names and lines when Small, signatures when Large.

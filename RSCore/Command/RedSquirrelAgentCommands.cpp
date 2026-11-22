@@ -205,6 +205,15 @@ namespace redsquirrel
 					commits.push_back(line);
 			return commits;
 		};
+		agent.index.referenceFiles = [database, repositoryId]
+		{
+			std::vector<std::string> paths;
+			Statement rows = database->ForThisThread().Prepare("SELECT rel_path FROM files WHERE repo_id = ? ORDER BY rel_path LIMIT 5000");
+			rows.Bind(1, repositoryId);
+			while (rows.Step())
+				paths.push_back(rows.Text(0));
+			return paths;
+		};
 
 		const auto range = [database, repositoryId](const std::string& where, const std::string& value, int line) -> std::optional<ContextFunction>
 		{

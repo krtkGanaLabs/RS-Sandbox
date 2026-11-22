@@ -39,6 +39,9 @@ namespace
 			{ "src/Clamp.cpp", "// helper\nint Clamp(int value)\n{\n\treturn value;\n}\n" },
 			{ "src/Drive.cpp", "void Drive::Run()\n{\n\tAxis axis;\n\taxis.Move(5);\n}\n\nvoid Arm::Reach()\n{\n\taxis.Move(5);\n}\n" },
 			{ "src/Types.h", "struct Scale\n{\n\tint value;\n};\n" },
+			{ "src/Axis.h", "class Axis\n{\npublic:\n\tint Move(int target);\n};\n" },
+			{ "src/Scale.h", "constexpr int kScale = 2;\n" },
+			{ "src/Report.cpp", "int Report(int value)\n{\n\treturn (value * kScale);\n}\n" },
 			{ "src/AxisTest.cpp", "TEST(Axis, Moves)\n{\n\tAxis axis;\n\taxis.Move(1, 1);\n}\n" },
 			{ "src/Path.cpp", "const char* kLog = \"C:\\\\Users\\\\jane\\\\work\\\\demo\\\\log.txt\";\nconst char* kHome = \"/home/jane/cache\";\n" },
 			{ "src/Config.cpp", "void Load()\n{\n\tconst char* password = \"hunter2hunter2\";\n\tUse(password);\n}\n" },
@@ -52,6 +55,13 @@ namespace
 		sources.origin = { "demo", "story/1145-axis-limits", "abc1234", "master", "def5678" };
 		sources.rootPath = kRoot;
 		sources.index.readFile = [files](const std::string& path) { const auto found = files.find(path); return (found == files.end() ? std::string() : found->second); };
+		sources.index.referenceFiles = [files]
+		{
+			std::vector<std::string> paths;
+			for (const auto& [path, text] : files)
+				paths.push_back(path);
+			return paths;
+		};
 		sources.index.callers = [reversedIndex](const std::string& name) -> std::vector<ContextRef>
 		{
 			if (name != "Axis::Move")
@@ -443,6 +453,47 @@ TEST(AgentPacketKinds, TheSignatureFindingSaysWhenEveryCallerIsUpdatedOrThereIsN
 	EXPECT_TRUE(Has(BuildAgentPrBody(input, sources.index, AgentDepth::Small, 6000).markdown, "Signature changed (`Axis::Move`); its only caller is updated in this PR.\n"));
 	sources.index.callers = [](const std::string&) { return std::vector<ContextRef>(); };
 	EXPECT_TRUE(Has(BuildAgentPrBody(input, sources.index, AgentDepth::Small, 6000).markdown, "Signature changed (`Axis::Move`); no callers found in the index, so nothing to check.\n"));
+}
+
+TEST(AgentPacketKinds, PrNamesWhatTheChangeRemovedAndWhereItIsStillReferenced)
+{
+	for (const AgentDepth depth : { AgentDepth::Small, AgentDepth::Large })
+	{
+		const AgentContext context = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), depth);
+		ASSERT_TRUE(context.error.empty());
+		EXPECT_TRUE(Has(context.markdown, "- `kScale` removed from `src/Axis.cpp`; still referenced in 2 places:\n  - src/Report.cpp:3 `return (value * kScale);`\n  - src/Scale.h:1 `constexpr int kScale = 2;`\n"));
+		EXPECT_FALSE(Has(context.markdown, "- `limited` removed"));   // a name the change writes again is not a removed name
+		EXPECT_FALSE(Has(context.markdown, "- `Move` removed"));
+	}
+}
+
+TEST(AgentPacketKinds, PrSaysWhenTheRemovedNamesCouldNotBeSearchedFor)
+{
+	AgentSources sources = MakeSources();
+	sources.index.referenceFiles = nullptr;
+	const AgentContext context = BuildAgentContext(sources, AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Large);
+	ASSERT_TRUE(context.error.empty());
+	EXPECT_FALSE(Has(context.markdown, "removed from `src/Axis.cpp`"));
+	bool named = false;
+	for (const std::string& line : context.notIncluded)
+		named = named || (line == "where the 1 removed names are still referenced [the index gave no file list]");
+	EXPECT_TRUE(named);
+}
+
+TEST(AgentPacketKinds, PrShowsTheHeaderDeclarationNextToTheSourceChangeAndFlagsOneThatWasNotUpdated)
+{
+	const AgentContext small = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Small);
+	ASSERT_TRUE(small.error.empty());
+	EXPECT_TRUE(Has(small.markdown, "    - declared in `src/Axis.h:4` `int Move(int target);` \xE2\x80\x94 not changed in this PR\n"));
+	EXPECT_TRUE(Has(small.markdown, "Declaration not updated (`Axis::Move`): `src/Axis.h:4` `int Move(int target);` is unchanged in this PR.\n"));
+
+	// The header is part of the change: its declaration is shown as changed, with the hunk in Large, and nothing is flagged.
+	const AgentSources sources = MakeSources();
+	AgentPrInput input = *sources.prInput("", "");
+	input.files.push_back({ "src/Axis.h", "@@ -4 +4 @@\n-\tint Move(int target);\n+\tint Move(int target, int speed);\n", 1, 1, {} });
+	const std::string large = BuildAgentPrBody(input, sources.index, AgentDepth::Large, 24000).markdown;
+	EXPECT_TRUE(Has(large, "    - declared in `src/Axis.h:4` `int Move(int target);` \xE2\x80\x94 changed in this PR\n      ```diff\n      @@ -4 +4 @@\n      -\tint Move(int target);\n      +\tint Move(int target, int speed);\n      ```\n"));
+	EXPECT_FALSE(Has(large, "Declaration not updated"));
 }
 
 TEST(AgentPacketKinds, ACalleeBodyIsShownOnlyWhenItIsTheCalleesOwnBody)

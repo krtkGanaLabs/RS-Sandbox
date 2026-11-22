@@ -4,7 +4,7 @@ Goal: Review this pull request against its story and the team's rules. Everythin
 
 Repository: demo · branch story/1145-axis-limits · base master @ def5678 · abc1234
 Where: module `src`
-Size: Large · ≈913 tokens
+Size: Large · ≈1016 tokens
 
 ## Answer format
 
@@ -61,6 +61,7 @@ Description:
 ## C5 Changed functions and callers
 
 Signature changed (`Axis::Move`); 2 of 3 callers not updated: `Arm::Reach` src/Drive.cpp:9, `Drive::Run` src/Drive.cpp:4. 1 could not be checked: `Axis::Home` src/Axis.cpp:20.
+Declaration not updated (`Axis::Move`): `src/Axis.h:4` `int Move(int target);` is unchanged in this PR.
 
 - `src/Axis.cpp`
   - `Axis::Move` src/Axis.cpp:1, signature changed
@@ -80,6 +81,13 @@ Signature changed (`Axis::Move`); 2 of 3 callers not updated: `Arm::Reach` src/D
       > 4 | 	axis.Move(5);
         5 | }
       ```
+    - declared in `src/Axis.h:4` `int Move(int target);` — not changed in this PR
+
+Removed by this change, and what still mentions it:
+
+- `kScale` removed from `src/Axis.cpp`; still referenced in 2 places:
+  - src/Report.cpp:3 `return (value * kScale);`
+  - src/Scale.h:1 `constexpr int kScale = 2;`
 
 ## C6 Diff
 
