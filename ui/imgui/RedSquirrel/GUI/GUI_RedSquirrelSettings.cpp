@@ -1371,7 +1371,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			bool applySettings = false;
 			if (!document)
 			{
-				notice = "Cannot read " + ToUtf8(file) + " as JSON.";
+				notice = "Cannot read " + ToUtf8(file) + " as JSON. Pick a settings file exported from RedSquirrel.";
 				warns = true;
 			}
 			else
@@ -1483,7 +1483,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 				lastMessage.clear();
 			}
 			else
-				lastMessage = "Could not save it in Credential Manager.";
+				lastMessage = "Could not save it in Credential Manager. Check that it is available, then try again.";
 			std::fill(typed, typed + size, '\0');
 			if (!apiKeyEnv.empty())
 				bridge.GetProviders();
@@ -1796,7 +1796,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		std::ofstream file(appearanceFile, std::ios::trunc);
 		file << updated;
 		if (!file)
-			lastMessage = "Could not save " + appearanceFile.string();
+			lastMessage = "Could not save " + appearanceFile.string() + ". Check that the folder can be written.";
 	}
 
 	// AnswerEval: a few questions scored against the facts a right answer names. The table has a row per question; the score line and the
