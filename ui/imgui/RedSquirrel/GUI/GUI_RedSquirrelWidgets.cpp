@@ -60,7 +60,8 @@ namespace redsquirrel
 	{
 		ImGui::PushID(id);
 		const bool pressed = IconOnlyButton(icon, ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight()));   // square, one control high
-		if (tooltip != nullptr && ImGui::IsItemHovered())
+		// Keyboard navigation shows the tip too (the focused button), not only the mouse.
+		if (tooltip != nullptr && (ImGui::IsItemHovered() || (ImGui::GetIO().NavVisible && ImGui::IsItemFocused())))
 			ImGui::SetTooltip("%s", tooltip);
 		ImGui::PopID();
 		return pressed;
