@@ -1112,9 +1112,9 @@ namespace redsquirrel
 			{
 				ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
 				const ImVec2 dotAt = ImGui::GetCursorScreenPos();
-				ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(dotAt.x + 5.0f, dotAt.y + ImGui::GetTextLineHeight() * 0.5f), 4.5f, ToU32(theme.Get(key.tone)));
-				ImGui::Dummy(ImVec2(12.0f, ImGui::GetTextLineHeight()));
-				ImGui::SameLine(0.0f, 4.0f);
+				ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(dotAt.x + theme.metrics.Scaled(5.0f), dotAt.y + ImGui::GetTextLineHeight() * 0.5f), theme.metrics.Scaled(4.5f), ToU32(theme.Get(key.tone)));
+				ImGui::Dummy(ImVec2(theme.metrics.Scaled(12.0f), ImGui::GetTextLineHeight()));
+				ImGui::SameLine(0.0f, theme.metrics.Scaled(4.0f));
 				TextDisabledWrapped("%s", key.words);
 			}
 		}
