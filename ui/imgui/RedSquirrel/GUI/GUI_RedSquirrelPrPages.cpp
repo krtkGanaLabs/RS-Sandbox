@@ -777,7 +777,7 @@ namespace redsquirrel
 		const auto found = reviews.find(branch);
 		if (found == reviews.end())
 		{
-			exportNotice = "The review of this branch is not built yet.";
+			exportNotice = "The review of this branch is not built yet. Run the review first, then export.";
 			return;
 		}
 		// The saved packet keeps the review's four sections (readable without the index) under the prompts of the flow on show.
