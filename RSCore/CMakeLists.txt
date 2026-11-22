@@ -603,6 +603,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelDatabaseSplitTests.cpp
         Tests/RedSquirrelStabilityTests.cpp
         Tests/RedSquirrelUserDataTests.cpp
+        Tests/RedSquirrelWriterSurvivalTests.cpp
         Tests/RedSquirrelActionLogTests.cpp
         Tests/RedSquirrelActionLogChokePointTests.cpp
         Tests/RedSquirrelProcessStopTests.cpp
