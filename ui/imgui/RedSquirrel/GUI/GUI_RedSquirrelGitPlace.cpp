@@ -415,7 +415,7 @@ namespace redsquirrel
 			state.fetching = false;
 			state.fetchOutput = fetched.output;
 			state.noticeOk = fetched.ok || fetched.cancelled;
-			state.notice = fetched.cancelled ? "The fetch was stopped" : fetched.ok ? "Fetched " + remote : "Fetch: " + fetched.message;
+			state.notice = fetched.cancelled ? "The fetch was stopped" : fetched.ok ? "Fetched " + remote : "Fetch: " + fetched.message + ". Your branches and files are untouched; fix the cause and press Fetch again.";
 			state.overview = ReadGitOverview(folder);
 			state.bases = FindBaseCandidates(folder);
 			state.branches = ReadGitBranches(folder, state.branchesError);
@@ -1232,6 +1232,15 @@ namespace redsquirrel
 					const bool fetched = !data.overview.lastFetch.empty();
 					StateChip(theme, failed ? "fetch failed" : fetched ? ("fetched " + data.overview.lastFetch).c_str() : "never fetched",
 						failed ? ChipState::Warn : fetched ? ChipState::Ok : ChipState::Neutral, icons::Sync);
+					if (ImGui::IsItemHovered())
+					{
+						if (failed)
+							ImGui::SetTooltip("%s\nNothing on this PC changed. Offline? Check the network or VPN. Sign-in? Run git fetch once in a terminal so your credential manager signs in.", data.notice.c_str());
+						else if (fetched)
+							ImGui::SetTooltip("The last fetch ended %s (from .git/FETCH_HEAD). Fetch again to see newer server commits.", data.overview.lastFetch.c_str());
+						else
+							ImGui::SetTooltip("This repository was never fetched here: the server's branches shown may be old.");
+					}
 				}
 			}
 			if (!data.busy.empty())
