@@ -900,11 +900,15 @@ namespace redsquirrel
 					if (IconOnlyButton(ICON_FA_CHEVRON_LEFT, ImVec2(ImGui::GetFrameHeight(), 0.0f)))
 						--selectedFunction;
 					ImGui::EndDisabled();
+					if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+						ImGui::SetTooltip("Previous changed function");
 					ImGui::SameLine();
 					ImGui::BeginDisabled(selectedFunction + 1 >= static_cast<int>(functions.size()));
 					if (IconOnlyButton(ICON_FA_CHEVRON_RIGHT, ImVec2(ImGui::GetFrameHeight(), 0.0f)))
 						++selectedFunction;
 					ImGui::EndDisabled();
+					if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+						ImGui::SetTooltip("Next changed function");
 				}
 				const Changed& shownFunction = functions[static_cast<std::size_t>(selectedFunction)];
 				const std::string hunks = HunksFor(shownFunction.file->value("patch", std::string()), shownFunction.start, shownFunction.end);
