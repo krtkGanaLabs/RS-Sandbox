@@ -3372,7 +3372,7 @@ namespace redsquirrel
 		ResetRun();
 		localRun = session.Chat().StartEditorRun(*flow, RunInputText(), dry, breakpoints, testMode);
 		if (!localRun)
-			return "Could not start this playbook";
+			return "Could not start this playbook. Try again.";
 		viewDry = dry;
 		if (stepFirst)
 			localRun->Run().Step();
@@ -3401,7 +3401,7 @@ namespace redsquirrel
 		const std::string conversation = session.Conversations().Create(session.RepositoryId(), openName + ": " + input).id;
 		GUI_RedSquirrelSessions::RememberChat(conversation, sessionId);
 		if (session.Chat().Send(conversation, openName, input) != SendOutcome::Started)
-			return "Could not start this playbook.";
+			return "Could not start this playbook. Try again.";
 		chatRun = conversation;
 		runNote = "Running; the result is kept in Memory, under Chats.";
 		return {};
@@ -3495,7 +3495,7 @@ namespace redsquirrel
 		}
 		if (!chatRun.empty() && session.Chat().Decide(chatRun, carryOn))
 			return {};
-		return "Could not answer the run";
+		return "Could not answer the run. Try again.";
 	}
 
 	std::vector<std::pair<std::string, std::string>> GUI_RedSquirrelFlowEditor::AgentState() const
