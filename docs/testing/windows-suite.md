@@ -16,8 +16,8 @@ A tier runs its own scripts and those of the tiers below it.
 | nightly | every night | everything, plus the world scripts (the demo world), the freeze probe `hangprobe`, and the scale run (see below) |
 
 `python tools/queue/suite_requests.py <tier>` prints the queue request lines for a tier: first `buildtest`, then the unit tests
-`RedSquirrelTests` and `RedSquirrelGearRecorderTests`, then one `uitestset <maker> a,b,c limit=N` per maker, the world scripts as single
-`uitest` lines, and `hangprobe` with `work=hang` at nightly. (The request syntax is taken from the queue history; check it against the watcher.)
+`RedSquirrelTests` and `RedSquirrelGearRecorderTests`, then one `uitestset <maker> a,b,c limit=N` per maker (world and self scripts too),
+and `hangprobe` with `work=hang` at nightly. (The request syntax is taken from the queue history; check it against the watcher.)
 
 ## Guards
 
