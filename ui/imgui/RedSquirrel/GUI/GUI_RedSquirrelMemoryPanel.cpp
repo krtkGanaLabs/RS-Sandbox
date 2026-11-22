@@ -5,6 +5,7 @@
 #include "GUI_RedSquirrelScreenshots.h"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <map>
 
@@ -428,10 +429,22 @@ namespace redsquirrel
 		ImGui::Spacing();
 		if (BeginSectionCard(theme, "##memoryItems", "Open an item", {}, icons::File))
 		{
+			// A filter over the rows below: words in the title or the detail, any case. It keeps its text until cleared.
+			ImGui::SetNextItemWidth((std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(320.0f)));
+			ImGui::InputTextWithHint("##memoryFilter", "Filter items", itemFilter.data(), itemFilter.size());
+			std::string filterLower(itemFilter.data());
+			std::transform(filterLower.begin(), filterLower.end(), filterLower.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
 			const auto itemRow = [&](Kind what, const std::string& id, const char* icon, const std::string& title, const std::string& detail,
 				const std::function<void()>& open = {}) {
-				ImGui::PushID((std::string("kept") + std::to_string(static_cast<int>(what)) + id).c_str());
 				const std::string text = std::string(icon) + "  " + (title.empty() ? std::string("Untitled") : title) + (detail.empty() ? "" : "   " + detail);
+				if (!filterLower.empty())
+				{
+					std::string textLower = text;
+					std::transform(textLower.begin(), textLower.end(), textLower.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+					if (textLower.find(filterLower) == std::string::npos)
+						return;
+				}
+				ImGui::PushID((std::string("kept") + std::to_string(static_cast<int>(what)) + id).c_str());
 				// Fitted to the row, the whole text in the tooltip when it was cut.
 				const std::string shownText = FitToWidth(text, ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(24.0f));
 				if (MotionSelectable((shownText + "##item").c_str(), false))
@@ -455,7 +468,7 @@ namespace redsquirrel
 			std::size_t shown = 0;
 			for (const ConversationRecord& conversation : Db().chats)
 			{
-				if (shown++ >= 25)
+				if (shown++ >= (filterLower.empty() ? 25u : 200u))
 					break;
 				itemRow(Kind::Chat, conversation.id, ICON_FA_COMMENTS, conversation.title, conversation.updatedAt.substr(0, 10));
 			}

@@ -60,6 +60,7 @@ namespace redsquirrel
 		std::string repoId;
 		Kind kind = Kind::None;
 		std::string selected;
+		std::array<char, 96> itemFilter{};   // the Open an item filter; kept while the place stays open
 		PromptContext editing;
 		std::string noteText;              // the note being edited
 		bool notePreview = true;
