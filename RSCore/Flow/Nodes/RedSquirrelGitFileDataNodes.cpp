@@ -152,7 +152,7 @@ namespace redsquirrel
 						return false;
 					}
 					const std::string digits = path.substr(position + 1, close - position - 1);
-					if (digits.empty() || digits.find_first_not_of("0123456789") != std::string::npos)
+					if (digits.empty() || digits.size() > 9 || digits.find_first_not_of("0123456789") != std::string::npos)
 					{
 						error = "'" + digits + "' is not an index";
 						return false;
@@ -414,6 +414,8 @@ namespace redsquirrel
 		if (!fs::is_regular_file(file, code))
 			return ("'" + pathText + "' is not a file");
 		const std::uintmax_t size = fs::file_size(file, code);
+		if (code)
+			return ("'" + pathText + "' cannot be read");   // gone since the check above: not "larger than 1 MB"
 		if (size > kMaxReadBytes)
 			return ("'" + pathText + "' is larger than 1 MB");
 		std::ifstream stream(file, std::ios::binary);
