@@ -1663,7 +1663,7 @@ namespace redsquirrel
 			}
 			else if (BeginSectionCard(theme, "##staticResults", "Results", {}, icons::Checks))
 			{
-				EmptyState(theme, icons::Note, "No results yet: pick a scope and a level, then run.");
+				EmptyState(theme, icons::Note, "No run yet. Pick a scope and the checks on the left, then press Run the checks.");
 				ImGui::Spacing();
 				TextDisabledWrapped("The checks read the syntax tree of each file: no build, no model, nothing leaves this PC. Each run is kept under Reports "
 					"and can be exported as HTML, Markdown, SARIF (Visual Studio's Error List), JUnit or CSV.");
