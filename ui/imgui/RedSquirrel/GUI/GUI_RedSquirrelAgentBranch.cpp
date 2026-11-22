@@ -880,6 +880,8 @@ namespace redsquirrel
 		ImGui::SetNextWindowSizeConstraints(ImVec2(theme.metrics.Scaled(480.0f), 0.0f), ImVec2(theme.metrics.Scaled(640.0f), 600.0f));
 		if (ImGui::BeginPopupModal("Discard job?##agentDiscard", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
 		{
+			if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+				ImGui::CloseCurrentPopup();   // Esc cancels, but never while a text input or drag is active
 			ImGui::TextWrapped("This removes the worktree folder %s. Work in it that is not committed is lost.", record.worktree.c_str());
 			ImGui::TextWrapped("The branch %s and its %d commits stay; Delete branch is a separate step.", record.branch.c_str(), record.Live());
 			if (MotionButton("Discard job and remove worktree"))
@@ -897,8 +899,9 @@ namespace redsquirrel
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::SameLine();
-			if (MotionButton("Keep the worktree"))
+			if (PrimaryButton(theme, "Keep the worktree"))   // the safe choice is the default: Enter keeps
 				ImGui::CloseCurrentPopup();
+			ImGui::SetItemDefaultFocus();
 			ImGui::EndPopup();
 		}
 		ImGui::SetNextWindowPos(ImVec2(viewport->GetCenter()), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
