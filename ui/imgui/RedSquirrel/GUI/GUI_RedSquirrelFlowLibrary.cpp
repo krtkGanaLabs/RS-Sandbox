@@ -711,10 +711,17 @@ namespace redsquirrel
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Needs: %s", card.needs.c_str());
 		else if (!card.unavailable.empty())
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", card.unavailable.c_str());
+		if (!card.future)
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "Asks for: %s", sheetAsks == "branch" ? "a branch (empty: this one)"
+				: sheetAsks == "file" ? "a file, from the repository's root" : "a question, or a branch for the review playbooks");
 		if (!card.lastRun.empty())
+		{
 			TextColoredWrapped(ToVec4(theme.Get(card.lastRunFailed ? Token::Error : Token::Success)), "Last run: %s \xC2\xB7 %s", card.lastRun.c_str(), card.lastRunAt.c_str());
+			if (card.lastRun == "failed")
+				TextColoredWrapped(muted, "Open it in the editor and run it again to see which step failed.");
+		}
 		else
-			TextColoredWrapped(muted, "Not run here yet.");
+			TextColoredWrapped(muted, card.future ? "Not run here yet." : "Not run here yet. A dry run is a safe first try: nothing is sent or written.");
 		ImGui::PopTextWrapPos();
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 
