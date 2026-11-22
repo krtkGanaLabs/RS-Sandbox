@@ -704,8 +704,9 @@ namespace redsquirrel
 			DrawHygiene(theme, state, branch);
 		if (rows.empty())
 		{
-			EmptyState(theme, icons::Ok, state.found.empty() ? "Nothing found in the changed files." : onlyChanged ? "Nothing new on the changed lines at this level."
-				: "Nothing left at this level.");
+			EmptyState(theme, icons::Ok, state.found.empty() ? (level < 3 ? "Nothing found in the changed files. Pick L3 All to see the style rules too." : "Nothing found in the changed files.")
+				: onlyChanged ? "Nothing new on the changed lines at this level. Switch off Only changed lines or pick a higher level to see more."
+				: "Nothing left at this level. Pick a higher level, or Reset hidden to bring back what you hid.");
 			return;
 		}
 
@@ -929,7 +930,7 @@ namespace redsquirrel
 			{ HeaderChip{ rows.empty() ? "none" : "to look at", rows.empty() ? ChipState::Neutral : ChipState::Warn } }, icons::Tool))
 		{
 			if (rows.empty())
-				EmptyState(theme, icons::Tool, "No analyser run for this branch yet: run Tests \xE2\x80\xBA Static with MSVC or clang-tidy on.");
+				EmptyState(theme, icons::Tool, "No analyser findings on this branch's files yet: run Tests \xE2\x80\xBA Static with MSVC or clang-tidy on, scope Branch, then come back.");
 			else
 			{
 				LeadIcon(theme, icons::History, Token::TextMuted);
