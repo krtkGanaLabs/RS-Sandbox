@@ -882,7 +882,7 @@ namespace redsquirrel
 			return "A run is going; stop it or let it finish";
 		Open(key.substr(5));
 		if (!flow)
-			return ("Could not read the playbook " + key.substr(5));
+			return ("Could not read the playbook " + key.substr(5) + ". Check that its file is still in the playbooks folder.");
 		page = View::Editor;
 		if (!input.empty())
 			runInput = input;
@@ -3745,7 +3745,7 @@ namespace redsquirrel
 		std::vector<std::string> warnings;
 		std::unique_ptr<FlowGraph> graph = presets->Load(id, &warnings);
 		if (!graph)
-			return ("Could not read the preset " + id);
+			return ("Could not read the preset " + id + ". Pick another one.");
 		// A fresh copy, not saved under a name: runs are local (with the run view), Save keeps it as yours.
 		LoadGraph(std::move(graph), std::string());
 		presetId = id;
