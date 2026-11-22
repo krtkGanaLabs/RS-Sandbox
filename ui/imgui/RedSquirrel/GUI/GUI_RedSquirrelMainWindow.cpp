@@ -5,6 +5,7 @@
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelJobs.h"
 #include "RedSquirrelSlowScope.h"
+#include <charconv>
 #include <thread>
 #include "RedSquirrelThreads.h"
 #include "RedSquirrelUiBackground.h"
@@ -2247,7 +2248,9 @@ namespace redsquirrel
 			const float headSize = ImGui::GetTextLineHeight() * 1.5f;
 			// Settings › Performance: how many finished items are listed.
 			const std::string history = RedSquirrelCapabilities::Setting("activity_history");
-			const int historyLength = history.empty() ? 25 : std::stoi(history);
+			int historyLength = 25;   // a hand-edited, non-numeric setting keeps the default instead of throwing every frame
+			if (!history.empty())
+				std::from_chars(history.data(), history.data() + history.size(), historyLength);
 			// Running and failed work gets one line each: icon, name, state chip, progress, stop. Finished and idle work is
 			// folded into one summary line ("3 done · 1 idle ›") that opens on a click.
 			const auto stateWord = [](MascotHead state) -> const char*
