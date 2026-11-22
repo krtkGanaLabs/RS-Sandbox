@@ -15,8 +15,10 @@
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelUserData.h"
 #include "RedSquirrelTaskHub.h"
 #include "imgui.h"
+#include "imgui_internal.h"   // ClearActiveID
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -89,6 +91,19 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		// What the status chip says: 0 not connected, 1 simulator, 2 simulation, 3 not in simulation.
+		int StatusOf(const ApaceLinkSnapshot& snapshot)
+		{
+			if (!snapshot.reachable)
+				return 0;
+			if (snapshot.app.user == "simulator")
+				return 1;
+			return (snapshot.app.known && snapshot.app.simulation && snapshot.app.resourcesOnHardware == 0) ? 2 : 3;
+		}
+	}
+
 	GUI_RedSquirrelApaceLink& GUI_RedSquirrelApaceLink::Instance()
 	{
 		static GUI_RedSquirrelApaceLink instance;
@@ -101,6 +116,7 @@ namespace redsquirrel
 		service = std::make_unique<ApaceLinkService>(TaskHub::Instance(), *runner, MakeApaceTcpTransport(linkPort.load()));
 		// A change in the task: one empty action on the UI thread, so the next frame is drawn with the new snapshot.
 		service->SetOnChanged([token = redraw.Capture()] { UiBackground::Instance().ToUi(token, [] {}); });
+		ConfigureInBackground();
 	}
 
 	void GUI_RedSquirrelApaceLink::StopService()
@@ -127,6 +143,153 @@ namespace redsquirrel
 		service = std::make_unique<ApaceLinkService>(TaskHub::Instance(), *runner, MakeApaceTcpTransport(port));
 		service->SetOnChanged([token = redraw.Capture()] { UiBackground::Instance().ToUi(token, [] {}); });
 		linkPort = port;
+		ConfigureInBackground();
+	}
+
+	void GUI_RedSquirrelApaceLink::ConfigureInBackground()
+	{
+		// The service needs the port, the workspace and where the process lists are kept before the first question is
+		// asked, so the kept list of this workspace and port can be offered. The settings are a file: read off the UI thread.
+		ApaceLinkService::Options options;
+		options.port = linkPort.load();
+		UiBackground::Instance().Post([this, options]() mutable
+		{
+			options.workspace = RedSquirrelCapabilities::Setting("apace_workspace");
+			options.catalogFile = UserDataFolder() / "apace-processes.json";
+			service->Configure(options);
+		});
+	}
+
+	std::string GUI_RedSquirrelApaceLink::CatalogLabel(const ApaceProcessCatalog& catalog) const
+	{
+		if (!catalog.Known())
+			return "no process list yet";
+		const std::time_t moment = static_cast<std::time_t>(catalog.fetchedAt);
+		std::tm parts{};
+#ifdef _WIN32
+		localtime_s(&parts, &moment);
+#else
+		localtime_r(&moment, &parts);
+#endif
+		char when[32] = {};
+		std::strftime(when, sizeof(when), "%d.%m. %H:%M", &parts);
+		const std::string count = std::to_string(catalog.names.size()) + (catalog.names.size() == 1 ? " process" : " processes");
+		return (count + (catalog.simulator ? ", simulator" : "") + (catalog.fromCache ? std::string(", from last connect, ") + when : std::string(", fetched ") + when));
+	}
+
+	namespace
+	{
+		// "run <name>", "start the process <name>", "simulate <name>": where the name starts, or npos when the text is not
+		// such a phrase. Case is ignored for the words, never for the name.
+		std::size_t RunPhraseNameStart(const std::string& text)
+		{
+			std::string lower = text;
+			std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			std::size_t at = std::string::npos;
+			for (const char* verb : { "run ", "start ", "simulate " })
+				if (lower.rfind(verb, 0) == 0)
+					at = std::string(verb).size();
+			if (at == std::string::npos)
+				return at;
+			for (const char* filler : { "the process ", "process " })
+				if (lower.compare(at, std::string(filler).size(), filler) == 0)
+				{
+					at += std::string(filler).size();
+					break;
+				}
+			return at;
+		}
+	}
+
+	bool GUI_RedSquirrelApaceLink::DrawRunSuggestions(const RedSquirrelTheme& theme, char* input, std::size_t size, bool inputActive, bool submitted)
+	{
+		const std::string text = input;
+		const std::size_t nameStart = RunPhraseNameStart(text);
+		if (nameStart == std::string::npos || text.find('\n') != std::string::npos || (!inputActive && !suggestHovered && !submitted))
+		{
+			suggestHovered = false;
+			suggestShown = 0;
+			return false;
+		}
+		service->Show();   // loads the kept list, and fetches the names when APACE answers
+		const std::shared_ptr<const ApaceProcessCatalog> catalog = service->Catalog();
+		const std::string typed = text.substr(nameStart);
+		const std::vector<std::string> matches = SuggestApaceProcesses(typed, catalog->names, 8);
+		if (submitted)
+		{
+			// Enter: a part of a name becomes the first match, with its exact spelling; a full name is left as typed.
+			if (!typed.empty() && !matches.empty() && !catalog->Has(typed))
+				std::snprintf(input, size, "%s%s", text.substr(0, nameStart).c_str(), matches.front().c_str());
+			suggestHovered = false;
+			suggestShown = 0;
+			return false;
+		}
+		suggestShown = static_cast<int>(matches.size());
+		if (matches.empty())
+		{
+			suggestHovered = false;
+			return false;
+		}
+		bool picked = false;
+		const ImVec2 inputTop = ImGui::GetItemRectMin();
+		ImGui::SetNextWindowPos(ImVec2(inputTop.x, inputTop.y - theme.metrics.Scaled(8.0f)), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(420.0f), 0.0f));
+		if (ImGui::Begin("##apaceSuggestions", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
+			| ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoNav))
+		{
+			ImGui::TextDisabled("APACE: %s", CatalogLabel(*catalog).c_str());
+			for (const std::string& name : matches)
+				if (MotionSelectable((name + "##apaceSuggest").c_str()))
+				{
+					std::snprintf(input, size, "%s%s", text.substr(0, nameStart).c_str(), name.c_str());
+					picked = true;
+				}
+			suggestHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+		}
+		ImGui::End();
+		if (picked)
+		{
+			ImGui::ClearActiveID();   // the input lets go of its own copy of the text
+			suggestHovered = false;
+			suggestShown = 0;
+		}
+		return picked;
+	}
+
+	void GUI_RedSquirrelApaceLink::DrawProcessProperty(const RedSquirrelTheme& theme, std::string& value)
+	{
+		service->Show();
+		const std::shared_ptr<const ApaceProcessCatalog> catalog = service->Catalog();
+		lastProcessProperty = value;
+		ImGui::TextUnformatted("Process");
+		// The dropdown: a button that opens the list of names (a plain list, so a click script can use it too).
+		if (MotionButton(((value.empty() ? std::string("pick a process") : value) + "  " ICON_FA_CARET_DOWN "##apaceProcessCombo").c_str()))
+			ImGui::OpenPopup("##apaceProcessList");
+		if (ImGui::BeginPopup("##apaceProcessList"))
+		{
+			if (catalog->names.empty())
+				ImGui::TextDisabled("%s", CatalogLabel(*catalog).c_str());
+			for (const std::string& name : catalog->names)
+				if (MotionSelectable((name + "##apaceProcessPick").c_str(), name == value))
+				{
+					value = name;
+					ImGui::CloseCurrentPopup();
+				}
+			ImGui::EndPopup();
+		}
+		// Free text stays possible: a process APACE does not list yet, or one of another workspace.
+		char typed[256] = {};
+		std::snprintf(typed, sizeof(typed), "%s", value.c_str());
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(theme.metrics.Scaled(180.0f));
+		if (ImGui::InputTextWithHint("##apaceProcessText", "or type a name", typed, sizeof(typed)))
+			value = typed;
+		// One reserved line: the warning, or where the names come from.
+		if (catalog->Known() && !value.empty() && !catalog->Has(value))
+			Chip(theme, "not in APACE's list##apaceProcessUnknown", Token::Warning);
+		else
+			ImGui::TextDisabled("%s", CatalogLabel(*catalog).c_str());
+		ImGui::NewLine();
 	}
 
 	void GUI_RedSquirrelApaceLink::Ask(std::function<void(ApaceLinkService&)> request)
@@ -155,6 +318,7 @@ namespace redsquirrel
 				*chosenNow = choice;
 			}
 			options.program = choice.program;
+			options.catalogFile = UserDataFolder() / "apace-processes.json";
 			service->Configure(options);
 			request(*service);
 		});
@@ -208,6 +372,14 @@ namespace redsquirrel
 		state["apace_link_stalled"] = snapshot->stalled ? "yes" : "no";
 		state["apace_link_still_active"] = stillActive.empty() ? std::string("none") : stillActive;
 		state["apace_link_auto_reset"] = lastAutoReset.empty() ? std::string("none") : lastAutoReset;
+		const std::shared_ptr<const ApaceProcessCatalog> catalog = service->Catalog();
+		state["apace_catalog"] = !catalog->Known() ? std::string("none") : catalog->fromCache ? "kept" : catalog->simulator ? "simulator" : "live";
+		state["apace_catalog_count"] = std::to_string(catalog->names.size());
+		state["apace_suggestions"] = std::to_string(suggestShown);
+		state["apace_did_you_mean"] = lastDidYouMean.empty() ? std::string("none") : lastDidYouMean;
+		state["apace_property_process"] = lastProcessProperty.empty() ? std::string("none") : lastProcessProperty;
+		static const char* const kStatusNames[] = { "not_connected", "simulator", "simulation", "not_in_simulation" };
+		state["apace_status_chip"] = kStatusNames[StatusOf(*snapshot)];
 		state["apace_card_count"] = std::to_string(cards.size());
 		std::string firstNodes;
 		if (!cards.empty())
@@ -278,17 +450,53 @@ namespace redsquirrel
 		ImGui::EndChild();
 	}
 
+	bool GUI_RedSquirrelApaceLink::DrawStatusChip(const RedSquirrelTheme& theme)
+	{
+		// A glance every few seconds keeps the chip right while no card or page keeps the state polled.
+		const double now = ImGui::GetTime();
+		if (now - lastGlance > 5.0)
+		{
+			lastGlance = now;
+			service->RequestPoll();
+		}
+		const std::shared_ptr<const ApaceLinkSnapshot> snapshot = service->Snapshot();
+		const int status = StatusOf(*snapshot);
+		static const char* const kLabels[] = { "not connected##apaceStatusChip", "SIMULATOR##apaceStatusChip", "APACE \xC2\xB7 simulation##apaceStatusChip",
+			"APACE \xC2\xB7 not in simulation##apaceStatusChip" };
+		static const Token kTones[] = { Token::TextMuted, Token::Warning, Token::Success, Token::Warning };
+		PillStyle style = TintedPill(theme, kTones[status], 0.16f);
+		const bool clicked = DrawPill(theme, kLabels[status], style);
+		if (status == 1)
+		{
+			// Striped: the stand-in must never be taken for APACE.
+			const ImVec2 from = ImGui::GetItemRectMin();
+			const ImVec2 to = ImGui::GetItemRectMax();
+			ImVec4 stripe = ToVec4(theme.Get(Token::Warning));
+			stripe.w = 0.28f;
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			drawList->PushClipRect(from, to, true);
+			const float height = to.y - from.y;
+			for (float x = from.x - height; x < to.x; x += theme.metrics.Scaled(9.0f))
+				drawList->AddLine(ImVec2(x, to.y), ImVec2(x + height, from.y), ImGui::GetColorU32(stripe), theme.metrics.Scaled(2.0f));
+			drawList->PopClipRect();
+		}
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("%s", status == 0 ? "APACE does not answer on this PC. Click for the APACE section." : status == 1 ? "The stand-in answers, not APACE."
+				: status == 2 ? "APACE is in global simulation with nothing on hardware: runs are allowed." : "APACE is not fully in simulation: runs are refused.");
+		if (clicked && openSection)
+			openSection();
+		return clicked;
+	}
+
 	void GUI_RedSquirrelApaceLink::DrawStateChips(const RedSquirrelTheme& theme, const ApaceLinkSnapshot& snapshot) const
 	{
 		const ApaceAppState& app = snapshot.app;
-		Chip(theme, snapshot.reachable ? "ready##apaceChipReady" : "not running##apaceChipReady", snapshot.reachable ? Token::Success : Token::TextMuted);
-		if (snapshot.reachable && app.user == "simulator")
-			Chip(theme, "SIMULATOR, not APACE##apaceChipSimulator", Token::Warning);   // the stand-in says who it is
+		const_cast<GUI_RedSquirrelApaceLink*>(this)->DrawStatusChip(theme);
+		ImGui::SameLine();
 		if (snapshot.reachable && app.known)
 		{
-			const std::string simulation = app.simulation ? (app.resourcesOnHardware > 0 ? "simulation, " + std::to_string(app.resourcesOnHardware) + " on hardware" : "simulation")
-				: "simulation off";
-			Chip(theme, simulation + "##apaceChipSim", (app.simulation && app.resourcesOnHardware == 0) ? Token::Success : Token::Warning);
+			if (app.resourcesOnHardware > 0)
+				Chip(theme, std::to_string(app.resourcesOnHardware) + " on hardware##apaceChipSim", Token::Warning);
 			Chip(theme, "licence " + (app.licence.empty() ? std::string("unknown") : app.licence) + "##apaceChipLicence", app.licenceValid ? Token::Success : Token::Error);
 			Chip(theme, (app.loggedIn ? "logged in" : "no login") + std::string("##apaceChipLogin"), app.loggedIn ? Token::Success : Token::Warning);
 		}
@@ -370,9 +578,37 @@ namespace redsquirrel
 
 		// Several processes fit, or none was named: pick one. Otherwise the nodes of the process, live.
 		const bool mustPick = process.empty() || (mine && !report->choices.empty() && report->process.empty());
+		// A name APACE does not list, by the names fetched at connect: offer the closest ones instead of the whole list.
+		const std::shared_ptr<const ApaceProcessCatalog> catalog = service->Catalog();
+		std::vector<std::string> closest;
+		if (!wanted.empty() && catalog->Known() && SuggestApaceProcesses(wanted, catalog->names, 1).empty())
+			closest = ClosestApaceProcesses(wanted, catalog->names, 3);
+		else if (!wanted.empty() && catalog->Known() && !catalog->Has(wanted) && mine && report->process.empty())
+			closest = ClosestApaceProcesses(wanted, catalog->names, 3);
 		const float listHeight = theme.metrics.Scaled(150.0f);
 		BeginSteadyHeight("apaceCardBody");
-		if (mustPick)
+		if (!closest.empty())
+		{
+			ImGui::Text("APACE has no process called %s. Did you mean ...?", wanted.c_str());
+			lastDidYouMean.clear();
+			for (const std::string& name : closest)
+			{
+				lastDidYouMean += (lastDidYouMean.empty() ? "" : ",") + name;
+				if (MotionButton((name + "##apaceDidYouMean").c_str()))
+				{
+					picked = name;   // the card runs this one from now on
+					card.hasReport = false;
+					card.nodes = ApaceProcessDetail();
+					liveCard = index;
+					hasLiveCard = true;
+					service->Watch(name);
+				}
+				ImGui::SameLine();
+			}
+			ImGui::NewLine();
+			ImGui::Dummy(ImVec2(0.0f, listHeight - ImGui::GetFrameHeightWithSpacing() * 2.0f));
+		}
+		else if (mustPick)
 		{
 			ImGui::TextDisabled("Which process?");
 			if (DrawProcessList(theme, snapshot->processes, picked, listHeight))
@@ -636,6 +872,11 @@ namespace redsquirrel
 		ImGui::SameLine();
 		ImGui::BeginChild("##apaceMiddle", ImVec2(third, height), ImGuiChildFlags_Borders);
 		ImGui::TextUnformatted("Processes");
+		// The names are fetched when the link connects and on Refresh; without a connection the kept list is offered.
+		ImGui::SameLine();
+		if (ChipButton(theme, ICON_FA_ROTATE "  Refresh##apaceRefresh"))
+			Ask([](ApaceLinkService& link) { link.RequestRefresh(); });
+		ImGui::TextDisabled("%s", CatalogLabel(*service->Catalog()).c_str());
 		if (DrawProcessList(theme, snapshot->processes, selectedOnPage, theme.metrics.Scaled(90.0f)))
 		{
 			service->Watch(selectedOnPage);

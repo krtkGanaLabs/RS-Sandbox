@@ -18,6 +18,7 @@ press Enter
 expect text "Run DemoRun in APACE"
 expect item "##apaceCardRun"
 expect state apace_link_ready=no
+expect state apace_status_chip=not_connected
 screenshot "01-card"
 
 # Run: the simulator is started, the state is checked, the process runs.
@@ -48,6 +49,11 @@ expect state apace_card_first_nodes=Done,Done,Done,Done,Done
 expect text "target 480.0 is outside the travel range 0 to 300"
 screenshot "03b-two-cards"
 
+# The status chip in the top bar says what answers, and a click opens the APACE section.
+expect state apace_status_chip=simulator
+click "##apaceStatusChip"
+expect state settings.page=run_apace
+
 # The APACE page: the process that fails shows its node and the error text.
 do "settings.open" page=run_apace
 expect text "APACE workspace folder"
@@ -74,11 +80,53 @@ expect text "1 resource(s) on hardware (AxisZ)"
 expect state apace_process_DemoFail=Idle
 screenshot "05-refused"
 
+# The process names come from APACE when the link connects (here: the simulator's), not from typing them by heart.
+expect state apace_catalog=simulator
+expect state apace_catalog_count=9
+click "##apaceRefresh"
+expect state apace_catalog=simulator
+
+# Ask: after "run " the processes are offered and filtered while typing; a click picks one, with its exact name.
+click "Ask"
+click "##RedSquirrelInput"
+type "run suite"
+expect state apace_suggestions=4
+click "SuitePassB##apaceSuggest"
+expect text "Run SuitePassB in APACE"
+expect state apace_card_count=3
+
+# Enter completes a part of a name to the first match: the underscore in front is part of the name.
+click "##RedSquirrelInput"
+type "run hom"
+expect state apace_suggestions=1
+press Enter
+expect text "Run _Homing in APACE"
+
+# A name APACE does not have: the card offers the closest ones, at most three, and picking one makes it the card's process.
+click "##RedSquirrelInput"
+type "run TableCalibratoin"
+press Enter
+expect text "APACE has no process called TableCalibratoin. Did you mean ...?"
+expect state apace_did_you_mean=_TableCalibration
+click "_TableCalibration##apaceDidYouMean"
+expect text "Run _TableCalibration in APACE"
+screenshot "05b-did-you-mean-picked"
+
 # Integration tests through the link: a suite of three processes that pass.
 do "test.apace_simulator_set" switch=hardware value=0
 expect state apace_link_on_hardware=0
 do "test.apace_link_suite" suite="Link: all pass"
 expect text "Link: all pass"
+# The Call step's process is a dropdown of the same names; free text stays possible and an unknown name only warns.
+expect item "##apaceProcessCombo"
+expect state apace_property_process=SuitePassA
+click "##apaceProcessText"
+type "x"
+expect text "not in APACE's list"
+click "##apaceProcessCombo"
+click "SuitePassA##apaceProcessPick"
+expect state apace_property_process=SuitePassA
+expect no text "not in APACE's list"
 do "tests.integration.run"
 expect text "Wait: SuitePassA reached Done"
 expect text "Wait: SuitePassB reached Done"

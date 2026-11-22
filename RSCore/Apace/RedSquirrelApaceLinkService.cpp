@@ -6,7 +6,8 @@ namespace redsquirrel
 {
 	ApaceLinkService::ApaceLinkService(TaskHub& hubToUse, ApaceRunner& runnerToUse, std::unique_ptr<ApaceTransport> transport,
 		const ApaceLinkClient::Timing& timing)
-		: hub(hubToUse), runner(runnerToUse), client(std::move(transport), timing), report(std::make_shared<const ApaceRunReport>())
+		: hub(hubToUse), runner(runnerToUse), client(std::move(transport), timing), report(std::make_shared<const ApaceRunReport>()),
+		catalog(std::make_shared<const ApaceProcessCatalog>())
 	{
 	}
 
@@ -66,6 +67,81 @@ namespace redsquirrel
 	void ApaceLinkService::RequestRestart()
 	{
 		Enqueue({ Request::Kind::Restart, {} });
+	}
+
+	void ApaceLinkService::RequestRefresh()
+	{
+		Enqueue({ Request::Kind::Refresh, {} });
+	}
+
+	void ApaceLinkService::RequestPoll()
+	{
+		{
+			std::scoped_lock lock(mutex);
+			for (const Request& waiting : queue)
+				if (waiting.kind == Request::Kind::Poll)
+					return;   // one glance is enough
+		}
+		Enqueue({ Request::Kind::Poll, {} });
+	}
+
+	void ApaceLinkService::SetCatalogFile(const std::filesystem::path& file)
+	{
+		std::scoped_lock lock(mutex);
+		options.catalogFile = file;
+		catalogLoaded = false;   // looked up again from the new place
+	}
+
+	std::shared_ptr<const ApaceProcessCatalog> ApaceLinkService::Catalog() const
+	{
+		std::scoped_lock lock(mutex);
+		return catalog;
+	}
+
+	void ApaceLinkService::KeepCatalog(const ApaceLinkSnapshot& snapshot, bool refreshAsked)
+	{
+		std::filesystem::path file;
+		std::string key;
+		bool load = false;
+		std::shared_ptr<const ApaceProcessCatalog> current;
+		{
+			std::scoped_lock lock(mutex);
+			file = options.catalogFile;
+			key = ApaceCatalogKey(options.workspace, options.port);
+			load = !catalogLoaded || key != catalogKey;
+			catalogLoaded = true;
+			catalogKey = key;
+			current = catalog;
+		}
+		std::shared_ptr<const ApaceProcessCatalog> next;
+		const bool answers = snapshot.reachable && !snapshot.stalled;
+		if (answers && (!wasReachable || refreshAsked || load))
+		{
+			// Connected just now, or asked to refresh: the names as APACE lists them, kept for the next time.
+			auto fetched = std::make_shared<ApaceProcessCatalog>();
+			for (const ApaceProcessRow& row : snapshot.processes)
+				fetched->names.push_back(row.name);
+			fetched->fetchedAt = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+			fetched->simulator = (snapshot.app.user == "simulator");
+			WriteApaceCatalog(file, key, *fetched);
+			next = fetched;
+		}
+		else if (!answers && load)
+		{
+			next = std::make_shared<const ApaceProcessCatalog>(ReadApaceCatalog(file, key));   // the list of the last connect, if any
+		}
+		else if (!answers && !current->fromCache && current->Known())
+		{
+			auto kept = std::make_shared<ApaceProcessCatalog>(*current);   // the connection is gone: the same names, marked as kept
+			kept->fromCache = true;
+			next = kept;
+		}
+		wasReachable = answers;
+		if (next)
+		{
+			std::scoped_lock lock(mutex);
+			catalog = next;
+		}
 	}
 
 	std::shared_ptr<const ApaceRunReport> ApaceLinkService::RunReport() const
@@ -216,7 +292,7 @@ namespace redsquirrel
 				hooks.progress = [this](const ApaceRunReport& soFar) { Publish(soFar); };
 				Publish(RunApaceProcess(client, request.text, hooks));
 			}
-			else if (hasRequest)
+			else if (hasRequest && request.kind != Request::Kind::Refresh && request.kind != Request::Kind::Poll)
 			{
 				std::string error;
 				if (request.kind == Request::Kind::Restart && client.Ping())
@@ -233,7 +309,7 @@ namespace redsquirrel
 				}
 				StartAndWait(error, context);
 			}
-			client.Poll();
+			KeepCatalog(*client.Poll(), hasRequest && request.kind == Request::Kind::Refresh);
 			Changed();
 
 			std::unique_lock lock(mutex);

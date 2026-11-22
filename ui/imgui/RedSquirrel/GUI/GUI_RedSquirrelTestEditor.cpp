@@ -778,6 +778,8 @@ namespace redsquirrel
 			{
 				suiteIndex = static_cast<int>(index);
 				testIndex = 0;
+				nodeIndex = 1;
+				page = 0;        // the Editor, whose inspector shows the Call step's Process
 				mode = 2;
 				notice.clear();
 				return true;
@@ -1231,6 +1233,10 @@ namespace redsquirrel
 		ImGui::PushTextWrapPos(0.0f);
 #ifdef REDSQUIRREL_WITH_APACE_LINK
 		if (mode == 2)   // Link: nothing is stubbed, so the sample banner would not be true
+			GUI_RedSquirrelApaceLink::Instance().DrawStatusChip(theme);
+		if (mode == 2)
+			ImGui::SameLine();
+		if (mode == 2)
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), ICON_FA_FLASK "  Link: each test runs its APACE process through the link, in simulation only.");
 		else
 #endif
@@ -1609,7 +1615,16 @@ namespace redsquirrel
 		}
 		const auto match = std::find_if(test.nodes.begin(), test.nodes.end(), [&](const IntegrationNode& each) { return !pickedName.empty() && each.text == pickedName; });
 		if (match == test.nodes.end())
+		{
 			NoteWrapped(theme, icons::Tip, "Pick a step on the canvas to see what it does, its inputs, the expected result and how it ended last time.");
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+			// With no step picked, a test that runs an APACE process still shows which one, ready to change.
+			for (IntegrationNode& node : test.nodes)
+				for (auto& property : node.properties)
+					if (property.first == "Process")
+						GUI_RedSquirrelApaceLink::Instance().DrawProcessProperty(theme, property.second);
+#endif
+		}
 		else
 		{
 			const IntegrationNode& shownNode = *match;
@@ -1621,8 +1636,20 @@ namespace redsquirrel
 			SectionLabel(theme, "Inputs");
 			if (shownNode.properties.empty())
 				TextDisabledWrapped("None.");
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+			// The process a Call step runs through the link: picked from APACE's list, or typed.
+			for (auto& property : test.nodes[static_cast<std::size_t>(shownIndex)].properties)
+				if (property.first == "Process")
+					GUI_RedSquirrelApaceLink::Instance().DrawProcessProperty(theme, property.second);
+#endif
 			for (const auto& [key, value] : shownNode.properties)
+			{
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+				if (key == "Process")
+					continue;   // drawn above, as a dropdown
+#endif
 				ImGui::BulletText("%s: %s", key.c_str(), value.c_str());
+			}
 			SectionLabel(theme, "Expected result");
 			if (shownNode.kind == "Assert")
 				ImGui::TextWrapped("%s", shownNode.text.c_str());

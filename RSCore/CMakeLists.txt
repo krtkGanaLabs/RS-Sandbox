@@ -422,6 +422,7 @@ option(REDSQUIRREL_WITH_APACE_LINK "Link the APACE link (a loopback TCP client f
 add_library(RedSquirrelApaceLink STATIC
     Apace/RedSquirrelApaceLinkClient.cpp
     Apace/RedSquirrelApaceLinkService.cpp
+    Apace/RedSquirrelApaceProcessCatalog.cpp
     Apace/RedSquirrelApaceReplies.cpp
     Apace/RedSquirrelApaceRun.cpp
     Apace/RedSquirrelApaceSocket.cpp
@@ -472,6 +473,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelApaceRunnerTests.cpp
         Tests/RedSquirrelApaceLinkClientTests.cpp
         Tests/RedSquirrelApaceLinkServiceTests.cpp
+        Tests/RedSquirrelApaceProcessCatalogTests.cpp
         Tests/RedSquirrelApaceRunTests.cpp
         Tests/RedSquirrelApaceSimulatorTests.cpp
         Tests/RedSquirrelApaceTransportTests.cpp

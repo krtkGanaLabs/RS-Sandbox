@@ -84,7 +84,7 @@ TEST(RedSquirrelApaceSimulator, ASecondRunWhileRunningIsRefusedAndResetAllMakesE
 	simulator.Advance(10s);
 	ASSERT_EQ(simulator.Answer("process.run DemoFail").rfind("ok accepted DemoFail", 0), 0u);
 	simulator.Advance(10s);
-	EXPECT_EQ(simulator.Answer("process.resetall").rfind("ok queued=2\tidle=4\trefused=0\nDemoRun\tqueued\nDemoFail\tqueued\nSuitePassA\tidle", 0), 0u);
+	EXPECT_EQ(simulator.Answer("process.resetall").rfind("ok queued=2\tidle=7\trefused=0\nDemoRun\tqueued\nDemoFail\tqueued\nSuitePassA\tidle", 0), 0u);
 	EXPECT_EQ(StateOf(simulator, "DemoRun"), "State_Idle");
 	EXPECT_EQ(StateOf(simulator, "DemoFail"), "State_Idle");
 }

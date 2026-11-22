@@ -741,6 +741,12 @@ namespace redsquirrel
 			const float overlapsNames = (std::max)(0.0f, (std::max)(windowPos.x + leftEnd, namesWantedEnd) + gap - rightStart);
 			ImGui::SetCursorPosY(frameY);
 			// Offline, the chip explains itself (the same words as Home); connected, it opens the mode's settings.
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+			// APACE's state at a glance, only in a build with the link; a click opens Settings > Run APACE.
+			GUI_RedSquirrelApaceLink::Instance().SetOpenSection([this] { settings.OpenAt(GUI_RedSquirrelSettings::kRunApaceSection); });
+			GUI_RedSquirrelApaceLink::Instance().DrawStatusChip(current);
+			ImGui::SameLine();
+#endif
 			if (StatusChip(current, modeLabel, offline ? Token::Success : Token::Accent))
 			{
 				if (offline)

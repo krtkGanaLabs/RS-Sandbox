@@ -10,6 +10,7 @@
 #include <string>
 
 #include "RedSquirrelApaceLinkClient.h"
+#include "RedSquirrelApaceProcessCatalog.h"
 #include "RedSquirrelApaceRun.h"
 #include "RedSquirrelApaceRunner.h"
 #include "RedSquirrelTaskHub.h"
@@ -31,6 +32,7 @@ namespace redsquirrel
 			std::chrono::milliseconds readyTimeout{ 20000 };      // how long a started APACE may take to answer
 			std::chrono::milliseconds pollEvery{ 300 };
 			std::chrono::milliseconds lookTimeout{ 2000 };        // without a Show for this long, polling ends
+			std::filesystem::path catalogFile;                    // where the last process lists are kept; empty: not kept
 		};
 
 		ApaceLinkService(TaskHub& hubToUse, ApaceRunner& runnerToUse, std::unique_ptr<ApaceTransport> transport,
@@ -50,6 +52,12 @@ namespace redsquirrel
 		void RequestRun(const std::string& process);       // the checked chain; its report is RunReport()
 		void RequestStart();                               // Run APACE and wait until it answers
 		void RequestRestart();                             // quit, wait until it is gone, start again
+		void RequestRefresh();                             // fetch the process names again now
+		void RequestPoll();                                // read the state once (the status chip's glance)
+		void SetCatalogFile(const std::filesystem::path& file);
+		// The process names: fetched when the link connects and on RequestRefresh, else the kept list of this
+		// workspace and port ("from last connect"). Never null.
+		std::shared_ptr<const ApaceProcessCatalog> Catalog() const;
 
 		std::shared_ptr<const ApaceLinkSnapshot> Snapshot() const { return client.Snapshot(); }
 		std::shared_ptr<const ApaceRunReport> RunReport() const;   // the last chain, live while it runs; never null
@@ -63,7 +71,7 @@ namespace redsquirrel
 	private:
 		struct Request
 		{
-			enum class Kind { Command, Run, Start, Restart };
+			enum class Kind { Command, Run, Start, Restart, Refresh, Poll };
 			Kind kind = Kind::Command;
 			std::string text;
 		};
@@ -74,6 +82,11 @@ namespace redsquirrel
 		bool StartAndWait(std::string& error, const TaskContext& context);
 		void Publish(const ApaceRunReport& report);
 		void Changed();
+		void KeepCatalog(const ApaceLinkSnapshot& snapshot, bool refreshAsked);   // on the task's thread
+		std::shared_ptr<const ApaceProcessCatalog> catalog;
+		std::string catalogKey;        // the workspace and port the catalog belongs to; "" until it was looked up
+		bool catalogLoaded = false;
+		bool wasReachable = false;
 
 		TaskHub& hub;
 		ApaceRunner& runner;
