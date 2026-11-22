@@ -1,5 +1,6 @@
 #include "RedSquirrelUserData.h"
 #include "RedSquirrelActionLog.h"
+#include "RedSquirrelLog.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -341,7 +342,18 @@ namespace redsquirrel
 				if (!saveRequested)
 					return;   // stopping, nothing asked for
 			}
-			SaveAll();
+			try
+			{
+				SaveAll();
+			}
+			catch (const std::exception& problem)
+			{
+				Log(LogLevel::Warning, std::string("The autosave stopped: ") + problem.what());   // it stays dirty and is tried again; an escape would end the process
+			}
+			catch (...)
+			{
+				Log(LogLevel::Warning, "The autosave stopped: unknown error");
+			}
 			std::lock_guard<std::mutex> lock(mutex);
 			saveRequested = false;
 		}
@@ -388,7 +400,7 @@ namespace redsquirrel
 		}
 		std::string error;
 		const ActionQuietScope housekeeping;   // a save of the app's own data: kept in the action log at detail level
-		if (!WriteFileAtomic(file, written.dump(1, '\t'), error))
+		if (!WriteFileAtomic(file, written.dump(1, '\t', false, nlohmann::json::error_handler_t::replace), error))
 			return false;
 		std::lock_guard<std::mutex> lock(mutex);
 		const auto document = documents.find(area);
