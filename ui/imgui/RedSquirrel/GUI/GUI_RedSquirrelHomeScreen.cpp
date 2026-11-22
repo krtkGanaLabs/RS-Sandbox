@@ -849,7 +849,7 @@ namespace redsquirrel
 						if (ImGui::InvisibleButton("##homeLayerSkipped", ImVec2(width, max.y - min.y)))
 							toggleExpanded();
 						if (ImGui::IsItemHovered())
-							ImGui::SetTooltip("%zu layers between. Show all opens every layer.", skipped);
+							ImGui::SetTooltip("%zu %s between. Show all opens every layer.", skipped, skipped == 1 ? "layer" : "layers");
 						ImGui::PopID();
 						row = layers.size() - 1;
 						continue;
@@ -921,7 +921,7 @@ namespace redsquirrel
 					if (ImGui::IsItemHovered())
 					{
 						const char* uses = (layers.size() < 2) ? "" : (row == 0) ? " It uses the layers below." : (row + 1 == layers.size()) ? " The layers above use it." : " It uses the layers below and the layers above use it.";
-						ImGui::SetTooltip("%zu parts.%s", modules.size(), uses);
+						ImGui::SetTooltip("%zu %s.%s", modules.size(), modules.size() == 1 ? "part" : "parts", uses);
 					}
 
 					const float firstTop = min.y + (height - pillsHeight) * 0.5f;
@@ -965,7 +965,8 @@ namespace redsquirrel
 								const auto tile = std::find_if(data.overview->moduleMap.begin(), data.overview->moduleMap.end(),
 									[&](const AtlasModuleTile& candidate) { return (candidate.module == pill.module); });
 								if (tile != data.overview->moduleMap.end())
-									ImGui::SetTooltip("%s\n%d files, %d classes, %d recent changes\n%s", pill.module.c_str(), tile->files, tile->classes, tile->changes,
+									ImGui::SetTooltip("%s\n%d %s, %d %s, %d recent %s\n%s", pill.module.c_str(), tile->files, tile->files == 1 ? "file" : "files",
+										tile->classes, tile->classes == 1 ? "class" : "classes", tile->changes, tile->changes == 1 ? "change" : "changes",
 										(layers.size() < 2) ? "" : (row == 0) ? "Uses the layers below." : (row + 1 == layers.size()) ? "Used by the layers above." : "Uses the layers below; used by the layers above.");
 								else
 									ImGui::SetTooltip("%s", pill.module.c_str());
