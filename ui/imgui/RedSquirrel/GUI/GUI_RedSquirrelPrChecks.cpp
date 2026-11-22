@@ -688,7 +688,8 @@ namespace redsquirrel
 			}
 			ImGui::EndDisabled();
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-				ImGui::SetTooltip("The accepted findings (or all left when none is accepted) as Markdown, between the header and footer prompts of My PRs.");
+				ImGui::SetTooltip("%s", accepted > 0 ? ("All " + std::to_string(accepted) + " accepted findings as Markdown, between the header and footer prompts of My PRs. One finding: Copy finding on its row.").c_str()
+					: ("All " + std::to_string(rows.size()) + " findings left (none accepted yet) as Markdown, between the header and footer prompts of My PRs. One finding: Copy finding on its row.").c_str());
 		}
 		LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextDisabledWrapped(state.files == 1 ? "%d to look at · %d error · %d warning · %d note · %d accepted · %d hidden · %d file, %d changed lines · run %s%s"
@@ -783,7 +784,8 @@ namespace redsquirrel
 					if (ImGui::IsItemHovered())
 						ImGui::SetTooltip("Open %s in Code", where.c_str());
 					ImGui::SameLine();
-					const float buttons = theme.metrics.Scaled(170.0f);
+					const bool canCopyOne = header != nullptr && footer != nullptr;
+					const float buttons = theme.metrics.Scaled(canCopyOne ? 270.0f : 170.0f);
 					const float textWidth = (std::max)(theme.metrics.Scaled(80.0f), ImGui::GetContentRegionAvail().x - buttons);
 					ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + textWidth);
 					ImGui::AlignTextToFramePadding();
@@ -804,6 +806,18 @@ namespace redsquirrel
 						Perform("hide", found.key, branch, report);
 					if (ImGui::IsItemHovered())
 						ImGui::SetTooltip("Only hides it for you; Undo or Reset hidden brings it back");
+					if (canCopyOne)
+					{
+						ImGui::SameLine();
+						if (ChipButton(theme, (std::string(ICON_FA_COPY "  Copy finding##copyOne-") + found.finding.check).c_str()))
+						{
+							const std::string text = *header + "\n\n" + Markdown(state, branch, { &found }) + "\n" + *footer + "\n";
+							ImGui::SetClipboardText(text.c_str());
+							notice = "Copied this finding with the header and footer prompts.";
+						}
+						if (ImGui::IsItemHovered())
+							ImGui::SetTooltip("Copy only this finding, with the header and footer prompts. Copy to Copilot / Claude at the top copies all of them (or the accepted ones).");
+					}
 					ImGui::PopID();
 				}
 				if (open && list.size() > shownCount)
