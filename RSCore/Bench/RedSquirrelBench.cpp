@@ -834,13 +834,15 @@ namespace redsquirrel
 
 		// The totals, what was learned, and the report.
 		BenchOutcome outcome;
+		std::map<std::string, std::string> programLogs;
 		{
 			std::lock_guard<std::mutex> lock(shared.mutex);
 			outcome.tests = shared.tests;
-			for (const auto& item : shared.programLogs)
-				WriteFile(settings.reportFolder / ("logs/unit-" + item.first + ".log"), item.second);
+			programLogs = shared.programLogs;
 			outcome.run = shared.run;
 		}
+		for (const auto& item : programLogs)   // the disk after the lock: a reader of the live run never waits for it
+			WriteFile(settings.reportFolder / ("logs/unit-" + item.first + ".log"), item.second);
 		BenchRun& run = outcome.run;
 		run.wallSeconds = SecondsSince(began);
 		BenchSummarize(outcome.tests, run);
