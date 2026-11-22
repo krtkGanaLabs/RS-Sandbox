@@ -515,7 +515,7 @@ namespace redsquirrel
 		if (search.empty())
 			return true;
 		const std::string wanted = Lower(search);
-		std::string haystack = Lower(card.key + " " + card.name + " " + card.purpose);
+		std::string haystack = Lower(card.key + " " + card.name + " " + card.purpose + " " + card.section + " " + card.status);   // what a card says: name, description, section, status and tags
 		for (const std::string& name : card.tags)
 			haystack += " " + Lower(name);
 		return (haystack.find(wanted) != std::string::npos);
@@ -942,7 +942,9 @@ namespace redsquirrel
 		const float newWidth = ImGui::CalcTextSize(newLabel).x + theme.metrics.Scaled(32.0f);
 		const float templateWidth = ImGui::CalcTextSize(ICON_FA_COPY).x + theme.metrics.Space(3) * 2.0f;   // the chip after the button
 		ImGui::SetNextItemWidth((std::max)(theme.metrics.Scaled(120.0f), ImGui::GetContentRegionAvail().x - newWidth - templateWidth - gap * 2.0f));
-		InputHint("##flowSearch", ICON_FA_MAGNIFYING_GLASS "  Search playbooks", search);
+		InputHint("##flowSearch", ICON_FA_MAGNIFYING_GLASS "  Search playbooks and tags", search);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Matches the name, description, section, status and tags");
 		ImGui::SameLine();
 		if (PrimaryButton(theme, newLabel))
 			AskKey(Request::New, "");
