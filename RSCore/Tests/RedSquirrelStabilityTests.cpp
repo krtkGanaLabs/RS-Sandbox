@@ -38,6 +38,27 @@ TEST(Stability, EverySettingTheAppUsesIsDeclared)
 	std::filesystem::remove_all(folder);
 }
 
+#ifdef REDSQUIRREL_DEMO_DATA
+// The recorded Azure DevOps folder is a plain text setting: it is saved as given and clears with an empty value.
+TEST(Stability, RecordedAdoFolderSettingSavesAndClears)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_stability_replay";
+	std::filesystem::remove_all(folder);
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "redsquirrel.db";
+	RSCore& core = RSCore::Instance();
+	core.Start(settings);
+	EXPECT_NE(FindSetting("ado_replay_folder"), nullptr);
+	EXPECT_EQ(ReadSetting(core.AppConfig(), "ado_replay_folder"), "");
+	EXPECT_EQ(WriteSetting(core.AppConfig(), "ado_replay_folder", "D:\\recorded\\ado"), "");
+	EXPECT_EQ(ReadSetting(core.AppConfig(), "ado_replay_folder"), "D:\\recorded\\ado");
+	EXPECT_EQ(WriteSetting(core.AppConfig(), "ado_replay_folder", ""), "");
+	EXPECT_EQ(ReadSetting(core.AppConfig(), "ado_replay_folder"), "");
+	core.Stop();
+	std::filesystem::remove_all(folder);
+}
+#endif
+
 // Linking calls reports how far it is, so a long run on a large repository visibly moves.
 TEST(Stability, LinkingCallsReportsProgress)
 {

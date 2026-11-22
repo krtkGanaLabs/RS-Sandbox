@@ -461,6 +461,7 @@ namespace redsquirrel
 		testsPlace.Editor().SetUiCall(uiCall);
 		atlas.SetUiCall(uiCall);
 		settings.SetUiCall(uiCall);
+		settings.SetAdoReplayChanged([this] { bridge.Session().ReopenAdo(); });   // the recorded Azure DevOps folder: read again now
 		settings.SetRepositoryFolder([this] { const RepositoryRow* repository = navigator.CurrentRepository(); return (repository != nullptr ? repository->rootPath : std::string()); });
 		settings.SetRulesAnswer([this](const std::string& question) { return chat.RulesAnswerText(question); });   // AnswerEval with the model off
 		settings.Start();

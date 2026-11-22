@@ -86,6 +86,10 @@ namespace redsquirrel
 		void SetDockTarget(unsigned int dockId) { dockTarget = dockId; }
 		void OpenAt(int page) { section = (page >= 0 && page < 12) ? page : kModeSection; isOpen = true; }   // 12 pages; never index past the names
 		void SetUiCall(UiCall call) { uiCall = std::move(call); }
+		// Called after the recorded Azure DevOps folder changed: the session opens Azure DevOps again from the settings.
+		void SetAdoReplayChanged(std::function<void()> changed) { adoReplayChanged = std::move(changed); }
+		// The setting ado_replay_folder (empty: the real sync), also the settings.set_ado_replay_folder action. The problem, empty when it is saved.
+		std::string SetAdoReplayFolder(const std::string& folder);
 		int Section() const { return section; }
 		std::string ExportSettings(const std::filesystem::path& file);   // the notice (also shown on the page)
 		std::string ImportSettings(const std::filesystem::path& file);
@@ -99,6 +103,8 @@ namespace redsquirrel
 
 	private:
 		UiCall uiCall;   // the section list runs settings.open through it
+		std::function<void()> adoReplayChanged;
+		void DrawAdoReplayFolderRow(const RedSquirrelTheme& theme);
 		void DrawMode(const RedSquirrelTheme& theme);
 		void DrawAgents(const RedSquirrelTheme& theme);
 		// Run APACE: the one APACE program (an .exe), Run and Stop, its log; and Allow scripts. The runner works on its own thread;

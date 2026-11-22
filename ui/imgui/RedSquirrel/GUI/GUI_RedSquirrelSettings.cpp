@@ -1604,6 +1604,47 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextColoredWrapped(secondary, "Inside APACE the licence gates connections and model features; offline features keep working without it.");
 	}
 
+	std::string GUI_RedSquirrelSettings::SetAdoReplayFolder(const std::string& folder)
+	{
+		if (!RSCore::Instance().IsRunning())
+			return "The core is not running";
+		std::error_code ignored;
+		if (!folder.empty() && !std::filesystem::is_directory(FromUtf8(folder), ignored))
+			return ("Not a folder: " + folder);
+		const std::string problem = WriteSetting(RSCore::Instance().AppConfig(), "ado_replay_folder", folder);
+		if (problem.empty() && adoReplayChanged)
+			adoReplayChanged();   // the session reads the folder again now, no restart
+		return problem;
+	}
+
+	// Recorded Azure DevOps replies stand in for the network (local files only). Choose and Clear run settings.set_ado_replay_folder.
+	void GUI_RedSquirrelSettings::DrawAdoReplayFolderRow(const RedSquirrelTheme& theme)
+	{
+		const ImVec4 secondary = ToVec4(theme.Get(Token::TextSecondary));
+		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+		const std::string folder = RedSquirrelCapabilities::Setting("ado_replay_folder");
+		ImGui::PushID("##adoReplayFolder");
+		ImGui::TextUnformatted("Recorded Azure DevOps folder");
+		TextColoredWrapped(secondary, "A folder of recorded replies that stands in for the network. Empty: the real sync. Applies at once.");
+		const float buttonsWidth = theme.metrics.Scaled(170.0f);
+		const float pathWidth = (std::max)(theme.metrics.Scaled(120.0f), (std::min)(ImGui::GetContentRegionAvail().x - buttonsWidth, theme.metrics.Scaled(420.0f)));
+		const std::string shown = folder.empty() ? std::string("not set") : folder;
+		FittedText(shown, pathWidth, folder.empty() ? &muted : nullptr);   // the full path in its tooltip
+		ImGui::SameLine();
+		ImGui::BeginDisabled(!HasFolderPicker());
+		if (ChipButton(theme, "Choose\xE2\x80\xA6##adoReplayChoose"))
+			if (const std::optional<std::string> picked = PickFolder("Choose the recorded Azure DevOps folder"))
+				ChooseVia(uiCall, "settings.set_ado_replay_folder", { { "path", *picked } }, [&] { lastMessage = SetAdoReplayFolder(*picked); });
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		ImGui::BeginDisabled(folder.empty());
+		if (ChipButton(theme, "Clear##adoReplayClear"))
+			ChooseVia(uiCall, "settings.set_ado_replay_folder", { { "path", "" } }, [&] { lastMessage = SetAdoReplayFolder(std::string()); });
+		ImGui::EndDisabled();
+		ImGui::Spacing();
+		ImGui::PopID();
+	}
+
 	void GUI_RedSquirrelSettings::DrawConnectionEditor(const RedSquirrelTheme& theme)
 	{
 		if (connectionOpen.empty())
@@ -1627,6 +1668,10 @@ LeadIcon(theme, icons::Tip, Token::TextMuted);
 LeadIcon(theme, icons::Note, Token::TextMuted);
 			TextColoredWrapped(secondary, "Optional, read only scopes are enough. Kept for tools that ask for one; the PR panel does not use it yet.");
 			DrawSecretField(theme, "##adoToken", "ado_pat", "paste the token", secretInputs["ado_pat"].data(), secretInputs["ado_pat"].size());
+#ifdef REDSQUIRREL_DEMO_DATA
+			ImGui::Spacing();
+			DrawAdoReplayFolderRow(theme);
+#endif
 		}
 		else if (connectionOpen == "github")
 		{
