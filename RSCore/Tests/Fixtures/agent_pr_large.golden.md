@@ -4,7 +4,7 @@ Goal: Review this pull request against its story and the team's rules. Everythin
 
 Repository: demo · branch story/1145-axis-limits · base master @ def5678 · abc1234
 Where: module `src`
-Size: Large · ≈767 tokens
+Size: Large · ≈874 tokens
 
 ## Answer format
 
@@ -60,12 +60,26 @@ Description:
 
 ## C5 Changed functions and callers
 
+Signature changed (`Axis::Move`); 2 of 3 callers not updated: `Arm::Reach` src/Drive.cpp:9, `Drive::Run` src/Drive.cpp:4. 1 could not be checked: `Axis::Home` src/Axis.cpp:20.
+
 - `src/Axis.cpp`
   - `Axis::Move` src/Axis.cpp:1, signature changed
     - signature before: `int Axis::Move(int target)`
-    - called from `Arm::Reach` src/Drive.cpp:2
-    - called from `Axis::Home` src/Axis.cpp:20
-    - called from `Drive::Run` src/Drive.cpp:4
+    - called from `Arm::Reach` src/Drive.cpp:9 — not updated
+      ```cpp
+        7 | void Arm::Reach()
+        8 | {
+      > 9 | 	axis.Move(5);
+        10 | }
+      ```
+    - called from `Axis::Home` src/Axis.cpp:20 — unknown
+    - called from `Drive::Run` src/Drive.cpp:4 — not updated
+      ```cpp
+        2 | {
+        3 | 	Axis axis;
+      > 4 | 	axis.Move(5);
+        5 | }
+      ```
 
 ## C6 Diff
 

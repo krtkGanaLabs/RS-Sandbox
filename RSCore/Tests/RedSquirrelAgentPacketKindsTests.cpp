@@ -11,6 +11,7 @@
 #include "RSCore.h"
 #include "RedSquirrelAgentCommands.h"
 #include "RedSquirrelAgentContext.h"
+#include "RedSquirrelAgentPr.h"
 #include "RedSquirrelIndexPipeline.h"
 #include "RedSquirrelPaths.h"
 
@@ -36,7 +37,7 @@ namespace
 	{
 		return { { "src/Axis.cpp", "int Axis::Move(int target, int speed)\n{\n\tScale scale;\n\tint limited = Clamp(target);\n\treturn (limited * speed);\n}\n" },
 			{ "src/Clamp.cpp", "// helper\nint Clamp(int value)\n{\n\treturn value;\n}\n" },
-			{ "src/Drive.cpp", "void Drive::Run()\n{\n\tAxis axis;\n\taxis.Move(5, 2);\n}\n" },
+			{ "src/Drive.cpp", "void Drive::Run()\n{\n\tAxis axis;\n\taxis.Move(5);\n}\n\nvoid Arm::Reach()\n{\n\taxis.Move(5);\n}\n" },
 			{ "src/Types.h", "struct Scale\n{\n\tint value;\n};\n" },
 			{ "src/AxisTest.cpp", "TEST(Axis, Moves)\n{\n\tAxis axis;\n\taxis.Move(1, 1);\n}\n" },
 			{ "src/Path.cpp", "const char* kLog = \"C:\\\\Users\\\\jane\\\\work\\\\demo\\\\log.txt\";\nconst char* kHome = \"/home/jane/cache\";\n" },
@@ -55,7 +56,7 @@ namespace
 		{
 			if (name != "Axis::Move")
 				return {};
-			std::vector<ContextRef> refs = { { "Drive::Run", "src/Drive.cpp", 4, 0.95 }, { "Axis::Home", "src/Axis.cpp", 20, 0.9 }, { "Arm::Reach", "src/Drive.cpp", 2, 0.9 } };
+			std::vector<ContextRef> refs = { { "Drive::Run", "src/Drive.cpp", 4, 0.95 }, { "Axis::Home", "src/Axis.cpp", 20, 0.9 }, { "Arm::Reach", "src/Drive.cpp", 8, 0.9 } };
 			if (reversedIndex)
 				std::reverse(refs.begin(), refs.end());
 			return refs;
@@ -388,6 +389,60 @@ TEST(AgentPacketKinds, SmallPrNamesTheSignatureBeforeAndLargeShowsBothSidesOfThe
 	EXPECT_LT(before, after);
 	EXPECT_TRUE(Has(large.markdown.substr(before, after - before), "return (limited * kScale);"));
 	EXPECT_TRUE(Has(large.markdown.substr(after), "return (limited * speed);"));
+}
+
+TEST(AgentPacketKinds, PrCallersShowTheirCallLineAndWhetherTheChangeUpdatedIt)
+{
+	const AgentContext large = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Large);
+	const AgentContext small = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Small);
+	ASSERT_TRUE(large.error.empty());
+	ASSERT_TRUE(small.error.empty());
+	for (const AgentContext* context : { &large, &small })
+	{
+		const std::string& text = context->markdown;
+		const std::size_t finding = text.find("Signature changed (`Axis::Move`); 2 of 3 callers not updated: `Arm::Reach` src/Drive.cpp:9, `Drive::Run` src/Drive.cpp:4. 1 could not be checked: `Axis::Home` src/Axis.cpp:20.\n");
+		ASSERT_NE(finding, std::string::npos);
+		EXPECT_LT(finding, text.find("- `src/Axis.cpp`\n  - `Axis::Move`"));   // the finding stands above the list
+		EXPECT_TRUE(Has(text, "called from `Arm::Reach` src/Drive.cpp:9 \xE2\x80\x94 not updated\n"));
+		EXPECT_TRUE(Has(text, "called from `Drive::Run` src/Drive.cpp:4 \xE2\x80\x94 not updated\n"));
+		EXPECT_TRUE(Has(text, "called from `Axis::Home` src/Axis.cpp:20 \xE2\x80\x94 unknown\n"));   // line 20 is past the end of the file
+	}
+	EXPECT_TRUE(Has(small.markdown, "      `axis.Move(5);`\n"));   // Small: the call line
+	EXPECT_FALSE(Has(small.markdown, "> 4 | "));
+	EXPECT_TRUE(Has(large.markdown, "      > 4 | \taxis.Move(5);\n"));   // Large: the call line and two lines each side
+	EXPECT_TRUE(Has(large.markdown, "      > 9 | \taxis.Move(5);\n"));   // the index said line 8, the brace: the call is the line below it
+}
+
+TEST(AgentPacketKinds, ACallerTheChangeRewroteIsMarkedUpdatedAndTheFindingCountsOnlyTheOthers)
+{
+	const AgentSources sources = MakeSources();
+	AgentPrInput input = *sources.prInput("", "");
+	input.files.push_back({ "src/Drive.cpp", "@@ -4 +4 @@\n-\taxis.Move(5);\n+\taxis.Move(5, 2);\n", 1, 1, {} });
+	const std::string text = BuildAgentPrBody(input, sources.index, AgentDepth::Large, 24000).markdown;
+	EXPECT_TRUE(Has(text, "called from `Drive::Run` src/Drive.cpp:4 \xE2\x80\x94 updated in this PR\n"));
+	EXPECT_TRUE(Has(text, "called from `Arm::Reach` src/Drive.cpp:9 \xE2\x80\x94 not updated\n"));   // same file, but its line was left as it was
+	EXPECT_TRUE(Has(text, "Signature changed (`Axis::Move`); 1 of 3 callers not updated: `Arm::Reach` src/Drive.cpp:9. 1 could not be checked: `Axis::Home` src/Axis.cpp:20.\n"));
+}
+
+TEST(AgentPacketKinds, ACallLineThatDoesNotNameTheCalleeIsSearchedBelowItOrMarkedUnknown)
+{
+	AgentSources sources = MakeSources();
+	const AgentPrInput input = *sources.prInput("", "");
+	sources.index.callers = [](const std::string&) { return std::vector<ContextRef>{ { "Arm::Reach", "src/Drive.cpp", 8, 0.9 } }; };
+	EXPECT_TRUE(Has(BuildAgentPrBody(input, sources.index, AgentDepth::Large, 24000).markdown, "called from `Arm::Reach` src/Drive.cpp:9 \xE2\x80\x94 not updated\n"));
+	sources.index.callers = [](const std::string&) { return std::vector<ContextRef>{ { "Arm::Reach", "src/Drive.cpp", 10, 0.9 } }; };   // the closing brace: no call below it
+	EXPECT_TRUE(Has(BuildAgentPrBody(input, sources.index, AgentDepth::Large, 24000).markdown, "called from `Arm::Reach` src/Drive.cpp:10 \xE2\x80\x94 unknown\n"));
+}
+
+TEST(AgentPacketKinds, TheSignatureFindingSaysWhenEveryCallerIsUpdatedOrThereIsNone)
+{
+	AgentSources sources = MakeSources();
+	AgentPrInput input = *sources.prInput("", "");
+	input.files.push_back({ "src/Drive.cpp", "@@ -4 +4 @@\n-\taxis.Move(5);\n+\taxis.Move(5, 2);\n", 1, 1, {} });
+	sources.index.callers = [](const std::string&) { return std::vector<ContextRef>{ { "Drive::Run", "src/Drive.cpp", 4, 0.95 } }; };
+	EXPECT_TRUE(Has(BuildAgentPrBody(input, sources.index, AgentDepth::Small, 6000).markdown, "Signature changed (`Axis::Move`); its only caller is updated in this PR.\n"));
+	sources.index.callers = [](const std::string&) { return std::vector<ContextRef>(); };
+	EXPECT_TRUE(Has(BuildAgentPrBody(input, sources.index, AgentDepth::Small, 6000).markdown, "Signature changed (`Axis::Move`); no callers found in the index, so nothing to check.\n"));
 }
 
 TEST(AgentPacketKinds, ACalleeBodyIsShownOnlyWhenItIsTheCalleesOwnBody)

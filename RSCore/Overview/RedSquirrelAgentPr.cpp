@@ -1,6 +1,7 @@
 #include "RedSquirrelAgentPr.h"
 
 #include <algorithm>
+#include <map>
 #include <set>
 
 namespace redsquirrel
@@ -88,6 +89,155 @@ namespace redsquirrel
 			refs.erase(std::unique(refs.begin(), refs.end(), [](const ContextRef& left, const ContextRef& right)
 				{ return (left.name == right.name && left.relPath == right.relPath && left.line == right.line); }), refs.end());
 			return refs;
+		}
+
+		// The new-side line numbers a unified diff of one file adds or changes (its '+' lines).
+		std::set<int> AddedLines(const std::string& patch)
+		{
+			std::set<int> added;
+			int newLine = 0;
+			bool inHunk = false;
+			std::size_t position = 0;
+			while (position < patch.size())
+			{
+				std::size_t end = patch.find('\n', position);
+				if (end == std::string::npos)
+					end = patch.size();
+				const std::string line = patch.substr(position, end - position);
+				position = end + 1;
+				if (line.rfind("diff --git", 0) == 0)
+					inHunk = false;
+				else if (line.rfind("@@", 0) == 0)
+				{
+					const std::size_t plus = line.find('+');
+					newLine = (plus != std::string::npos ? std::atoi(line.c_str() + plus + 1) : 0);
+					inHunk = true;
+				}
+				else if (inHunk && !line.empty() && line[0] == '+')
+					added.insert(newLine++);
+				else if (inHunk && (line.empty() || (line[0] != '-' && line[0] != '\\')))
+					++newLine;   // a context line
+			}
+			return added;
+		}
+
+		std::vector<std::string> LinesOfText(const std::string& text)
+		{
+			std::vector<std::string> lines;
+			std::size_t position = 0;
+			while (position < text.size())
+			{
+				std::size_t end = text.find('\n', position);
+				if (end == std::string::npos)
+					end = text.size();
+				std::string line = text.substr(position, end - position);
+				if (!line.empty() && line.back() == '\r')
+					line.pop_back();
+				lines.push_back(line);
+				position = end + 1;
+			}
+			return lines;
+		}
+
+		const char* const kCallerUpdated = "updated in this PR";
+		const char* const kCallerNotUpdated = "not updated";
+		const char* const kCallerUnknown = "unknown";
+
+		// Whether the change wrote the line of a call: "updated in this PR" when that line is one of the change's added lines, "not updated"
+		// when it is not (its file is not in the change, or the line was left as it was), "unknown" when the line cannot be read (a secret
+		// file, a file or line the index and the branch no longer agree on).
+		const char* CallerFlag(const ContextRef& caller, const std::vector<std::string>& callerFileLines, const std::map<std::string, std::set<int>>& addedByFile)
+		{
+			if (caller.line < 1 || caller.line > static_cast<int>(callerFileLines.size()))
+				return kCallerUnknown;
+			const auto added = addedByFile.find(caller.relPath);
+			return ((added != addedByFile.end() && added->second.count(caller.line) > 0) ? kCallerUpdated : kCallerNotUpdated);
+		}
+
+		// Whether a line of source names a function (as a whole word: a call, or the function handed over as a value).
+		bool MentionsName(const std::string& line, const std::string& name)
+		{
+			const auto isWord = [](char letter) { return (std::isalnum(static_cast<unsigned char>(letter)) != 0 || letter == '_'); };
+			for (std::size_t at = line.find(name); at != std::string::npos; at = line.find(name, at + 1))
+				if ((at == 0 || !isWord(line[at - 1])) && (at + name.size() >= line.size() || !isWord(line[at + name.size()])))
+					return true;
+			return false;
+		}
+
+		// The line of the call. The index gives a line inside the calling function; when that line does not name the called function (the
+		// opening brace, a declaration line, a line that moved since the index was made) the call is looked for on the lines after it, as far as
+		// kCallSearchLines. 0 when no line names it: the index and the branch no longer agree.
+		const int kCallSearchLines = 40;
+		int CallLine(const ContextRef& caller, const std::string& calledFunction, const std::vector<std::string>& callerFileLines)
+		{
+			if (caller.line < 1 || caller.line > static_cast<int>(callerFileLines.size()))
+				return 0;
+			const std::size_t scope = calledFunction.rfind("::");
+			const std::string shortName = (scope == std::string::npos ? calledFunction : calledFunction.substr(scope + 2));
+			const int last = (std::min)(caller.line + kCallSearchLines, static_cast<int>(callerFileLines.size()));
+			for (int number = caller.line; number <= last; ++number)
+				if (MentionsName(callerFileLines[static_cast<std::size_t>(number - 1)], shortName))
+					return number;
+			return 0;
+		}
+
+		// One line of source for a list item: trimmed, no backticks, cut when long.
+		std::string CodeInline(const std::string& line)
+		{
+			std::string text = CapText(Trimmed(line), 160);
+			std::replace(text.begin(), text.end(), '`', '\'');
+			return text;
+		}
+
+		// A caller, its call line (and two lines each side in Large) and whether the change updated that line.
+		std::string CallerRows(const ContextRef& caller, const char* flag, const std::vector<std::string>& callerFileLines, bool large)
+		{
+			std::string text = "    - called from `" + caller.name + "` " + Where(caller.relPath, caller.line) + " \xE2\x80\x94 " + flag + "\n";
+			if (flag == kCallerUnknown || caller.line < 1 || caller.line > static_cast<int>(callerFileLines.size()))
+				return text;
+			if (!large)
+			{
+				const std::string code = CodeInline(callerFileLines[static_cast<std::size_t>(caller.line - 1)]);
+				return (code.empty() ? text : text + "      `" + code + "`\n");
+			}
+			const int first = (std::max)(caller.line - 2, 1);
+			const int last = (std::min)(caller.line + 2, static_cast<int>(callerFileLines.size()));
+			text += "      ```cpp\n";
+			for (int number = first; number <= last; ++number)
+			{
+				std::string code = callerFileLines[static_cast<std::size_t>(number - 1)];
+				while (!code.empty() && std::isspace(static_cast<unsigned char>(code.back())) != 0)
+					code.pop_back();
+				for (std::size_t fence = code.find("```"); fence != std::string::npos; fence = code.find("```", fence))
+					code.replace(fence, 3, "'''");
+				text += std::string("      ") + (number == caller.line ? "> " : "  ") + std::to_string(number) + " |" + (code.empty() ? std::string() : " " + code) + "\n";
+			}
+			return (text + "      ```\n");
+		}
+
+		// "`A` file:12, `B` file:3 and 2 more"
+		std::string NamedCallers(const std::vector<std::string>& references, std::size_t limit)
+		{
+			std::string text;
+			for (std::size_t at = 0; at < references.size() && at < limit; ++at)
+				text += (at == 0 ? "" : ", ") + references[at];
+			if (references.size() > limit)
+				text += " and " + std::to_string(references.size() - limit) + " more";
+			return text;
+		}
+
+		// The one-line finding at the top of the callers section for a function whose signature changed.
+		std::string SignatureFinding(const std::string& functionName, std::size_t callerCount, const std::vector<std::string>& notUpdated, const std::vector<std::string>& unknown)
+		{
+			std::string text = "Signature changed (`" + functionName + "`); ";
+			if (callerCount == 0)
+				return (text + "no callers found in the index, so nothing to check.");
+			if (notUpdated.empty() && unknown.empty())
+				return (text + (callerCount == 1 ? std::string("its only caller is updated in this PR.") : "all " + std::to_string(callerCount) + " callers updated in this PR."));
+			text += std::to_string(notUpdated.size()) + " of " + std::to_string(callerCount) + " callers not updated" + (notUpdated.empty() ? std::string() : ": " + NamedCallers(notUpdated, 6)) + ".";
+			if (!unknown.empty())
+				text += " " + std::to_string(unknown.size()) + " could not be checked: " + NamedCallers(unknown, 6) + ".";
+			return text;
 		}
 
 		struct Section
@@ -192,7 +342,19 @@ namespace redsquirrel
 		std::set<std::string> tests;
 		{
 			std::string text;
+			std::string signatureFindings;
 			const std::size_t callerLimit = large ? 12 : 3;
+			std::map<std::string, std::set<int>> addedByFile;   // the lines the change wrote, by file
+			for (const ContextChangedFile& file : files)
+				addedByFile[file.relPath] = AddedLines(file.patch);
+			std::map<std::string, std::vector<std::string>> linesByFile;   // a file of the branch, read once
+			const auto linesOfFile = [&](const std::string& relPath) -> const std::vector<std::string>&
+			{
+				auto found = linesByFile.find(relPath);
+				if (found == linesByFile.end())
+					found = linesByFile.emplace(relPath, LinesOfText(index.readFile ? index.readFile(relPath) : std::string())).first;
+				return found->second;
+			};
 			for (const ContextChangedFile& file : readable)
 			{
 				text += "- `" + file.relPath + "`\n";
@@ -207,9 +369,26 @@ namespace redsquirrel
 						if (!baseSignature.empty())
 							text += "    - signature before: `" + Cell(baseSignature) + "`\n";
 					}
-					const std::vector<ContextRef> callers = index.callers ? SortedRefs(index.callers(function.name)) : std::vector<ContextRef>();
-					for (std::size_t at = 0; at < callers.size() && at < callerLimit; ++at)
-						text += "    - called from `" + callers[at].name + "` " + Where(callers[at].relPath, callers[at].line) + "\n";
+					std::vector<ContextRef> callers = index.callers ? SortedRefs(index.callers(function.name)) : std::vector<ContextRef>();
+					std::vector<std::string> notUpdated;     // "`name` file:line" of each caller the change left as it was
+					std::vector<std::string> unknownCallers;   // and of each whose line could not be read
+					for (std::size_t at = 0; at < callers.size(); ++at)
+					{
+						const std::vector<std::string>& callerFileLines = linesOfFile(callers[at].relPath);
+						const int callLine = CallLine(callers[at], function.name, callerFileLines);
+						if (callLine > 0)
+							callers[at].line = callLine;
+						const char* flag = (callLine > 0 ? CallerFlag(callers[at], callerFileLines, addedByFile) : kCallerUnknown);
+						const std::string reference = "`" + callers[at].name + "` " + Where(callers[at].relPath, callers[at].line);
+						if (flag == kCallerNotUpdated)
+							notUpdated.push_back(reference);
+						else if (flag == kCallerUnknown)
+							unknownCallers.push_back(reference);
+						if (at < callerLimit)
+							text += CallerRows(callers[at], flag, callerFileLines, large);
+					}
+					if (function.signatureChanged)
+						signatureFindings += SignatureFinding(function.name, callers.size(), notUpdated, unknownCallers) + "\n";
 					if (callers.size() > callerLimit)
 						text += "    - and " + std::to_string(callers.size() - callerLimit) + " more callers\n";
 					if (callers.empty())
@@ -219,7 +398,7 @@ namespace redsquirrel
 							tests.insert(test);
 				}
 			}
-			sections.push_back({ "Changed functions and callers", text.empty() ? std::string("None.\n") : text });
+			sections.push_back({ "Changed functions and callers", text.empty() ? std::string("None.\n") : (signatureFindings.empty() ? text : signatureFindings + "\n" + text) });
 		}
 
 		// File outlines from the index, changed functions marked: names and lines when Small, signatures when Large.

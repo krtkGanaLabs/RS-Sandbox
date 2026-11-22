@@ -4,7 +4,7 @@ Goal: Review this pull request against its story and the team's rules. Everythin
 
 Repository: demo · branch story/1145-axis-limits · base master · abc1234
 Where: module `src`
-Size: Small · ≈617 tokens
+Size: Small · ≈623 tokens
 
 ## Answer format
 
@@ -65,8 +65,8 @@ Description:
 
 - `src/Axis.cpp`
   - `Axis::Move` src/Axis.cpp:1
-    - called from `Axis::Home` src/Axis.cpp:20
-    - called from `Drive::Run` src/Drive.cpp:4
+    - called from `Axis::Home` src/Axis.cpp:20 — unknown
+    - called from `Drive::Run` src/Drive.cpp:4 — unknown
 - `src/Zebra.cpp`
 
 ## C6 Diff
