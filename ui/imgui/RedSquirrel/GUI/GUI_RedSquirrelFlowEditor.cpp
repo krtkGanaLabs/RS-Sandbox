@@ -642,7 +642,15 @@ namespace redsquirrel
 					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 				}
 				if (!library.DrawPreview(theme))
-					EmptyState(theme, ICON_FA_DIAGRAM_PROJECT, "Pick a playbook on the left to see its steps, or start a new one.");
+				{
+					EmptyState(theme, ICON_FA_DIAGRAM_PROJECT, "Pick a playbook on the left to see what it does, or start a new one.");
+					// The next step without looking for the button: a blank playbook, or a copy of one of these.
+					if (PrimaryButton(theme, ICON_FA_PLUS "  New playbook##emptyPaneNew"))
+						library.AskKey(GUI_RedSquirrelFlowLibrary::Request::New, std::string());
+					ImGui::SameLine();
+					if (SecondaryButton(theme, ICON_FA_COPY "  From a template##emptyPaneTemplate"))
+						library.StartFromTemplate();
+				}
 			}
 		};
 		if (narrowLayout)
