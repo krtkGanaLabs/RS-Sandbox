@@ -637,7 +637,7 @@ namespace redsquirrel
 		}
 		EndSectionCard();
 
-		if (BeginSectionCard(theme, "##prCommits", "Commits", { HeaderChip{ std::to_string(focusReady ? focus.commits.size() : 0) + " commits", ChipState::Neutral } }, icons::Commit))
+		if (BeginSectionCard(theme, "##prCommits", "Commits", { HeaderChip{ std::to_string(focusReady ? focus.commits.size() : 0) + ((focusReady && focus.commits.size() == 1) ? " commit" : " commits"), ChipState::Neutral } }, icons::Commit))
 		{
 			if (!focusReady || focus.commits.empty())
 				MutedNote(theme, focusReady ? icons::Commit : icons::Running, focusReady ? "No commits of its own." : "Reading...");
