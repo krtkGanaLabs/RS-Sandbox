@@ -1874,7 +1874,7 @@ namespace redsquirrel
 		{
 			SectionTitle(theme, ("Fixed since the baseline · " + std::to_string(comparison.fixed.size())).c_str());
 			if (comparison.fixed.empty())
-				TextDisabledWrapped("Nothing fixed yet.");
+				EmptyState(theme, ICON_FA_CHECK, "Nothing fixed yet. Fix a finding, then run the checks again to see it here.");
 			for (std::size_t index = 0; index < comparison.fixed.size() && index < 500; ++index)
 			{
 				const BaselineEntry& entry = comparison.fixed[index];
@@ -1972,7 +1972,7 @@ namespace redsquirrel
 			if (filter.empty() || finding->check == filter)
 				rows.push_back(finding);
 		if (rows.empty())
-			TextDisabledWrapped(keptRows.empty() ? (baselineFilter == 1 ? "Nothing new since the baseline." : "Nothing found.") : "None for this check.");
+			EmptyState(theme, ICON_FA_CHECK, keptRows.empty() ? (baselineFilter == 1 ? "Nothing new since the baseline." : "Nothing found. Every selected check passed.") : "None for this check. Pick another check above or clear the filter.");
 		// Skipped files of the analysers, under one collapsed line.
 		{
 			std::vector<std::string> skipped;
