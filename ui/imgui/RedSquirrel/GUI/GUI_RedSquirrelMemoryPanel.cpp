@@ -723,8 +723,13 @@ namespace redsquirrel
 			ImGui::SameLine();
 			if (MotionButton(ICON_FA_TRASH "  Remove"))
 			{
+				std::vector<std::string> contextIds;
+				for (const PromptContext& listedContext : store.List())
+					if (listedContext.team == editing.team)
+						contextIds.push_back(listedContext.id);
+				const std::string nextId = RowAfterRemoval(contextIds, editing.id);
 				store.Remove(editing.id);
-				Select(Kind::None, "");
+				Select(nextId.empty() ? Kind::None : Kind::Context, nextId);
 				return;
 			}
 		}
