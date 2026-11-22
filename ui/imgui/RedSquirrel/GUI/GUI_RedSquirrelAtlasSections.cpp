@@ -680,7 +680,7 @@ namespace redsquirrel
 			return;
 		if (!std::filesystem::is_directory(root, error))
 		{
-			wikiMessage = "No folder at " + ToUtf8(root) + ".";
+			wikiMessage = "No folder at " + ToUtf8(root) + ". Pick another folder.";
 			return;
 		}
 		constexpr std::size_t kMostFiles = 2000;
@@ -704,7 +704,7 @@ namespace redsquirrel
 		}
 		std::sort(wikiFiles.begin(), wikiFiles.end());
 		if (wikiFiles.empty())
-			wikiMessage = "No Markdown files in this folder.";
+			wikiMessage = "No Markdown files in this folder. Add .md files or pick another folder.";
 		if (!wikiShown.empty() && std::find(wikiFiles.begin(), wikiFiles.end(), wikiShown) == wikiFiles.end())
 			wikiShown.clear();
 		wikiBlocksFor.clear();   // read the shown page again: Fetch means the files may have changed
