@@ -1561,11 +1561,11 @@ namespace redsquirrel
 					ImGui::TableNextColumn();
 					ImGui::TextUnformatted(each.sha.substr(0, 7).c_str());
 					ImGui::TableNextColumn();
-					ImGui::TextUnformatted(each.subject.c_str());
+					FittedText(each.subject, ImGui::GetContentRegionAvail().x);   // a long subject is cut with its tooltip, not run into the Build column
 					ImGui::TableNextColumn();
-					ImGui::TextUnformatted(each.build.c_str());
+					FittedText(each.build, ImGui::GetContentRegionAvail().x);
 					ImGui::TableNextColumn();
-					ImGui::TextUnformatted(each.test.c_str());
+					FittedText(each.test, ImGui::GetContentRegionAvail().x);
 					ImGui::TableNextColumn();
 					ImGui::TextUnformatted(BisectVerdictName(each.verdict));
 				}
