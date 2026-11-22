@@ -277,9 +277,44 @@ namespace redsquirrel
 			return entries;
 		}
 
+		// The shipped review cases (a file on disk) are read once, on the task hub, when the Jobs store loads: the state of a Review job scores against them every frame,
+		// and reading the file there stalled the frame in which the first Review job appeared. Until they are read the scoring sees no case.
+		struct ReviewCasesShared
+		{
+			std::mutex lock;
+			bool asked = false;
+			std::shared_ptr<const std::vector<ReviewCase>> cases;
+		};
+
+		ReviewCasesShared& SharedReviewCases()
+		{
+			static ReviewCasesShared shared;
+			return shared;
+		}
+
+		void WarmReviewCases()
+		{
+			ReviewCasesShared& shared = SharedReviewCases();
+			{
+				std::lock_guard<std::mutex> guard(shared.lock);
+				if (shared.asked)
+					return;
+				shared.asked = true;
+			}
+			TaskHub::Instance().Submit("Read the review cases", TaskKind::Model, [](TaskContext&)
+				{
+					std::string error;
+					auto read = std::make_shared<const std::vector<ReviewCase>>(ReadReviewCases(ReviewCasesFile(), error));
+					ReviewCasesShared& inner = SharedReviewCases();
+					std::lock_guard<std::mutex> guard(inner.lock);
+					inner.cases = std::move(read);
+				});
+		}
+
 		// The first touch in this process reads the records (and marks the ones a closed app left running). A few small files.
 		void EnsureLoaded()
 		{
+			WarmReviewCases();
 			Store& store = Shared();
 			{
 				std::lock_guard<std::mutex> loading(store.loadLock);
@@ -1075,11 +1110,13 @@ namespace redsquirrel
 				json["review_tools_read_only"] = readOnly ? "yes" : "no";
 				json["review_change_calls"] = changeCalls;
 				// Scored against the shipped case of this branch (the card is what the person reads, so the card is what is scored).
-				static const std::vector<ReviewCase> cases = []
+				std::shared_ptr<const std::vector<ReviewCase>> cases;
 				{
-					std::string error;
-					return ReadReviewCases(ReviewCasesFile(), error);
-				}();
+					ReviewCasesShared& shared = SharedReviewCases();
+					std::lock_guard<std::mutex> guard(shared.lock);
+					cases = shared.cases;
+				}
+				const std::vector<ReviewCase> noCases;
 				ReviewGiven given;
 				std::set<std::string> sources;
 				bool complete = !view.findings.empty();
@@ -1093,7 +1130,7 @@ namespace redsquirrel
 				int hit = 0;
 				int invented = 0;
 				int forbidden = 0;
-				for (const ReviewCase& reviewCase : cases)
+				for (const ReviewCase& reviewCase : (cases ? *cases : noCases))
 					if (reviewCase.branch == lastReview->reviewBranch)
 					{
 						const ReviewRow row = ScoreReview(reviewCase, given);
