@@ -1,6 +1,8 @@
 #include "RedSquirrelCoreSession.h"
 
 #include <chrono>
+#include <exception>
+#include <string>
 #include <utility>
 #include "RedSquirrelFlowCommands.h"
 #include "RedSquirrelLatestWins.h"
@@ -144,7 +146,21 @@ namespace redsquirrel
 			staged.uiRequests = uiRequests;   // the window holds these: they stay the same objects across repositories
 			staged.uiActions = uiActions;
 			staged.quickModel = quickModel;
-			outcome.report.ok = staged.OpenState(folder, outcome.report.error, settings, cancelled);
+			try
+			{
+				outcome.report.ok = staged.OpenState(folder, outcome.report.error, settings, cancelled);
+			}
+			catch (const std::exception& problem)
+			{
+				// A throw would drop the result: loading would stay on and the page would wait for ever.
+				outcome.report.ok = false;
+				outcome.report.error = std::string("Opening the repository failed: ") + problem.what();
+			}
+			catch (...)
+			{
+				outcome.report.ok = false;
+				outcome.report.error = "Opening the repository failed";
+			}
 			if (staged.startedCore)
 			{
 				startedCoreByOpen.store(true);   // the window's session stops RSCore at the end, not a dropped one
