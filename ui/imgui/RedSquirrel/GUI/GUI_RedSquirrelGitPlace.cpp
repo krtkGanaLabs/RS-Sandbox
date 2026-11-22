@@ -260,6 +260,16 @@ namespace redsquirrel
 		historyFor.clear();   // and the history again once this read is in
 	}
 
+	bool GUI_RedSquirrelGitPlace::HistoryRead(const Data& data) const
+	{
+		const std::string key = data.base + "|" + historyText + "|" + (firstParent ? "1" : "0") + (noMerges ? "1" : "0");
+		if (!data.loaded || key != historyFor || data.busy == "history")
+			return false;
+		std::lock_guard<std::mutex> lock(shared->mutex);
+		const auto& waiting = shared->queue.Waiting();
+		return (std::none_of(waiting.begin(), waiting.end(), [](const RequestQueue<Work>::Request& request) { return request.title == "history"; }));
+	}
+
 	void GUI_RedSquirrelGitPlace::LoadHistory()
 	{
 		const Data data = Snapshot();
@@ -514,6 +524,8 @@ namespace redsquirrel
 			{ "remotes", data.overview.remotes.size() }, { "last_fetch", data.overview.lastFetch }, { "fetching", data.fetching },
 			{ "checks", { { "ran", data.checkOutcome.ran }, { "branch", data.checkOutcome.branch }, { "rules", data.checkOutcome.rules.size() },
 				{ "failed", std::count_if(data.checkOutcome.rules.begin(), data.checkOutcome.rules.end(), [](const CheckRuleRow& row) { return row.failed; }) } } } };
+		state["loaded"] = data.loaded ? "yes" : "no";                  // the overview read is in
+		state["history_loaded"] = HistoryRead(data) ? "yes" : "no";    // the history on show is read for the base and filter set
 		const AdoInfo ado = adoStatus ? adoStatus() : AdoInfo();
 		state["ado"] = { { "available", ado.available }, { "connected", ado.connected }, { "last_sync", ado.lastSync } };
 		if (page == 1)
@@ -850,6 +862,12 @@ namespace redsquirrel
 			}
 			if (!data.historyError.empty())
 				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", data.historyError.c_str());
+			else if (!focused && !HistoryRead(data))
+			{
+				// Not read yet (or read again for a new filter): say so, instead of "No commits match" for a moment.
+				if (!LoadingPlaceholder(theme, 4))
+					TextDisabledWrapped(ICON_FA_SPINNER "  Reading the history...");
+			}
 			else if (focused ? focus.commits.empty() : data.history.empty())
 				EmptyState(theme, icons::History, baseName.empty() ? "No base: pick one on Overview." : "No commits of this branch match.");
 			GroupSeparator(theme);

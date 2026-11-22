@@ -154,6 +154,7 @@ namespace redsquirrel
 		double refusalAt = 0.0;     // when it was shown (ImGui time), so it fades
 		Data Snapshot() const;
 		void LoadHistory();
+		bool HistoryRead(const Data& data) const;   // the history on show was read for the base and filter now set, and no history read runs or waits
 		void DrawOverview(const RedSquirrelTheme& theme, const Data& data);
 		void DrawBaseChoice(const RedSquirrelTheme& theme, const Data& data);
 		void DrawHistory(const RedSquirrelTheme& theme, const Data& data);

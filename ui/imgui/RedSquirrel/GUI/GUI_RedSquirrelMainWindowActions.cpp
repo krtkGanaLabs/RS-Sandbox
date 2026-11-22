@@ -198,6 +198,8 @@ namespace redsquirrel
 			Json git = gitPlace.StateJson();
 			if (gitPlace.Page() == 2)
 				git["commits"] = { { "base", testsPlace.PrBase() }, { "shown", testsPlace.HasPrCheck() }, { "running", testsPlace.PrCheckRunning() } };
+			state["git_loaded"] = git.value("loaded", "no");                    // flat, for `expect state git_loaded=yes`
+			state["git_history_loaded"] = git.value("history_loaded", "no");
 			state["git"] = git;
 		}
 		if (place == "tests")
