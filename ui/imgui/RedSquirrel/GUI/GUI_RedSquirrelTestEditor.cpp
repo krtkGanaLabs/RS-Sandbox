@@ -753,6 +753,92 @@ namespace redsquirrel
 				suite.tests.push_back(LinkTest(process, false, ""));
 			return suite;
 		}
+
+		// The two suites the simulator's processes make: one all green, one whose second process ends in an error.
+		std::vector<IntegrationSuite> SimulatorLinkSuites()
+		{
+			return { LinkSuite("Link: all pass", { "SuitePassA", "SuitePassB", "SuitePassC" }), LinkSuite("Link: second fails", { "SuitePassA", "SuiteFailB", "SuitePassC" }) };
+		}
+	}
+
+	// A suite one of the Link header's buttons adds: kept for a reload, and opened in the editor.
+	void GUI_RedSquirrelTestEditor::KeepLinkSuite(const IntegrationSuite& suite, bool replace)
+	{
+		const auto sameName = [&suite](const IntegrationSuite& each) { return (each.name == suite.name); };
+		const auto shown = std::find_if(suites.begin(), suites.end(), sameName);
+		if (shown == suites.end())
+			suites.push_back(suite);
+		else if (replace)
+			*shown = suite;
+		const auto kept = std::find_if(linkAdded.begin(), linkAdded.end(), sameName);
+		if (kept == linkAdded.end())
+			linkAdded.push_back(suite);
+		else if (replace)
+			*kept = suite;
+	}
+
+	// The sample suites, added once. With a process list kept from APACE they name its first processes, as samples
+	// to change; with the simulator's list, or none, they are the simulator's own two.
+	void GUI_RedSquirrelTestEditor::AddLinkSamples()
+	{
+		const std::shared_ptr<const ApaceProcessCatalog> catalog = GUI_RedSquirrelApaceLink::Instance().Service().Catalog();
+		std::vector<IntegrationSuite> samples = SimulatorLinkSuites();
+		if (catalog && !catalog->simulator && !catalog->names.empty())
+		{
+			const std::size_t count = (std::min)(catalog->names.size(), static_cast<std::size_t>(3));
+			samples = { LinkSuite("Sample: first APACE process", { catalog->names.front() }),
+				LinkSuite("Sample: first APACE processes", std::vector<std::string>(catalog->names.begin(), catalog->names.begin() + static_cast<std::ptrdiff_t>(count))) };
+		}
+		std::size_t added = 0;
+		std::string first;
+		for (const IntegrationSuite& sample : samples)
+		{
+			const bool there = std::any_of(suites.begin(), suites.end(), [&sample](const IntegrationSuite& suite) { return (suite.name == sample.name); });
+			KeepLinkSuite(sample, false);
+			if (!there)
+			{
+				++added;
+				if (first.empty())
+					first = sample.name;
+			}
+		}
+		noticeWarns = false;
+		if (added == 0)
+		{
+			notice = "The APACE sample suites are already there.";
+			return;
+		}
+		for (std::size_t index = 0; index < suites.size(); ++index)
+			if (suites[index].name == first)
+			{
+				suiteIndex = static_cast<int>(index);
+				testIndex = 0;
+			}
+		notice = "Added " + std::to_string(added) + " APACE sample suites. They are samples: change the processes to your own.";
+	}
+
+	// The suite to run before a demo: one short process through the whole checked chain (APACE answers, simulation
+	// on, nothing on hardware, run, reset all).
+	void GUI_RedSquirrelTestEditor::UseSmokeSuite()
+	{
+		const std::shared_ptr<const ApaceProcessCatalog> catalog = GUI_RedSquirrelApaceLink::Instance().Service().Catalog();
+		if (!catalog || catalog->names.empty())
+		{
+			notice = "APACE smoke: connect once to fill the process list.";
+			noticeWarns = true;
+			return;
+		}
+		const std::string process = catalog->Has("__Homing") ? "__Homing" : catalog->Has("_Homing") ? "_Homing" : catalog->names.front();
+		KeepLinkSuite(LinkSuite("APACE smoke", { process }), true);
+		for (std::size_t index = 0; index < suites.size(); ++index)
+			if (suites[index].name == "APACE smoke")
+			{
+				suiteIndex = static_cast<int>(index);
+				testIndex = 0;
+			}
+		page = 0;
+		notice = "APACE smoke: connect, simulation check, " + process + ", reset all. Run the suite to try it.";
+		noticeWarns = false;
 	}
 
 	std::string GUI_RedSquirrelTestEditor::UseLinkSuite(const std::string& suiteName)
@@ -765,8 +851,7 @@ namespace redsquirrel
 
 	bool GUI_RedSquirrelTestEditor::ApplyLinkSuite()
 	{
-		const std::vector<IntegrationSuite> samples = { LinkSuite("Link: all pass", { "SuitePassA", "SuitePassB", "SuitePassC" }),
-			LinkSuite("Link: second fails", { "SuitePassA", "SuiteFailB", "SuitePassC" }) };
+		const std::vector<IntegrationSuite> samples = SimulatorLinkSuites();
 		for (const IntegrationSuite& sample : samples)
 			if (std::none_of(suites.begin(), suites.end(), [&sample](const IntegrationSuite& suite) { return suite.name == sample.name; }))
 				suites.push_back(sample);
@@ -967,6 +1052,9 @@ namespace redsquirrel
 #ifdef REDSQUIRREL_WITH_APACE_LINK
 		if (!linkSuiteWanted.empty())
 			ApplyLinkSuite();   // a reload keeps the link suite that was opened
+		for (const IntegrationSuite& added : linkAdded)
+			if (std::none_of(suites.begin(), suites.end(), [&added](const IntegrationSuite& suite) { return (suite.name == added.name); }))
+				suites.push_back(added);
 #endif
 	}
 
@@ -1239,7 +1327,15 @@ namespace redsquirrel
 		if (mode == 2)
 			ImGui::SameLine();
 		if (mode == 2)
+		{
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), ICON_FA_FLASK "  Link: each test runs its APACE process through the link, in simulation only.");
+			ImGui::SameLine();
+			if (ChipButton(theme, "Add APACE sample suites##apaceAddSamples"))
+				AddLinkSamples();
+			ImGui::SameLine();
+			if (ChipButton(theme, "APACE smoke##apaceSmoke"))
+				UseSmokeSuite();
+		}
 		else
 #endif
 		if (sample)

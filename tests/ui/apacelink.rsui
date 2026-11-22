@@ -149,6 +149,15 @@ expect state apace_link_revealed=SuiteFailB_until_Done,_timeout_60_s
 expect text "Last result"
 screenshot "07b-failed-step-on-canvas"
 
+# The Link header's buttons: the sample suites are added once, and the smoke suite runs one short process.
+click "##apaceAddSamples"
+expect text "The APACE sample suites are already there."
+click "##apaceSmoke"
+expect text "APACE smoke: connect, simulation check, _Homing, reset all."
+do "tests.integration.run"
+expect text "Wait: _Homing reached Done"
+expect text "1 pass"
+
 # APACE's window held by a dialog: a known answer. The cards say so, offer the retry, and keep what they showed.
 click "Ask"
 do "test.apace_simulator_set" switch=stalled value=1

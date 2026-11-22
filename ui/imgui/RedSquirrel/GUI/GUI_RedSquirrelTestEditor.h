@@ -155,6 +155,10 @@ namespace redsquirrel
 		double revealUntil = 0.0;
 		std::string linkSuiteWanted;   // the link sample suite to open; kept so a reload of the suites opens it again
 		bool ApplyLinkSuite();
+		void AddLinkSamples();     // the Link header's button: the sample suites, once
+		void UseSmokeSuite();      // the Link header's button: the one-process suite to run before a demo
+		void KeepLinkSuite(const IntegrationSuite& suite, bool replace);
+		std::vector<IntegrationSuite> linkAdded;   // what the two buttons added, so a reload of the suites keeps it
 		bool TickLink();   // true when the link run is over
 #endif
 		void DraftFromTemplate(const IntegrationVerb& verb);
