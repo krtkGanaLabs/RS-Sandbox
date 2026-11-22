@@ -909,11 +909,14 @@ namespace redsquirrel
 				std::vector<std::string> tour;
 				for (const std::size_t step : SelectTourSteps(candidates))
 					tour.push_back(ordered[step]);
-				const ReadingNeighbours around = NeighboursOf(tour, module);
-				if (around.previous < tour.size())
-					page.previous = ModuleRow(tour[around.previous]);
-				if (around.next < tour.size())
-					page.next = ModuleRow(tour[around.next]);
+				// Tests, tooling and the root are not on the tour: they walk the whole list of parts instead of having no neighbours.
+				const bool onTour = std::find(tour.begin(), tour.end(), module) != tour.end();
+				const std::vector<std::string>& line = onTour ? tour : ordered;
+				const ReadingNeighbours around = NeighboursOf(line, module);
+				if (around.previous < line.size())
+					page.previous = ModuleRow(line[around.previous]);
+				if (around.next < line.size())
+					page.next = ModuleRow(line[around.next]);
 			}
 
 			// Next and Previous of a file: its neighbours among the files of its part, in the order the part's page lists them.
