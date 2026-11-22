@@ -424,7 +424,7 @@ namespace redsquirrel
 
 	std::vector<SarifFinding> ParseClangTidyOutput(const std::string& text, const std::string& root, const std::string& version)
 	{
-		static const std::regex lineRegex(R"(^(.+?):(\d+):(\d+): (warning|error): (.*)$)");
+		static const std::regex lineRegex(R"(^(.+?):(\d{1,9}):(\d{1,9}): (warning|error): (.*)$)");
 		static const std::regex checkRegex(R"(^(.*) \[([^\]\s]+)\]$)");
 
 		std::string rootPrefix = Slashes(root);
