@@ -559,15 +559,15 @@ namespace redsquirrel
 						return object;
 					const std::size_t typeSpace = (lastSpace == std::string::npos || lastSpace == 0 ? std::string::npos : header->rfind(' ', lastSpace - 1));
 					if (lastSpace == std::string::npos || typeSpace == std::string::npos || tail.empty()
-						|| tail.find_first_not_of("0123456789") != std::string::npos)
-						broken = true;
+						|| tail.size() > 12 || tail.find_first_not_of("0123456789") != std::string::npos)
+						broken = true;   // 12 digits is a terabyte: stoull would throw on more, and reserve would not be sane
 					else
 					{
 						const std::size_t size = static_cast<std::size_t>(std::stoull(tail));
 						object.type = header->substr(typeSpace + 1, lastSpace - typeSpace - 1);
 						// The bytes arrive as lines: size bytes of content, then one line feed.
 						std::string content;
-						content.reserve(size + 1);
+						content.reserve((std::min<std::size_t>)(size, 1u << 24) + 1);
 						while (!broken && content.size() < size + 1)
 						{
 							const std::optional<std::string> line = catFile->ReadLine(kWait);
