@@ -647,7 +647,7 @@ namespace redsquirrel
 					ImGui::EndDisabled();
 					ImGui::PopID();
 					const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
-					if (hovered)
+					if (hovered || (ImGui::GetIO().NavVisible && ImGui::IsItemFocused()))
 						ImGui::SetTooltip("%s", segment.tip);
 					const ImVec2 centre(at.x + slot * 0.5f, at.y + side * 0.5f);
 					const float radius = side * 0.40f;
