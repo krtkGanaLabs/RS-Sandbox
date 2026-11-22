@@ -82,7 +82,7 @@ namespace redsquirrel
 				if (ImGui::CalcTextSize((shown + suffix).c_str()).x > room)
 					shown = FitToWidth(name, (std::max)(room - ImGui::CalcTextSize(suffix.c_str()).x, 20.0f));
 			}
-			const bool clicked = ImGui::SmallButton((shown + suffix).c_str());
+			const bool clicked = ImGui::SmallButton((shown + suffix + "##" + path).c_str());   // the full path is the id: two cut paths may read alike
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("%s%s\nOpen the file at this line", path.c_str(), suffix.c_str());
 			return clicked;
