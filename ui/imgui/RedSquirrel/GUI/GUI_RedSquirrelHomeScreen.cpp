@@ -1062,7 +1062,7 @@ namespace redsquirrel
 					++shown;
 				}
 				if (shown == 0)
-					TextDisabledWrapped(history.commits == 0 ? "No git history here, so nothing to weigh." : "No file changed often lately.");
+					EmptyState(theme, ICON_FA_CODE_BRANCH, history.commits == 0 ? "No git history here, so nothing to weigh. Open a repository with commits." : "No file changed often lately.");
 			}
 		}
 		EndSectionCard();
