@@ -1428,7 +1428,10 @@ namespace redsquirrel
 			{
 				ImGui::Spacing();
 				if (entry.failed)
+				{
 					TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", entry.text.c_str());
+					TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Nothing was changed. Ask again, or check the model in Settings > Models.");
+				}
 				else
 					DrawMarkdown(theme, MarkdownFor(index, entry.text), width - theme.metrics.Space(3) * 2.0f, codeFont);
 			}
