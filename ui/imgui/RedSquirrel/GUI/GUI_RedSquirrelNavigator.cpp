@@ -742,8 +742,10 @@ namespace redsquirrel
 			{
 				ThinProgress(theme, index.Fraction(), index.Describe().c_str());
 				ImGui::Spacing();
+				ImGui::BeginDisabled(index.stopping);   // asked once: the run ends at its next safe point
 				if (SecondaryButton(theme, "Stop"))
 					bridge.CancelIndex(repoId);
+				ImGui::EndDisabled();
 			}
 			else
 			{
@@ -1328,8 +1330,10 @@ namespace redsquirrel
 				ImGui::AlignTextToFramePadding();
 				FittedText(doing, inner - stopWidth - theme.metrics.Space(2), &muted);
 				ImGui::SetCursorScreenPos(ImVec2(min.x + padding + inner - stopWidth, ImGui::GetItemRectMin().y - ImGui::GetStyle().FramePadding.y));
+				ImGui::BeginDisabled(index.stopping);   // asked once: the run ends at its next safe point
 				if (ChipButton(theme, ICON_FA_STOP "  Stop", stopWidth))
 					bridge.CancelIndex(repoId);
+				ImGui::EndDisabled();
 				const float barY = ImGui::GetItemRectMax().y + ImGui::GetStyle().ItemSpacing.y;
 				const float barHeight = theme.metrics.Scaled(3.0f);
 				const float fraction = std::clamp(index.Fraction(), 0.0f, 1.0f);
