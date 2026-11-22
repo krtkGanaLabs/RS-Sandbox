@@ -1421,6 +1421,7 @@ namespace redsquirrel
 		// Cards side by side share one height: each row takes the tallest card's height measured last frame.
 		ImGuiStorage* storage = ImGui::GetStateStorage();
 		float rowContent = 0.0f;
+		const float perLetter = (std::max)(ImGui::CalcTextSize("abcdefghijklmnopqrstuvwxyz").x / 26.0f, 1.0f);   // the same for every card: measured once
 		const ImGuiID gridId = ImGui::GetID("##rowHeights");   // taken once, outside the cards' own IDs
 		const auto rowKey = [gridId](std::size_t row) { return (gridId + static_cast<ImGuiID>(row) + 1u); };
 		for (std::size_t index = 0; index < cards.size(); ++index)
@@ -1475,7 +1476,6 @@ namespace redsquirrel
 			{
 				// At most six lines, cut at a word with "...": one long card no longer stretches its whole row.
 				const std::string plain = PlainCardText(card.text);
-				const float perLetter = (std::max)(ImGui::CalcTextSize("abcdefghijklmnopqrstuvwxyz").x / 26.0f, 1.0f);
 				const std::size_t limit = static_cast<std::size_t>((width - pad * 2.0f) / perLetter * 6.0f * 0.92f);
 				std::string shown = plain;
 				if (shown.size() > limit)
