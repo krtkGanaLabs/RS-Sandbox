@@ -242,6 +242,7 @@ int main(int argc, char** argv)
 		script.SetShotsFolder(shotsFolder);
 		std::error_code ignored;
 		std::filesystem::create_directories(shotsFolder, ignored);
+		script.WriteStartedStub();   // a run that dies before its report still leaves "started, not finished" behind
 		redsquirrel::AllowFolderPicker(false);   // a modal system dialog would stop the frames
 		redsquirrel::AllowStartSetup(false);     // so would the start setup popup
 	}

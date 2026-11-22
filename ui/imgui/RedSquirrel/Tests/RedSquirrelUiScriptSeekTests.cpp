@@ -752,3 +752,33 @@ TEST(UiScriptThreadChecks, AFailingRunWritesAFailRowIntoTheReport)
 	std::error_code ignored;
 	std::filesystem::remove_all(folder, ignored);
 }
+
+TEST(UiScriptReportStub, AStartedScriptLeavesANotFinishedReportThatTheRealReportReplaces)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_report_stub";
+	std::error_code ignored;
+	std::filesystem::remove_all(folder, ignored);
+	std::filesystem::create_directories(folder, ignored);
+	const std::filesystem::path scriptFile = folder / "stub.rsui";
+	std::ofstream(scriptFile) << "wait 1\nexpect text \"Home\"\n";
+	RedSquirrelUiScript script;
+	std::string error;
+	ASSERT_TRUE(script.Load(scriptFile, error)) << error;
+	script.SetShotsFolder(folder / "shots");
+	script.WriteStartedStub();
+	const auto readFile = [](const std::filesystem::path& file)
+	{
+		std::ifstream in(file);
+		return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	};
+	const std::string stubMarkdown = readFile(folder / "shots" / "report.md");
+	const std::string stubJson = readFile(folder / "shots" / "report.json");
+	EXPECT_NE(stubMarkdown.find("started, not finished"), std::string::npos);
+	EXPECT_NE(stubMarkdown.find("0 passed, 1 failed"), std::string::npos);
+	EXPECT_NE(stubMarkdown.find("2 steps"), std::string::npos);
+	EXPECT_NE(stubJson.find("\"state\": \"started\""), std::string::npos);
+	script.WriteReport();   // the end of a run: both files are replaced
+	EXPECT_EQ(readFile(folder / "shots" / "report.md").find("started, not finished"), std::string::npos);
+	EXPECT_EQ(readFile(folder / "shots" / "report.json").find("\"state\""), std::string::npos);
+	std::filesystem::remove_all(folder, ignored);
+}

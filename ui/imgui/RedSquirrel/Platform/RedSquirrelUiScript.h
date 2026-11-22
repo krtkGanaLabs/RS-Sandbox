@@ -57,6 +57,9 @@ namespace redsquirrel
 
 		bool Load(const std::filesystem::path& file, std::string& error);
 		void SetShotsFolder(const std::filesystem::path& folder) { shotsFolder = folder; }
+		// Right after Load: writes report.md and report.json that say "started, not finished" (0 passed, 1 failed), so a run that dies (a crash,
+		// a kill, a hang) leaves a visible trace instead of an empty folder. WriteReport replaces both at the end of the run.
+		std::filesystem::path WriteStartedStub() const;
 		void SetActions(Actions value) { actions = std::move(value); }
 		// Once, after the ImGui context exists: turns the item hooks and the text capture on for every frame.
 		// Safe to call again: the hooks are put in once. GEAR Record asks for them when a recording starts.

@@ -1588,6 +1588,24 @@ namespace redsquirrel
 		return (static_cast<int>(outcomes.size()) - Passed() + static_cast<int>(steps.size() - (std::min)(steps.size(), outcomes.size())) + (freezes.empty() ? 0 : 1) + (imguiErrors.empty() ? 0 : 1) + (ThreadCheckFailed() ? 1 : 0));
 	}
 
+	std::filesystem::path RedSquirrelUiScript::WriteStartedStub() const
+	{
+		std::error_code ignored;
+		std::filesystem::create_directories(shotsFolder, ignored);
+		nlohmann::json stub;
+		stub["script"] = scriptFile.string();
+		stub["state"] = "started";
+		stub["detail"] = "started, not finished";
+		stub["passed"] = 0;
+		stub["failed"] = 1;
+		stub["steps"] = nlohmann::json::array();
+		std::ofstream(shotsFolder / "report.json") << stub.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) << "\n";
+		std::ofstream(shotsFolder / "report.md") << "# " << scriptFile.filename().string() << ": 0 passed, 1 failed (started, not finished)\n\n"
+			<< "The script started (" << steps.size() << " steps) and has not written its report yet. If this text is still here after the run, "
+			<< "the app died or was killed before the last step.\n";
+		return (shotsFolder / "report.md");
+	}
+
 	bool RedSquirrelUiScript::ThreadCheckWarnRequested()
 	{
 		std::string text;
