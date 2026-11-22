@@ -1337,7 +1337,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			const std::vector<std::string> written = ExportUserDataBundle(document, userData, file, skipped, error);
 			std::string notice;
 			if (written.empty())
-				notice = error;
+				notice = error.empty() ? "The settings could not be written to " + ToUtf8(file) + ". Check that the folder exists and can be written to." : error;
 			else
 			{
 				std::string names;
