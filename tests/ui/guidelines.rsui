@@ -13,7 +13,7 @@ wait ready index
 click "Tests"
 click "Static"
 # The default scope is set when git has answered; the button moves with it, so the click waits for it.
-expect text "only the changed lines of 1 files"
+expect text "only the changed lines of 1 file"
 click "Run the checks"
 expect text "sprintf is not to be used here"
 expect no text "strcpy is not to be used here"

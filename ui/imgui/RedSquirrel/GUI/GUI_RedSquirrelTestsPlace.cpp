@@ -1441,9 +1441,9 @@ namespace redsquirrel
 					else if (count == 0)
 						TextDisabledWrapped("%s: no changed C/C++ files found against the base.", branch.c_str());
 					else if (reviewed || baseRef.empty())
-						TextDisabledWrapped("%s: only the changed lines of %zu files.", branch.c_str(), count);
+						TextDisabledWrapped("%s: only the changed lines of %zu %s.", branch.c_str(), count, count == 1 ? "file" : "files");
 					else
-						TextDisabledWrapped("%s: only the changed lines of %zu files against %s", branch.c_str(), count, baseRef.c_str());
+						TextDisabledWrapped("%s: only the changed lines of %zu %s against %s", branch.c_str(), count, count == 1 ? "file" : "files", baseRef.c_str());
 				}
 				else
 					InputString("##scopePath", scopePath, "a folder or file, e.g. src/planner");
