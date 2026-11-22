@@ -718,13 +718,14 @@ namespace redsquirrel
 		ImGui::AlignTextToFramePadding();
 		ImGui::Text("Agent branch");
 		ImGui::SameLine();
-		ImGui::TextUnformatted(record.branch.c_str());
+		FittedText(record.branch, (std::max)(theme.metrics.Scaled(160.0f), ImGui::GetContentRegionAvail().x * 0.5f));   // a long branch name leaves room for the status chip, full name in a tooltip
 		ImGui::SameLine();
 		StateChip(theme, record.status.c_str(), record.status == "Done" ? ChipState::Ok : record.status == "Failed" ? ChipState::Bad : record.status == "Stopped" ? ChipState::Neutral : ChipState::Info);
 		if (!record.worktree.empty())
 		{
+			const ImVec4 dim = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
 			if (worktreeThere)
-				TextDisabledWrapped("Worktree  %s", record.worktree.c_str());
+				FittedText("Worktree  " + record.worktree, ImGui::GetContentRegionAvail().x, &dim);   // a deep path is cut with its tooltip
 			else
 				TextDisabledWrapped("Worktree  removed (%s); the branch and its commits stay", record.worktree.c_str());
 		}
