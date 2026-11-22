@@ -32,7 +32,8 @@ TEST(LogWriterSurvival, AThrowingSinkLosesItsLineAndTheNextOnesStillArrive)
 	{
 		if (message == "sink throws here")
 			throw std::runtime_error("sink broke");
-		++arrived;
+		if (message == "before" || message == "after one" || message == "after two")   // other threads log too: count only ours
+			++arrived;
 	});
 	Log(LogLevel::Info, "before");
 	Log(LogLevel::Warning, "sink throws here");
@@ -47,10 +48,12 @@ TEST(LogWriterSurvival, AThrowingTapThatIsNotAnExceptionStillLetsTheSinkAndTheWr
 	const RestoreLog restore;
 	std::atomic<int> sinkLines{ 0 };
 	std::atomic<int> tapLines{ 0 };
-	SetLogSink([&](LogLevel, std::string_view) { ++sinkLines; });
+	const auto ours = [](std::string_view message) { return (message == "tap throws here" || message == "next line"); };   // other threads log too
+	SetLogSink([&](LogLevel, std::string_view message) { if (ours(message)) ++sinkLines; });
 	SetLogTap([&](LogLevel, std::string_view message)
 	{
-		++tapLines;
+		if (ours(message))
+			++tapLines;
 		if (message == "tap throws here")
 			throw 42;
 	});
