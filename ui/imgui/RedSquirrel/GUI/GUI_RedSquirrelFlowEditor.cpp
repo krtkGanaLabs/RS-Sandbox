@@ -3748,6 +3748,8 @@ namespace redsquirrel
 		// The canvas takes the room that is left, but never less than a readable box: when the tool rows above wrap to
 		// several lines in a narrow card, the canvas keeps its height and the card scrolls instead.
 		const float canvasRoom = ImGui::GetContentRegionAvail().y - ImGui::GetTextLineHeightWithSpacing();
+		// What the panel has to be high for the rows above and the smallest canvas (the caller adds its line under it).
+		embeddedMinHeight = ImGui::GetCursorPosY() + theme.metrics.Scaled(140.0f) + ImGui::GetStyle().ItemSpacing.y;
 		ImGui::BeginChild("##testCanvas", ImVec2(0.0f, (std::max)(canvasRoom, theme.metrics.Scaled(140.0f))), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoMove);
 		DrawCanvas(theme);
 		ImGui::EndChild();

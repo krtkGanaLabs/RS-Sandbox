@@ -1285,7 +1285,12 @@ namespace redsquirrel
 				const char* tabs[] = { "Canvas", dataLabel.c_str() };
 				SegmentedControl(theme, "##centreTab", tabs, 2, &centreTab, theme.metrics.Scaled(300.0f));
 				const float runBar = theme.metrics.Scaled(132.0f);
-				const float height = (std::max)(theme.metrics.Scaled(160.0f), ImGui::GetContentRegionAvail().y - runBar);
+				// The canvas tab: at least what its tool rows and a readable canvas need. In a narrow column the rows wrap
+				// to several lines; the panel then grows and the column scrolls, instead of the canvas being squeezed
+				// to nothing and drawn over what is under it.
+				const float canvasNeeds = centreTab == 0 && testFlow
+					? testFlow->EmbeddedMinHeight() + ImGui::GetTextLineHeightWithSpacing() + ImGui::GetStyle().WindowPadding.y : 0.0f;
+				const float height = (std::max)((std::max)(theme.metrics.Scaled(160.0f), ImGui::GetContentRegionAvail().y - runBar), canvasNeeds);
 				if (ImGui::BeginChild("##centreBody", ImVec2(0.0f, height), ImGuiChildFlags_Borders,
 					centreTab == 0 ? (ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse) : ImGuiWindowFlags_HorizontalScrollbar))
 				{

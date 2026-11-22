@@ -54,6 +54,9 @@ namespace redsquirrel
 		// Logic, Loop, Test, APACE and Human steps). Runs there are simulations: tools, models and APACE steps are stubbed.
 		void SetTestMode(bool on) { testMode = on; }
 		void DrawEmbedded(const RedSquirrelTheme& theme, ImVec2 size);
+		// The height DrawEmbedded needed last frame to show its tool rows and a readable canvas (0 before the first
+		// frame): the panel that holds it grows to this when the rows wrap, instead of squeezing the canvas.
+		float EmbeddedMinHeight() const { return embeddedMinHeight; }
 		void LoadGraph(std::unique_ptr<FlowGraph> graph, const std::string& name);   // a flow made elsewhere (a test), tidied
 		FlowGraph* Graph() { return flow.get(); }
 		bool Dirty() const { return dirty; }
@@ -121,6 +124,7 @@ namespace redsquirrel
 		bool EscalationPending() const;   // an Agent loop of the shown run waits for the person
 		std::vector<std::pair<std::string, std::string>> AgentState() const;   // name and value; empty without an Agent loop node
 	private:
+		float embeddedMinHeight = 0.0f;   // see EmbeddedMinHeight
 		void DrawRunBar(const RedSquirrelTheme& theme);
 		const FlowNode* FirstAgentLoop() const;
 		std::optional<AgentLoopState> AgentLoopOf(NodeId node) const;   // from the shown run; none before one ran
