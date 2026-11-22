@@ -381,7 +381,7 @@ namespace redsquirrel
 					ImGui::Spacing();
 					StatusChip(theme, (std::string(ICON_FA_LAYER_GROUP "  ") + group).c_str(), Token::Info);
 					ImGui::SameLine();
-					TextDisabledWrapped("%zu pages", groupPages.size());
+					TextDisabledWrapped("%zu %s", groupPages.size(), groupPages.size() == 1 ? "page" : "pages");
 				}
 				for (const NoteInfo& note : groupPages)
 				{
@@ -707,7 +707,7 @@ namespace redsquirrel
 			}
 			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
 			ImGui::TextUnformatted(cards->second.second.empty() ? ICON_FA_CODE "  rs-html page, everything in it is allowed"
-				: (std::string(ICON_FA_CODE "  rs-html page; taken out: ") + std::to_string(cards->second.second.size()) + " kinds").c_str());
+				: (std::string(ICON_FA_CODE "  rs-html page; taken out: ") + std::to_string(cards->second.second.size()) + (cards->second.second.size() == 1 ? " kind" : " kinds")).c_str());
 			ImGui::PopStyleColor();
 			if (!cards->second.second.empty() && ImGui::IsItemHovered())
 			{

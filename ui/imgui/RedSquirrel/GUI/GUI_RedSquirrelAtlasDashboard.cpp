@@ -605,7 +605,7 @@ namespace redsquirrel
 			{
 				const auto found = findings.find(path);
 				ImGui::SetTooltip("%s\n%s", path.c_str(), found == findings.end() ? "no findings in the last Survey"
-					: (std::to_string(found->second) + " findings in the last Survey").c_str());
+					: (std::to_string(found->second) + (found->second == 1 ? " finding" : " findings") + " in the last Survey").c_str());
 			}
 			const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
 			const ImVec2 barMin(right - barWidth, rowTop + (ImGui::GetTextLineHeight() - barHeight) * 0.5f);
