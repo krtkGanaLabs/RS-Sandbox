@@ -1330,7 +1330,7 @@ namespace redsquirrel
 		}
 		{
 		const StyleScope style(theme);   // popped before End: the window's style stack must match at End
-		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 		// PR & commit lives under PR › Git now; its engine stays here.
 		static const char* const tabs[] = { ICON_FA_MAGNIFYING_GLASS "  Static", ICON_FA_DIAGRAM_PROJECT "  Integration", ICON_FA_FILE_LINES "  Reports", ICON_FA_MOON "  Nightly", ICON_FA_LIST_CHECK "  Review eval", ICON_FA_GAUGE_HIGH "  Bench", ICON_FA_TIMELINE "  Log" };
 		if (tab > 6)
