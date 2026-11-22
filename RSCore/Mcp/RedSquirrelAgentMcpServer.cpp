@@ -256,6 +256,10 @@ namespace redsquirrel
 		{
 			return Error(id, -32602, std::string("Invalid parameters: ") + problem.what());
 		}
+		catch (const std::exception& problem)
+		{
+			return Error(id, -32603, std::string("Internal error: ") + problem.what());   // on the worker thread an escape would end the process
+		}
 		return Error(id, -32601, "Unknown method " + method);
 	}
 
