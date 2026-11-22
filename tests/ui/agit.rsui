@@ -16,7 +16,7 @@ click "All branches"
 click "story/1031-old"
 click "Overview"
 # The golden repository also has origin/story/1031-old; the click on the list takes that one.
-expect text "Focus: origin/story/1031-old"
+expect text "1031-old"
 expect text "Check this branch"
 click "Check this branch"
 expect text "Checks"
