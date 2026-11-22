@@ -81,6 +81,7 @@ namespace redsquirrel
 		bool running = false;
 		bool stub = false;
 		bool everRan = false;
+		std::string startedAt;   // "2026-11-17 14:05": when the run on the board began
 		std::string notice;
 		std::string lane = "none";
 		std::string reportKind;

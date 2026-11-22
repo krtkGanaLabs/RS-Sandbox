@@ -7,6 +7,7 @@
 #include <thread>
 
 #include "GUI_RedSquirrelBlocks.h"
+#include "GUI_RedSquirrelThemeRuntime.h"
 #include "GUI_RedSquirrelWidgets.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
@@ -124,6 +125,7 @@ namespace redsquirrel
 		notice.clear();
 		running = true;
 		everRan = true;
+		startedAt = started;
 		reportSeq = 0;
 		reportKind.clear();
 		BenchRun first;
@@ -275,6 +277,22 @@ namespace redsquirrel
 			}
 			else
 			{
+				// The answer first: how the last run ended, how many tests, how long, and when it began.
+				if (!running)
+				{
+					const int count = run->TestCount();
+					char answer[160];
+					if (run->failed > 0)
+						std::snprintf(answer, sizeof(answer), "%d of %d tests failed", run->failed, count);
+					else if (count > 0)
+						std::snprintf(answer, sizeof(answer), "%s %d %s passed", count == 1 ? "The" : "All", count, count == 1 ? "test" : "tests");
+					else
+						std::snprintf(answer, sizeof(answer), "No test ran");
+					ImGui::TextColored(ToVec4(theme.Get(run->failed > 0 ? Token::Error : count > 0 ? Token::Success : Token::TextMuted)), "%s", answer);
+					if (!startedAt.empty())
+						TextDisabledWrapped("Run of %s, %s", startedAt.c_str(), Seconds(run->wallSeconds).c_str());
+					ImGui::Spacing();
+				}
 				if (ImGui::BeginTable("##benchLanes", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
 				{
 					ImGui::TableSetupColumn("Lane", ImGuiTableColumnFlags_WidthStretch, 3.0f);
