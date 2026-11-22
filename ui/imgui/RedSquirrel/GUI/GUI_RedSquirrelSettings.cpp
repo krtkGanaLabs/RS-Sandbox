@@ -1639,7 +1639,7 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		const std::string folder = RedSquirrelCapabilities::Setting("ado_replay_folder");
 		ImGui::PushID("##adoReplayFolder");
 		ImGui::TextUnformatted("Recorded Azure DevOps folder");
-		TextColoredWrapped(secondary, "A folder of recorded replies that stands in for the network. Empty: the real sync. Applies at once.");
+		TextColoredWrapped(secondary, "Recorded replies stand in for the network. Empty: the real sync.");
 		const float buttonsWidth = theme.metrics.Scaled(170.0f);
 		const float pathWidth = (std::max)(theme.metrics.Scaled(120.0f), (std::min)(ImGui::GetContentRegionAvail().x - buttonsWidth, theme.metrics.Scaled(420.0f)));
 		const std::string shown = folder.empty() ? std::string("not set") : folder;
@@ -1672,11 +1672,15 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			if (const std::optional<std::string> picked = PickFolder("Choose the recorded Azure DevOps folder"))
 				ChooseVia(uiCall, "settings.set_ado_replay_folder", { { "path", *picked } }, [&] { lastMessage = SetAdoReplayFolder(*picked); });
 		ImGui::EndDisabled();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip(HasFolderPicker() ? "Pick the folder of recorded replies. Applies at once." : "No folder picker on this system.");
 		ImGui::SameLine();
 		ImGui::BeginDisabled(folder.empty());
 		if (ChipButton(theme, "Clear##adoReplayClear"))
 			ChooseVia(uiCall, "settings.set_ado_replay_folder", { { "path", "" } }, [&] { lastMessage = SetAdoReplayFolder(std::string()); });
 		ImGui::EndDisabled();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip(folder.empty() ? "Nothing to clear: the real sync is used." : "Back to the real Azure DevOps sync.");
 		if (!folderNote.empty())
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", folderNote.c_str());
 		ImGui::Spacing();
