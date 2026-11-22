@@ -643,7 +643,7 @@ namespace redsquirrel
 				DrawCurrentProject(theme, row);
 			else
 			{
-				const std::string trailing = std::to_string(row.files) + " files" + (row.lastIndexed.empty() ? "" : " · " + ShortDate(row.lastIndexed).substr(0, 10));
+				const std::string trailing = std::to_string(row.files) + (row.files == 1 ? " file" : " files") + (row.lastIndexed.empty() ? "" : " · " + ShortDate(row.lastIndexed).substr(0, 10));
 				if (NavRow(theme, "##project", ICON_FA_CODE_BRANCH, row.name.c_str(), trailing.c_str(), false))
 					SelectRepository(row.id);
 				if (ImGui::IsItemHovered())
@@ -712,7 +712,7 @@ namespace redsquirrel
 	{
 		const std::string title = Utf8Fit(row.name, ImGui::GetContentRegionAvail().x * 0.5f, [](const std::string& part) { return (ImGui::CalcTextSize(part.c_str()).x); });
 		if (BeginSectionCard(theme, "##current", title.c_str(),
-			{ HeaderChip{ std::to_string(row.files) + " files", index.running ? ChipState::Info : ChipState::Ok } }))
+			{ HeaderChip{ std::to_string(row.files) + (row.files == 1 ? " file" : " files"), index.running ? ChipState::Info : ChipState::Ok } }))
 		{
 			if (index.running)
 			{
@@ -1081,7 +1081,7 @@ namespace redsquirrel
 							}
 							else if (row != nullptr)
 							{
-								const std::string files = std::to_string(row->files) + " files";
+								const std::string files = std::to_string(row->files) + (row->files == 1 ? " file" : " files");
 								ImGui::SetCursorScreenPos(ImVec2(rowMax.x - ImGui::CalcTextSize(files.c_str()).x - theme.metrics.Scaled(10.0f), labelY));
 								ImGui::TextDisabled("%s", files.c_str());
 							}
@@ -1267,7 +1267,7 @@ namespace redsquirrel
 		// The name on the left, the state on the right: the state takes at most half the row, the name what is left,
 		// each cut with an ellipsis, so the two never run into each other.
 		{
-			const std::string state = index.running ? index.Describe() : std::to_string(row.files) + " files";
+			const std::string state = index.running ? index.Describe() : std::to_string(row.files) + (row.files == 1 ? " file" : " files");
 			const float textY = min.y + (closed - line) * 0.5f;
 			const float right = max.x - padding;
 			const float stateWidth = (std::min)(ImGui::CalcTextSize(state.c_str()).x, (right - x) * 0.5f);
