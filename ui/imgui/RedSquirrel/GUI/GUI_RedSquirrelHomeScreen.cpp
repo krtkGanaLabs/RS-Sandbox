@@ -612,12 +612,18 @@ namespace redsquirrel
 		ImGui::SetCursorScreenPos(ImVec2(origin.x + (std::max)(badge, width - openWidth - searchWidth - guideWidth - spacing * 2.0f), origin.y + (badge - ImGui::GetFrameHeight()) * 0.5f));
 		if (SecondaryButton(theme, ICON_FA_ROUTE "  Guide me##homeGuide") && actions.run)
 			actions.run("guideme.open", nlohmann::json::object());
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("A short route through the app, step by step. It ticks each step as you do it.");
 		ImGui::SameLine();
 		if (SecondaryButton(theme, ICON_FA_MAGNIFYING_GLASS "  Search##homeSearch"))
 			focusFind = true;
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Jump to a class, function or file by name (the box under the cards).");
 		ImGui::SameLine();
 		if (PrimaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  Open Atlas##homeOpenAtlas") && actions.openAtlas)
 			actions.openAtlas();
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Open the Atlas: the parts, classes and files of this repository and how they connect.");
 		ImGui::SetCursorScreenPos(ImVec2(origin.x, bottom + theme.metrics.Space(3)));
 	}
 
