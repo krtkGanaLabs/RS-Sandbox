@@ -271,7 +271,8 @@ TEST(AgentPrompt, EveryAnswerFormatAsksForGapsAndNoCodeBlockIsEmpty)
 			const AgentContext context = BuildAgentContext(MakeSources(), kind, kind == AgentKind::Pr ? PrTarget() : kind == AgentKind::Symbol ? SymbolTarget() : noTarget, depth);
 			ASSERT_TRUE(context.error.empty());
 			const std::string& text = context.markdown;
-			EXPECT_TRUE(Has(text, "Gaps: what this packet did not contain that you needed")) << AgentKindName(kind);
+			// The pull request packet names what it left out itself and asks only for the other gaps.
+			EXPECT_TRUE(Has(text, "Gaps: what this packet did not contain that you needed") || (kind == AgentKind::Pr && Has(text, "\nOther gaps: what else you needed"))) << AgentKindName(kind);
 			EXPECT_FALSE(Has(text, "```cpp\n```")) << AgentKindName(kind) << ": an empty code block";
 			EXPECT_FALSE(Has(text, "```cpp\n\n```")) << AgentKindName(kind) << ": an empty code block\n" << text.substr(text.find("```cpp\n\n```") == std::string::npos ? 0 : text.find("```cpp\n\n```") - 200, 400);
 		}

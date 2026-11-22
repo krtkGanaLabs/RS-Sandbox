@@ -522,6 +522,15 @@ namespace redsquirrel
 			return found->second;
 		};
 
+		std::vector<std::string> signatureFacts;   // the lines of the Facts section, by kind, in the order they are shown
+		std::vector<std::string> callerFacts;
+		std::vector<std::string> headerFacts;
+		std::vector<std::string> untestedFacts;
+		std::vector<std::string> removedFacts;
+		int changedFunctions = 0;
+		int newFunctions = 0;
+		int signatureChanges = 0;
+
 		// Names the change removed, and the code that still mentions them (shown at the end of the callers section)
 		std::string removedNamesText;
 		{
@@ -555,7 +564,8 @@ namespace redsquirrel
 				std::sort(paths.begin(), paths.end());
 				paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
 				const std::size_t scanLimit = 3000;
-				std::map<std::string, std::vector<std::string>> hits;   // by name: "file:line `code`" in file order
+				std::map<std::string, std::vector<std::string>> hits;     // by name: "file:line `code`" in file order
+				std::map<std::string, std::vector<std::string>> places;   // by name: "file:line" alone
 				std::size_t scanned = 0;
 				for (const std::string& path : paths)
 				{
@@ -569,8 +579,11 @@ namespace redsquirrel
 					for (std::size_t at = 0; at < lines.size(); ++at)
 						for (const RemovedName& removed : removedNames)
 							if (ContainsWord(lines[at], removed.name))
+							{
+								places[removed.name].push_back(Where(path, static_cast<int>(at) + 1));
 								hits[removed.name].push_back(Where(path, static_cast<int>(at) + 1) + " `" + CodeInline(lines[at]) + "`"
 									+ ((added != addedByFile.end() && added->second.count(static_cast<int>(at) + 1) > 0) ? " (added in this PR)" : ""));
+							}
 					if (path != paths.back() && scanned == scanLimit)
 						body.notIncluded.push_back("search for the removed names stopped after " + std::to_string(scanLimit) + " of " + std::to_string(paths.size()) + " files [budget]");
 				}
@@ -578,6 +591,8 @@ namespace redsquirrel
 				for (const RemovedName& removed : removedNames)
 				{
 					const std::vector<std::string>& found = hits[removed.name];
+					if (!found.empty())
+						removedFacts.push_back("`" + removed.name + "` removed from `" + removed.fromFile + "` but still referenced at " + NamedCallers(places[removed.name], 3) + ".");
 					text += "- `" + removed.name + "` removed from `" + removed.fromFile + "`; ";
 					if (found.empty())
 						text += "no remaining reference in the " + std::to_string(scanned) + " files searched\n";
@@ -610,12 +625,17 @@ namespace redsquirrel
 				for (const ContextFunction& function : file.functions)
 				{
 					text += "  - `" + function.name + "` " + Where(file.relPath, function.start) + (function.isNew ? ", new" : function.signatureChanged ? ", signature changed" : "") + "\n";
+					++changedFunctions;
+					newFunctions += (function.isNew ? 1 : 0);
+					signatureChanges += (function.signatureChanged ? 1 : 0);
 					if (function.signatureChanged)
 					{
 						// The hunks show the new signature; the old one is named here, so Small knows what the callers were written against.
 						const std::string baseSignature = BaseSignature(headText, file.patch, function);
 						if (!baseSignature.empty())
 							text += "    - signature before: `" + Cell(baseSignature) + "`\n";
+						signatureFacts.push_back("`" + function.name + "` signature changed, " + Where(file.relPath, function.start) + ": "
+							+ (baseSignature.empty() ? std::string("`" + Cell(SignatureAt(headText, function.start)) + "` now") : "`" + Cell(baseSignature) + "` \xE2\x86\x92 `" + Cell(SignatureAt(headText, function.start)) + "`") + ".");
 					}
 					std::vector<ContextRef> callers = index.callers ? SortedRefs(index.callers(function.name)) : std::vector<ContextRef>();
 					std::vector<std::string> notUpdated;     // "`name` file:line" of each caller the change left as it was
@@ -636,7 +656,16 @@ namespace redsquirrel
 							text += CallerRows(callers[at], flag, callerFileLines, large);
 					}
 					if (function.signatureChanged)
+					{
 						signatureFindings += SignatureFinding(function.name, callers.size(), notUpdated, unknownCallers) + "\n";
+						if (callers.empty())
+							callerFacts.push_back("`" + function.name + "` has no callers in the index, so no call was checked.");
+						else if (notUpdated.empty() && unknownCallers.empty())
+							callerFacts.push_back("`" + function.name + "`: all " + std::to_string(callers.size()) + " callers are updated in this PR.");
+						else
+							callerFacts.push_back("`" + function.name + "`: " + std::to_string(notUpdated.size()) + " of " + std::to_string(callers.size()) + " callers not updated"
+								+ (notUpdated.empty() ? std::string() : ": " + NamedCallers(notUpdated, 3)) + (unknownCallers.empty() ? std::string() : "; not checkable: " + NamedCallers(unknownCallers, 2)) + ".");
+					}
 					if (callers.size() > callerLimit)
 						text += "    - and " + std::to_string(callers.size() - callerLimit) + " more callers\n";
 					if (callers.empty())
@@ -672,8 +701,12 @@ namespace redsquirrel
 											}
 						}
 						if (function.signatureChanged && !staleDeclarations.empty())
+							headerFacts.push_back("`" + function.name + "` header declaration not updated: " + NamedCallers(staleDeclarations, 2) + ".");
+						if (function.signatureChanged && !staleDeclarations.empty())
 							signatureFindings += "Declaration not updated (`" + function.name + "`): " + NamedCallers(staleDeclarations, 3) + " " + (staleDeclarations.size() == 1 ? "is" : "are") + " unchanged in this PR.\n";
 					}
+					if (index.testsReaching && index.testsReaching(function.name).empty())
+						untestedFacts.push_back("No test reaches `" + function.name + "` " + Where(file.relPath, function.start) + ".");
 					if (index.testsReaching)
 						for (const std::string& test : index.testsReaching(function.name))
 						{
@@ -732,10 +765,51 @@ namespace redsquirrel
 						}
 				}
 			}
-			std::string callersText = (text.empty() ? std::string("None.\n") : (signatureFindings.empty() ? text : signatureFindings + "\n" + text));
+			std::string callersText = (text.empty() ? std::string("None.\n") : (signatureFindings.empty() || !large ? text : signatureFindings + "\n" + text));   // Small has the same lines under Facts
 			if (!removedNamesText.empty())
 				callersText += "\nRemoved by this change, and what still mentions it:\n\n" + removedNamesText;
 			sections.push_back({ "Changed functions and callers", callersText });
+		}
+
+		// Facts, computed from the diff, the index and the branch's files: in front of the numbered sections, so a reader who stops early still has them.
+		std::string factsText;
+		if (!readable.empty())
+		{
+			std::vector<std::string> facts;
+			facts.push_back(std::to_string(readable.size()) + " file" + (readable.size() == 1 ? "" : "s") + " read" + (files.size() > readable.size() ? ", " + std::to_string(files.size() - readable.size()) + " secret by name not read" : std::string())
+				+ "; " + std::to_string(changedFunctions) + " changed function" + (changedFunctions == 1 ? "" : "s") + " (" + std::to_string(newFunctions) + " new, " + std::to_string(signatureChanges) + " with a changed signature).");
+			const auto addFacts = [&](const std::vector<std::string>& more, std::size_t most)
+			{
+				for (std::size_t at = 0; at < more.size() && at < most; ++at)
+					facts.push_back(more[at]);
+			};
+			addFacts(signatureFacts, 3);
+			addFacts(callerFacts, 3);
+			addFacts(headerFacts, 2);
+			addFacts(removedFacts, 3);
+			// A test that calls the old signature, or neither, comes before the ones that follow the change.
+			std::vector<std::string> testFacts;
+			for (const std::string& test : tests)
+			{
+				const auto place = testPlaces.find(test);
+				const std::string where = (place == testPlaces.end() ? std::string() : " " + place->second);
+				const std::string testFile = (place == testPlaces.end() ? std::string() : place->second.substr(0, place->second.rfind(':')));
+				const std::string fileStatus = (place == testPlaces.end() ? std::string() : (addedByFile.count(testFile) > 0 ? "; its file is changed in this PR" : "; its file is not part of this PR"));
+				for (const std::string& note : testNotes[test])
+				{
+					const std::string fact = "Test `" + test + "`" + where + " \xE2\x80\x94 " + note + fileStatus + ".";
+					const bool behind = (note.find("OLD signature") != std::string::npos || note.find("fits neither") != std::string::npos || note.find("both the old") != std::string::npos);
+					testFacts.insert(behind ? testFacts.begin() : testFacts.end(), fact);
+				}
+			}
+			addFacts(testFacts, 3);
+			addFacts(untestedFacts, 2);
+			if (facts.size() > 10)
+				facts.resize(10);
+			factsText = "## Facts (computed)\n\nComputed from the diff, the index and the branch's files; each line names where to check it.\n\n";
+			for (const std::string& fact : facts)
+				factsText += "- " + fact + "\n";
+			factsText += "\n";
 		}
 
 		// File outlines from the index, changed functions marked: names and lines when Small, signatures when Large.
@@ -799,7 +873,7 @@ namespace redsquirrel
 		}
 
 		// Fixed sections measured first, so the diff gets what is left of the budget.
-		std::string fixed;
+		std::string fixed = factsText;
 		for (const Section& section : sections)
 			fixed += section.text;
 		fixed += input.rules + input.checks + input.analysers + input.notes;
@@ -953,7 +1027,7 @@ namespace redsquirrel
 		// Your notes
 		sections.push_back({ "Your notes", Trimmed(input.notes).empty() ? std::string("(none)\n") : cappedPart("your notes", input.notes, 6000) + "\n" });
 
-		std::string text = "## Contents\n\n";
+		std::string text = factsText + "## Contents\n\n";
 		for (std::size_t at = 0; at < sections.size(); ++at)
 			text += "- C" + std::to_string(at + 1) + " " + sections[at].title + "\n";
 		for (std::size_t at = 0; at < sections.size(); ++at)
@@ -969,6 +1043,12 @@ namespace redsquirrel
 			for (const std::string& line : body.notIncluded)
 				text += "- " + line + "\n";
 		}
+		// What this packet left out, for the Gaps line: the files it never read, then every line of Not included, each with its reason.
+		for (const ContextChangedFile& file : files)
+			if (LooksLikeSecretFile(file.relPath))
+				body.leftOut.push_back("the content of `" + file.relPath + "` [secret file by name, never read]");
+		for (const std::string& line : body.notIncluded)
+			body.leftOut.push_back(line);
 		body.markdown = text;
 		return body;
 	}

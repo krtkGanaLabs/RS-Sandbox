@@ -250,7 +250,7 @@ TEST(AgentPacketKinds, EveryKindAndDepthStartsWithTheSameEnvelopeAndHasTheSameSe
 			EXPECT_LT(size, format);
 			EXPECT_LT(format, contents);
 			EXPECT_LT(contents, left);
-			EXPECT_TRUE(Has(text, "Gaps: what this packet did not contain that you needed"));
+			EXPECT_TRUE(Has(text, "Gaps: what this packet did not contain that you needed") || (kind == AgentKind::Pr && Has(text, "\nOther gaps: what else you needed")));
 			EXPECT_FALSE(Has(text, "# Copy to agent:"));
 			EXPECT_EQ(context.tokens, EstimateTokens(text));
 		}
@@ -407,12 +407,14 @@ TEST(AgentPacketKinds, PrCallersShowTheirCallLineAndWhetherTheChangeUpdatedIt)
 	const AgentContext small = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Small);
 	ASSERT_TRUE(large.error.empty());
 	ASSERT_TRUE(small.error.empty());
+	const std::size_t finding = large.markdown.find("Signature changed (`Axis::Move`); 2 of 3 callers not updated: `Arm::Reach` src/Drive.cpp:9, `Drive::Run` src/Drive.cpp:4. 1 could not be checked: `Axis::Home` src/Axis.cpp:20.\n");
+	ASSERT_NE(finding, std::string::npos);
+	EXPECT_LT(finding, large.markdown.find("- `src/Axis.cpp`\n  - `Axis::Move`"));   // the finding stands above the list
+	EXPECT_FALSE(Has(small.markdown, "Signature changed (`Axis::Move`);"));   // Small has the same facts under Facts (computed)
+	EXPECT_TRUE(Has(small.markdown, "- `Axis::Move`: 2 of 3 callers not updated: `Arm::Reach` src/Drive.cpp:9, `Drive::Run` src/Drive.cpp:4; not checkable: `Axis::Home` src/Axis.cpp:20.\n"));
 	for (const AgentContext* context : { &large, &small })
 	{
 		const std::string& text = context->markdown;
-		const std::size_t finding = text.find("Signature changed (`Axis::Move`); 2 of 3 callers not updated: `Arm::Reach` src/Drive.cpp:9, `Drive::Run` src/Drive.cpp:4. 1 could not be checked: `Axis::Home` src/Axis.cpp:20.\n");
-		ASSERT_NE(finding, std::string::npos);
-		EXPECT_LT(finding, text.find("- `src/Axis.cpp`\n  - `Axis::Move`"));   // the finding stands above the list
 		EXPECT_TRUE(Has(text, "called from `Arm::Reach` src/Drive.cpp:9 \xE2\x80\x94 not updated\n"));
 		EXPECT_TRUE(Has(text, "called from `Drive::Run` src/Drive.cpp:4 \xE2\x80\x94 not updated\n"));
 		EXPECT_TRUE(Has(text, "called from `Axis::Home` src/Axis.cpp:20 \xE2\x80\x94 unknown\n"));   // line 20 is past the end of the file
@@ -450,9 +452,9 @@ TEST(AgentPacketKinds, TheSignatureFindingSaysWhenEveryCallerIsUpdatedOrThereIsN
 	AgentPrInput input = *sources.prInput("", "");
 	input.files.push_back({ "src/Drive.cpp", "@@ -4 +4 @@\n-\taxis.Move(5);\n+\taxis.Move(5, 2);\n", 1, 1, {} });
 	sources.index.callers = [](const std::string&) { return std::vector<ContextRef>{ { "Drive::Run", "src/Drive.cpp", 4, 0.95 } }; };
-	EXPECT_TRUE(Has(BuildAgentPrBody(input, sources.index, AgentDepth::Small, 6000).markdown, "Signature changed (`Axis::Move`); its only caller is updated in this PR.\n"));
+	EXPECT_TRUE(Has(BuildAgentPrBody(input, sources.index, AgentDepth::Large, 24000).markdown, "Signature changed (`Axis::Move`); its only caller is updated in this PR.\n"));
 	sources.index.callers = [](const std::string&) { return std::vector<ContextRef>(); };
-	EXPECT_TRUE(Has(BuildAgentPrBody(input, sources.index, AgentDepth::Small, 6000).markdown, "Signature changed (`Axis::Move`); no callers found in the index, so nothing to check.\n"));
+	EXPECT_TRUE(Has(BuildAgentPrBody(input, sources.index, AgentDepth::Large, 24000).markdown, "Signature changed (`Axis::Move`); no callers found in the index, so nothing to check.\n"));
 }
 
 TEST(AgentPacketKinds, PrNamesWhatTheChangeRemovedAndWhereItIsStillReferenced)
@@ -485,7 +487,9 @@ TEST(AgentPacketKinds, PrShowsTheHeaderDeclarationNextToTheSourceChangeAndFlagsO
 	const AgentContext small = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Small);
 	ASSERT_TRUE(small.error.empty());
 	EXPECT_TRUE(Has(small.markdown, "    - declared in `src/Axis.h:4` `int Move(int target);` \xE2\x80\x94 not changed in this PR\n"));
-	EXPECT_TRUE(Has(small.markdown, "Declaration not updated (`Axis::Move`): `src/Axis.h:4` `int Move(int target);` is unchanged in this PR.\n"));
+	EXPECT_TRUE(Has(small.markdown, "- `Axis::Move` header declaration not updated: `src/Axis.h:4` `int Move(int target);`.\n"));
+	const AgentContext largeContext = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Large);
+	EXPECT_TRUE(Has(largeContext.markdown, "Declaration not updated (`Axis::Move`): `src/Axis.h:4` `int Move(int target);` is unchanged in this PR.\n"));
 
 	// The header is part of the change: its declaration is shown as changed, with the hunk in Large, and nothing is flagged.
 	const AgentSources sources = MakeSources();
@@ -526,6 +530,78 @@ TEST(AgentPacketKinds, PrSaysWhenATestOnlyReachesTheFunctionThroughOtherCodeOrIs
 	EXPECT_TRUE(Has(BuildAgentPrBody(input, sources.index, AgentDepth::Small, 6000).markdown, "  - `Axis::Move`: reaches it through other code; the test body has no direct call\n"));
 	sources.index.locate = [](const std::string&) { return std::optional<ContextSymbol>(); };
 	EXPECT_TRUE(Has(BuildAgentPrBody(input, sources.index, AgentDepth::Small, 6000).markdown, "- `Axis_Moves`\n  - `Axis::Move`: the test's code is not in the index, so how it calls this function is not known\n"));
+}
+
+TEST(AgentPacketKinds, PrOpensWithAtMostTenComputedFactsInFrontOfTheNumberedSections)
+{
+	for (const AgentDepth depth : { AgentDepth::Small, AgentDepth::Large })
+	{
+		SCOPED_TRACE(AgentDepthName(depth));
+		const AgentContext context = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), depth);
+		ASSERT_TRUE(context.error.empty());
+		const std::string& text = context.markdown;
+		const std::size_t facts = text.find("\n## Facts (computed)\n\n");
+		const std::size_t contents = text.find("\n## Contents\n");
+		ASSERT_NE(facts, std::string::npos);
+		ASSERT_NE(contents, std::string::npos);
+		EXPECT_LT(text.find("\n## Answer format\n"), facts);
+		EXPECT_LT(facts, contents);
+		EXPECT_LT(contents, text.find("\n## C1 Story\n"));   // the numbered sections keep their numbers; Facts is not one of them
+		EXPECT_FALSE(Has(text, "- C1 Facts"));
+		int lines = 0;
+		for (std::size_t at = text.find("\n- ", facts); at != std::string::npos && at < contents; at = text.find("\n- ", at + 1))
+			++lines;
+		EXPECT_GE(lines, 5);
+		EXPECT_LE(lines, 10);
+		EXPECT_TRUE(Has(text, "- 1 file read, 1 secret by name not read; 1 changed function (0 new, 1 with a changed signature).\n"));
+		EXPECT_TRUE(Has(text, "- `Axis::Move` signature changed, src/Axis.cpp:1: `int Axis::Move(int target)` \xE2\x86\x92 `int Axis::Move(int target, int speed)`.\n"));
+		EXPECT_TRUE(Has(text, "- `Axis::Move`: 2 of 3 callers not updated: `Arm::Reach` src/Drive.cpp:9, `Drive::Run` src/Drive.cpp:4; not checkable: `Axis::Home` src/Axis.cpp:20.\n"));
+		EXPECT_TRUE(Has(text, "- `Axis::Move` header declaration not updated: `src/Axis.h:4` `int Move(int target);`.\n"));
+		EXPECT_TRUE(Has(text, "- `kScale` removed from `src/Axis.cpp` but still referenced at src/Report.cpp:3, src/Scale.h:1.\n"));
+		EXPECT_TRUE(Has(text, "- Test `Axis_Moves` src/AxisTest.cpp:1 \xE2\x80\x94 `Axis::Move`: calls the new signature (2 arguments, src/AxisTest.cpp:4); its file is not part of this PR.\n"));
+		EXPECT_EQ(context.tokens, EstimateTokens(text));   // the size line counts the facts too
+	}
+}
+
+TEST(AgentPacketKinds, SmallKeepsTheFactsTheStoryAndTheDiffAndDropsTheWholeFunctionDumps)
+{
+	const AgentContext small = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Small);
+	ASSERT_TRUE(small.error.empty());
+	for (const char* kept : { "## Facts (computed)", "## C1 Story", "## C6 Diff", "In `Axis::Move`:", "## Answer format" })
+		EXPECT_TRUE(Has(small.markdown, kept)) << kept;
+	for (const char* dropped : { "### Whole changed functions", "### Callee bodies", "### Whole changed files", "```cpp\n  " })
+		EXPECT_FALSE(Has(small.markdown, dropped)) << dropped;
+	EXPECT_FALSE(Has(small.markdown, "Signature changed (`Axis::Move`);"));   // the same lines are under Facts
+}
+
+TEST(AgentPacketKinds, PrGapsLinesNameWhatThePacketLeftOutAndLeaveTheRestToTheAgent)
+{
+	const std::string other = "Other gaps: what else you needed that is not named above, at most 3 lines, or \"none\".\n";
+	const AgentContext large = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Large);
+	ASSERT_TRUE(large.error.empty());
+	EXPECT_TRUE(Has(large.markdown, "Gaps (left out by this packet): the content of `.env` [secret file by name, never read].\n" + other));
+	const AgentContext small = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Small);
+	EXPECT_TRUE(Has(small.markdown, "Gaps (left out by this packet): the content of `.env` [secret file by name, never read]; whole changed functions, callee bodies and the tests' code [Small].\n" + other));
+	// Everything the budget cut is in the Gaps line with its reason, the same words as under Not included.
+	const AgentContext tight = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Large, 1);
+	ASSERT_TRUE(tight.error.empty());
+	ASSERT_FALSE(tight.notIncluded.empty());
+	const std::size_t gaps = tight.markdown.find("Gaps (left out by this packet): ");
+	ASSERT_NE(gaps, std::string::npos);
+	const std::string gapsLine = tight.markdown.substr(gaps, tight.markdown.find('\n', gaps) - gaps);
+	for (const std::string& line : tight.notIncluded)
+		EXPECT_TRUE(Has(gapsLine, line)) << line;
+	// A test-writing packet says it the same way; a packet made elsewhere (no input) keeps the general line.
+	AgentTarget testTarget = TargetFor(AgentKind::Pr);
+	testTarget.goal = AgentGoal::Test;
+	EXPECT_TRUE(Has(BuildAgentContext(MakeSources(), AgentKind::Pr, testTarget, AgentDepth::Large).markdown, "Gaps (left out by this packet): "));
+	AgentSources made = MakeSources();
+	made.prInput = nullptr;
+	made.prPacket = [](AgentDepth) { return std::string("## C1 Story\n\ntext\n"); };
+	const AgentContext elsewhere = BuildAgentContext(made, AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Large);
+	ASSERT_TRUE(elsewhere.error.empty());
+	EXPECT_TRUE(Has(elsewhere.markdown, "Gaps: what this packet did not contain that you needed, at most 3 lines, or \"none\".\n"));
+	EXPECT_FALSE(Has(elsewhere.markdown, "Other gaps:"));
 }
 
 TEST(AgentPacketKinds, ACalleeBodyIsShownOnlyWhenItIsTheCalleesOwnBody)

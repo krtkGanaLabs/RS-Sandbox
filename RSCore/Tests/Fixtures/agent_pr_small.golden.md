@@ -4,7 +4,7 @@ Goal: Review this pull request against its story and the team's rules. Everythin
 
 Repository: demo · branch story/1145-axis-limits · base master · abc1234
 Where: module `src`
-Size: Small · ≈654 tokens
+Size: Small · ≈783 tokens
 
 ## Answer format
 
@@ -12,7 +12,15 @@ Size: Small · ≈654 tokens
 2. Story check: each acceptance criterion → met / not met / unclear, with file:line.
 3. Missing tests.
 4. Verdict only on what is shown; list what is missing under Gaps.
-Gaps: what this packet did not contain that you needed, at most 3 lines, or "none".
+Gaps (left out by this packet): the content of `.env` [secret file by name, never read]; whole changed functions, callee bodies and the tests' code [Small].
+Other gaps: what else you needed that is not named above, at most 3 lines, or "none".
+
+## Facts (computed)
+
+Computed from the diff, the index and the branch's files; each line names where to check it.
+
+- 2 files read, 1 secret by name not read; 1 changed function (0 new, 0 with a changed signature).
+- Test `Axis_Moves` src/AxisTest.cpp:1 — `Axis::Move`: calls it directly (1 argument, src/AxisTest.cpp:4); its file is not part of this PR.
 
 ## Contents
 

@@ -803,15 +803,25 @@ namespace redsquirrel
 			return "";
 		}
 
-		const char* TestAnswerFormat()
+		// The Gaps lines of a pull request packet: what the packet itself left out (it knows), then what only the reader can name.
+		std::string PrGapsLines(const std::vector<std::string>& leftOut)
 		{
-			return "1. Missing tests, one per line: function \xC2\xB7 file:line \xC2\xB7 why it needs one.\n"
-				"2. Test cases: for each, the name, the setup, the call, the expected result (code in the style of the existing tests above).\n"
-				"3. Existing tests that should change, and why.\n"
-				"Gaps: what this packet did not contain that you needed, at most 3 lines, or \"none\".\n";
+			std::string items;
+			for (const std::string& item : leftOut)
+				items += (items.empty() ? "" : "; ") + item;
+			return "Gaps (left out by this packet): " + (items.empty() ? std::string("nothing") : items) + ".\n"
+				"Other gaps: what else you needed that is not named above, at most 3 lines, or \"none\".\n";
 		}
 
-		std::string PrAnswerFormat(bool partial, bool noStory)
+		std::string TestAnswerFormat(const std::vector<std::string>* leftOut)
+		{
+			return std::string("1. Missing tests, one per line: function \xC2\xB7 file:line \xC2\xB7 why it needs one.\n"
+				"2. Test cases: for each, the name, the setup, the call, the expected result (code in the style of the existing tests above).\n"
+				"3. Existing tests that should change, and why.\n")
+				+ (leftOut ? PrGapsLines(*leftOut) : std::string("Gaps: what this packet did not contain that you needed, at most 3 lines, or \"none\".\n"));
+		}
+
+		std::string PrAnswerFormat(bool partial, bool noStory, const std::vector<std::string>* leftOut)
 		{
 			std::string text = noStory ? "No story linked.\n" : "";
 			int number = 1;
@@ -820,15 +830,15 @@ namespace redsquirrel
 				text += std::to_string(number++) + ". Story check: each acceptance criterion \xE2\x86\x92 met / not met / unclear, with file:line.\n";
 			text += std::to_string(number++) + ". Missing tests.\n";
 			text += std::to_string(number) + (partial ? ". Verdict only on what is shown; list what is missing under Gaps.\n" : ". Verdict: approve / approve with comments / changes needed.\n");
-			return text + "Gaps: what this packet did not contain that you needed, at most 3 lines, or \"none\".\n";
+			return text + (leftOut ? PrGapsLines(*leftOut) : std::string("Gaps: what this packet did not contain that you needed, at most 3 lines, or \"none\".\n"));
 		}
 
-		std::string Envelope(AgentKind kind, const std::string& subject, const AgentOrigin& origin, AgentDepth depth, int tokens, const std::string& placeLine = std::string(), bool branchOnly = false, bool testGoal = false, bool partial = false, bool noStory = false)
+		std::string Envelope(AgentKind kind, const std::string& subject, const AgentOrigin& origin, AgentDepth depth, int tokens, const std::string& placeLine = std::string(), bool branchOnly = false, bool testGoal = false, bool partial = false, bool noStory = false, const std::vector<std::string>* leftOut = nullptr)
 		{
 			const auto orElse = [](const std::string& value, const char* none) { return (value.empty() ? std::string(none) : value); };
 			const std::string goal = (testGoal ? std::string("Write the tests this change is missing, from the tests that already reach it and the suggested cases. Everything you need is below; answer in one pass and do not ask for files.") : GoalLine(kind, branchOnly));
 			const std::string title = (testGoal ? "Test " + subject : TaskTitle(kind, subject));
-			const std::string format = (testGoal ? std::string(TestAnswerFormat()) : (kind == AgentKind::Pr ? PrAnswerFormat(partial, noStory) : std::string(AnswerFormatText(kind))));
+			const std::string format = (testGoal ? TestAnswerFormat(leftOut) : (kind == AgentKind::Pr ? PrAnswerFormat(partial, noStory, leftOut) : std::string(AnswerFormatText(kind))));
 			return "# " + title + "\n\nGoal: " + goal + "\n\nRepository: " + orElse(origin.repository, "?") + " \xC2\xB7 branch " + orElse(origin.branch, "?")
 				+ " \xC2\xB7 base " + orElse(origin.base, "-") + (origin.baseSha.empty() ? std::string() : " @ " + origin.baseSha) + " \xC2\xB7 " + orElse(origin.commit, "?") + (placeLine.empty() ? std::string() : "\n" + placeLine) + "\nSize: " + (depth == AgentDepth::Large ? "Large" : "Small")
 				+ " \xC2\xB7 \xE2\x89\x88" + std::to_string(tokens) + " tokens\n\n## Answer format\n\n" + format + "\n";
@@ -1185,9 +1195,9 @@ namespace redsquirrel
 			for (const ContextChangedFile& file : input->files)
 				changedPaths.push_back(file.relPath);
 			const std::string placeLine = AgentPlaceLine(sources, changedPaths);
-			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, 0, placeLine, !input->hasPullRequest, target.goal == AgentGoal::Test, partial, input->story.id == 0) + body.markdown + closing, sources.rootPath);
+			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, 0, placeLine, !input->hasPullRequest, target.goal == AgentGoal::Test, partial, input->story.id == 0, &body.leftOut) + body.markdown + closing, sources.rootPath);
 			result.tokens = EstimateTokens(result.markdown);
-			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, result.tokens, placeLine, !input->hasPullRequest, target.goal == AgentGoal::Test, partial, input->story.id == 0) + body.markdown + closing, sources.rootPath);
+			result.markdown = Cleaned(Envelope(kind, origin.branch, origin, depth, result.tokens, placeLine, !input->hasPullRequest, target.goal == AgentGoal::Test, partial, input->story.id == 0, &body.leftOut) + body.markdown + closing, sources.rootPath);
 			result.tokens = EstimateTokens(result.markdown);
 			return result;
 		}

@@ -4,7 +4,7 @@ Goal: Review this pull request against its story and the team's rules. Everythin
 
 Repository: demo · branch story/1145-axis-limits · base master @ def5678 · abc1234
 Where: module `src`
-Size: Large · ≈1048 tokens
+Size: Large · ≈1275 tokens
 
 ## Answer format
 
@@ -12,7 +12,19 @@ Size: Large · ≈1048 tokens
 2. Story check: each acceptance criterion → met / not met / unclear, with file:line.
 3. Missing tests.
 4. Verdict: approve / approve with comments / changes needed.
-Gaps: what this packet did not contain that you needed, at most 3 lines, or "none".
+Gaps (left out by this packet): the content of `.env` [secret file by name, never read].
+Other gaps: what else you needed that is not named above, at most 3 lines, or "none".
+
+## Facts (computed)
+
+Computed from the diff, the index and the branch's files; each line names where to check it.
+
+- 1 file read, 1 secret by name not read; 1 changed function (0 new, 1 with a changed signature).
+- `Axis::Move` signature changed, src/Axis.cpp:1: `int Axis::Move(int target)` → `int Axis::Move(int target, int speed)`.
+- `Axis::Move`: 2 of 3 callers not updated: `Arm::Reach` src/Drive.cpp:9, `Drive::Run` src/Drive.cpp:4; not checkable: `Axis::Home` src/Axis.cpp:20.
+- `Axis::Move` header declaration not updated: `src/Axis.h:4` `int Move(int target);`.
+- `kScale` removed from `src/Axis.cpp` but still referenced at src/Report.cpp:3, src/Scale.h:1.
+- Test `Axis_Moves` src/AxisTest.cpp:1 — `Axis::Move`: calls the new signature (2 arguments, src/AxisTest.cpp:4); its file is not part of this PR.
 
 ## Contents
 
