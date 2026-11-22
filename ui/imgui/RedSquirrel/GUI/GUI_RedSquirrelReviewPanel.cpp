@@ -657,7 +657,8 @@ namespace redsquirrel
 				diffBase = report.value("base", std::string());   // the diff's two sides are named after these
 				diffHead = shown;
 				std::string numbers = "against " + report.value("base", std::string()) + " · " + std::to_string(report.value("commits", Json::array()).size()) +
-					" commits · " + std::to_string(report.value("files", Json::array()).size()) + " files · +" + std::to_string(added) + " −" + std::to_string(removed);
+					(report.value("commits", Json::array()).size() == 1 ? " commit · " : " commits · ") + std::to_string(report.value("files", Json::array()).size()) +
+					(report.value("files", Json::array()).size() == 1 ? " file · +" : " files · +") + std::to_string(added) + " −" + std::to_string(removed);
 				const int merges = report.value("merges", -1);
 				numbers += merges == 1 ? " · merges cleanly" : merges == 0 ? " · conflicts with " + report.value("base", std::string()) : "";
 				numbers += " · built " + found->second.when;
