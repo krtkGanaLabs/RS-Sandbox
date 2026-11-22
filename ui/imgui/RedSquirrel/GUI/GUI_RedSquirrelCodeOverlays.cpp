@@ -220,7 +220,7 @@ namespace redsquirrel
 			checked.written = std::filesystem::last_write_time(file, error);
 			if (error)
 			{
-				checked.message = "Could not read " + relPath;
+				checked.message = "Could not read " + relPath + ". Check that the file still exists.";
 				return checked;
 			}
 			if (size > kLargest)
