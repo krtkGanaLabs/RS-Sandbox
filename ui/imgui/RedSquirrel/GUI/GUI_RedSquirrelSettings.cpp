@@ -369,8 +369,13 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 			bridge.ApplyModelMode();
 		}
 		ImGui::EndDisabled();   // the switch stays disabled
-		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !RedSquirrelCapabilities::Check(Feature::Chat).allowed)
-			ImGui::SetTooltip("%s", RedSquirrelCapabilities::Check(Feature::Chat).reason);
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+		{
+			if (!RedSquirrelCapabilities::Check(Feature::Chat).allowed)
+				ImGui::SetTooltip("%s", RedSquirrelCapabilities::Check(Feature::Chat).reason);
+			else
+				ImGui::SetTooltip("Connected mode comes in a later build; this one runs offline.");
+		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(3)));
 		const auto list = [&](const char* title, Token tone, std::initializer_list<const char*> lines)
 		{
