@@ -1280,7 +1280,7 @@ namespace redsquirrel
 				HomeRepository repository;
 				repository.id = row.id;
 				repository.name = row.name;
-				repository.detail = std::to_string(row.files) + " files"
+				repository.detail = std::to_string(row.files) + (row.files == 1 ? " file" : " files")
 					+ (row.lastIndexed.size() < 16 ? std::string() : " · indexed " + row.lastIndexed.substr(0, 10) + " " + row.lastIndexed.substr(11, 5));
 				repository.current = row.id == navigator.RepositoryId();
 				if (repository.current)
@@ -1291,7 +1291,7 @@ namespace redsquirrel
 					repository.progress = index.Fraction();
 					repository.indexFailed = !index.error.empty();
 					repository.indexState = index.running ? index.Describe() : !index.error.empty() ? index.error
-						: "Index ready \xC2\xB7 " + std::to_string(row.files) + " files";
+						: "Index ready \xC2\xB7 " + std::to_string(row.files) + (row.files == 1 ? " file" : " files");
 				}
 				else
 					repository.indexState = row.lastIndexed.empty() ? std::string("Not indexed yet") : "Indexed " + row.lastIndexed.substr(0, 10);
