@@ -658,6 +658,8 @@ namespace redsquirrel
 		ImGui::SameLine();
 		if (MotionButton(ICON_FA_COPY "  Copy"))
 			ImGui::SetClipboardText(pickedText().c_str());
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Copy the picked lines as plain text");
 		ImGui::SameLine();
 		if (MotionButton(ICON_FA_XMARK "##clear"))
 			tab.picked = {};
