@@ -1626,12 +1626,12 @@ namespace redsquirrel
 		}
 		else if (!current.Crisp())
 		{
-			ImGui::Dummy(ImVec2(0.0f, 24.0f));
-			ImGui::Indent(24.0f);
+			ImGui::Dummy(ImVec2(0.0f, current.metrics.Scaled(24.0f)));
+			ImGui::Indent(current.metrics.Scaled(24.0f));
 			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(current.Get(Token::Error)));
 			ImGui::TextWrapped("This page stopped: %s. Switch page to retry.", failedText.c_str());
 			ImGui::PopStyleColor();
-			ImGui::Unindent(24.0f);
+			ImGui::Unindent(current.metrics.Scaled(24.0f));
 		}
 		ImGui::End();
 		ImGui::PopStyleColor();
