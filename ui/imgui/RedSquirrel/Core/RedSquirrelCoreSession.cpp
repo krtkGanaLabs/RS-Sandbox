@@ -571,7 +571,24 @@ namespace redsquirrel
 		options.key = "ado.open:" + ToUtf8(sessionRoot) + ":" + std::to_string(serial);
 		TaskHub::Instance().Submit("Open Azure DevOps", TaskKind::Ado, [=](TaskContext&)
 		{
-			std::shared_ptr<AdoParts> parts = std::make_shared<AdoParts>(BuildAdoParts(sessionRoot, repositoryId, dataFolder, heldOffline, reader));
+			std::shared_ptr<AdoParts> parts;
+			try
+			{
+				parts = std::make_shared<AdoParts>(BuildAdoParts(sessionRoot, repositoryId, dataFolder, heldOffline, reader));
+			}
+			catch (const std::exception& problem)
+			{
+				Log(LogLevel::Warning, std::string("Opening Azure DevOps failed: ") + problem.what());
+			}
+			catch (...)
+			{
+				Log(LogLevel::Warning, "Opening Azure DevOps failed: unknown error");
+			}
+			if (parts == nullptr)
+			{
+				parts = std::make_shared<AdoParts>();   // nothing built: the panel says "not on Azure DevOps" instead of waiting for ever
+				parts->dataFolder = dataFolder;
+			}
 			UiBackground::Instance().ToUi([target, serial, parts]
 			{
 				RedSquirrelCoreSession* const owner = target->load();
