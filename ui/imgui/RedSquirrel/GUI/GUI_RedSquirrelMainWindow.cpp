@@ -2080,11 +2080,11 @@ namespace redsquirrel
 				const bool pressed = ImGui::InvisibleButton((std::string(item.name) + "##rail").c_str(), ImVec2(width, itemHeight));
 				const bool hovered = ImGui::IsItemHovered();
 				const float hoverAmount = HoverAmount(current, hovered);   // right after the item: 0 or 1 in the classic look
-				if (hovered)
-				{
+				const bool navFocused = ImGui::GetIO().NavVisible && ImGui::IsItemFocused();   // reached by keyboard
+				if (hovered || navFocused)
 					ImGui::SetTooltip("%s", item.tip);
+				if (hovered)
 					ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-				}
 				const Rgba accent = PlaceTheme(current, item.place, settings.Appearance().placeColours).Get(Token::Accent);
 				const ImVec2 boxMin(at.x + inset, at.y + current.metrics.Scaled(2.0f));
 				const ImVec2 boxMax(at.x + width - inset, at.y + itemHeight - current.metrics.Scaled(2.0f));
@@ -2102,6 +2102,8 @@ namespace redsquirrel
 					fill.alpha *= hoverAmount;
 					drawList->AddRectFilled(boxMin, boxMax, ToU32(fill), rounding);
 				}
+				if (navFocused)   // the keyboard ring: an InvisibleButton draws none of its own
+					drawList->AddRect(boxMin, boxMax, ToU32(accent), rounding, 0, (std::max)(1.5f, current.metrics.Scaled(2.0f)));
 				const ImU32 ink = ToU32(index == active ? accent : current.Get(hovered ? Token::Text : Token::TextSecondary));
 				const ImVec2 iconSize = ImGui::CalcTextSize(item.icon);
 				const float iconY = at.y + itemHeight * 0.30f - iconSize.y * 0.5f;
