@@ -101,6 +101,18 @@ namespace redsquirrel
 			}
 			return;
 		}
+		if (!userDataProblemsShown)
+		{
+			// A settings or user-data file that could not be read: told once, in the header chip (its tooltip has the words).
+			userDataProblemsShown = true;
+			const std::vector<std::string> problems = data.TakeOpenProblems();
+			if (!problems.empty())
+			{
+				lastFailure = problems.front() + (problems.size() > 1 ? " " + std::to_string(problems.size() - 1) + " more file(s) were repaired the same way; the log has the list." : std::string());
+				lastFailureUntil = time + 30.0;
+				lastFailureIsNotice = true;
+			}
+		}
 		if (!settingsSynced && RSCore::Instance().IsRunning())
 		{
 			// The settings file against the database: a new or lost database gets the person's settings back.
@@ -524,6 +536,7 @@ namespace redsquirrel
 			if (event.type == EventType::Health && !event.ok)
 			{
 				lastFailure = event.error;
+				lastFailureIsNotice = false;
 				lastFailureUntil = ImGui::GetTime() + 12.0;
 			}
 			{ const SlowScope slow("event agent copy"); AgentCopyOnEvent(event); }
@@ -736,7 +749,7 @@ namespace redsquirrel
 					: std::to_string(repository->files) + (repository->files == 1 ? " file" : " files") + "  ·  " + std::to_string(repository->symbols) + " symbols";
 			const bool failing = !lastFailure.empty() && ImGui::GetTime() < lastFailureUntil;
 			if (failing)
-				status = ICON_FA_TRIANGLE_EXCLAMATION "  A request failed";
+				status = lastFailureIsNotice ? ICON_FA_TRIANGLE_EXCLAMATION "  A file was repaired" : ICON_FA_TRIANGLE_EXCLAMATION "  A request failed";
 			const bool offline = RedSquirrelCapabilities::Mode() == ModelMode::Offline;
 			const char* modeLabel = offline ? ICON_FA_PLUG_CIRCLE_XMARK "  No AI" : ICON_FA_PLUG "  Connected";
 			// Measured last frame: icon widths and padding differ by font.

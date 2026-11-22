@@ -181,6 +181,8 @@ namespace redsquirrel
 		std::string branch;
 		std::string lastFailure;     // a request that failed outright (an exception in the core): shown in the header a while
 		double lastFailureUntil = 0.0;
+		bool lastFailureIsNotice = false;   // lastFailure is a start-up notice (an unreadable file was repaired), not a failed request
+		bool userDataProblemsShown = false;
 		int uncommitted = 0;
 		bool showChat = true;
 		bool showNavigator = true;
