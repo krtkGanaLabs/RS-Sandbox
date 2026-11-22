@@ -859,7 +859,15 @@ namespace redsquirrel
 			if (reports.empty())
 				EmptyState(theme, ICON_FA_MOON, "No nights yet: the first report appears here after a run.");
 			for (std::size_t index = 0; index < reports.size() && index < 8; ++index)
-				ImGui::Text("%s   %s   %s", reports[index].started.c_str(), reports[index].overall.c_str(), Counts(reports[index]).c_str());
+			{
+				// One click opens that night's report.
+				ImGui::PushID(reports[index].seq);
+				if (Link(theme, "##pastNight", (reports[index].started + "   " + reports[index].overall + "   " + Counts(reports[index])).c_str()))
+					OpenReportSeq(reports[index].seq);
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Open the report of %s", reports[index].started.c_str());
+				ImGui::PopID();
+			}
 		}
 		EndSectionCard();
 	}
