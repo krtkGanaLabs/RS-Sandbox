@@ -115,6 +115,26 @@ namespace redsquirrel
 			return line;
 		}
 
+		// "3 months ago", "2 years ago": a branch nobody touched for a long time.
+		bool IsStale(const GitBranchRow& row)
+		{
+			return (row.when.find("month") != std::string::npos || row.when.find("year") != std::string::npos);
+		}
+
+		// Every commit of a local branch is already on the base (nothing ahead): safe to leave out of the way. The base branch itself is not "merged".
+		bool IsMerged(const GitBranchRow& row, const std::map<std::string, std::pair<int, int>>& divergence, const std::string& baseName)
+		{
+			if (row.remote || row.current || row.backup)
+				return false;
+			const auto found = divergence.find(row.name);
+			if (found == divergence.end() || found->second.first != 0)
+				return false;
+			if (baseName == row.name)
+				return false;
+			const std::string tail = "/" + row.name;
+			return !(baseName.size() > tail.size() && baseName.compare(baseName.size() - tail.size(), tail.size(), tail) == 0);
+		}
+
 		bool LooksLikeHash(const std::string& text)
 		{
 			return (text.size() >= 4 && text.size() <= 40 && std::all_of(text.begin(), text.end(), [](unsigned char letter) { return std::isxdigit(letter) != 0; }));
@@ -1068,6 +1088,20 @@ namespace redsquirrel
 				{
 					ImGui::SameLine();
 					StateChip(theme, "backup", ChipState::Warn, icons::Backup);
+				}
+				if (IsMerged(row, data.divergence, data.divergenceBase))
+				{
+					ImGui::SameLine();
+					StateChip(theme, "merged", ChipState::Neutral, icons::Ok);
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("Every commit of this branch is already on %s.", data.divergenceBase.c_str());
+				}
+				if (IsStale(row) && !row.current)
+				{
+					ImGui::SameLine();
+					StateChip(theme, "stale", ChipState::Neutral, icons::History);
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("Last change %s.", row.when.c_str());
 				}
 				ImGui::TableNextColumn();
 				const auto divergence = data.divergence.find(row.name);
