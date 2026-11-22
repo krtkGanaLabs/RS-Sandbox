@@ -109,6 +109,8 @@ namespace redsquirrel
 
 	void EndCard(const RedSquirrelTheme& theme)
 	{
+		if (openCards.empty())
+			return;   // an EndCard without its BeginCard: nothing to close (back() of an empty list would be undefined)
 		ImGui::PopItemWidth();
 		ImGui::EndGroup();
 		const CardFrame frame = openCards.back();
