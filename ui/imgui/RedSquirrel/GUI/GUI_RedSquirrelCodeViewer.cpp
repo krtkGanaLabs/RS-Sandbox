@@ -510,6 +510,7 @@ namespace redsquirrel
 		if (!tab.error.empty())
 		{
 			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", tab.error.c_str());
+			TextColoredWrapped(muted, "Close this tab and open the file again from the tree, or check that it still exists in the repository.");
 			return;
 		}
 		if (tab.truncated)
