@@ -26,6 +26,56 @@
 
 namespace redsquirrel
 {
+	namespace
+	{
+		// The window as the system placed it, kept inside the work area of the monitor it mostly sits on (the one with the most
+		// overlap; the primary when it is on none, then centred). A window scaled up for a 125 % or 150 % monitor, or put back
+		// where a disconnected monitor was, would otherwise reach past the screen or sit out of reach.
+		void KeepWindowOnScreen(GLFWwindow* window)
+		{
+			int monitorCount = 0;
+			GLFWmonitor** monitors = glfwGetMonitors(&monitorCount);
+			if (monitors == nullptr || monitorCount <= 0)
+				return;
+			int frameLeft = 0, frameTop = 0, frameRight = 0, frameBottom = 0;
+			glfwGetWindowFrameSize(window, &frameLeft, &frameTop, &frameRight, &frameBottom);
+			int windowX = 0, windowY = 0, windowWidth = 0, windowHeight = 0;
+			glfwGetWindowPos(window, &windowX, &windowY);
+			glfwGetWindowSize(window, &windowWidth, &windowHeight);
+			int areaX = 0, areaY = 0, areaWidth = 0, areaHeight = 0;   // the work area chosen
+			long long bestOverlap = -1;
+			for (int index = 0; index < monitorCount; ++index)
+			{
+				int x = 0, y = 0, width = 0, height = 0;
+				glfwGetMonitorWorkarea(monitors[index], &x, &y, &width, &height);
+				if (width <= 0 || height <= 0)
+					continue;
+				const long long overlapWidth = (std::max)(0, (std::min)(windowX + windowWidth, x + width) - (std::max)(windowX, x));
+				const long long overlapHeight = (std::max)(0, (std::min)(windowY + windowHeight, y + height) - (std::max)(windowY, y));
+				const long long overlap = overlapWidth * overlapHeight;
+				if (overlap > bestOverlap)
+				{
+					bestOverlap = overlap;
+					areaX = x; areaY = y; areaWidth = width; areaHeight = height;
+				}
+			}
+			if (bestOverlap < 0)
+				return;   // no monitor reports a work area (headless): the window stays as it is
+			const int newWidth = (std::min)(windowWidth, (std::max)(320, areaWidth - frameLeft - frameRight));
+			const int newHeight = (std::min)(windowHeight, (std::max)(240, areaHeight - frameTop - frameBottom));
+			const int lowestX = areaX + frameLeft;
+			const int lowestY = areaY + frameTop;
+			const int highestX = (std::max)(lowestX, areaX + areaWidth - frameRight - newWidth);
+			const int highestY = (std::max)(lowestY, areaY + areaHeight - frameBottom - newHeight);
+			const int newX = (bestOverlap == 0 ? (lowestX + highestX) / 2 : std::clamp(windowX, lowestX, highestX));
+			const int newY = (bestOverlap == 0 ? (lowestY + highestY) / 2 : std::clamp(windowY, lowestY, highestY));
+			if (newWidth != windowWidth || newHeight != windowHeight)
+				glfwSetWindowSize(window, newWidth, newHeight);
+			if (newX != windowX || newY != windowY)
+				glfwSetWindowPos(window, newX, newY);
+		}
+	}
+
 	RedSquirrelAppWindow::~RedSquirrelAppWindow()
 	{
 		// Click pictures still being written: cancel the ones not started, wait for the one in flight (a few seconds at most).
@@ -66,6 +116,7 @@ namespace redsquirrel
 			error = "No OpenGL 3.2 window could be made";
 			return false;
 		}
+		KeepWindowOnScreen(window);
 		glfwMakeContextCurrent(window);
 		glfwSwapInterval(1);
 
