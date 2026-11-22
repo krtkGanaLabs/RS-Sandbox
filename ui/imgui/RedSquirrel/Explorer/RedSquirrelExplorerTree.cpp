@@ -150,8 +150,14 @@ namespace redsquirrel
 	ExplorerNode FilterTree(const ExplorerNode& node, std::string_view query)
 	{
 		const std::string wanted = Lower(query);
-		ExplorerNode result = node;
-		result.children.clear();
+		// The node itself without its children: copying the whole node and clearing it afterwards copied every subtree once
+		// per level, which made a search in a big repository slow.
+		ExplorerNode result;
+		result.kind = node.kind;
+		result.label = node.label;
+		result.relPath = node.relPath;
+		result.id = node.id;
+		result.indexed = node.indexed;
 		for (const ExplorerNode& child : node.children)
 		{
 			if (child.kind == ExplorerNodeKind::File)
