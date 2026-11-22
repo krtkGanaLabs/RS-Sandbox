@@ -395,6 +395,8 @@ TEST(AdoView, InitialsVotesAndStatesAreWhatTheBadgesShow)
 	EXPECT_EQ(Initials("Robin"), "RO");
 	EXPECT_EQ(Initials("Anna Maria von Berg"), "AB");
 	EXPECT_EQ(Initials(""), "?");
+	EXPECT_EQ(Initials("J\xC3\xB6rg M\xC3\xBCller"), "JM");
+	EXPECT_EQ(Initials("\xC3\x96zil Mesut"), "\xC3\x96M");
 	EXPECT_EQ(VoteKindOf(10), VoteKind::Approved);
 	EXPECT_EQ(VoteKindOf(5), VoteKind::Suggestions);
 	EXPECT_EQ(VoteKindOf(0), VoteKind::None);

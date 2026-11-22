@@ -12,6 +12,24 @@ namespace redsquirrel::ado
 			return static_cast<char>(std::toupper(static_cast<unsigned char>(letter)));
 		}
 
+		// The first whole UTF-8 character of a word ("Ö" is two bytes), in upper case when it is plain ASCII.
+		std::string FirstCharacter(const std::string& word)
+		{
+			if (word.empty())
+				return {};
+			const unsigned char lead = static_cast<unsigned char>(word[0]);
+			std::size_t length = 1;
+			if (lead >= 0xF0)
+				length = 4;
+			else if (lead >= 0xE0)
+				length = 3;
+			else if (lead >= 0xC0)
+				length = 2;
+			if (length > word.size())
+				length = 1;
+			return (length == 1 ? std::string(1, Upper(word[0])) : word.substr(0, length));
+		}
+
 		std::string Lower(std::string text)
 		{
 			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
@@ -48,9 +66,11 @@ namespace redsquirrel::ado
 		if (words.size() == 1)
 		{
 			const std::string& only = words.front();
-			return (only.size() >= 2 ? std::string{ Upper(only[0]), Upper(only[1]) } : std::string{ Upper(only[0]) });
+			const std::string first = FirstCharacter(only);
+			const std::string second = FirstCharacter(only.substr(first.size()));
+			return (first + second);
 		}
-		return (std::string{ Upper(words.front()[0]), Upper(words.back()[0]) });
+		return (FirstCharacter(words.front()) + FirstCharacter(words.back()));
 	}
 
 	VoteKind VoteKindOf(int vote)
