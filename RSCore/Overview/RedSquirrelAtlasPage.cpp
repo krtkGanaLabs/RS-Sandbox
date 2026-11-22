@@ -1185,12 +1185,24 @@ namespace redsquirrel
 				uses.note = uses.rows.empty() ? "It calls nothing else in the index." : "Calls out of it, by file.";
 				Trim(uses);
 
+				// A header with no definitions still says what it declares: the functions named in it, in file order.
+				std::vector<std::string> declaredNames;
+				if (functionCount == 0 && classNames.empty())
+				{
+					Statement declared = connection.Prepare("SELECT s.name FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.repo_id = ?1 AND f.rel_path = ?2 "
+						"AND s.is_definition = 0 AND s.kind IN ('function', 'method') GROUP BY s.name ORDER BY MIN(s.start_line) LIMIT 40");
+					declared.Bind(1, repositoryId).Bind(2, relPath);
+					while (declared.Step())
+						declaredNames.push_back(declared.Text(0));
+				}
 				if (!classNames.empty())
 					page.sentences.push_back("Defines " + NameList(classNames) + ".");
 				else if (!implemented.empty())
 					page.sentences.push_back("Implements " + NameList(implemented) + (partner.empty() ? "." : ", declared in " + FileName(partner) + "."));
 				else if (!functionLabels.empty())
 					page.sentences.push_back("Defines " + NameList(functionLabels) + ".");
+				else if (!declaredNames.empty())
+					page.sentences.push_back("Declares " + NameList(declaredNames) + (partner.empty() ? "." : "; the code is in `" + FileName(partner) + "`."));
 				else if (!partner.empty())
 					page.sentences.push_back("Goes with `" + FileName(partner) + "`: the header and the source of one unit.");
 				// What the file says it is, in its own opening comment, before anything counted.
