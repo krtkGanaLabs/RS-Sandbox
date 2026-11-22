@@ -368,6 +368,10 @@ TEST(PrContext, ReviewAndChangeSetShareOneRunsGitAnswers)
 
 	EXPECT_GE(cache.Hits(), 4u) << "merge-base, the short head, the name-status diff and the head file are asked by both";
 	EXPECT_LT(cachedProcesses, plainProcesses);
+	EXPECT_EQ(plainReport.mergesCleanly, 1);
+	const ReviewReport withoutMergeCheck = BuildReview(graph, repository.id, repo, "main", 8, "story/1-axis", nullptr, false);
+	EXPECT_EQ(withoutMergeCheck.mergesCleanly, -1) << "not asked, so not known";
+	EXPECT_EQ(withoutMergeCheck.files.size(), plainReport.files.size());
 	EXPECT_EQ(report.base, plainReport.base);
 	EXPECT_EQ(report.head, plainReport.head);
 	EXPECT_EQ(report.files.size(), plainReport.files.size());

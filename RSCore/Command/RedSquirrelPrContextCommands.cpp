@@ -253,7 +253,7 @@ namespace redsquirrel
 				const std::chrono::steady_clock::time_point reviewStarted = std::chrono::steady_clock::now();
 				GitRunCache gitCache;   // this run's git answers: the review, the change set, the file reads and the checks ask the same things
 				GraphQueries graph(sources.database, sources.minConfidence);
-				ReviewReport report = BuildReview(graph, sources.repositoryId, sources.root, base, 8, branch, &gitCache);
+				ReviewReport report = BuildReview(graph, sources.repositoryId, sources.root, base, 8, branch, &gitCache, false);
 				if (!report.error.empty())
 					return CommandResult::Failed(report.error);
 				const std::chrono::steady_clock::time_point reviewDone = std::chrono::steady_clock::now();

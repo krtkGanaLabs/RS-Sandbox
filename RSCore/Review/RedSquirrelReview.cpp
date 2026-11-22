@@ -143,7 +143,7 @@ namespace redsquirrel
 	}
 
 	ReviewReport BuildReview(GraphQueries& graph, const std::string& repositoryId, const std::filesystem::path& root,
-		const std::string& base, int callersPerFunction, const std::string& head, GitRunCache* gitCache)
+		const std::string& base, int callersPerFunction, const std::string& head, GitRunCache* gitCache, bool checkMergeCleanliness)
 	{
 		const auto git = [&](std::vector<std::string> arguments) { return redsquirrel::Git(root, std::move(arguments), gitCache); };
 		ReviewReport report;
@@ -202,6 +202,7 @@ namespace redsquirrel
 		for (const std::string& subject : Lines(git({ "log", "--reverse", "--format=%s", from + ".." + head }).text))
 			if (!subject.empty())
 				report.commits.push_back(subject);
+		if (checkMergeCleanliness)   // only the review pages show it; the packet does not, so it skips this slow, object-writing call
 		{
 			const ProcessResult merged = RunProcess("git", { "merge-tree", "--write-tree", "--quiet", report.base, head }, root);
 			report.mergesCleanly = merged.exitCode == 0 ? 1 : merged.exitCode == 1 ? 0 : -1;
