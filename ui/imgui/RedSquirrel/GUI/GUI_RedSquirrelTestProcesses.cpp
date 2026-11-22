@@ -65,7 +65,7 @@ namespace redsquirrel
 		if (standIn)
 		{
 			preview = text;
-			notice = "Drafted " + std::to_string(tests) + " tests from the stand-in list. Nothing was saved: set processes.folder in bench.json to draft your own.";
+			notice = "Drafted " + std::to_string(tests) + (tests == 1 ? " test" : " tests") + " from the stand-in list. Nothing was saved: set processes.folder in bench.json to draft your own.";
 			return;
 		}
 		std::filesystem::path file = TestDataFolder(DefaultDataFolder()) / "suites" / "apace-processes.json";
@@ -75,7 +75,7 @@ namespace redsquirrel
 			file = file.parent_path() / "apace-processes.new.json";   // a suite a person may have edited is kept
 		std::ofstream(file, std::ios::binary) << text;
 		preview = text;
-		notice = "Drafted " + std::to_string(tests) + " tests into " + ToUtf8(file) + ". It is a draft: a person approves it before it runs.";
+		notice = "Drafted " + std::to_string(tests) + (tests == 1 ? " test" : " tests") + " into " + ToUtf8(file) + ". It is a draft: a person approves it before it runs.";
 	}
 
 	void GUI_RedSquirrelTestProcesses::Draw(const RedSquirrelTheme& theme)
@@ -112,7 +112,7 @@ namespace redsquirrel
 				ImGui::PushID(static_cast<int>(index));
 				ImGui::TextUnformatted(rows[index].name.c_str());
 				ImGui::SameLine(ImGui::GetContentRegionMax().x - theme.metrics.Scaled(110.0f));
-				ImGui::TextDisabled("%d nodes", rows[index].nodes);
+				ImGui::TextDisabled("%d %s", rows[index].nodes, (rows[index].nodes == 1 ? "node" : "nodes"));
 				if (!rows[index].description.empty())
 					TextDisabledWrapped("%s", rows[index].description.c_str());
 				ImGui::PopID();

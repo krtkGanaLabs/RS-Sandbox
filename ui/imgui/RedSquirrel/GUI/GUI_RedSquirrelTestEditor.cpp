@@ -1482,7 +1482,7 @@ namespace redsquirrel
 				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s%s  ›", suite.name.c_str(), suite.source == "sample" ? " (sample)" : "");
 				ImGui::SameLine();
 				ImGui::TextUnformatted(test->name.c_str());
-				const std::string dataLabel = "Data Table · " + std::to_string(suite.rows.size()) + " rows";
+				const std::string dataLabel = "Data Table · " + std::to_string(suite.rows.size()) + (suite.rows.size() == 1 ? " row" : " rows");
 				const char* tabs[] = { "Canvas", dataLabel.c_str() };
 				SegmentedControl(theme, "##centreTab", tabs, 2, &centreTab, theme.metrics.Scaled(300.0f));
 				// Room for the run card: its usual height, or what it really took last frame when its chips wrap to more
@@ -2115,7 +2115,7 @@ namespace redsquirrel
 			}
 			const int pending = static_cast<int>(current.tests.size()) - passed - failed;
 			TitleText(theme, ("Run #" + std::to_string(current.number) + (current.link ? " · Link" : " · Sim")).c_str());
-			std::string line = current.label + " · " + std::to_string(current.tests.size()) + " tests · " + std::to_string(passed) + " pass · " + std::to_string(failed) +
+			std::string line = current.label + " · " + std::to_string(current.tests.size()) + (current.tests.size() == 1 ? " test · " : " tests · ") + std::to_string(passed) + " pass · " + std::to_string(failed) +
 				" fail · " + std::to_string(pending) + " pending";
 			if (current.finished)
 			{
@@ -2310,7 +2310,7 @@ namespace redsquirrel
 			DrawLoggedText(list, ImVec2(x + (std::max)(length, against ? barSpace * static_cast<float>(baseline(step)) / static_cast<float>(most) : 0.0f) + 6.0f, y + 1.0f), ToU32(theme.Get(Token::TextMuted)), number.c_str());
 		}
 		if (against)
-			TextDisabledWrapped("Bars: this run, the baseline under it (grey). %d steps over 10%% slower than the baseline.", slower);
+			TextDisabledWrapped("Bars: this run, the baseline under it (grey). %d %s over 10%% slower than the baseline.", slower, (slower == 1 ? "step" : "steps"));
 	}
 
 	void GUI_RedSquirrelTestEditor::DrawCoverage(const RedSquirrelTheme& theme)
