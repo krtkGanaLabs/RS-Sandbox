@@ -4,7 +4,7 @@ Goal: Review this pull request against its story and the team's rules. Everythin
 
 Repository: demo · branch story/1145-axis-limits · base master @ def5678 · abc1234
 Where: module `src`
-Size: Large · ≈1275 tokens
+Size: Large · ≈1278 tokens
 
 ## Answer format
 
@@ -92,6 +92,7 @@ Declaration not updated (`Axis::Move`): `src/Axis.h:4` `int Move(int target);` i
         3 | 	Axis axis;
       > 4 | 	axis.Move(5);
         5 | }
+        6 |
       ```
     - declared in `src/Axis.h:4` `int Move(int target);` — not changed in this PR
 
