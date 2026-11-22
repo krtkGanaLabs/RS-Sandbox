@@ -148,6 +148,19 @@ namespace redsquirrel
 		return published;
 	}
 
+	FocusBrief RedSquirrelFocusHub::Brief() const
+	{
+		std::scoped_lock lock(mutex);
+		FocusBrief brief;
+		brief.kind = published.kind;
+		brief.repoRoot = published.repoRoot;
+		brief.branch = published.branch;
+		brief.branchSha = published.branchSha;
+		brief.pullRequest = published.pullRequest;
+		brief.commitCount = published.commits.size();
+		return brief;
+	}
+
 	void RedSquirrelFocusHub::SelectBranch(const std::string& branch)
 	{
 		Worker().Push([this, branch]

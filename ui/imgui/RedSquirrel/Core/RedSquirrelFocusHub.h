@@ -12,6 +12,17 @@
 // never on the UI thread.
 namespace redsquirrel
 {
+	// The few fields the header chip and Home read every frame, so a frame does not copy the commit and file lists of Snapshot().
+	struct FocusBrief
+	{
+		FocusKind kind = FocusKind::Repo;
+		std::filesystem::path repoRoot;
+		std::string branch;
+		std::string branchSha;
+		int pullRequest = 0;
+		std::size_t commitCount = 0;
+	};
+
 	class RedSquirrelFocusHub
 	{
 	public:
@@ -20,6 +31,7 @@ namespace redsquirrel
 
 		void OpenRepository(const std::filesystem::path& repoRoot);   // focus becomes Repo of that repository
 		FocusData Snapshot() const;                                     // any thread; a copy under the lock
+		FocusBrief Brief() const;                                       // any thread; the light fields only, under the lock
 
 		// Requests, applied on the worker in order; Snapshot() shows the result when done.
 		void SelectBranch(const std::string& branch);

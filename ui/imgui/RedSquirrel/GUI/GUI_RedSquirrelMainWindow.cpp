@@ -688,7 +688,7 @@ namespace redsquirrel
 			float namesWantedEnd = 0.0f;   // where the names would end with the focus text drawn (screen x)
 			// The focus chip: what is selected right now, app-wide. The session chip stays in the code but is not drawn.
 			{
-				const FocusData focus = RedSquirrelFocusHub::Instance().Snapshot();
+				const FocusBrief focus = RedSquirrelFocusHub::Instance().Brief();
 				std::string focusText = "Focus: repository";
 				if (focus.kind == FocusKind::Branch)
 					focusText = "Focus: " + focus.branch;
@@ -1307,11 +1307,11 @@ namespace redsquirrel
 					data.indexedAt = row.lastIndexed.substr(0, 10) + " " + row.lastIndexed.substr(11, 5);
 			if (!data.repositoryId.empty() && gitRepoId == data.repositoryId)
 			{
-				const FocusData focus = RedSquirrelFocusHub::Instance().Snapshot();
+				const FocusBrief focus = RedSquirrelFocusHub::Instance().Brief();
 				if (focus.repoRoot == data.root)
 				{
 					data.branchSha = focus.branchSha;
-					data.ownCommits = static_cast<int>(focus.commits.size());
+					data.ownCommits = static_cast<int>(focus.commitCount);
 				}
 			}
 			// Continue: the active session, the pages its tabs show and what was opened last.
