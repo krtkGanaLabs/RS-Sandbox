@@ -130,7 +130,7 @@ namespace redsquirrel
 			mineNote = "!" + std::to_string(mine.front()->pullRequest) + " \xC2\xB7 " + mine.front()->title;
 		std::string readyNote;
 		if (!ready.empty())
-			readyNote = ready.front()->name + (ready.front()->ahead > 0 ? " \xC2\xB7 " + std::to_string(ready.front()->ahead) + " commits ahead" : std::string());
+			readyNote = ready.front()->name + (ready.front()->ahead > 0 ? " \xC2\xB7 " + std::to_string(ready.front()->ahead) + (ready.front()->ahead == 1 ? " commit ahead" : " commits ahead") : std::string());
 		const Tile tiles[] = {
 			{ static_cast<int>(toReview.size()), "Waiting for your review", icons::ToReview, toReview.empty() ? std::string("nothing waits") : std::string(), toReview.empty() ? Token::TextMuted : Token::Accent, 2 },
 			{ static_cast<int>(mine.size()), "Yours, open", icons::PullRequest, mineNote, Token::Text, 1 },
