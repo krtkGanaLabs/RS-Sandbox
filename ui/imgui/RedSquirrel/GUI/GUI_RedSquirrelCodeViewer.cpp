@@ -1492,6 +1492,8 @@ namespace redsquirrel
 			SectionLabel(theme, "Recent files");
 			const std::vector<RecentItem> recentFiles = WorkState::Instance().Recent("file", 6);
 			std::vector<GridCard> cards;
+			if (recentFiles.empty())
+				EmptyState(theme, ICON_FA_FOLDER_TREE, "No recent files yet. Pick a file in Files on the left to open it here.");
 			for (const RecentItem& item : recentFiles)
 				cards.push_back({ item.title, "file", item.detail, "", Token::Border, {} });
 			for (std::size_t index = 0; index < cards.size(); ++index)
