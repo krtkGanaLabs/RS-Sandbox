@@ -92,12 +92,25 @@ namespace redsquirrel
 					state.sinkIdle.notify_all();
 				}
 			} callEnd{ state };
-			if (sink)
-				sink(level, message);
-			else
-				std::cerr << "[RedSquirrel] " << LevelName(level) << ": " << message << '\n';
-			if (tap)
-				tap(level, message);
+			try
+			{
+				if (sink)
+					sink(level, message);
+				else
+					std::cerr << "[RedSquirrel] " << LevelName(level) << ": " << message << '\n';
+			}
+			catch (...)
+			{
+				// a sink that throws loses its line; it must not end the writer thread, and the log has nowhere to report it
+			}
+			try
+			{
+				if (tap)
+					tap(level, message);
+			}
+			catch (...)
+			{
+			}
 			return true;
 		}
 
