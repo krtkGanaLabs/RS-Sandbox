@@ -714,7 +714,7 @@ namespace redsquirrel
 		ImGui::Spacing();
 		const std::optional<NightlyTime> next = NightlyNextRun(schedule, Now());
 		KeyValue(theme, "Next run", next ? FormatNightlyDay(*next) : std::string("Off"));
-		KeyValue(theme, "Last run", lastReport ? lastReport->started + "  " + lastReport->overall : std::string("Never"));
+		KeyValue(theme, "Last run", lastReport ? lastReport->started + "  " + lastReport->overall + ", " + Counts(*lastReport) : std::string("Never: press Run now"));
 		ImGui::Spacing();
 		if (PrimaryButton(theme, "Run now##nightlyRun"))
 			RunNow();
