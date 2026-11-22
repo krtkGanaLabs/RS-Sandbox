@@ -753,6 +753,15 @@ namespace redsquirrel
 				store.openId = entry.id;
 				store.replay = Replay();
 			}
+			// Second line: what the job works on (a Task's agent branch, else the flow preset), cut with a tooltip.
+			const std::string what = (meta.IsTask() && !meta.branch.empty() ? "Branch " + meta.branch : meta.preset.empty() ? std::string() : "Flow " + meta.preset);
+			if (!what.empty())
+			{
+				ImGui::Indent(theme.metrics.Scaled(8.0f));
+				const ImVec4 dim = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+				FittedText(what, ImGui::GetContentRegionAvail().x, &dim);
+				ImGui::Unindent(theme.metrics.Scaled(8.0f));
+			}
 			ImGui::PopID();
 		}
 
