@@ -43,6 +43,10 @@ namespace redsquirrel
 		std::chrono::milliseconds timeout = std::chrono::seconds(30), const ProcessEnvironment& environment = {},
 		const std::atomic<bool>* cancel = nullptr);
 
+	// How many programs RunProcess has started in this process so far (refused ones are not counted). A run reads it before and after
+	// to log how many it made; programs other threads start meanwhile count too. Any thread.
+	std::size_t ProcessStartCount();
+
 	// Closing the app: every RunProcess that runs is killed with its children and returns at once (exitCode -1, errors "stopped: the
 	// app is closing"), and every later one is refused with a log line. Any thread. The Resume form is for tests only.
 	void StopAllProcesses();

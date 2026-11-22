@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <ctime>
 #include <fstream>
 #include <set>
@@ -14,6 +15,7 @@
 #include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelGraphQueries.h"
 #include "RedSquirrelGuidelines.h"
+#include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelPrCheck.h"
 #include "RedSquirrelPrContext.h"
@@ -68,6 +70,14 @@ namespace redsquirrel
 		std::vector<PrFlow> FlowsOf(const std::filesystem::path& root)
 		{
 			return LoadPrFlows(root);
+		}
+
+		// Seconds between two moments, two decimals: one value of the pr_context phases line.
+		std::string PhaseSeconds(std::chrono::steady_clock::time_point from, std::chrono::steady_clock::time_point to)
+		{
+			char text[32];
+			std::snprintf(text, sizeof(text), "%.2fs", std::chrono::duration<double>(to - from).count());
+			return text;
 		}
 	}
 
@@ -199,6 +209,8 @@ namespace redsquirrel
 					Json::array(), {}, {}, {} } },
 			CommandTier::Navigate, [sources](const Json& arguments)
 			{
+				const std::chrono::steady_clock::time_point runStarted = std::chrono::steady_clock::now();
+				const std::size_t processesAtStart = ProcessStartCount();
 				std::string branch = arguments["branch"].get<std::string>();
 				const int pullRequestId = arguments["pr"].get<int>();
 				const std::optional<ado::AdoSnapshot> snapshot = ado::AdoStore(sources.database).Load(sources.repositoryId);
@@ -230,13 +242,16 @@ namespace redsquirrel
 				}
 				const ContextDepth depth = arguments["depth"].get<std::string>() == "full" ? ContextDepth::Full : ContextDepth::Small;
 
+				const std::chrono::steady_clock::time_point reviewStarted = std::chrono::steady_clock::now();
 				GraphQueries graph(sources.database, sources.minConfidence);
 				ReviewReport report = BuildReview(graph, sources.repositoryId, sources.root, base, 8, branch);
 				if (!report.error.empty())
 					return CommandResult::Failed(report.error);
+				const std::chrono::steady_clock::time_point reviewDone = std::chrono::steady_clock::now();
 				ChangeSetOptions changeOptions;
 				changeOptions.minConfidence = sources.minConfidence;
 				const ChangeSet changeSet = BuildChangeSet(sources.database, sources.repositoryId, sources.root, report.base, branch, changeOptions);
+				const std::chrono::steady_clock::time_point changeSetDone = std::chrono::steady_clock::now();
 
 				std::vector<ContextChangedFile> files;
 				std::vector<std::pair<std::string, std::string>> forChecks;
@@ -325,6 +340,7 @@ namespace redsquirrel
 				};
 
 				const PrContext context = GatherContext(files, index, depth, arguments["budget"].get<int>());
+				const std::chrono::steady_clock::time_point contextDone = std::chrono::steady_clock::now();
 
 				std::string story;
 				if (snapshot)
@@ -347,7 +363,9 @@ namespace redsquirrel
 				guidelineTags = guidelineTags.empty() ? flow.guidelineTags : ParseTagList(JoinTagList(guidelineTags));
 				const std::vector<GuidelineCard> guidelineCards = SelectGuidelines(rules, guidelineTags);
 				const std::string guidelines = GuidelinesMarkdown(guidelineCards, sources.guidelines ? sources.guidelines() : std::string(), guidelineTags);
+				const std::chrono::steady_clock::time_point checksStarted = std::chrono::steady_clock::now();
 				const std::string checks = ChecksMarkdown(sources.root, branch, arguments["checks_level"].get<int>(), forChecks, &rules, base);
+				const std::chrono::steady_clock::time_point checksDone = std::chrono::steady_clock::now();
 
 				const std::vector<PacketCard> cards = OrderCards(flow, story, pullRequestText, ChangesMarkdown(files), PrContextMarkdown(context), checks, guidelines);
 				CommandResult result;
@@ -376,6 +394,11 @@ namespace redsquirrel
 					result.data["footer"] = flow.footer;
 					result.data["extra"] = flow.extra;
 				}
+				const std::chrono::steady_clock::time_point runDone = std::chrono::steady_clock::now();
+				Log(LogLevel::Info, "pr_context phases: load=" + PhaseSeconds(runStarted, reviewStarted) + " review=" + PhaseSeconds(reviewStarted, reviewDone)
+					+ " changeset=" + PhaseSeconds(reviewDone, changeSetDone) + " context=" + PhaseSeconds(changeSetDone, contextDone)
+					+ " checks=" + PhaseSeconds(checksStarted, checksDone) + " assemble=" + PhaseSeconds(checksDone, runDone)
+					+ " total=" + PhaseSeconds(runStarted, runDone) + " git=" + std::to_string(ProcessStartCount() - processesAtStart));
 				return result;
 			} });
 	}

@@ -224,6 +224,14 @@ namespace redsquirrel
 		return stop;
 	}
 
+	static std::atomic<std::size_t>& StartCounter()
+	{
+		static std::atomic<std::size_t> started{ 0 };
+		return started;
+	}
+
+	std::size_t ProcessStartCount() { return StartCounter().load(); }
+
 	void StopAllProcesses() { StopFlag() = true; }
 	void ResumeProcessesForTests() { StopFlag() = false; }
 
@@ -245,6 +253,7 @@ namespace redsquirrel
 			Log(LogLevel::Info, "Process refused while closing: " + ProgramName(program));
 			return refused;
 		}
+		StartCounter().fetch_add(1);
 		// Always a flag: the child then lives in a job (or its own group) that StopAllProcesses can kill with what it started.
 		ProcessResult result = RunProcessPlatform(program, arguments, folder, input, timeout, environment, cancel != nullptr ? cancel : &StopFlag());
 		RecordProcessAction(program, arguments, folder, result, started);
