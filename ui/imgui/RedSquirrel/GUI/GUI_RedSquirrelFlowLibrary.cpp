@@ -956,19 +956,15 @@ namespace redsquirrel
 		const float gap = ImGui::GetStyle().ItemSpacing.x;
 		const char* newLabel = ICON_FA_PLUS "  New playbook";
 		const float newWidth = ImGui::CalcTextSize(newLabel).x + theme.metrics.Scaled(32.0f);
-		const float templateWidth = ImGui::CalcTextSize(ICON_FA_COPY).x + theme.metrics.Space(3) * 2.0f;   // the chip after the button
-		ImGui::SetNextItemWidth((std::max)(theme.metrics.Scaled(120.0f), ImGui::GetContentRegionAvail().x - newWidth - templateWidth - gap * 2.0f));
+		ImGui::SetNextItemWidth((std::max)(theme.metrics.Scaled(120.0f), ImGui::GetContentRegionAvail().x - newWidth - gap));
 		InputHint("##flowSearch", ICON_FA_MAGNIFYING_GLASS "  Search playbooks and tags", search);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Matches the name, description, section, status and tags");
 		ImGui::SameLine();
 		if (PrimaryButton(theme, newLabel))
 			AskKey(Request::New, "");
-		ImGui::SameLine();
-		if (ChipButton(theme, ICON_FA_COPY "##fromTemplate"))
-			OpenNewPicker(true);
 		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("From template...: a new playbook that starts as a copy of one of these");
+			ImGui::SetTooltip("A blank playbook with Start and End; New from template below starts from a copy of a ready one");
 		DrawNewPicker(theme, all);
 		const float reloadWidth = ImGui::GetFrameHeight() + theme.metrics.Scaled(12.0f);
 		const float comboWidth = (ImGui::GetContentRegionAvail().x - reloadWidth - gap * 2.0f) * 0.5f;
