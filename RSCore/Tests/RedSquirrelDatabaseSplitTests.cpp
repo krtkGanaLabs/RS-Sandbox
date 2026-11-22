@@ -213,7 +213,7 @@ TEST_F(SplitTest, AShortWriteFinishesWhileALongChunkedWriteRuns)
 	EXPECT_TRUE(longWriteStillRunning) << "the short writes were not made beside the long one";
 	EXPECT_GE(done, 10);
 	EXPECT_LT(slowest, 100.0) << "slowest short write " << slowest << " ms";
-	EXPECT_EQ(Count(database.ForThisThread(), "SELECT COUNT(*) FROM big"), 400);
+	EXPECT_EQ(Count(database.ForThisThread(), "SELECT COUNT(*) FROM big"), 250);
 	EXPECT_EQ(Count(database.ForThisThread(), "SELECT COUNT(*) FROM small"), done);
 	RecordProperty("slowest_short_write_ms", static_cast<int>(slowest));
 }

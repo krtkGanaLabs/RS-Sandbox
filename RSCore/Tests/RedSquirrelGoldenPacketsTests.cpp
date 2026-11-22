@@ -43,7 +43,7 @@ namespace
 
 	std::filesystem::path DefaultFolder(const char* leaf)
 	{
-		return (std::filesystem::path(REDSQUIRREL_SOURCE_TREE) / ".." / "out" / "golden" / leaf).lexically_normal();
+		return (std::filesystem::path(REDSQUIRREL_SOURCE_TREE) / "out" / "golden" / leaf).lexically_normal();
 	}
 
 	std::string FlowName(const std::string& id)
