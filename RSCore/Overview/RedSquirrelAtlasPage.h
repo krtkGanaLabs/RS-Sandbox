@@ -122,6 +122,8 @@ namespace redsquirrel
 		int symbols = 0;                             // overview: every symbol the index holds (definitions)
 		// overview: files per extension group (C++, headers, C, C#, Python, other), biggest first; zero groups left out
 		std::vector<std::pair<std::string, int>> languageMix;
+		// One-line notes of cards left out because they had nothing to show ("Nothing outside it calls into it.").
+		std::vector<std::string> quiet;
 		std::string error;
 	};
 

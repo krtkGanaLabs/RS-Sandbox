@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelAtlas.h"
+#include "RedSquirrelAtlasRules.h"
 #include "RedSquirrelSlowScope.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "RSCore.h"
@@ -938,8 +939,13 @@ namespace redsquirrel
 			TextDisabledWrapped("and %d %s", section.hidden, section.hiddenNote.empty() ? "more" : section.hiddenNote.c_str());
 	}
 
-	void GUI_RedSquirrelAtlas::DrawSections(const RedSquirrelTheme& theme, const std::vector<const AtlasSection*>& sections)
+	void GUI_RedSquirrelAtlas::DrawSections(const RedSquirrelTheme& theme, const std::vector<const AtlasSection*>& candidates)
 	{
+		// A card with nothing in it is not drawn (the core takes them out; this also keeps a page read by an older run honest).
+		std::vector<const AtlasSection*> sections;
+		for (const AtlasSection* candidate : candidates)
+			if (SectionHasContent(*candidate))
+				sections.push_back(candidate);
 		// Two cards side by side on a wide window, one below the other on a narrow one.
 		const float width = ImGui::GetContentRegionAvail().x;
 		const bool twoColumns = width > theme.metrics.Scaled(760.0f);
@@ -1512,19 +1518,19 @@ namespace redsquirrel
 				if (section->id == "methods")
 					methods = section;
 			const float gap = theme.metrics.Space(3);
-			const bool sideBySide = methods != nullptr && width > theme.metrics.Scaled(760.0f);
+			const bool sideBySide = methods != nullptr && !page.family.empty() && width > theme.metrics.Scaled(760.0f);
 			const float shapeWidth = sideBySide ? std::floor((width - gap) * 0.5f) : width;
-			ImGui::BeginGroup();
-			if (BeginFlatCard(theme, "##family", shapeWidth))
+			if (!page.family.empty())   // no family: the sentence under the title already says so
 			{
-				ImGui::TextUnformatted("Shape");
-				if (page.family.empty())
-					TextDisabledWrapped("No base class and nothing built on it.");
-				else
+				ImGui::BeginGroup();
+				if (BeginFlatCard(theme, "##family", shapeWidth))
+				{
+					ImGui::TextUnformatted("Shape");
 					DrawFamily(theme, page);
+				}
+				EndFlatCard();
+				ImGui::EndGroup();
 			}
-			EndFlatCard();
-			ImGui::EndGroup();
 			if (sideBySide)
 			{
 				ImGui::SameLine(0.0f, gap);
@@ -1615,6 +1621,13 @@ namespace redsquirrel
 		}
 		else
 			DrawSections(theme, sections);
+		// What the left-out cards would have said, as quiet lines: "Nothing outside it calls into it."
+		if (!page.quiet.empty())
+		{
+			ImGui::Spacing();
+			for (const std::string& note : page.quiet)
+				TextDisabledWrapped("%s", note.c_str());
+		}
 		ImGui::PopTextWrapPos();
 	}
 

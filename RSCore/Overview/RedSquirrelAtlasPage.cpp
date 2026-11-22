@@ -1,5 +1,6 @@
 #include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelDescriber.h"
+#include "RedSquirrelAtlasRules.h"
 
 #include <algorithm>
 #include <cctype>
@@ -441,6 +442,8 @@ namespace redsquirrel
 					Find(name);
 				else
 					Symbol(name);
+				if (kind != "overview" && kind != "find")
+					TidyPage(page, facts);   // no empty card, no sentence that says nothing
 				return std::move(page);
 			}
 
@@ -778,6 +781,11 @@ namespace redsquirrel
 					detail += (detail.empty() || facts.empty() ? "" : " · ") + facts;
 					files.rows.push_back({ "file", file.relPath, file.relPath.substr(module == "." ? 0 : module.size() + 1), detail, "", file.relPath, 0 });
 				}
+				if (count == 0)
+				{
+					page.error = "Nothing of " + module + " is in the index yet: index the project, then open it again.";
+					return;
+				}
 				page.subtitle = Plural(count, "file", "files") + " with code";
 				// Its own tile and history, for the numbers on top of its page.
 				{
@@ -816,6 +824,31 @@ namespace redsquirrel
 				Trim(usedBy);
 				page.sections.push_back(std::move(usedBy));
 				page.sections.push_back(std::move(uses));
+				if (ModuleFoldsIntoFile(count))
+				{
+					// One file is the whole part: what its page says and what is inside it stand here, so there is no second page to open.
+					AtlasPage inner = ReadAtlasPage(database, repositoryId, root, "file", found.front().relPath, minConfidence, withHistory);
+					page.sentences.insert(page.sentences.begin(), inner.sentences.begin(), inner.sentences.end());
+					for (AtlasSection& section : inner.sections)
+						if (section.id == "inside")
+						{
+							section.title = "Inside " + FileName(found.front().relPath);
+							page.sections.insert(page.sections.begin(), std::move(section));
+							break;
+						}
+				}
+			}
+
+			// The last commit that touched a file, for the honest line; nothing without git or when the caller must be quick.
+			void NoteLastChange(const std::string& relPath)
+			{
+				if (!withHistory)
+					return;
+				const std::vector<LoggedCommit> log = GitLog(root, relPath, { "-1" });
+				if (log.empty())
+					return;
+				facts.changedSubject = log.front().commit.subject;
+				facts.changedWhen = log.front().commit.when;
 			}
 
 			std::string FileId(const std::string& relPath)
@@ -888,7 +921,7 @@ namespace redsquirrel
 					AtlasRow row = SymbolRow(name, method ? LastPart(name) : name, use + " · " + Plural(lines, "line", "lines"), relPath, start);
 					if (method && implemented.size() > 1)
 						row.label = LastPart(owner) + "::" + LastPart(name);
-					if (lines <= 5 && callers <= 1)
+					if (IsSmallFunction(lines, callers))
 						small.push_back(std::move(row));
 					else
 						functions.emplace_back(-callers, -lines, std::move(row));
@@ -964,6 +997,12 @@ namespace redsquirrel
 					page.sentences.push_back("Defines " + NameList(classNames) + ".");
 				else if (!implemented.empty())
 					page.sentences.push_back("Implements " + NameList(implemented) + (partner.empty() ? "." : ", declared in " + FileName(partner) + "."));
+				facts.classes = static_cast<int>(classNames.size());
+				facts.functions = functionCount;
+				facts.lines = lineCount;
+				for (std::size_t index = 0; index < usedBy.rows.size() && index < 3; ++index)
+					facts.callers.push_back(FileName(usedBy.rows[index].name));
+				NoteLastChange(relPath);
 				int outside = 0;
 				for (const AtlasRow& row : usedBy.rows)
 					outside += RoleOf(row.name).empty() ? 1 : 0;
@@ -1347,7 +1386,7 @@ namespace redsquirrel
 				page.codeCut = last < definition.endLine;
 
 				// What it does first, in one line: the author's comment, or what it calls and changes.
-				if (const SymbolDescription described = DescribeSymbol(database, repositoryId, root, definition.name, minConfidence); !described.text.empty())
+				if (const SymbolDescription described = DescribeSymbol(database, repositoryId, root, definition.name, minConfidence); !described.text.empty() && !SentenceRepeatsName(described.text, definition.name))
 					page.sentences.push_back(described.text);
 				// Who calls it, and whether any of them starts it on another thread.
 				const std::vector<GraphRow> callers = graph.CallersOf(repositoryId, definition.name, 30);
@@ -1359,8 +1398,17 @@ namespace redsquirrel
 					if (caller.detail == "hands_over" || caller.detail == "wakes")
 						starters.push_back(callerNames.back() + (caller.detail == "wakes" ? " wakes it" : " starts it"));
 				}
+				facts.lines = lines;
+				for (std::size_t index = 0; index < callerNames.size() && index < 3; ++index)
+					facts.callers.push_back(callerNames[index]);
+				NoteLastChange(definition.relPath);
 				if (callers.empty())
+				{
 					page.sentences.push_back("Nothing in the index calls it.");
+					facts.callers.clear();
+					if (const std::string known = HonestLine(facts); !known.empty())
+						page.sentences.push_back(known);   // its size and last change, so the page says more than that
+				}
 				else
 					page.sentences.push_back("Called by " + NameList(callerNames) + ".");
 				if (!starters.empty())
@@ -1489,6 +1537,7 @@ namespace redsquirrel
 			double minConfidence;
 			bool withHistory = true;
 			GraphQueries graph;
+			AtlasHonestFacts facts;   // what the index knows of the page's subject, for the honest line
 			AtlasPage page;
 		};
 
@@ -1553,7 +1602,7 @@ namespace redsquirrel
 			{ "sentences", page.sentences }, { "banners", banners }, { "layers", layers }, { "layers_note", page.layersNote }, { "family", family },
 			{ "grid", { { "columns", page.grid.columns }, { "rows", page.grid.rows }, { "note", page.grid.note } } }, { "sections", sections },
 			{ "rel_path", page.relPath }, { "line", page.line }, { "code_first_line", page.codeFirstLine }, { "code", page.code },
-			{ "code_cut", page.codeCut }, { "uses", uses }, { "error", page.error } };
+			{ "code_cut", page.codeCut }, { "uses", uses }, { "quiet", page.quiet }, { "error", page.error } };
 		if (!page.moduleMap.empty())
 		{
 			Json tiles = Json::array();
@@ -1624,6 +1673,7 @@ namespace redsquirrel
 			page.uses.push_back({ use.value("user", ""), use.value("rel_path", ""), use.value("line", 0), use.value("how", ""),
 				use.value("first_line", 0), use.value("lines", std::vector<std::string>()) });
 		page.error = json.value("error", "");
+		page.quiet = json.value("quiet", std::vector<std::string>());
 		page.symbols = json.value("symbols", 0);
 		for (const Json& entry : json.value("language_mix", Json::array()))
 			page.languageMix.emplace_back(entry.value("group", ""), entry.value("files", 0));

@@ -635,7 +635,8 @@ namespace redsquirrel
 		}
 		std::vector<StatTile> tiles;
 		tiles.push_back({ "Files", files == nullptr ? "0" : Grouped(static_cast<int>(files->rows.size())), Token::Text, "with code" });
-		tiles.push_back({ "Classes", own == nullptr ? "-" : Grouped(own->classes), Token::Text, "" });
+		if (own != nullptr && own->classes > 0)   // "0 classes" says less than leaving the tile out
+			tiles.push_back({ "Classes", Grouped(own->classes), Token::Text, "" });
 		tiles.push_back({ "Used by modules", usedBy == nullptr ? "0" : std::to_string(usedBy->rows.size()), Token::Text, "" });
 		tiles.push_back({ "Uses modules", uses == nullptr ? "0" : std::to_string(uses->rows.size()), Token::Text, "" });
 		if (page.history.commits > 0 || !page.history.recent.empty())

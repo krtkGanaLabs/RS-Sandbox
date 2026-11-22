@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelCodeViewer.h"
+#include "RedSquirrelAtlasRules.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "RedSquirrelAgentContext.h"
 #include "GUI_RedSquirrelCodeOverlays.h"
@@ -1047,7 +1048,18 @@ namespace redsquirrel
 			DrawMarkdown(theme, ParseMarkdown(bullets), width, codeFont);
 		}
 		if (tab.map.headline.empty() && !led)
-			TextColoredWrapped(muted, ICON_FA_CIRCLE_INFO "  No opening comment in this file: the line above is read from the code.");
+		{
+			if (digest.purpose.empty() && digest.points.empty() && !tab.page.sentences.empty())
+			{
+				// Nothing to read from the code either: what the index knows, as one honest line (counts, callers, last change).
+				std::string known;
+				for (const std::string& sentence : tab.page.sentences)
+					known += (known.empty() ? "" : " ") + sentence;
+				DrawMarkdown(theme, ParseMarkdown(known), width, codeFont);
+			}
+			else
+				TextColoredWrapped(muted, ICON_FA_CIRCLE_INFO "  No opening comment in this file: the line above is read from the code.");
+		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(16.0f)));
 		DrawAgentPage(theme, tab.relPath, width);
 
@@ -1332,8 +1344,9 @@ namespace redsquirrel
 			std::string facts = "Folder " + shownPath + " · " + plural(folder.files, "file with code", "files with code");
 			if (folder.files != folder.filesHere)
 				facts += " (" + std::to_string(folder.filesHere) + " right here)";
-			facts += " · " + plural(folder.classes, "class", "classes") + " · " + plural(folder.functions, "function", "functions")
-				+ " · " + plural(static_cast<int>(folder.subFolders.size()), "sub-folder", "sub-folders");
+			if (const std::string counts = CountsLine({ { folder.classes, { "class", "classes" } }, { folder.functions, { "function", "functions" } },
+				{ static_cast<int>(folder.subFolders.size()), { "sub-folder", "sub-folders" } } }); !counts.empty())
+				facts += " \xC2\xB7 " + counts;   // zero counts are left out
 			if (folder.filesOnDisk > folder.filesHere)
 				facts += " · " + plural(folder.filesOnDisk - folder.filesHere, "other file", "other files") + " here";
 			TextColoredWrapped(muted, "%s", facts.c_str());
@@ -1365,12 +1378,12 @@ namespace redsquirrel
 			const std::string prefix = folder.relPath.empty() ? std::string() : folder.relPath + "/";
 			const auto inside = [&prefix](const std::string& relPath) { return (relPath.compare(0, prefix.size(), prefix) == 0 ? relPath.substr(prefix.size()) : relPath); };
 			BeginCardColumns(theme, "##folderCards");
+			if (!folder.subFolders.empty())   // a card of "No sub-folders." is left out
+			{
 			NextCardCell();
 			if (BeginSectionCard(theme, "##folderSubs", "Sub-folders",
 				{ HeaderChip{ std::to_string(folder.subFolders.size()), ChipState::Info } }))
 			{
-				if (folder.subFolders.empty())
-					EmptyState(theme, ICON_FA_FOLDER, "No sub-folders.");
 				for (std::size_t index = 0; index < folder.subFolders.size(); ++index)
 				{
 					const SubFolder& sub = folder.subFolders[index];
@@ -1380,6 +1393,7 @@ namespace redsquirrel
 				}
 			}
 			EndSectionCard();
+			}
 			NextCardCell();
 			if (BeginSectionCard(theme, "##folderFindings", "Findings"))
 			{
@@ -1403,11 +1417,11 @@ namespace redsquirrel
 				}
 			}
 			EndSectionCard();
+			if (!folder.mainClasses.empty())   // no card of "No class in the index."
+			{
 			NextCardCell();
 			if (BeginSectionCard(theme, "##folderClasses", "Main classes"))
 			{
-				if (folder.mainClasses.empty())
-					EmptyState(theme, ICON_FA_CUBE, "No class in the index.");
 				for (std::size_t index = 0; index < folder.mainClasses.size(); ++index)
 				{
 					const FolderClass& type = folder.mainClasses[index];
@@ -1416,11 +1430,12 @@ namespace redsquirrel
 				}
 			}
 			EndSectionCard();
+			}
+			if (!folder.topFiles.empty())
+			{
 			NextCardCell();
 			if (BeginSectionCard(theme, "##folderFiles", "Files with the most code"))
 			{
-				if (folder.topFiles.empty())
-					EmptyState(theme, ICON_FA_FILE_CODE, "No file in the index.");
 				for (std::size_t index = 0; index < folder.topFiles.size(); ++index)
 				{
 					const FolderFile& file = folder.topFiles[index];
@@ -1429,6 +1444,7 @@ namespace redsquirrel
 				}
 			}
 			EndSectionCard();
+			}
 			EndCardColumns();
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(8.0f)));
 			const FeatureState askFolder = RedSquirrelCapabilities::Check(Feature::Chat);
