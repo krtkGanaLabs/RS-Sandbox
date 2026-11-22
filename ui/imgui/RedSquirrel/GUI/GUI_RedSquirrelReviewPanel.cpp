@@ -656,7 +656,6 @@ namespace redsquirrel
 				const std::string agentNotes = NotesMarkdown(shown);
 				const std::string notesHash = std::to_string(std::hash<std::string>{}(agentNotes));   // the cache id of both Copy to agent buttons
 				TextDisabledWrapped("PR › Reviews › %s", shown.c_str());
-				DrawFocusBlock(theme, "Reviews", shown);
 				PageHeaderWithAgentCopy(theme, ICON_FA_LIST_CHECK, "Reviews", "The diff, both sides of each changed function, who calls it and the checks, for one branch.", false,
 					"pr|" + shown + "|" + found->second.when + "|" + notesHash, shown, agentNotes);
 				TitleText(theme, shown.c_str());
@@ -677,6 +676,7 @@ namespace redsquirrel
 						") · built " + found->second.when;
 				}
 				TextDisabledWrapped("%s", numbers.c_str());
+				DrawFocusBlock(theme, "Reviews", shown);   // the focus branch's own commits: under the title and numbers, not above the page header
 				ImGui::Spacing();
 				{
 					// The agent review: a Review job on the Background lane, rules only unless the review source is local. It reads, it never changes.
