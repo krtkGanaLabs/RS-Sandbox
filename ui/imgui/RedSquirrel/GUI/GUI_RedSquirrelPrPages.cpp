@@ -33,6 +33,13 @@
 
 namespace redsquirrel
 {
+	// The array under a key, by reference: value("x", Json::array()) deep-copies the whole array every call, per frame.
+	static const Json& ArrayOf(const Json& object, const char* key)
+	{
+		static const Json none = Json::array();
+		return (object.contains(key) && object.at(key).is_array() ? object.at(key) : none);
+	}
+
 	// A small icon in a tone drawn as its own text, then the cursor stays on the line for the label that follows.
 	static void LeadIcon(const RedSquirrelTheme& theme, const char* icon, Token tone)
 	{
@@ -71,7 +78,7 @@ namespace redsquirrel
 	{
 		std::vector<std::string> files;
 		if (const auto found = reviews.find(branch); found != reviews.end())
-			for (const Json& file : found->second.report.value("files", Json::array()))
+			for (const Json& file : ArrayOf(found->second.report, "files"))
 				files.push_back(file.value("path", std::string()));
 		return files;
 	}
@@ -577,7 +584,7 @@ namespace redsquirrel
 				else if (focus.workItemId > 0)
 					ImGui::TextColored(ToVec4(theme.Get(Token::Text)), "Story  %d", focus.workItemId);
 				ImGui::TextColored(ToVec4(theme.Get(Token::Text)), "%s \xE2\x86\x92 %s @ %s", branch.c_str(), focus.base.c_str(), focus.baseSha.c_str());
-				const std::size_t fileCount = found != reviews.end() ? found->second.report.value("files", Json::array()).size() : focus.files.size();
+				const std::size_t fileCount = found != reviews.end() ? ArrayOf(found->second.report, "files").size() : focus.files.size();
 				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%zu commits \xC2\xB7 %zu files", focus.commits.size(), fileCount);
 				if (pullRequest.known)
 				{
@@ -612,7 +619,7 @@ namespace redsquirrel
 			}
 			else
 			{
-				const Json files = found->second.report.value("files", Json::array());
+				const Json& files = ArrayOf(found->second.report, "files");
 				for (const Json& file : files)
 				{
 					const std::string path = file.value("path", std::string());
@@ -626,7 +633,7 @@ namespace redsquirrel
 					ImGui::SameLine();
 					ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "\xE2\x88\x92%d", file.value("removed", 0));
 					ImGui::SameLine();
-					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%zu changed functions", file.value("functions", Json::array()).size());
+					ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%zu changed functions", ArrayOf(file, "functions").size());
 					if (open)
 						DrawSideBySide(theme, file.value("patch", std::string()), theme.metrics.Scaled(320.0f));
 					ImGui::PopID();
@@ -703,7 +710,7 @@ namespace redsquirrel
 		// The four sections of a saved packet, from the built review (no index, so the export needs no wait).
 		std::string SectionMarkdown(const Json& report, const std::string& branch, int section)
 		{
-			const Json files = report.value("files", Json::array());
+			const Json& files = ArrayOf(report, "files");
 			std::string text;
 			if (section == 0)
 			{
@@ -716,7 +723,7 @@ namespace redsquirrel
 				}
 				text += "Branch `" + branch + "` against `" + report.value("base", std::string("the base")) + "`: " + std::to_string(files.size()) + (files.size() == 1 ? " file, +" : " files, +")
 					+ std::to_string(added) + " −" + std::to_string(removed) + ".\n\n";
-				for (const Json& subject : report.value("commits", Json::array()))
+				for (const Json& subject : ArrayOf(report, "commits"))
 					if (subject.is_string())
 						text += "- " + subject.get<std::string>() + "\n";
 				text += "\n";
@@ -725,7 +732,7 @@ namespace redsquirrel
 			{
 				int count = 0;
 				for (const Json& file : files)
-					for (const Json& function : file.value("functions", Json::array()))
+					for (const Json& function : ArrayOf(file, "functions"))
 					{
 						text += "- `" + function.value("name", std::string()) + "` in " + file.value("path", std::string()) + ":" + std::to_string(function.value("start", 0))
 							+ "-" + std::to_string(function.value("end", 0)) + (function.value("signature_changed", false) ? " (signature changed)" : "") + "\n";
@@ -737,7 +744,7 @@ namespace redsquirrel
 			}
 			else if (section == 2)
 			{
-				const Json checks = report.value("checks", Json::array());
+				const Json& checks = ArrayOf(report, "checks");
 				for (const Json& check : checks)
 					text += "- " + check.value("text", std::string()) + "\n";
 				if (checks.empty())
@@ -748,9 +755,9 @@ namespace redsquirrel
 			{
 				int count = 0;
 				for (const Json& file : files)
-					for (const Json& function : file.value("functions", Json::array()))
+					for (const Json& function : ArrayOf(file, "functions"))
 					{
-						const Json callers = function.value("callers", Json::array());
+						const Json& callers = ArrayOf(function, "callers");
 						if (callers.empty())
 							continue;
 						std::string names;
@@ -821,7 +828,7 @@ namespace redsquirrel
 	{
 		// Two small widgets above the review: the flow files this change edits, and the latest TestBench run for its commit.
 		std::vector<std::pair<std::string, std::vector<FlowNodeChange>>> flowFiles;
-		for (const Json& file : report.value("files", Json::array()))
+		for (const Json& file : ArrayOf(report, "files"))
 		{
 			const std::string path = file.value("path", std::string());
 			const std::string patch = file.value("patch", std::string());
@@ -874,7 +881,7 @@ namespace redsquirrel
 				KeyValue(theme, "Suite", run.value("suite", std::string("windows-check")));
 				KeyValue(theme, "Commit", run.value("commit", std::string()), codeFont);
 				int failingShown = 0;
-				for (const Json& test : run.value("tests", Json::array()))
+				for (const Json& test : ArrayOf(run, "tests"))
 					if (test.value("status", std::string()) != "passed" && failingShown++ < 5)
 						TextDisabledWrapped("%s: %s", test.value("name", std::string()).c_str(), test.value("reason", test.value("status", std::string())).c_str());
 			}
