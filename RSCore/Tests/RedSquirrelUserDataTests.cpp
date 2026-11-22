@@ -625,3 +625,40 @@ TEST(ReportsFolder, TheOldNameFolderIsCopiedOnceAndNeverDeleted)
 	EXPECT_FALSE(std::filesystem::exists(data / "Reports" / "id-two"));
 	EXPECT_EQ(AdoptNameKeyedReports(data, "id-one", "llama"), 0);                         // and nothing is copied twice
 }
+
+// A value that is not valid UTF-8 (a hand-typed path, a clipboard text) used to make the dump throw: on the autosave thread that
+// ended the process. Now it is written with the bad bytes replaced and the area is clean again.
+TEST(RedSquirrelUserData, AValueWithInvalidUtf8IsSavedWithReplacedBytes)
+{
+	const std::filesystem::path folder = TestFolder("badutf8");
+	UserDataStore store;
+	store.Open(folder);
+	store.Put("settings", { { "settings", { { "companion", std::string("pill\xC3\x28") } } } });
+	ASSERT_TRUE(store.Dirty());
+	EXPECT_TRUE(store.SaveAll());
+	EXPECT_FALSE(store.Dirty());
+	UserDataStore reread;
+	reread.Open(folder);
+	const std::string saved = reread.At("settings", { "settings", "companion" }).get<std::string>();
+	EXPECT_EQ(saved.rfind("pill", 0), 0u);
+}
+
+TEST(RedSquirrelUserData, TheAutosaveThreadSurvivesAnInvalidUtf8ValueAndSavesTheNextChange)
+{
+	const std::filesystem::path folder = TestFolder("badutf8_autosave");
+	UserDataStore store;
+	store.Open(folder);
+	store.Put("settings", { { "settings", { { "companion", std::string("\xFF\xFE bad") } } } });
+	store.SaveIfDue(std::chrono::seconds(0));
+	for (int waited = 0; store.Dirty() && waited < 5000; ++waited)
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	EXPECT_FALSE(store.Dirty());
+	store.Put("settings", { { "settings", { { "companion", "pill" } } } });
+	store.SaveIfDue(std::chrono::seconds(0));   // the same owner thread must still be there
+	for (int waited = 0; store.Dirty() && waited < 5000; ++waited)
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	EXPECT_FALSE(store.Dirty());
+	UserDataStore reread;
+	reread.Open(folder);
+	EXPECT_EQ(reread.At("settings", { "settings", "companion" }), "pill");
+}

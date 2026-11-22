@@ -307,3 +307,19 @@ TEST_F(ActionLogFixture, WithoutConfigureEntriesStayInMemoryOnly)
 	EXPECT_EQ(ActionLogRecent().size(), 1u);
 	EXPECT_EQ(ActionLogWriterThread(), std::thread::id());
 }
+
+// Text that is not valid UTF-8 (a path or a process line in a code page) used to make the JSON dump throw on the writer thread,
+// which ends the process. Now the bad bytes are replaced and the line is still written, and so is the next one.
+TEST_F(ActionLogFixture, AnEntryWithInvalidUtf8IsWrittenWithReplacedBytesAndTheWriterGoesOn)
+{
+	const std::filesystem::path folder = LogFolder("badutf8");
+	Start(folder);
+	ActionRecord(Sample(std::string("C:/rep\xC3\x28/file.txt")));
+	ActionRecord(Sample("a fine target"));
+	ActionLogFlush();
+	const std::vector<std::string> lines = Lines(folder / "actions-2026-11-18.jsonl");
+	ASSERT_EQ(lines.size(), 2u);
+	const nlohmann::json first = nlohmann::json::parse(lines[0]);
+	EXPECT_NE(first.value("target", std::string()).find("file.txt"), std::string::npos);
+	EXPECT_EQ(nlohmann::json::parse(lines[1]).value("target", std::string()), "a fine target");
+}
