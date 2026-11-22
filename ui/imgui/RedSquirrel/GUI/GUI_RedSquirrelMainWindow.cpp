@@ -2422,6 +2422,8 @@ namespace redsquirrel
 			{
 				ImGui::Spacing();
 				EmptyState(look, icons::Ok, "Nothing running.");
+				if (foldedDone + foldedIdle == 0 && HubSnapshot().history.empty())
+					TextDisabledWrapped("Indexing, reviews, agent runs and other long jobs appear here while they work, with a Stop button.");
 			}
 			if (foldedDone + foldedIdle > 0)
 			{
