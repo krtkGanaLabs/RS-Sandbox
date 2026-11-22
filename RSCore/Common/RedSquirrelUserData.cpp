@@ -208,18 +208,40 @@ namespace redsquirrel
 		std::filesystem::create_directories(where, error);
 		std::map<std::string, Json> loadedDocuments;
 		std::set<std::string> unwritten;
+		std::vector<std::string> problems;
 		for (const UserDataArea& area : UserDataAreas())
 		{
-			std::optional<Json> loaded = ReadJsonWithBackup(where / area.file);
+			bool usedBackup = false;
+			std::optional<Json> loaded = ReadJsonWithBackup(where / area.file, &usedBackup);
 			loadedDocuments[area.name] = loaded && loaded->is_object() ? *loaded : Json::object();
 			if (!std::filesystem::exists(where / area.file, error))
 				unwritten.insert(area.name);   // every area has its file from the first save on, empty ones too
+			else if (usedBackup || !loaded || !loaded->is_object())
+			{
+				// Unreadable (cut short, or not JSON): the app starts with the backup or the defaults. The next save would
+				// replace the file, so it is kept beside as .bad for the person to look at.
+				const std::filesystem::path broken = where / area.file;
+				std::error_code copyError;
+				std::filesystem::copy_file(broken, WithSuffix(broken, ".bad"), std::filesystem::copy_options::overwrite_existing, copyError);
+				const std::string name = ToUtf8(broken.filename());
+				problems.push_back(name + " could not be read, so " + (usedBackup ? "its backup copy" : "the defaults") + " are used. The unreadable file is kept as " + name + ".bad.");
+				Log(LogLevel::Warning, problems.back());
+			}
 		}
 		WriteSchemaFolder(where / "schema");
 		std::lock_guard<std::mutex> lock(mutex);
 		folder = where;
 		documents = std::move(loadedDocuments);
 		dirty = std::move(unwritten);
+		openProblems.insert(openProblems.end(), problems.begin(), problems.end());
+	}
+
+	std::vector<std::string> UserDataStore::TakeOpenProblems()
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		std::vector<std::string> taken;
+		taken.swap(openProblems);
+		return taken;
 	}
 
 	bool UserDataStore::IsOpen() const

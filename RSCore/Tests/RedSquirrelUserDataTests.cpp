@@ -203,6 +203,23 @@ TEST(RedSquirrelUserData, ACutShortFileFallsBackToTheBackup)
 	std::filesystem::remove_all(folder);
 }
 
+TEST(RedSquirrelUserData, UnreadableFileIsKeptAsBadAndTheStoreStartsWithDefaults)
+{
+	const std::filesystem::path folder = TestFolder("unreadable");
+	std::filesystem::create_directories(folder);
+	std::ofstream(folder / "walkthrough.json", std::ios::binary | std::ios::trunc) << "{ \"cut";
+	UserDataStore store;
+	store.Open(folder);
+	EXPECT_TRUE(store.IsOpen());
+	EXPECT_TRUE(std::filesystem::exists(folder / "walkthrough.json.bad"));
+	EXPECT_EQ(ReadAll(folder / "walkthrough.json.bad"), "{ \"cut");
+	const std::vector<std::string> problems = store.TakeOpenProblems();
+	ASSERT_EQ(problems.size(), 1u);
+	EXPECT_NE(problems.front().find("walkthrough.json"), std::string::npos);
+	EXPECT_TRUE(store.TakeOpenProblems().empty());   // told once
+	std::filesystem::remove_all(folder);
+}
+
 TEST(RedSquirrelUserData, NoKeyOrTokenReachesAnyFile)
 {
 	const std::filesystem::path folder = TestFolder("secrets");

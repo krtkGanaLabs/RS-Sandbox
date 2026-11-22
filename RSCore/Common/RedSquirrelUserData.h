@@ -56,6 +56,8 @@ namespace redsquirrel
 		// Loads every area from the folder (falling back to .bak) and writes the schemas next to them.
 		void Open(const std::filesystem::path& folder);
 		bool IsOpen() const;
+		// What Open found unreadable (one sentence per file; the file itself stays beside as name.bad). Handed over once, then empty.
+		std::vector<std::string> TakeOpenProblems();
 		std::filesystem::path Folder() const;
 		std::filesystem::path FileOf(const std::string& area) const;
 
@@ -97,6 +99,7 @@ namespace redsquirrel
 		std::filesystem::path folder;
 		std::map<std::string, nlohmann::json> documents;
 		std::set<std::string> dirty;
+		std::vector<std::string> openProblems;   // under `mutex`; see TakeOpenProblems
 		std::vector<std::string> secrets;
 		std::chrono::steady_clock::time_point savedAt{};
 		std::chrono::steady_clock::time_point lastTry{};
