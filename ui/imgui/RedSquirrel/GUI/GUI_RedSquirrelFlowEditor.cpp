@@ -14,6 +14,7 @@
 
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelWidgets.h"
+#include "RedSquirrelUtf8.h"
 #include "RedSquirrelWorkState.h"
 #include "imgui_internal.h"   // BringWindowToDisplayFront, for Flows over the chat and the reader
 #include "RedSquirrelCapabilities.h"
@@ -637,7 +638,11 @@ namespace redsquirrel
 			{
 				if (flow != nullptr)   // a flow is still open in the editor: the way back to it
 				{
-					if (SecondaryButton(theme, ICON_FA_PEN_TO_SQUARE "  Back to the open playbook##flowsResume"))
+					// Which playbook, and whether it holds changes that are not saved, before the click.
+					const std::string openTitle = flow->name.empty() ? std::string("Untitled playbook") : flow->name;
+					const std::string resumeLabel = std::string(ICON_FA_PEN_TO_SQUARE "  Back to \"") + Utf8Fit(openTitle, theme.metrics.Scaled(200.0f), [](const std::string& part) { return (ImGui::CalcTextSize(part.c_str()).x); })
+						+ "\"" + (dirty ? " (unsaved)" : "") + "##flowsResume";
+					if (SecondaryButton(theme, resumeLabel.c_str()))
 						page = View::Editor;
 					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 				}
