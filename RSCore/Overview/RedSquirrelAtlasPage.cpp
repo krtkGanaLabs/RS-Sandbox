@@ -1622,6 +1622,16 @@ namespace redsquirrel
 				Trim(methods, 12);
 				if (!methods.rows.empty())
 					page.sections.push_back(std::move(methods));
+				else
+				{
+					// No methods in the index: say what it holds instead of leaving the page at "no base class".
+					std::vector<std::string> dataNames;
+					for (const Definition& member : members)
+						if (member.kind != "method" && member.kind != "function")
+							dataNames.push_back(LastPart(member.name));
+					page.sentences.push_back(dataNames.empty() ? std::string("No methods or members in the index: it may be only a declaration or an alias.")
+						: "No methods in the index; it holds the data " + NameList(dataNames) + ".");
+				}
 			}
 
 			void Function(const Definition& definition)
