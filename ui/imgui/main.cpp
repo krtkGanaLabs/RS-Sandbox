@@ -204,7 +204,6 @@ int main(int argc, char** argv)
 	std::set_terminate(OnTerminate);
 	std::signal(SIGABRT, OnAbort);
 #endif
-	redsquirrel::MarkUiThread();   // this thread draws; the thread checks (RedSquirrelThreads.h) judge IO against it
 	bool embedded = false;
 	std::filesystem::path tourFolder;
 	std::filesystem::path scriptFile;
@@ -223,6 +222,9 @@ int main(int argc, char** argv)
 		else if (argument == "--repo" && index + 1 < argc)
 			repositoryFolder = argv[++index];
 	}
+	if (!scriptFile.empty())
+		UseDemoAdoReplayForScript(scriptFile, repositoryFolder);   // reads and writes settings.json: before the UI thread is marked, no frame is drawn yet
+	redsquirrel::MarkUiThread();   // this thread draws; the thread checks (RedSquirrelThreads.h) judge IO against it
 	redsquirrel::RedSquirrelUiScript script;
 	if (!scriptFile.empty())
 	{
@@ -242,7 +244,6 @@ int main(int argc, char** argv)
 		std::filesystem::create_directories(shotsFolder, ignored);
 		redsquirrel::AllowFolderPicker(false);   // a modal system dialog would stop the frames
 		redsquirrel::AllowStartSetup(false);     // so would the start setup popup
-		UseDemoAdoReplayForScript(scriptFile, repositoryFolder);
 	}
 
 	redsquirrel::RedSquirrelAppWindow window;
