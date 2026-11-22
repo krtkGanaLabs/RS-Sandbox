@@ -1002,10 +1002,8 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 	{
 		const ImVec4 secondary = ToVec4(theme.Get(Token::TextSecondary));
 		BeginSectionCard(theme, "##mcpServer", "MCP server", {}, icons::Connection);
-		TextColoredWrapped(secondary, "An outside agent (Claude Code, Copilot, any MCP client) can ask RedSquirrel for the Copy to agent packet, start a review or task job, use "
-			"the job's tools and hand in a result. It goes through the same packet, the same sandbox and the same journal as the jobs you start here, and its jobs show in Jobs "
-			"with the executor mcp. Read tools run freely, change tools only inside the job's own worktree, and a tool that would speak for you (Azure DevOps) only leaves a "
-			"Confirm card for you. It never pushes, runs no shell and opens no network port: the client starts the program below and talks to it over stdin and stdout.");
+		TextColoredWrapped(secondary, "An outside agent (Claude Code, Copilot, any MCP client) can ask RedSquirrel for a packet, start a job and hand in a result.");
+		TextDisabledWrapped("Same sandbox and journal as your own jobs (executor mcp in Jobs). It never pushes, runs no shell and opens no network port: the client starts the program below.");
 		ImGui::Spacing();
 		// Not in this build (REDSQUIRREL_WITH_MCP_SERVER off): everything stays visible, greyed, with the reason.
 		const std::string notInBuild = McpBuildRefusal(McpServerInThisBuild());
@@ -1025,12 +1023,16 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		TextColoredWrapped(ToVec4(theme.Get(enabled ? Token::Text : Token::TextMuted)), "%s", commandLine.c_str());
 		if (ChipButton(theme, ICON_FA_COPY "  Copy command line"))
 			ImGui::SetClipboardText(commandLine.c_str());
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Copy the command the MCP client starts.");
 		ImGui::SameLine();
 		if (ChipButton(theme, ICON_FA_COPY "  Copy config block"))
 		{
 			const std::string folder = (repositoryFolder ? repositoryFolder() : std::string());
 			ImGui::SetClipboardText(AgentMcpConfigBlock(AgentMcpProgramPath(), folder.empty() ? std::filesystem::path("<your repository folder>") : FromUtf8(folder), DefaultDataFolder()).c_str());
 		}
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Copy the mcpServers entry for the client's configuration.");
 		ImGui::Spacing();
 		ImGui::EndDisabled();
 		TextDisabledWrapped("The config block is the mcpServers entry that goes into the client's MCP configuration (for Claude Code: .mcp.json).");
