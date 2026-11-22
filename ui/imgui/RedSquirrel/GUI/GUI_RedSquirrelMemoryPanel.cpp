@@ -126,6 +126,21 @@ namespace redsquirrel
 		}
 	}
 
+	// One line of a remembered text: line breaks become spaces and the cut never lands inside a multi-byte character.
+	static std::string OneLineOf(const std::string& text, std::size_t limit)
+	{
+		std::string flat;
+		flat.reserve((std::min)(text.size(), limit + 4));
+		for (const char letter : text)
+			flat += (letter == '\n' || letter == '\r' || letter == '\t') ? ' ' : letter;
+		if (flat.size() <= limit)
+			return flat;
+		std::size_t cut = limit;
+		while (cut > 0 && (static_cast<unsigned char>(flat[cut]) & 0xC0) == 0x80)
+			--cut;
+		return flat.substr(0, cut) + "...";
+	}
+
 	GUI_RedSquirrelMemoryPanel::GUI_RedSquirrelMemoryPanel(RedSquirrelBridge& bridgeToUse) : bridge(bridgeToUse)
 	{
 	}
@@ -347,7 +362,7 @@ namespace redsquirrel
 				{
 					if (factsShown++ >= 50)
 						break;
-					row(Kind::Fact, entry.id, ICON_FA_LIGHTBULB, entry.content.substr(0, 40), entry.kind);
+					row(Kind::Fact, entry.id, ICON_FA_LIGHTBULB, OneLineOf(entry.content, 40), entry.kind);
 				}
 				ImGui::TreePop();
 			}
@@ -462,7 +477,7 @@ namespace redsquirrel
 			{
 				if (factsListed++ >= 50)
 					break;
-				itemRow(Kind::Fact, entry.id, ICON_FA_LIGHTBULB, entry.content.substr(0, 60), entry.kind);
+				itemRow(Kind::Fact, entry.id, ICON_FA_LIGHTBULB, OneLineOf(entry.content, 60), entry.kind);
 			}
 		}
 		EndSectionCard();
