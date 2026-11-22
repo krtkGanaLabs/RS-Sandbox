@@ -334,6 +334,8 @@ namespace redsquirrel
 				GroupSeparator(theme);
 				if (PrimaryButton(theme, "Continue in Code##homeContinue") && actions.resumeSession)
 					actions.resumeSession(resume.sessionId);
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Make this session active and open its pages in Code.");
 			}
 		}
 		EndSectionCard();
@@ -424,6 +426,8 @@ namespace redsquirrel
 					arguments["view"] = std::string(view);
 					actions.run("pr.view", arguments);
 				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Open the PR place on %s.", std::string(view) == "mine" ? "your pull requests" : "the pull requests waiting for your review");
 			};
 			stat("Mine", data.myPullRequests, data.myPullRequests == 1 ? "pull request" : "pull requests", "mine", ICON_FA_ARROW_RIGHT "  My PRs##homeMine");
 			stat("To review", data.reviews, "waiting", "reviews", ICON_FA_ARROW_RIGHT "  Reviews##homeReviews");
@@ -493,6 +497,8 @@ namespace redsquirrel
 				actions.run("place.open", { { "place", "tests" } });
 				actions.run("tests.tab", { { "tab", "static" } });
 			}
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Open Tests on the static checks.");
 		}
 		EndSectionCard();
 	}
