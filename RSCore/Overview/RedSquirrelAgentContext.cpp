@@ -710,7 +710,7 @@ namespace redsquirrel
 			case AgentKind::Finding: return "the whole function and similar findings";
 			case AgentKind::TestsReport: return "the unchanged findings and the code line of each";
 			case AgentKind::Conflict: return "both whole files and what master changed in them";
-			case AgentKind::Pr: return "call sites, callee bodies, tests, class family, commits and small files";
+			case AgentKind::Pr: return "call sites, callee bodies, class family, commits, small files and all but the first test case per changed function";
 			case AgentKind::Commit: return "the long patches of the files, cut to their first lines";
 			}
 			return "";

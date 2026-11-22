@@ -581,7 +581,7 @@ TEST(AgentPacketKinds, PrGapsLinesNameWhatThePacketLeftOutAndLeaveTheRestToTheAg
 	ASSERT_TRUE(large.error.empty());
 	EXPECT_TRUE(Has(large.markdown, "Gaps (left out by this packet): the content of `.env` [secret file by name, never read].\n" + other));
 	const AgentContext small = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Small);
-	EXPECT_TRUE(Has(small.markdown, "Gaps (left out by this packet): the content of `.env` [secret file by name, never read]; whole changed functions, callee bodies and the tests' code [Small].\n" + other));
+	EXPECT_TRUE(Has(small.markdown, "Gaps (left out by this packet): the content of `.env` [secret file by name, never read]; whole changed functions and callee bodies [Small].\n" + other));
 	// Everything the budget cut is in the Gaps line with its reason, the same words as under Not included.
 	const AgentContext tight = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Large, 1);
 	ASSERT_TRUE(tight.error.empty());

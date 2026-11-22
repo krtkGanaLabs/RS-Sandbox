@@ -941,7 +941,38 @@ namespace redsquirrel
 			}
 		}
 		else if (!large)
-			body.notIncluded.push_back("whole changed functions, callee bodies and the tests' code [Small]");
+		{
+			body.notIncluded.push_back("whole changed functions and callee bodies [Small]");
+			// Small still brings the neighbours of the change while the budget lasts: the other half of a changed header or source (only the
+			// matching functions) first, then the first test case that reaches each changed function. What does not fit is named.
+			if (!readable.empty())
+			{
+				const PrContext neighbours = GatherNeighbours(readable, index);
+				std::string otherHalves;
+				std::string firstTests;
+				for (const ContextGroup group : { ContextGroup::Pair, ContextGroup::Test })
+					for (const ContextItem& item : neighbours.items)
+					{
+						if (item.group != group)
+							continue;
+						const std::string entry = "#### " + item.title + " \xE2\x80\x94 " + Where(item.relPath, item.line) + "\n\n" + item.text + (item.text.empty() || item.text.back() != '\n' ? "\n" : "") + "\n";
+						const int cost = EstimateTokens(entry);
+						if (cost > remaining)
+						{
+							body.notIncluded.push_back(item.title + " " + Where(item.relPath, item.line) + " [budget]");
+							continue;
+						}
+						remaining -= cost;
+						(group == ContextGroup::Pair ? otherHalves : firstTests) += entry;
+					}
+				for (const std::string& left : neighbours.leftOut)
+					body.notIncluded.push_back(left + " [Small]");
+				if (!otherHalves.empty())
+					diff += "### Other half of the changed files\n\n" + otherHalves;
+				if (!firstTests.empty())
+					diff += "### First test case reaching each changed function\n\n" + firstTests;
+			}
+		}
 		if (!wholeFunctions.empty())
 			diff += "### Whole changed functions\n\n" + wholeFunctions;
 		if (!calleeBodies.empty())

@@ -228,6 +228,26 @@ TEST(AgentPrompt, PrLargeAddsWholeFunctionsCalleeBodiesAndTests)
 	EXPECT_GT(large.tokens, small.tokens);
 }
 
+TEST(AgentPrompt, PrSmallBringsTheFirstTestCaseAndTheOtherHalfOfAChangedFile)
+{
+	AgentSources sources = MakeSources();
+	const auto read = sources.index.readFile;
+	sources.index.readFile = [read](const std::string& path)
+	{
+		return (path == "src/Axis.h" ? std::string("class Axis\n{\n\tint Move(int target);\n};\n") : read(path));
+	};
+	sources.index.referenceFiles = [] { return std::vector<std::string>{ "src/Axis.cpp", "src/Axis.h", "src/AxisTest.cpp" }; };
+	const std::string text = BuildAgentContext(sources, AgentKind::Pr, PrTarget(), AgentDepth::Small).markdown;
+	EXPECT_TRUE(Has(text, "### Other half of the changed files\n\n#### pair of Axis::Move \xE2\x80\x94 src/Axis.h:3\n\nDeclaration of `Axis::Move` in the paired header src/Axis.h:3:\n```cpp\n\tint Move(int target);\n```"));
+	EXPECT_TRUE(Has(text, "### First test case reaching each changed function\n\n#### test Axis_Moves reaches Axis::Move \xE2\x80\x94 src/AxisTest.cpp:1\n\n`Axis_Moves` src/AxisTest.cpp:1-5:\n```cpp\nTEST(Axis, Moves)"));
+	EXPECT_LT(At(text, "### Other half of the changed files"), At(text, "### First test case reaching each changed function"));
+	EXPECT_LT(At(text, "### First test case reaching each changed function"), At(text, "## C7 Tests reaching the change"));
+	EXPECT_FALSE(Has(text, "### Whole changed functions"));
+	EXPECT_TRUE(Has(text, "all but the first test case per changed function"));
+	// The same bytes every time.
+	EXPECT_EQ(text, BuildAgentContext(sources, AgentKind::Pr, PrTarget(), AgentDepth::Small).markdown);
+}
+
 TEST(AgentPrompt, PrIsTheSameBytesEveryTimeAndMatchesTheGolden)
 {
 	for (const AgentDepth depth : { AgentDepth::Small, AgentDepth::Large })

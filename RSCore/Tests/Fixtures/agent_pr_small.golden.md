@@ -4,7 +4,7 @@ Goal: Review this pull request against its story and the team's rules. Everythin
 
 Repository: demo · branch story/1145-axis-limits · base master · abc1234
 Where: module `src`
-Size: Small · ≈783 tokens
+Size: Small · ≈838 tokens
 
 ## Answer format
 
@@ -12,7 +12,7 @@ Size: Small · ≈783 tokens
 2. Story check: each acceptance criterion → met / not met / unclear, with file:line.
 3. Missing tests.
 4. Verdict only on what is shown; list what is missing under Gaps.
-Gaps (left out by this packet): the content of `.env` [secret file by name, never read]; whole changed functions, callee bodies and the tests' code [Small].
+Gaps (left out by this packet): the content of `.env` [secret file by name, never read]; whole changed functions and callee bodies [Small].
 Other gaps: what else you needed that is not named above, at most 3 lines, or "none".
 
 ## Facts (computed)
@@ -102,6 +102,19 @@ Outside any function:
 +b
 ```
 
+### First test case reaching each changed function
+
+#### test Axis_Moves reaches Axis::Move — src/AxisTest.cpp:1
+
+`Axis_Moves` src/AxisTest.cpp:1-5:
+```cpp
+TEST(Axis, Moves)
+{
+	Axis axis;
+	axis.Move(1);
+}
+```
+
 ## C7 Tests reaching the change
 
 - `Axis_Moves` src/AxisTest.cpp:1 — test file not part of this PR
@@ -123,6 +136,6 @@ Check the home move too.
 
 ## Not included (budget)
 
-- whole changed functions, callee bodies and the tests' code [Small]
+- whole changed functions and callee bodies [Small]
 
-Small leaves out on purpose: call sites, callee bodies, tests, class family, commits and small files. Copy Large to get them.
+Small leaves out on purpose: call sites, callee bodies, class family, commits, small files and all but the first test case per changed function. Copy Large to get them.
