@@ -1149,7 +1149,10 @@ namespace redsquirrel
 		// A card shows prose, not Markdown: `code` loses its ticks and [text](link) keeps its text. The data keeps both.
 		std::string PlainCardText(const std::string& markdown)
 		{
+			if (markdown.find_first_of("`[") == std::string::npos)
+				return markdown;   // plain prose, the usual card: nothing to take out
 			std::string plain;
+			plain.reserve(markdown.size());
 			for (std::size_t at = 0; at < markdown.size(); ++at)
 			{
 				const char ch = markdown[at];
