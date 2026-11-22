@@ -9,6 +9,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "RedSquirrelPaths.h"
+
 namespace redsquirrel
 {
 	namespace
@@ -83,7 +85,7 @@ namespace redsquirrel
 
 	std::string AnalysisSuppressionsPath(const std::string& root)
 	{
-		return ((fs::path(root) / ".redsquirrel" / "analysis-suppressions.json").generic_string());
+		return ToUtf8(FromUtf8(root) / ".redsquirrel" / "analysis-suppressions.json");
 	}
 
 	AnalysisSuppressions ParseAnalysisSuppressions(const std::string& jsonText)
