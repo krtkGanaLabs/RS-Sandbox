@@ -12,6 +12,11 @@ script="${RS_UI_SCRIPT:-$(basename "$(dirname "$1")" | sed 's/^.*[0-9]-//')}"
 if [ "$(basename "$(dirname "$1")")" = fixtures ]; then script="$(basename "$1")"; fi
 file="$(dirname "$0")/../$script.rsui"
 small=no; if [ -f "$file" ] && grep -q '^# fixture: small' "$file"; then small=yes; fi
+# "# fixture: golden" in its header: the golden (Ruckig) repository of tests/eval/golden instead of the demo one, for a click run
+# (same focus-demo / origin.git layout, its recorded Azure DevOps replies in golden_ado beside them).
+if [ "$small" = no ] && [ -f "$file" ] && grep -q '^# fixture: golden' "$file" && { [ -n "$RS_UI_SCRIPT" ] || [ "$(basename "$1")" = fx ] || [ "$(basename "$(dirname "$1")")" = fixtures ]; }; then
+  exec bash "$(dirname "$0")/../../eval/golden/golden_ui_repo.sh" "$1"
+fi
 if [ "$small" = no ] && [ -f "$(dirname "$0")/demo_repo.sh" ] && { [ -n "$RS_UI_SCRIPT" ] || [ "$(basename "$1")" = fx ] || [ "$(basename "$(dirname "$1")")" = fixtures ]; }; then
   # Made once per version of demo_repo.sh and unpacked for every run after that (Git Bash on Windows needs over half a minute
   # to make it, the hashes are the same every time): <run root>/demo-repo-cache/<hash>.tar beside the run folders.

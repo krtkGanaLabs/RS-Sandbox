@@ -167,13 +167,17 @@ namespace
 
 // Test only (click scripts): a run started beside the demo repository (--repo .../focus-demo, or fx/focus-demo under the working folder) reads
 // Azure DevOps from the recorded replies next to the scripts (tests/ui/fixtures/demo_ado), the same way the queue sets
-// ado_replay_folder for a world run. A setting that is already there stays; a script with the line
+// ado_replay_folder for a world run (the golden repository: its golden_ado). A setting that is already there stays; a script with the line
 // "# fixture: no recorded ado" keeps the repository without Azure DevOps.
 static void UseDemoAdoReplayForScript(const std::filesystem::path& scriptFile, const std::filesystem::path& repositoryFolder)
 {
 	std::error_code ignored;
-	const std::filesystem::path replayFolder = std::filesystem::absolute(scriptFile, ignored).parent_path() / "fixtures" / "demo_ado";
+	std::filesystem::path replayFolder = std::filesystem::absolute(scriptFile, ignored).parent_path() / "fixtures" / "demo_ado";
 	const bool besideDemo = repositoryFolder.filename() == "focus-demo" || std::filesystem::is_directory(std::filesystem::current_path(ignored) / "fx" / "focus-demo", ignored);
+	// The golden repository ("# fixture: golden") brings its own replies, golden_ado beside focus-demo.
+	const std::filesystem::path goldenReplay = repositoryFolder.filename() == "focus-demo" ? repositoryFolder.parent_path() / "golden_ado" : std::filesystem::current_path(ignored) / "fx" / "golden_ado";
+	if (std::filesystem::is_directory(goldenReplay, ignored))
+		replayFolder = goldenReplay;
 	if (!besideDemo || !std::filesystem::is_directory(replayFolder, ignored))
 		return;
 	std::ifstream scriptText(scriptFile);
