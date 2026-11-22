@@ -1116,6 +1116,12 @@ namespace redsquirrel
 					for (const std::size_t index : ReadingOrder(nodes))
 						inside.rows.push_back(std::move(std::get<2>(functions[index])));
 				}
+				// A file with no class says what it holds by its functions: the ones leaned on most first, the small ones last.
+				std::vector<std::string> functionLabels;
+				for (const AtlasRow& row : inside.rows)
+					functionLabels.push_back(row.label);
+				for (const AtlasRow& row : small)
+					functionLabels.push_back(row.label);
 				Trim(inside, 10);
 				inside.hidden += static_cast<int>(small.size());
 				if (!small.empty())
@@ -1183,6 +1189,8 @@ namespace redsquirrel
 					page.sentences.push_back("Defines " + NameList(classNames) + ".");
 				else if (!implemented.empty())
 					page.sentences.push_back("Implements " + NameList(implemented) + (partner.empty() ? "." : ", declared in " + FileName(partner) + "."));
+				else if (!functionLabels.empty())
+					page.sentences.push_back("Defines " + NameList(functionLabels) + ".");
 				else if (!partner.empty())
 					page.sentences.push_back("Goes with `" + FileName(partner) + "`: the header and the source of one unit.");
 				// What the file says it is, in its own opening comment, before anything counted.
