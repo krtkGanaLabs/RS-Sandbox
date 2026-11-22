@@ -45,6 +45,12 @@ namespace redsquirrel
 
 		// The dark palette of the design mockups (U01 to U17): ground, card, raised control, line, three text levels,
 		// the copper accent and the four state colours.
+		// Tonal elevation of the dark theme: how much lighter, and how much of the accent, each step up gets.
+		constexpr float ElevationTintCard = 0.03f;
+		constexpr float ElevationLiftRaised = 0.012f;
+		constexpr float ElevationTintRaised = 0.05f;
+		constexpr float ElevationLiftBorder = 0.035f;
+		constexpr float ElevationTintBorder = 0.07f;
 		constexpr const char* MockSurface0 = "#0F0F10";
 		constexpr const char* MockSurface1 = "#17171A";
 		constexpr const char* MockSurface2 = "#1D1D21";
@@ -249,6 +255,18 @@ namespace redsquirrel
 
 		const Rgba accent = host.hasAccent ? host.accent : Hex(dark ? (crisp ? CrispAccent : MockAccent) : DefaultAccent);
 		set(Token::Accent, accent);
+		if (dark)
+		{
+			// Depth on a dark ground is shown by lightness, not by shadow: what is nearer to the person is a little lighter
+			// and carries a little of the accent. The ground stays as it is; the steps and the line between panes move.
+			set(Token::Surface1, Mix(get(Token::Surface1), accent, ElevationTintCard));
+			set(Token::Surface2, Mix(Elevate(get(Token::Surface2), true, ElevationLiftRaised), accent, ElevationTintRaised));
+			set(Token::Border, Mix(Elevate(get(Token::Border), true, ElevationLiftBorder), accent, ElevationTintBorder));
+			const Token lightest = crisp ? Token::Surface2 : Token::Surface1;
+			set(Token::Text, EnsureContrast(get(Token::Text), get(Token::Surface2), MinimumTextContrast));
+			set(Token::TextSecondary, EnsureContrast(get(Token::TextSecondary), get(lightest), MinimumTextContrast));
+			set(Token::TextMuted, EnsureContrast(get(Token::TextMuted), get(lightest), crisp ? MinimumTextContrast : 3.0f));
+		}
 		set(Token::Success, dark ? Hex(MockSuccess) : FromSpec(SuccessHue, dark));
 		set(Token::Warning, dark ? Hex(MockWarning) : FromSpec(WarningHue, dark));
 		set(Token::Error, dark ? Hex(MockError) : FromSpec(ErrorHue, dark));
