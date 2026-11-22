@@ -157,6 +157,7 @@ namespace redsquirrel
 			std::vector<std::shared_ptr<Entry>> entries;   // oldest first
 			bool loaded = false;
 			std::string openId;
+			std::string lastId;   // the job that was open when Back to Jobs was pressed; its row stays marked in the list
 			std::string filter = "All";
 			std::string refused;
 			Replay replay;
@@ -719,7 +720,7 @@ namespace redsquirrel
 		}
 
 		// One line per job (kind chip, name, status chip, budget summary, start time, Open button), so several rows fit under the Tools list.
-		void DrawRow(const RedSquirrelTheme& theme, const Entry& entry, const AgentJobMeta& meta)
+		void DrawRow(const RedSquirrelTheme& theme, const Entry& entry, const AgentJobMeta& meta, const std::string& lastId)
 		{
 			ImGui::PushID(entry.id.c_str());
 			ImGui::AlignTextToFramePadding();
@@ -730,7 +731,8 @@ namespace redsquirrel
 				StateChip(theme, "mcp", ChipState::Neutral);   // an outside agent runs this job through the MCP server
 			}
 			ImGui::SameLine();
-			FittedText(meta.title, (std::max)(theme.metrics.Scaled(160.0f), ImGui::GetContentRegionAvail().x * 0.3f));   // a long job name leaves room for the status chip and the Open button
+			const ImVec4 accent = ToVec4(theme.Get(Token::Accent));
+			FittedText(meta.title, (std::max)(theme.metrics.Scaled(160.0f), ImGui::GetContentRegionAvail().x * 0.3f), (entry.id == lastId ? &accent : nullptr));   // the job you came back from is marked; a long job name leaves room for the status chip and the Open button
 			ImGui::SameLine();
 			const std::string status = meta.endReason.empty() ? meta.status : meta.status + ": " + meta.endReason;
 			StateChip(theme, status.c_str(), StatusTone(meta));
@@ -771,9 +773,11 @@ namespace redsquirrel
 			std::vector<std::shared_ptr<Entry>> entries;
 			std::string filter;
 			std::string refused;
+			std::string lastId;
 			{
 				std::lock_guard<std::mutex> guard(store.lock);
 				entries = store.entries;
+				lastId = store.lastId;
 				filter = store.filter;
 				refused = store.refused;
 			}
@@ -855,13 +859,13 @@ namespace redsquirrel
 			if (running.empty())
 				TextDisabledWrapped("Nothing is running.");
 			for (const auto& [entry, meta] : running)
-				DrawRow(theme, *entry, meta);
+				DrawRow(theme, *entry, meta, lastId);
 			ImGui::Spacing();
 			SectionLabel(theme, "Past");
 			if (past.empty())
 				TextDisabledWrapped("Nothing here yet.");
 			for (const auto& [entry, meta] : past)
-				DrawRow(theme, *entry, meta);
+				DrawRow(theme, *entry, meta, lastId);
 		}
 
 		void DrawJournal(const RedSquirrelTheme& theme, const View& view, const Replay& replay, const AgentMergeInfo* merge = nullptr)
@@ -1946,6 +1950,7 @@ namespace redsquirrel
 			if (MotionButton("Back to Jobs"))
 			{
 				std::lock_guard<std::mutex> guard(store.lock);
+				store.lastId = store.openId;
 				store.openId.clear();
 				store.replay = Replay();
 				return;
