@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <exception>
+#include <string>
 
+#include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProvider.h"
 
@@ -395,25 +398,32 @@ namespace redsquirrel
 		while (!stop.stop_requested())
 		{
 			std::this_thread::sleep_for(std::chrono::duration<double>(options.watchSeconds));
-			if (status.load() != Status::Ready)
-				continue;
-			const std::uint64_t generation = generationNow.load();
-			const std::shared_ptr<LocalModelBackend> running = Backend();
-			if (!running)
-				continue;
-			if (!running->Alive())
+			try
 			{
-				HandleCrash(generation);
-				continue;
+				if (status.load() != Status::Ready)
+					continue;
+				const std::uint64_t generation = generationNow.load();
+				const std::shared_ptr<LocalModelBackend> running = Backend();
+				if (!running)
+					continue;
+				if (!running->Alive())
+				{
+					HandleCrash(generation);
+					continue;
+				}
+				const double now = Now();
+				if (now - lastHealthAt < options.healthSeconds)
+					continue;
+				lastHealthAt = now;
+				if (HealthOk())
+					healthMisses = 0;
+				else if (++healthMisses >= options.healthFailures)
+					Fail(generation, "The model does not answer /health any more");
 			}
-			const double now = Now();
-			if (now - lastHealthAt < options.healthSeconds)
-				continue;
-			lastHealthAt = now;
-			if (HealthOk())
-				healthMisses = 0;
-			else if (++healthMisses >= options.healthFailures)
-				Fail(generation, "The model does not answer /health any more");
+			catch (const std::exception& problem)
+			{
+				Log(LogLevel::Warning, std::string("Watching the local model failed once: ") + problem.what());   // a throw on this thread would end the process
+			}
 		}
 	}
 
