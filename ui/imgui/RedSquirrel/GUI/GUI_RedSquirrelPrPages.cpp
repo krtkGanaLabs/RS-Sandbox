@@ -338,7 +338,7 @@ namespace redsquirrel
 		}
 		const int total = static_cast<int>(focus.commits.size());
 		const int shownCount = (std::min)(total, 2);   // the page below keeps its room: the newest two, the rest on the Review page
-		TextDisabledWrapped("%d commits of its own (compared with %s @ %s)%s", total, focus.base.c_str(), focus.baseSha.c_str(), total > shownCount ? ", newest first" : "");
+		TextDisabledWrapped(total == 1 ? "%d commit of its own (compared with %s @ %s)%s" : "%d commits of its own (compared with %s @ %s)%s", total, focus.base.c_str(), focus.baseSha.c_str(), total > shownCount ? ", newest first" : "");
 		for (int index = 0; index < shownCount; ++index)
 		{
 			LeadIcon(theme, icons::Commit, Token::TextMuted);
