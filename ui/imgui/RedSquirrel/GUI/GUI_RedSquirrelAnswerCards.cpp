@@ -55,7 +55,11 @@ namespace redsquirrel
 				const float room = ImGui::GetContentRegionAvail().x - ImGui::GetItemRectSize().x - theme.metrics.Space(3);
 				if (ImGui::CalcTextSize(card.where.c_str()).x < room)
 					ImGui::SameLine(0.0f, theme.metrics.Space(3));
+				if (codeFont != nullptr)
+					ImGui::PushFont(codeFont);
 				TextDisabledWrapped("%s", card.where.c_str());
+				if (codeFont != nullptr)
+					ImGui::PopFont();
 			}
 
 			if (card.layer == "choices")
