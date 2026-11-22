@@ -22,6 +22,8 @@ import os
 import sys
 
 TIERS = ["fast", "merge", "full", "nightly"]
+# Tiers of their own: never part of another tier. "link" needs a build with the APACE link, so an OFF build never runs it.
+OWN_TIERS = ["link"]
 MAKER_ORDER = ["focus", "replay", "git", "guidelines", "llama"]
 SINGLE_MAKERS = {"world", "self"}
 HANG_PROBES = {"hangprobe"}
@@ -44,7 +46,7 @@ NIGHTLY_EXTRAS = [
 
 
 def request_lines(scripts, tier):
-    wanted = TIERS[: TIERS.index(tier) + 1]
+    wanted = [tier] if tier in OWN_TIERS else TIERS[: TIERS.index(tier) + 1]
     chosen = [s for s in scripts if s["tier"] in wanted]
     lines = ["buildtest", "test * suite=RedSquirrelTests", "test * suite=RedSquirrelGearRecorderTests"]
     for maker in MAKER_ORDER:
@@ -72,7 +74,7 @@ def extra_lines(tier):
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("tier", choices=TIERS)
+    parser.add_argument("tier", choices=TIERS + OWN_TIERS)
     parser.add_argument("--notes", action="store_true", help="also print the nightly extras as comment lines")
     parser.add_argument("--suite", default=os.path.join(here, "..", "..", "tests", "ui", "suite.json"))
     args = parser.parse_args()
@@ -80,7 +82,7 @@ def main():
         with open(args.suite, encoding="utf-8") as handle:
             scripts = json.load(handle)["scripts"]
         for script in scripts:
-            if script["tier"] not in TIERS:
+            if script["tier"] not in TIERS + OWN_TIERS:
                 raise ValueError("%s: unknown tier %r" % (script["name"], script["tier"]))
     except (OSError, ValueError, KeyError) as problem:
         print("suite_requests: %s" % problem, file=sys.stderr)

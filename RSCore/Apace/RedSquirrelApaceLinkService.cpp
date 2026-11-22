@@ -80,6 +80,12 @@ namespace redsquirrel
 		return startProblem;
 	}
 
+	void ApaceLinkService::ClearStartProblem()
+	{
+		std::scoped_lock lock(mutex);
+		startProblem.clear();
+	}
+
 	bool ApaceLinkService::WaitUntilIdle(std::chrono::milliseconds timeout) const
 	{
 		const auto until = std::chrono::steady_clock::now() + timeout;
@@ -154,6 +160,7 @@ namespace redsquirrel
 		ApaceRunner::RunOptions runOptions;
 		runOptions.workspace = current.workspace;
 		runOptions.remoteControl = true;   // this service exists only in a build with the link
+		runOptions.remoteControlPort = current.port;   // APACE listens where the link will ask
 		if (error.empty() && !runner.Active())
 			runner.Run(current.program, runOptions, error);
 		const auto until = std::chrono::steady_clock::now() + current.readyTimeout;
@@ -166,8 +173,8 @@ namespace redsquirrel
 			else if (context.Cancelled() || closing.load())
 				error = "Stopped waiting for APACE.";
 			else if (std::chrono::steady_clock::now() >= until)
-				error = "APACE was started but did not answer on port " + std::to_string(current.port) + " within "
-					+ std::to_string(current.readyTimeout.count() / 1000) + " s. Is it built with remote control, and is the port free?";
+				error = "APACE started but remote control isn't listening; is this a build with remote control compiled in? (port "
+					+ std::to_string(current.port) + ", waited " + std::to_string(current.readyTimeout.count() / 1000) + " s)";
 			else
 				std::this_thread::sleep_for(std::chrono::milliseconds(250));
 		}

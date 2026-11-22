@@ -54,6 +54,7 @@ namespace redsquirrel
 		std::shared_ptr<const ApaceLinkSnapshot> Snapshot() const { return client.Snapshot(); }
 		std::shared_ptr<const ApaceRunReport> RunReport() const;   // the last chain, live while it runs; never null
 		std::string LastStartProblem() const;                      // why the last start did not get an answer, or empty
+		void ClearStartProblem();
 		bool Busy() const { return working.load(); }
 		// Tests and exit: true when the task has ended within the time.
 		bool WaitUntilIdle(std::chrono::milliseconds timeout) const;

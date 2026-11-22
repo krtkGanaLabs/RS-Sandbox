@@ -52,6 +52,7 @@ namespace redsquirrel
 		{
 			std::string workspace;        // Settings > APACE workspace folder: the working directory; empty = the program's own folder
 			bool remoteControl = false;   // sets APACE_REMOTE_CONTROL=1 for the program; the app passes LinkBuiltIn()
+			int remoteControlPort = 0;    // with remoteControl: APACE_REMOTE_CONTROL_PORT=<port> for the program; 0 leaves it unset
 		};
 		// True in a build with the APACE link (REDSQUIRREL_WITH_APACE_LINK); only then does the app ask for remote control.
 		static bool LinkBuiltIn();
@@ -63,7 +64,7 @@ namespace redsquirrel
 		// _Debug) when it exists, else empty. Only a suggestion: Settings asks before it is used. Reads the disk.
 		static std::string SuggestedWorkspace(const std::string& program);
 		// Which program Run APACE starts: the Settings path, else under APACE_DIR, else beside RedSquirrel
-		// (..\APACE\_Release\APACE.exe, then ..\APACE\_Debug\APACE.exe from RedSquirrel's own folder). from says which
+		// (..\APACE\<build>\APACE.exe from RedSquirrel's own folder; _ReleaseRemote, _DebugRemote, _Release, then _Debug). from says which
 		// rule chose it ("Settings", "APACE_DIR", "beside RedSquirrel"); program is empty when none exists. Reads the disk.
 		struct ProgramChoice
 		{

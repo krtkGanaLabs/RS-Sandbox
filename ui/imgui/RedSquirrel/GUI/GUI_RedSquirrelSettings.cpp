@@ -456,6 +456,9 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		const std::string program = ApaceProgram();
 		ApaceRunner::RunOptions options;
 		options.remoteControl = ApaceRunner::LinkBuiltIn();
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		options.remoteControlPort = GUI_RedSquirrelApaceLink::Instance().Port();   // APACE listens where the link asks
+#endif
 		UiBackground::Instance().Post([runner = apaceRunner, notice = apaceNotice, program, options]() mutable
 		{
 			options.workspace = RedSquirrelCapabilities::Setting("apace_workspace");   // a file: read here, off the UI thread
@@ -610,7 +613,14 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		switch (now.phase)
 		{
 		case ApaceRunner::Phase::Starting: status = "Starting..."; break;
-		case ApaceRunner::Phase::Running: status = "Running"; tone = Token::Success; break;
+		case ApaceRunner::Phase::Running:
+			status = "Running";
+			tone = Token::Success;
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+			if (GUI_RedSquirrelApaceLink::Instance().Service().Snapshot()->reachable)
+				status = "Running, remote control listening on port " + std::to_string(GUI_RedSquirrelApaceLink::Instance().Port());
+#endif
+			break;
 		case ApaceRunner::Phase::Exited:
 			status = "Exited with code " + std::to_string(now.exitCode);
 			tone = (now.exitCode == 0 ? Token::TextMuted : Token::Warning);
