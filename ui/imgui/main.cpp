@@ -527,6 +527,10 @@ int main(int argc, char** argv)
 	// seconds to stop; whatever still hangs is named in the log and the process ends anyway.
 	window.Hide();
 	redsquirrel::Log(redsquirrel::LogLevel::Info, "Closing");
+	const int exitCode = scriptFile.empty() ? 0 : (std::min)(script.Failed(), 100);
+	// The outer guard: stopping the processes, the link and the save come before the 4 s watchdog below exists, and any of them can wait
+	// on something that never answers. It is long enough for a big save; the watchdog below is the one that normally ends a slow close.
+	EndProcessAfter(20, exitCode);
 	// A git request that is still running must not hold the close: running processes are killed, later ones refused.
 	redsquirrel::StopAllProcesses();
 #ifdef REDSQUIRREL_WITH_APACE_LINK
@@ -537,7 +541,6 @@ int main(int argc, char** argv)
 	// Everything the person changed since the last autosave, before anything else can hang.
 	app.SaveUserData();
 	ImGui::SaveIniSettingsToDisk(io.IniFilename);
-	const int exitCode = scriptFile.empty() ? 0 : (std::min)(script.Failed(), 100);
 	// The watchdog is told only what it needs now, before anything is torn down. It reads the task hub only while main
 	// is still in its closing code (the lock below); once statics start to go it names nothing and just ends the process.
 	struct ClosingState
