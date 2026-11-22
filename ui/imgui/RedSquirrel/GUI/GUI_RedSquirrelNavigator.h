@@ -1,6 +1,8 @@
 #pragma once
 
 #include <array>
+#include <atomic>
+#include <cstdint>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -194,6 +196,9 @@ namespace redsquirrel
 		std::shared_ptr<const ExplorerNode> explorerTree = std::make_shared<const ExplorerNode>();
 		std::shared_ptr<const ExplorerNode> explorerShown = explorerTree;   // explorerTree, filtered by the search
 		std::uint64_t explorerGeneration = 0;   // a build whose generation is not the latest is dropped when it arrives
+		// The latest generation, readable from the worker: a build that is already behind a newer one does not start (a search typed
+		// quickly would otherwise filter the whole tree once per key).
+		std::shared_ptr<std::atomic<std::uint64_t>> explorerLatest = std::make_shared<std::atomic<std::uint64_t>>(0);
 		bool explorerBuilding = false;          // a build is on its way
 		bool explorerTreeStale = false;         // the inputs changed and their tree is not here yet
 		bool listingFiles = false;              // the file list was asked for and has not arrived

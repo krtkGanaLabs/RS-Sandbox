@@ -250,6 +250,8 @@ namespace redsquirrel
 	void GUI_RedSquirrelNavigator::StartExplorerBuild(bool rebuildTree)
 	{
 		const std::uint64_t generation = ++explorerGeneration;
+		explorerLatest->store(generation);
+		const std::shared_ptr<std::atomic<std::uint64_t>> latest = explorerLatest;
 		explorerBuilding = true;
 		explorerTreeStale = explorerTreeStale || rebuildTree;
 		const bool folders = folderView;
@@ -261,6 +263,8 @@ namespace redsquirrel
 		const std::weak_ptr<int> alive = lifetime;
 		UiBackground::Instance().Post([=]
 		{
+			if (latest->load() != generation)
+				return;   // a newer build was asked for while this one waited: only the latest is adopted anyway
 			std::shared_ptr<const ExplorerNode> tree = currentTree;
 			if (rebuildTree)
 				tree = std::make_shared<const ExplorerNode>(folders ? BuildFolderTree(*fileList) : BuildSolutionTree(*solutionInputs, *looseList));
