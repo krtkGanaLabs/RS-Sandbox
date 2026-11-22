@@ -255,7 +255,7 @@ namespace redsquirrel
 			// first; offline, the model pages are not listed at all.
 			static const char* const kSections[] = { "Models", "Connections and keys", "Local model", "Changes", "Appearance", "Usage", "Mode & Git",
 				"Performance", "Your data", "Agents", "Run APACE", "About" };
-			static const int kOrder[] = { kModeSection, 0, kConnectionsSection, 2, kPerformanceSection, kRunApaceSection, 3, 4, 5, kAgentsSection, kDataSection, kAboutSection };
+			static const int kOrder[] = { kModeSection, 0, kConnectionsSection, 2, kAgentsSection, kRunApaceSection, kPerformanceSection, 3, 5, 4, kDataSection, kAboutSection };
 			// Connections hold Azure DevOps and the libraries too, so they stay listed offline; only the model pages go.
 			const auto listed = [](int index) { return ((index != 0 && index != 2) || RedSquirrelCapabilities::ModelSettings()); };
 			if (!listed(section))
