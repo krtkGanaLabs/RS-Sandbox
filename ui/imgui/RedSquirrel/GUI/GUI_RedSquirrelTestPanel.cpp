@@ -174,6 +174,8 @@ namespace redsquirrel
 							lastRun = Json();
 							nightly = false;
 						}
+						if (ImGui::IsItemHovered())
+							ImGui::SetTooltip("%s", name.c_str());   // the list is narrow: a long suite name is read whole here
 						const std::string trust = suite->value("trust", std::string());
 						const std::size_t testCount = ArrayOf(*suite, "tests").size();
 						TextColoredWrapped(ToVec4(theme.Get(TrustTone(trust))), "%s · %zu %s · %s%s", trust.c_str(), testCount, testCount == 1 ? "test" : "tests",
