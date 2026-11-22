@@ -4,6 +4,7 @@
 # The builders themselves are unit tested (RSCore/Tests/RedSquirrelAgentPacketKindsTests.cpp); this walk clicks the real buttons.
 #   RedSquirrelApp.exe --script tests\ui\agentkinds.rsui --shots out\ui-shots-agentkinds
 # maker: focus
+# fixture: golden
 # fixture: branch story/1114-mine
 timeout 60
 wait ready index
@@ -53,7 +54,7 @@ expect clipboard "Content id:"
 # Git > History: a commit of the history, from its detail page.
 do "git.page" page=history
 wait 2
-click "feat(axis): retrigger"
+click "feat(axis): add the home speed"
 expect item "Copy to agent"
 click "Copy to agent"
 click "Copy now"
@@ -65,15 +66,15 @@ expect no clipboard "fixture@example.com"
 screenshot "03-commit"
 
 # A symbol, a code selection and a finding by their ids, Small: the same envelope for each.
-do "agent.copy" kind=symbol target=symbol:Move depth=small
-expect clipboard "# Explain Move"
+do "agent.copy" kind=symbol target=symbol:integrate depth=small
+expect clipboard "# Explain integrate"
 expect clipboard "Gaps: what this packet did not contain"
 expect clipboard "Small leaves out on purpose"
-do "agent.copy" kind=selection path=src/Axis.cpp first_line=1 last_line=3 depth=small
-expect clipboard "# Explain lines 1-3 of src/Axis.cpp"
+do "agent.copy" kind=selection path=src/ruckig/brake.cpp first_line=1 last_line=3 depth=small
+expect clipboard "# Explain lines 1-3 of src/ruckig/brake.cpp"
 expect clipboard "Goal: Explain this selection of code"
 expect clipboard "Small leaves out on purpose"
-do "agent.copy" kind=finding check=h-naming-local path=src/Axis.cpp line=3 message="locals are camelCase" depth=small
+do "agent.copy" kind=finding check=h-naming-local path=src/ruckig/brake.cpp line=10 message="locals are camelCase" depth=small
 expect clipboard "# Judge and fix"
 expect clipboard "locals are camelCase"
 expect clipboard "Small leaves out on purpose"

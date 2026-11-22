@@ -1,7 +1,8 @@
 # One walk through every place and its main sub-pages, in rail order, with a screenshot after each step and one check per
-# page so a broken page shows. Repository: the llama repository (no fixture), on a branch with changes (feature/backend-timing-log).
+# page so a broken page shows. Repository: the golden repository (fixture golden), on a branch with changes (feature/backend-timing-log).
 #   RedSquirrelApp.exe --script tests\ui\pathways.rsui --shots out\ui-shots-pathways
 # maker: focus
+# fixture: golden
 timeout 30
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.
 wait ready index

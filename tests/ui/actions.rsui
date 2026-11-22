@@ -2,6 +2,7 @@
 # is refused every change and approve action (it may still look and navigate). The buttons and `do` take the same path.
 #   RedSquirrelApp.exe --script tests\ui\actions.rsui --shots out\ui-shots-actions
 # maker: focus
+# fixture: golden
 timeout 20
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready

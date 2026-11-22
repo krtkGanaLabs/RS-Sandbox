@@ -2,6 +2,7 @@
 # Four pages for the owner to review: the Ask composer (greyed model picker), Settings > Local model, Settings > Mode & Git and the Chains page (last: it covers the Settings window).
 #   RedSquirrelApp.exe --script tests\ui\offlinegrey.rsui --shots out\ui-shots-offlinegrey
 # maker: focus
+# fixture: golden
 timeout 60
 wait ready index
 click "Ask"

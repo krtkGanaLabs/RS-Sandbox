@@ -35,6 +35,7 @@
 #     job_refused_reason=<text, empty when nothing was refused>
 #     jobs_network=no   jobs_pushed=no   jobs_ado=no   (the existing agent_user_head_unchanged=yes still holds)
 # maker: focus
+# fixture: golden
 timeout 10
 wait ready
 do "agent.stub_speed" mode=fast

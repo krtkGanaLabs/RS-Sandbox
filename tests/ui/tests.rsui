@@ -1,6 +1,7 @@
 # The Tests place: run the static checks on the repository, see the findings, export, and open the run from Reports.
 #   RedSquirrelApp.exe --script tests\ui\tests.rsui --shots out\ui-shots-tests
 # maker: focus
+# fixture: golden
 timeout 30
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.
 wait ready index

@@ -2,6 +2,7 @@
 # inputs, a refused link with its reason, a setting that adds an input, Del on a node, Undo and Redo, an unlink, Save.
 #   RedSquirrelApp.exe --script tests\ui\flowedit.rsui --shots out\ui-shots-flowedit
 # maker: focus
+# fixture: golden
 timeout 30
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready

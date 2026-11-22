@@ -3,6 +3,7 @@
 #   RedSquirrelApp.exe --script tests\ui\tour.rsui --shots out\ui-shots-tour
 # Needs a repository open on a branch with changes (the PR pages), offline. The last steps switch to Connected for two pages.
 # maker: focus
+# fixture: golden
 timeout 15
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.
 wait ready index

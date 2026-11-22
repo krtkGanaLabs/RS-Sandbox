@@ -3,6 +3,7 @@
 # A read-only row runs at once and its text appears under "Output"; the push row never runs.
 #   RedSquirrelApp.exe --script tests\ui\updaterun.rsui --shots out\ui-shots-updaterun
 # maker: focus
+# fixture: golden
 timeout 30
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready

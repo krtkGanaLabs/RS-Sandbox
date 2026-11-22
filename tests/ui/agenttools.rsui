@@ -27,6 +27,7 @@
 #     tools_ado_sent=no   tools_pushed=no   tools_network=no
 #     agent_commits_waiting=<n>   agent_user_head_unchanged=yes   tools_user_repo_unchanged=yes (files and index of the person's repo as before the job)
 # maker: focus
+# fixture: golden
 timeout 30
 wait ready
 do "agent.stub_speed" mode=fast

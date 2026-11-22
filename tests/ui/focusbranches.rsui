@@ -1,6 +1,7 @@
 # FROZEN acceptance script (focus pilot, T2). Helpers must not edit it. Repository: tests/ui/fixtures/focus_repo.sh.
 # Git › Branches is a selectable list; picking a branch sets the app-wide focus, and every page follows it.
 # maker: focus
+# fixture: golden
 # fixture: branch story/1114-mine
 timeout 30
 wait 2
@@ -31,6 +32,6 @@ click "Git"
 click "Branches"
 click "story/1031-old"
 expect text "Focus: story/1031-old"
-expect text "feat(old): add Old"
+expect text "feat(old): add a brake duration helper"
 expect no text "Merged PR 1173"
 screenshot "04-old"

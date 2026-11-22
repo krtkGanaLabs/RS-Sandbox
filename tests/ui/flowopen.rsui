@@ -2,6 +2,7 @@
 # no model, a preset that asks a model (none connected here), a preset with a prompt-parts step, and the chains that come with the program.
 #   RedSquirrelApp.exe --script tests\ui\flowopen.rsui
 # maker: focus
+# fixture: golden
 timeout 60
 wait ready
 click "Chains"

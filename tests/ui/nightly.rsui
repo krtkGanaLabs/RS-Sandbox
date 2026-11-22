@@ -21,6 +21,7 @@
 #     nightly_lane=Background, nightly_network=no, nightly_pushed=no, nightly_ado=no, nightly_next=<yyyy-mm-dd hh:mm>,
 #     nightly_catchup=yes|no, nightly_runs=<n runs kept>
 # maker: focus
+# fixture: golden
 timeout 20
 wait 2
 do "nightly.clock" now=2026-11-15T21:00

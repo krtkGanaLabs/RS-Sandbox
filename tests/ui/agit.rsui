@@ -1,5 +1,6 @@
 # FROZEN acceptance script (A-GIT). Repository: tests/ui/fixtures/focus_repo.sh. Helpers must not edit it.
 # maker: focus
+# fixture: golden
 # fixture: branch story/1114-mine
 timeout 30
 wait 2
@@ -20,7 +21,7 @@ click "Check this branch"
 expect text "Checks"
 screenshot "02-checks"
 click "History"
-click "feat(old): add Old"
+click "feat(old): add a brake duration helper"
 expect text "Commit"
-expect text "src/Old.cpp"
+expect text "src/ruckig/brake_duration.cpp"
 screenshot "03-history-diff"

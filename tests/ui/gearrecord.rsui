@@ -17,6 +17,7 @@
 #   expect state gear_recording=yes|no, gear_steps=<n> (clicks and keys of the person; Record/Stop themselves not counted),
 #     gear_folder=<path under the app data folder>, gear_sent=no (nothing leaves the machine)
 # maker: focus
+# fixture: golden
 timeout 40
 expect state gear_recording=no
 expect no text "Recording saved"

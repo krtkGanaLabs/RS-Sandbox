@@ -3,6 +3,7 @@
 # A sub-folder moves the tab there; a file still opens its own summary.
 #   RedSquirrelApp.exe --script tests\ui\folder.rsui --shots out\ui-shots-folder
 # maker: focus
+# fixture: golden
 timeout 30
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.
 wait ready index
@@ -15,11 +16,11 @@ expect text "Findings"
 expect no text "Could not read"
 screenshot "01-folder"
 
-# The first sub-folder row (src/io or src/planner): the tab moves there and shows that folder's summary.
+# The first sub-folder row (src/ruckig or src/wrapper): the tab moves there and shows that folder's summary.
 click "##folderSub0"
 expect state page=file=src/
 expect state folder_summary=true
 screenshot "02-sub-folder"
 
-do "code.open" path=src/Axis.cpp
+do "code.open" path=src/ruckig/brake.cpp
 expect state folder_summary=false

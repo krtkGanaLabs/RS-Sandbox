@@ -1,6 +1,7 @@
 # FROZEN acceptance script (focus pilot, T3). Helpers must not edit it. Repository: tests/ui/fixtures/focus_repo.sh.
 # PR pages: a list of branches/PRs -> open one -> its page with a breadcrumb -> Back leaves it.
 # maker: focus
+# fixture: golden
 # fixture: branch story/1114-mine
 timeout 30
 wait 2
@@ -14,7 +15,7 @@ screenshot "01-list"
 click "story/1114-mine"
 expect text "PR › My PRs › story/1114-mine"
 expect text "Focus: story/1114-mine"
-expect text "feat(axis): retrigger"
+expect text "feat(ruckig): add reset to force a new calculation"
 expect no text "Merged PR 1173"
 screenshot "02-opened"
 # Back leaves the PR page and returns to the list; the focus stays.

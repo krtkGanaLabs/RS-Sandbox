@@ -2,11 +2,12 @@
 # The composer shows the mode "Ask" and "default model"; nothing is set in Settings > Models.
 #   RedSquirrelApp.exe --script tests\ui\askoffline.rsui --shots out\ui-shots-askoffline
 # maker: focus
+# fixture: golden
 timeout 30
 wait ready index
 click "Ask"
 click "##RedSquirrelInput"
-type "who calls Clamp"
+type "who calls integrate"
 press Enter
 expect text "In the Atlas"
 expect no text "No default model"
@@ -14,14 +15,14 @@ expect no text "Failed"
 screenshot "01-callers"
 
 click "##RedSquirrelInput"
-type "what is Clamp"
+type "what is v_at_a_zero"
 press Enter
-expect text "double Clamp"
+expect text "double v_at_a_zero"
 expect no text "No default model"
 screenshot "02-find"
 
 click "##RedSquirrelInput"
-type "what does Clamp do"
+type "what does integrate do"
 press Enter
 expect text "OFFLINE"
 expect no text "No default model"

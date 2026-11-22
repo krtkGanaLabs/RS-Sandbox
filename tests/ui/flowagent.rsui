@@ -13,6 +13,7 @@
 #   do "flow.answer" choice=continue|stop       answers the escalation banner, same as its two buttons
 #   expect state: agent_status=Done|Stopped|Waiting for you, agent_model=stub, agent_network=no, agent_escalated=yes|no
 # maker: focus
+# fixture: golden
 timeout 30
 wait 2
 click "Flows"

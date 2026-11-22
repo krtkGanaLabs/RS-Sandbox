@@ -1,6 +1,7 @@
 # Settings: the Performance page, Connections and keys with a masked token, and Activity › Open Settings.
 #   RedSquirrelApp.exe --script tests\ui\settings.rsui --shots out\ui-shots-settings
 # maker: focus
+# fixture: golden
 timeout 20
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready

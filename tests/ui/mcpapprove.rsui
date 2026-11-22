@@ -5,6 +5,7 @@
 #   do "agent.stub_mcp_pending" tool=ado.comment    seeds an MCP job waiting on the card and opens it
 #   state keys: mcp_pending=<tool>|none, mcp_answer=approved|declined|none
 # maker: focus
+# fixture: golden
 timeout 30
 wait ready
 

@@ -2,6 +2,7 @@
 # a chat row opens the chat, and "Ask with this chat" goes back to Ask with it.
 #   RedSquirrelApp.exe --script tests\ui\memoryrows.rsui --shots out\ui-shots-memoryrows
 # maker: focus
+# fixture: golden
 timeout 30
 wait 2
 

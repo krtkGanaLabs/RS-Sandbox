@@ -31,6 +31,7 @@
 #       merge_confirm, merge_user_tip_unchanged, merge_user_clean_until_confirm, merge_pushed, merge_network, merge_ado, jobs_pushed, jobs_network, jobs_ado,
 #       agent_user_head_unchanged, branch
 # maker: focus
+# fixture: golden
 # fixture: branch story/1114-mine
 timeout 60
 wait ready

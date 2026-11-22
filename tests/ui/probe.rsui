@@ -1,4 +1,5 @@
 # maker: focus
+# fixture: golden
 timeout 20
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.
 wait ready index

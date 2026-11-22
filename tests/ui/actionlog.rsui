@@ -4,6 +4,7 @@
 #   RedSquirrelApp.exe --script tests\ui\actionlog.rsui --shots out\ui-shots-actionlog
 # The fixture remote is a local path, so a fetch logs a Git entry (the Outbound host entry is covered by unit tests).
 # maker: focus
+# fixture: golden
 timeout 30
 wait ready
 
@@ -12,7 +13,7 @@ click "Git"
 expect state place=git
 click "Fetch"
 expect text "Fetched origin"
-do "agent.copy" kind=selection path=src/Axis.cpp first_line=1 last_line=3 depth=small
+do "agent.copy" kind=selection path=samples/replay-axis/src/Axis.cpp first_line=1 last_line=3 depth=small
 wait 3
 
 click "Tests"

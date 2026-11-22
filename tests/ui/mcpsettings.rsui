@@ -2,6 +2,7 @@
 # command line an MCP client needs; the switch turns it on and off. It starts and ends with the setting off.
 #   RedSquirrelApp.exe --script tests\ui\mcpsettings.rsui --shots out\ui-shots-mcpsettings
 # maker: focus
+# fixture: golden
 timeout 30
 wait 2
 

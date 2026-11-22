@@ -3,6 +3,7 @@
 # shortcuts card, and a saved flow that keeps its wire.
 #   RedSquirrelApp.exe --script tests\ui\flowbuild.rsui --shots out\ui-shots-flowbuild
 # maker: focus
+# fixture: golden
 timeout 30
 wait 2
 click "Flows"

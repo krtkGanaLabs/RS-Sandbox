@@ -2,6 +2,7 @@
 # a simulated Sim run, Real refused, the Run page and Coverage. Nothing touches a machine.
 #   RedSquirrelApp.exe --script tests\ui\integration.rsui --shots out\ui-shots-integration
 # maker: focus
+# fixture: golden
 timeout 10
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready

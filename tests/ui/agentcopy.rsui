@@ -3,29 +3,30 @@
 # Offline: the text is built from the index and the files, nothing is sent (the clipboard is written).
 #   RedSquirrelApp.exe --script tests\ui\agentcopy.rsui --shots out\ui-shots-agentcopy
 # maker: focus
+# fixture: golden
 timeout 30
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.
 wait ready index
 expect state agent.copy
 
 # By id: Small has the signature and place, Large adds the code around it. Both start with the contents and the budget list.
-do "agent.copy" kind=symbol target=symbol:Clamp depth=small
+do "agent.copy" kind=symbol target=symbol:integrate depth=small
 expect clipboard "## Contents"
-expect clipboard "Clamp"
+expect clipboard "integrate"
 expect clipboard "Small leaves out on purpose"
-do "agent.copy" kind=symbol target=symbol:Clamp depth=large
+do "agent.copy" kind=symbol target=symbol:integrate depth=large
 expect clipboard "## Contents"
 expect clipboard "Code ("
 
 # A selection: the lines and the function around them. Every kind starts with the same envelope (task, goal, answer format).
-do "agent.copy" kind=selection path=src/Axis.cpp first_line=11 last_line=13 depth=small
-expect clipboard "# Explain lines 11-13 of src/Axis.cpp"
+do "agent.copy" kind=selection path=include/ruckig/utils.hpp first_line=46 last_line=48 depth=small
+expect clipboard "# Explain lines 46-48 of include/ruckig/utils.hpp"
 expect clipboard "## Answer format"
 expect clipboard "enclosing function"
 expect clipboard "Small leaves out on purpose"
 
 # The button on an Atlas page: its tooltip counts the tokens before anything is copied, the popover has Small | Large.
-do "atlas.open" name=Clamp
+do "atlas.open" name=integrate
 expect item "Copy to agent"
 hover "Copy to agent"
 expect text "tokens"

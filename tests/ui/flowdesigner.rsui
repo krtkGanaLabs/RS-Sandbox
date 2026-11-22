@@ -6,6 +6,7 @@
 #   open <folder>/replay-demo as the repository, then
 #   RedSquirrelApp.exe --script tests\ui\flowdesigner.rsui --shots out\ui-shots-flowdesigner
 # maker: focus
+# fixture: golden
 timeout 30
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready

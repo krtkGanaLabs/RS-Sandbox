@@ -3,6 +3,7 @@
 # Settings > Performance.
 #   RedSquirrelApp.exe --script tests\ui\activitydrawer.rsui --shots out\ui-shots-activitydrawer
 # maker: focus
+# fixture: golden
 timeout 30
 wait 2
 

@@ -2,6 +2,7 @@
 # TaskHub; the page shows what they said. Offline; the pack goes to the data folder.
 #   RedSquirrelApp.exe --script tests\ui\sync.rsui --shots out\ui-shots-sync
 # maker: focus
+# fixture: golden
 timeout 30
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.
 wait ready index

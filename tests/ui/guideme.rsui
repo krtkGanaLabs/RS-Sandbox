@@ -17,6 +17,7 @@
 #   route "review-branch" (title "Review a branch before merge"), steps: pick (branch.focused), changes (git.page.opened, page=changes),
 #     checks (pr.checks.ran), static (tests.static.ran), review (review.done)
 # maker: focus
+# fixture: golden
 timeout 40
 wait ready
 do "guideme.demo_world"

@@ -30,6 +30,7 @@
 #     agent_job_id=<id>   agent_jobs_ids_distinct=yes|no (across the two jobs)
 #     agent_merged=no, agent_pushed=no, agent_network=no, agent_ado=no
 # maker: focus
+# fixture: golden
 timeout 60
 wait ready
 do "pr.review_branch" branch=bugfix/1174-empty

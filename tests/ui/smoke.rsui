@@ -6,6 +6,7 @@
 #   open <folder>/replay-demo as the repository, then
 # Steps wait up to `timeout` seconds for what they look for.
 # maker: focus
+# fixture: golden
 timeout 8
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready
@@ -30,16 +31,16 @@ screenshot 02-memory
 # Ask, offline: the question is answered from the index.
 click "Ask"
 click "##RedSquirrelInput"
-type "what does Move call"
+type "what does integrate call"
 press Enter
-expect text "what does Move call"
+expect text "what does integrate call"
 wait 2
 screenshot 03-ask
 
 # The Atlas search: a find page with what matches.
 click "Code"
 click "##atlasFind"
-type "Move"
+type "integrate"
 press Enter
 expect text "Functions"
 screenshot 04-atlas-find

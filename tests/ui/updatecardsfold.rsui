@@ -6,6 +6,7 @@
 # action now starts unfolded, the others folded; Confirm lives in the header row and never moves.
 #   RedSquirrelApp.exe --script tests\ui\updatecardsfold.rsui --shots out\ui-shots-updatecardsfold
 # maker: focus
+# fixture: golden
 timeout 30
 wait 2
 click "Git"
