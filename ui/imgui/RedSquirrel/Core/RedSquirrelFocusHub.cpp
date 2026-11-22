@@ -4,14 +4,17 @@
 #include <cstdlib>
 #include <condition_variable>
 #include <deque>
+#include <exception>
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <system_error>
 #include <thread>
 #include <utility>
 
 #include "RSCore.h"
+#include "RedSquirrelLog.h"
 #include "RedSquirrelAdoStore.h"
 #include "RedSquirrelGuideMe.h"
 #include "RedSquirrelRepositoryStore.h"
@@ -69,8 +72,19 @@ namespace redsquirrel
 						task = std::move(queue.front());
 						queue.pop_front();
 					}
-					task();
-					--outstanding;
+					try
+					{
+						task();
+					}
+					catch (const std::exception& problem)
+					{
+						Log(LogLevel::Warning, std::string("A focus task stopped: ") + problem.what());
+					}
+					catch (...)
+					{
+						Log(LogLevel::Warning, "A focus task stopped: unknown error");
+					}
+					--outstanding;   // also after a throw, or Busy() stays true and Tick never refreshes again
 				}
 			}
 
