@@ -94,6 +94,7 @@ namespace redsquirrel
 			bool awaitingEnd = false;      // its Run was pressed and its process is not over yet
 			std::shared_ptr<const ApaceRunReport> reportBefore;   // the chain report that was there when Run was pressed: not this run's
 			bool finished = false;         // its run is over: the node states are frozen as they ended
+			bool confirmAbort = false;     // Abort was pressed: the card asks before it sends it
 		};
 		std::map<std::size_t, CardState> cards;
 		std::size_t liveCard = 0;
@@ -108,6 +109,9 @@ namespace redsquirrel
 		bool suggestHovered = false;       // the suggestion list was under the mouse last frame: it stays for the click
 		int suggestShown = 0;              // how many names the list showed last (state for scripts)
 		std::string lastDidYouMean;        // the names the last "did you mean" offered
+		std::string lastCardStop;          // stop or abort: what a run card last sent
+		// Stop (or, after the confirm, Abort) from a run card: the process pauses and every axis gets the command.
+		void StopFromCard(const std::string& process, bool abort, const ApaceLinkSnapshot& snapshot);
 		std::string lastRevealedStep;      // the failed step of a Link run last shown on the canvas
 		std::string lastProcessProperty;   // the Process property last drawn in the Integration inspector
 		void MarkRunCard(std::size_t index);

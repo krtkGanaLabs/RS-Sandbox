@@ -169,6 +169,18 @@ expect state apace_link_still_active=none
 expect state apace_card_first_nodes=Done,Done,Done,Done,Done
 do "test.apace_simulator_set" switch=leaveactive value=0
 
+# Stop and Abort from the running card: Stop goes at once, Abort asks first inside the card. Both pause the process.
+click "Ask"
+do "apace.run" process=DemoRun
+click "##apaceCardStop"
+expect state apace_card_last_stop=stop
+click "##apaceCardAbort"
+expect text "Abort every axis now?"
+screenshot "07c-abort-confirm"
+click "##apaceCardAbortYes"
+expect state apace_card_last_stop=abort
+expect no text "Abort every axis now?"
+
 # Connect from the page: Close ends the simulator, Start asks in the small window, Connect starts it again and the window
 # closes by itself once APACE answers.
 do "settings.open" page=run_apace
