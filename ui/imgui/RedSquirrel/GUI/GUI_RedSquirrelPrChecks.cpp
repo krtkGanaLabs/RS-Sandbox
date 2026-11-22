@@ -844,7 +844,7 @@ namespace redsquirrel
 						++state->version;
 						state->reading = false;
 					},
-					SubmitOptions{ TaskLane::Background, std::string(), 0.0 });
+					SubmitOptions{ TaskLane::Normal, "pr.lastrun:" + branch, 0.0 });   // the page waits for it: not behind an index run
 			}
 		}
 		{
