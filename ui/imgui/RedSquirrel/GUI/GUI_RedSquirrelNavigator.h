@@ -147,7 +147,11 @@ namespace redsquirrel
 		};
 		void DrawExplorerRow(const RedSquirrelTheme& theme, const ExplorerNode& node, int depth, bool forceOpen);
 		void CollectVisibleRows(const ExplorerNode& node, int depth, bool forceOpen, std::vector<VisibleRow>& rows) const;
-		std::vector<VisibleRow> visibleRows;   // rebuilt every frame; valid only while explorerShown is held
+		// The rows on show, kept between frames: a tree of hundreds of thousands of nodes is walked again only when what it shows
+		// changed (a folder opened or closed, a new tree, the search). Valid only while explorerShown is held.
+		std::vector<VisibleRow> visibleRows;
+		bool visibleRowsValid = false;
+		bool visibleRowsSearching = false;   // the search state the rows were collected under
 		void DrawMemory(const RedSquirrelTheme& theme);
 		void RebuildExplorer();     // new inputs or view: builds the tree again, in the background
 		void FilterExplorer();      // the search changed: filters the tree, in the background

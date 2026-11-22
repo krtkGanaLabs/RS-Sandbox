@@ -276,6 +276,7 @@ namespace redsquirrel
 				explorerBuilding = false;
 				explorerTree = tree;
 				explorerShown = shown;
+				visibleRowsValid = false;
 				if (rebuildTree)
 				{
 					explorerTreeStale = false;
@@ -1466,6 +1467,7 @@ namespace redsquirrel
 				expanded.erase(node.id);
 			else
 				expanded.insert(node.id);
+			visibleRowsValid = false;
 		}
 		drawGuides();
 		ImGui::PopID();
@@ -1510,6 +1512,7 @@ namespace redsquirrel
 			if (find(*explorerTree))
 			{
 				expanded.insert(above.begin(), above.end());
+				visibleRowsValid = false;
 				scrollToSelected = true;
 			}
 			revealPending = false;
@@ -1550,9 +1553,14 @@ namespace redsquirrel
 			if (explorerShown->children.empty())
 				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", ExplorerLoading() ? "Listing files..." : searching ? "No file matches." :
 					folderView ? "No files indexed yet." : "No Visual Studio solution found. Try Folders.");
-			visibleRows.clear();
-			for (const ExplorerNode& child : explorerShown->children)
-				CollectVisibleRows(child, 0, searching, visibleRows);
+			if (!visibleRowsValid || visibleRowsSearching != searching)
+			{
+				visibleRows.clear();
+				for (const ExplorerNode& child : explorerShown->children)
+					CollectVisibleRows(child, 0, searching, visibleRows);
+				visibleRowsValid = true;
+				visibleRowsSearching = searching;
+			}
 			ImGuiListClipper clipper;
 			clipper.Begin(static_cast<int>(visibleRows.size()));
 			if (scrollToSelected)
