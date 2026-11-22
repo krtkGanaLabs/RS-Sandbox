@@ -44,6 +44,9 @@ namespace redsquirrel
 		// A card of the library ("preset:<id>" or "flow:<name>") in the editor page, run or dry run when asked; empty when done.
 		std::string OpenCard(const std::string& key, int runKind, const std::string& input = std::string());
 		void NewFlow();   // an empty flow (Start and End) in the editor page
+		// A new playbook under `name`, not saved yet: a copy of the card `templateKey`, or blank without one. Empty
+		// when it is open in the editor, else why not.
+		std::string NewFrom(const std::string& templateKey, const std::string& name);
 		// The editor page's side panels: the palette with the run on the left, the inspector on the right.
 		bool PaletteShown() const { return showPalette; }
 		bool InspectorShown() const { return showInspector; }
@@ -185,6 +188,9 @@ namespace redsquirrel
 		std::string openName;
 		std::string sessionId = "global";
 		bool dirty = false;
+		bool titleEditing = false;       // the name is an input in the title row
+		bool titleFocus = false;         // give that input the keyboard on its first frame
+		std::string recentArmed;         // the recent playbook clicked once while this one is not saved
 		bool openNeedsModel = true;   // the open flow has a model step
 		std::string runInput;
 		std::string pendingOpen;

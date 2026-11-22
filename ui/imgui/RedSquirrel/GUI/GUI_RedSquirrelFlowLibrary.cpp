@@ -88,7 +88,7 @@ namespace redsquirrel
 		bool IsPresetKey(const std::string& key) { return (key.rfind("preset:", 0) == 0); }
 	}
 
-	bool DrawFlowCard(const RedSquirrelTheme& theme, const FlowCardInfo& card, float width, bool selected)
+	bool DrawFlowCard(const RedSquirrelTheme& theme, const FlowCardInfo& card, float width, bool selected, bool* runClicked)
 	{
 		const float pad = theme.metrics.Scaled(14.0f);
 		const float line = ImGui::GetTextLineHeight();
@@ -96,11 +96,36 @@ namespace redsquirrel
 		const float height = pad * 2.0f + line * 3.0f + gapY * 2.0f + theme.metrics.Scaled(4.0f);
 		const ImVec2 min = ImGui::GetCursorScreenPos();
 		const ImVec2 max(min.x + width, min.y + height);
+		// The Run button sits on the card, so the card lets a later item take the mouse where they overlap.
+		const bool withRun = runClicked != nullptr && !card.future && card.unavailable.empty();
+		const float runSide = ImGui::GetFrameHeight() * 0.86f;
+		const ImVec2 runMin(max.x - pad - runSide, max.y - pad * 0.7f - runSide);
+		if (runClicked != nullptr)
+			*runClicked = false;
 		ImGui::PushID(card.key.c_str());
-		const bool clicked = ImGui::InvisibleButton((card.name + "##card").c_str(), ImVec2(width, height));
-		const bool hovered = ImGui::IsItemHovered();
+		if (withRun)
+			ImGui::SetNextItemAllowOverlap();
+		bool clicked = ImGui::InvisibleButton((card.name + "##card").c_str(), ImVec2(width, height));
+		bool hovered = ImGui::IsItemHovered();
+		bool runHovered = false;
+		if (withRun)
+		{
+			ImGui::SetCursorScreenPos(runMin);
+			if (ImGui::InvisibleButton("Run##cardRun", ImVec2(runSide, runSide)))
+			{
+				*runClicked = true;
+				clicked = false;
+			}
+			runHovered = ImGui::IsItemHovered();
+			if (runHovered)
+				ImGui::SetTooltip("Run it (the same as Run in the preview)");
+			// The card is the item the grid lays out by, not the button on it.
+			ImGui::SetCursorScreenPos(min);
+			ImGui::Dummy(ImVec2(width, height));
+			hovered = hovered || runHovered;
+		}
 		ImGui::PopID();
-		if (hovered && !card.purpose.empty())
+		if (hovered && !runHovered && !card.purpose.empty())
 			ImGui::SetTooltip("%s", card.purpose.c_str());
 
 		ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -134,9 +159,10 @@ namespace redsquirrel
 		for (int star = 0; star < card.rating; ++star)
 			stars += ICON_FA_STAR;
 		const float starsWidth = stars.empty() ? 0.0f : ImGui::CalcTextSize(stars.c_str()).x;
+		const float footRight = max.x - pad - (withRun ? runSide + pad * 0.5f : 0.0f);   // the stars and the last run end before the Run button
 		if (!stars.empty())
-			DrawLoggedText(draw, ImVec2(max.x - pad - starsWidth, y), colour(Token::Warning), stars.c_str());
-		const float footRoom = max.x - pad - (stars.empty() ? 0.0f : starsWidth + pad) - x;
+			DrawLoggedText(draw, ImVec2(footRight - starsWidth, y), colour(Token::Warning), stars.c_str());
+		const float footRoom = footRight - (stars.empty() ? 0.0f : starsWidth + pad) - x;
 		if (card.future || !card.unavailable.empty())
 		{
 			const std::string needs = Fit(card.future ? "Needs: " + card.needs : card.unavailable, footRoom);
@@ -152,13 +178,22 @@ namespace redsquirrel
 			}
 			const std::string run = card.lastRun.empty() ? std::string("not run yet") : card.lastRun + " \xC2\xB7 " + ShortTime(card.lastRunAt);
 			const Token runTone = card.lastRun.empty() ? Token::TextMuted : card.lastRunFailed ? Token::Error : Token::Success;
-			const std::string fitted = Fit(run, max.x - pad - (stars.empty() ? 0.0f : starsWidth + pad) - x);
+			const std::string fitted = Fit(run, footRight - (stars.empty() ? 0.0f : starsWidth + pad) - x);
 			DrawLoggedText(draw, ImVec2(x, y), colour(runTone), fitted.c_str());
+		}
+		if (withRun)
+		{
+			const ImVec2 runMax(runMin.x + runSide, runMin.y + runSide);
+			draw->AddRectFilled(runMin, runMax, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Accent), runHovered ? 0.55f : 0.0f)), theme.metrics.Scaled(6.0f));
+			const ImVec2 iconSize = ImGui::CalcTextSize(ICON_FA_PLAY);
+			draw->AddText(ImVec2(runMin.x + (runSide - iconSize.x) * 0.5f, runMin.y + (runSide - iconSize.y) * 0.5f),
+				ToU32(theme.Get(runHovered ? Token::Text : Token::Accent)), ICON_FA_PLAY);
 		}
 		return clicked;
 	}
 
-	int FlowCardGrid(const RedSquirrelTheme& theme, const char* id, const std::vector<FlowCardInfo>& cards, float minWidth, const std::string& selectedKey)
+	int FlowCardGrid(const RedSquirrelTheme& theme, const char* id, const std::vector<FlowCardInfo>& cards, float minWidth, const std::string& selectedKey,
+		int* runClicked)
 	{
 		const float gap = theme.metrics.Scaled(12.0f);
 		const float room = ImGui::GetContentRegionAvail().x;
@@ -166,6 +201,8 @@ namespace redsquirrel
 		const int columns = (std::max)(1, static_cast<int>(std::floor((room + gap) / (least + gap))));
 		const float width = (room - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
 		int clicked = -1;
+		if (runClicked != nullptr)
+			*runClicked = -1;
 		ImGui::PushID(id);
 		for (std::size_t index = 0; index < cards.size(); ++index)
 		{
@@ -173,8 +210,11 @@ namespace redsquirrel
 				ImGui::SameLine(0.0f, gap);
 			else if (index > 0)
 				ImGui::Dummy(ImVec2(0.0f, gap - ImGui::GetStyle().ItemSpacing.y));
-			if (DrawFlowCard(theme, cards[index], width, cards[index].key == selectedKey))
+			bool runPressed = false;
+			if (DrawFlowCard(theme, cards[index], width, cards[index].key == selectedKey, runClicked != nullptr ? &runPressed : nullptr))
 				clicked = static_cast<int>(index);
+			if (runPressed)
+				*runClicked = static_cast<int>(index);
 		}
 		ImGui::PopID();
 		return clicked;
@@ -719,6 +759,11 @@ namespace redsquirrel
 			ImGui::SameLine();
 			if (SecondaryButton(theme, ICON_FA_DIAGRAM_PROJECT "  Open in editor##sheetOpen"))
 				AskKey(Request::Open, card.key);
+			ImGui::SameLine();
+			if (SecondaryButton(theme, ICON_FA_COPY "  Duplicate##sheetDuplicate"))
+				AskNew(card.key, card.name + " copy");
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Opens a copy under its own name; Save keeps it as yours");
 			EndGreyed(available);
 			if (!notice.empty())
 				TextColoredWrapped(ToVec4(theme.Get(noticeWarns ? Token::Warning : Token::Success)), "%s", notice.c_str());
@@ -808,6 +853,72 @@ namespace redsquirrel
 
 	// The library as one column: the search and New flow on top, a section and a tag to narrow the cards, then the cards
 	// by section (a label, the cards stacked, a separator).
+	void GUI_RedSquirrelFlowLibrary::AskNew(const std::string& templateKey, const std::string& name)
+	{
+		pending = Request::NewFrom;
+		pendingKey = templateKey;
+		pendingInput = name;
+	}
+
+	void GUI_RedSquirrelFlowLibrary::OpenNewPicker(bool fromTemplate)
+	{
+		newPickerAsked = true;
+		newName = "New playbook";
+		// From a template: the first one is chosen, so Create makes a copy at once. Else blank.
+		newTemplate = fromTemplate ? std::string("?") : std::string();
+	}
+
+	// The new-playbook popup: a name, and what to start from (blank, or one ready playbook of each section as a
+	// template). Create hands the editor the choice; the editor opens it as a copy that is not saved yet.
+	void GUI_RedSquirrelFlowLibrary::DrawNewPicker(const RedSquirrelTheme& theme, const std::vector<FlowCardInfo>& all)
+	{
+		if (newPickerAsked)
+		{
+			newPickerAsked = false;
+			ImGui::OpenPopup("##newPlaybook");
+		}
+		ImGui::SetNextWindowSize(ImVec2(theme.metrics.Scaled(380.0f), 0.0f));
+		if (!ImGui::BeginPopup("##newPlaybook"))
+			return;
+		// One template per section: its first playbook that can be opened here.
+		std::vector<const FlowCardInfo*> templates;
+		for (const char* shownSection : kShownSections)
+		{
+			const auto found = std::find_if(all.begin(), all.end(), [&](const FlowCardInfo& card)
+				{ return (card.section == shownSection && !card.future && card.unavailable.empty()); });
+			if (found != all.end() && templates.size() < 6)
+				templates.push_back(&*found);
+		}
+		if (newTemplate == "?")
+			newTemplate = templates.empty() ? std::string() : templates.front()->key;
+		SectionLabel(theme, "New playbook");
+		ImGui::SetNextItemWidth(-1.0f);
+		InputHint("##newPlaybookName", "Name", newName);
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		SectionLabel(theme, "Start from");
+		if (MotionSelectable("Blank: Start and End only##tplBlank", newTemplate.empty(), ImGuiSelectableFlags_NoAutoClosePopups))
+			newTemplate.clear();
+		for (std::size_t index = 0; index < templates.size(); ++index)
+		{
+			const FlowCardInfo& card = *templates[index];
+			const std::string label = card.section + ": " + card.name + "##tpl" + std::to_string(index);
+			if (MotionSelectable(label.c_str(), newTemplate == card.key, ImGuiSelectableFlags_NoAutoClosePopups))
+				newTemplate = card.key;
+			if (ImGui::IsItemHovered() && !card.purpose.empty())
+				ImGui::SetTooltip("%s", card.purpose.c_str());
+		}
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+		if (PrimaryButton(theme, "Create##newPlaybookCreate", !newName.empty()))
+		{
+			AskNew(newTemplate, newName);
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::SameLine();
+		if (SecondaryButton(theme, "Cancel##newPlaybookCancel"))
+			ImGui::CloseCurrentPopup();
+		ImGui::EndPopup();
+	}
+
 	void GUI_RedSquirrelFlowLibrary::DrawList(const RedSquirrelTheme& theme)
 	{
 		FlowPresetLibrary* presets = Library();
@@ -824,11 +935,18 @@ namespace redsquirrel
 		const float gap = ImGui::GetStyle().ItemSpacing.x;
 		const char* newLabel = ICON_FA_PLUS "  New playbook";
 		const float newWidth = ImGui::CalcTextSize(newLabel).x + theme.metrics.Scaled(32.0f);
-		ImGui::SetNextItemWidth((std::max)(theme.metrics.Scaled(120.0f), ImGui::GetContentRegionAvail().x - newWidth - gap));
+		const float templateWidth = ImGui::CalcTextSize(ICON_FA_COPY).x + theme.metrics.Space(3) * 2.0f;   // the chip after the button
+		ImGui::SetNextItemWidth((std::max)(theme.metrics.Scaled(120.0f), ImGui::GetContentRegionAvail().x - newWidth - templateWidth - gap * 2.0f));
 		InputHint("##flowSearch", ICON_FA_MAGNIFYING_GLASS "  Search playbooks", search);
 		ImGui::SameLine();
 		if (PrimaryButton(theme, newLabel))
 			AskKey(Request::New, "");
+		ImGui::SameLine();
+		if (ChipButton(theme, ICON_FA_COPY "##fromTemplate"))
+			OpenNewPicker(true);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("From template...: a new playbook that starts as a copy of one of these");
+		DrawNewPicker(theme, all);
 		const float reloadWidth = ImGui::GetFrameHeight() + theme.metrics.Scaled(12.0f);
 		const float comboWidth = (ImGui::GetContentRegionAvail().x - reloadWidth - gap * 2.0f) * 0.5f;
 		ImGui::SetNextItemWidth(comboWidth);
@@ -862,6 +980,11 @@ namespace redsquirrel
 			ImGui::SetTooltip("Read the presets again");
 		ImGui::AlignTextToFramePadding();
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%zu of %zu playbooks", shown, all.size());
+		ImGui::SameLine();
+		if (ChipButton(theme, ICON_FA_COPY "  New from template##newFromTemplate"))
+			OpenNewPicker(true);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("A new playbook that starts as a copy of one of these");
 
 		if (ImGui::BeginChild("##libraryList", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
 		{
@@ -884,7 +1007,18 @@ namespace redsquirrel
 					GroupSeparator(theme);
 				first = false;
 				SectionLabel(theme, (name + "  \xC2\xB7  " + std::to_string(cards.size())).c_str());
-				const int clicked = FlowCardGrid(theme, ("##grid" + name).c_str(), cards, 250.0f, sheetKey);
+				int runAt = -1;
+				const int clicked = FlowCardGrid(theme, ("##grid" + name).c_str(), cards, 250.0f, sheetKey, &runAt);
+				if (runAt >= 0)
+				{
+					// The same request as Run in the preview. When it cannot run, the preview opens and says why.
+					const std::string runKey = cards[static_cast<std::size_t>(runAt)].key;
+					const std::string problem = AskKey(Request::Run, runKey);
+					notice = problem;
+					noticeWarns = !problem.empty();
+					if (!problem.empty() && runKey != sheetKey)
+						Preview(runKey);
+				}
 				if (clicked >= 0)
 				{
 					const std::string key = cards[static_cast<std::size_t>(clicked)].key;

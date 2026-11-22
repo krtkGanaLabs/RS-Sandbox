@@ -562,6 +562,12 @@ namespace redsquirrel
 				{
 					if (asked == GUI_RedSquirrelFlowLibrary::Request::New)
 						NewFlow();
+					else if (asked == GUI_RedSquirrelFlowLibrary::Request::NewFrom)
+					{
+						const std::string problem = NewFrom(askedKey, askedInput);
+						if (!problem.empty())
+							runNote = problem;
+					}
 					else
 					{
 						const std::string problem = OpenCard(askedKey, asked == GUI_RedSquirrelFlowLibrary::Request::DryRun ? 1
@@ -680,7 +686,73 @@ namespace redsquirrel
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip(narrowLayout ? "Back to the library" : "Close the editor; the library stays at the left");
 		ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
-		TitleText(theme, flow->name.empty() ? "Untitled playbook" : flow->name.c_str());
+		if (titleEditing)
+		{
+			// The name, edited where it stands: Enter or a click elsewhere ends it.
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(280.0f));
+			if (titleFocus)
+				ImGui::SetKeyboardFocusHere();
+			editsPending |= InputString("##titleName", flow->name);
+			if (!titleFocus && (ImGui::IsItemDeactivated() || ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)))
+				titleEditing = false;
+			titleFocus = false;
+		}
+		else
+		{
+			TitleText(theme, flow->name.empty() ? "Untitled playbook" : flow->name.c_str());
+			ImGui::SameLine(0.0f, theme.metrics.Space(1));
+			if (ChipButton(theme, ICON_FA_PEN "##renameTitle"))
+			{
+				titleEditing = true;
+				titleFocus = true;
+			}
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Rename this playbook");
+		}
+		// The playbooks run lately, to switch without going back to the library.
+		ImGui::SameLine(0.0f, theme.metrics.Space(1));
+		if (ChipButton(theme, ICON_FA_CLOCK_ROTATE_LEFT "##recentPlaybooks"))
+		{
+			recentArmed.clear();
+			ImGui::OpenPopup("##recentPlaybooksPopup");
+		}
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Recent playbooks");
+		if (ImGui::BeginPopup("##recentPlaybooksPopup"))
+		{
+			SectionLabel(theme, "Recent playbooks");
+			const std::vector<FlowCardInfo> recent = library.RecentCards(8);
+			if (recent.empty())
+				TextDisabledWrapped("None run yet: a playbook shows here after its first run.");
+			for (std::size_t index = 0; index < recent.size(); ++index)
+			{
+				const FlowCardInfo& card = recent[index];
+				if (MotionSelectable((card.name + "##recent" + std::to_string(index)).c_str(), false, ImGuiSelectableFlags_NoAutoClosePopups))
+				{
+					// Edits that are not saved are not dropped by one click: the first click says so, the second switches.
+					if (dirty && recentArmed != card.key)
+						recentArmed = card.key;
+					else
+					{
+						const std::string problem = OpenCard(card.key, 0);
+						if (!problem.empty())
+							runNote = problem;
+						titleEditing = false;
+						ImGui::CloseCurrentPopup();
+					}
+				}
+			}
+			if (!recentArmed.empty())
+				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "This playbook is not saved. Click again to switch and drop its changes.");
+			ImGui::EndPopup();
+		}
+		if (!dirty && !openName.empty())
+		{
+			// Saved under its name and unchanged since: said in so many words, beside the amber "unsaved" of the other case.
+			ImGui::SameLine(0.0f, theme.metrics.Space(1));
+			ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (ImGui::GetFrameHeight() - theme.metrics.Scaled(20.0f)) * 0.5f);
+			StateChip(theme, "saved", ChipState::Ok);
+		}
 		ImGui::SameLine();
 		ImGui::AlignTextToFramePadding();
 		const std::string shownStatus = dirty ? (status.empty() ? std::string("unsaved") : "unsaved · " + status) : status;
@@ -783,7 +855,7 @@ namespace redsquirrel
 		presetId.clear();
 		runKey.clear();
 		dirty = true;
-		status.clear();
+		status = "Add steps with + Add step, then link Start to End. The pen beside the name renames it.";   // the one hint of a blank playbook
 		// Start and End sit where the flow is drawn, not off-screen: tidy and fit the canvas to them.
 		TidySideways(*flow);
 		centerView = true;
@@ -815,6 +887,26 @@ namespace redsquirrel
 		if (!input.empty())
 			runInput = input;
 		return (runKind == 0 ? std::string() : RunNow(runKind == 1));
+	}
+
+	std::string GUI_RedSquirrelFlowEditor::NewFrom(const std::string& templateKey, const std::string& name)
+	{
+		if (templateKey.empty())
+			NewFlow();
+		else if (const std::string problem = OpenCard(templateKey, 0, std::string()); !problem.empty())
+			return problem;
+		if (!flow)
+			return "No playbook to start from";
+		// Its own playbook from here on: no file, no preset behind it, and Save keeps it under this name.
+		flow->name = name.empty() ? std::string("New playbook") : name;
+		openName.clear();
+		presetId.clear();
+		runKey.clear();
+		dirty = true;
+		if (!templateKey.empty())
+			status = "A copy: Save keeps it under this name.";
+		page = View::Editor;
+		return {};
 	}
 
 	void GUI_RedSquirrelFlowEditor::NoteRunEnd()

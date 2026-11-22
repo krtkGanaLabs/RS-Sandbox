@@ -37,9 +37,14 @@ namespace redsquirrel
 		int rating = 0;           // 0: none
 	};
 	// Draws the card `width` wide at the cursor; true when it was clicked. A future card is drawn faint.
-	bool DrawFlowCard(const RedSquirrelTheme& theme, const FlowCardInfo& card, float width, bool selected);
+	// With runClicked given, a card that can run here has a small Run button at its foot; *runClicked is set when it
+	// was pressed (the card itself is then not clicked).
+	bool DrawFlowCard(const RedSquirrelTheme& theme, const FlowCardInfo& card, float width, bool selected, bool* runClicked = nullptr);
 	// The cards in as many columns as fit, at least minWidth each; the index of the one clicked, or -1.
-	int FlowCardGrid(const RedSquirrelTheme& theme, const char* id, const std::vector<FlowCardInfo>& cards, float minWidth, const std::string& selectedKey);
+	// With runClicked given the cards have their Run button; *runClicked is the index of the card whose button was
+	// pressed, or -1.
+	int FlowCardGrid(const RedSquirrelTheme& theme, const char* id, const std::vector<FlowCardInfo>& cards, float minWidth, const std::string& selectedKey,
+		int* runClicked = nullptr);
 
 	// The last run of each flow and preset, kept in UserData/flow-runs.json so the cards can say how it went. UI thread.
 	// The file is read and written on a worker: the cards show what is known and gain the saved runs when they arrive.
@@ -82,7 +87,9 @@ namespace redsquirrel
 		bool DrawPreview(const RedSquirrelTheme& theme);
 		std::size_t PresetCount();
 
-		enum class Request { None, Open, DryRun, Run, New };
+		// NewFrom: a new playbook under a name of its own, started from a card (the key) or blank (no key); the name
+		// comes as the input. It is what the new-playbook picker and Duplicate ask for.
+		enum class Request { None, Open, DryRun, Run, New, NewFrom };
 		// What was asked for since the last call: a card's key ("preset:<id>", "flow:<name>") and the input to run with.
 		bool TakeRequest(Request& what, std::string& key, std::string& input);
 		// For the open repository; null without one, and null for the moment while the presets are read on a worker
@@ -128,6 +135,9 @@ namespace redsquirrel
 
 	private:
 		bool Matches(const FlowCardInfo& card) const;
+		void AskNew(const std::string& templateKey, const std::string& name);   // a new playbook from a card, or blank
+		void OpenNewPicker(bool fromTemplate);                                  // the popup: a name and what to start from
+		void DrawNewPicker(const RedSquirrelTheme& theme, const std::vector<FlowCardInfo>& all);
 		void DrawSheet(const RedSquirrelTheme& theme, const FlowCardInfo& card);
 		std::unique_ptr<FlowGraph> LoadCard(const std::string& key);
 		std::optional<PresetFeedback> FeedbackOf(const std::string& id) const;
@@ -163,6 +173,9 @@ namespace redsquirrel
 		bool editingNote = false;
 		std::string notice;
 		bool noticeWarns = false;
+		bool newPickerAsked = false;        // open the new-playbook popup on the next frame it is drawn
+		std::string newName;                // the name typed in the popup
+		std::string newTemplate;            // the card to start from; "" blank
 		Request pending = Request::None;
 		std::string pendingKey;
 		std::string pendingInput;
