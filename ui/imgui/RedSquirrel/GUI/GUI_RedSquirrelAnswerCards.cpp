@@ -226,6 +226,11 @@ namespace redsquirrel
 					const AgentCopyRequest request = AgentCopyForCard(card.key);
 					CopyToAgentButton(theme, ("##cardAgent" + std::to_string(index)).c_str(), request.cacheId, [request] { return request.arguments; });
 				}
+				ImGui::SameLine();
+				if (SecondaryButton(theme, ICON_FA_COPY "  Copy text##cardCopyText"))
+					ImGui::SetClipboardText(AnswerCardMarkdown(card).c_str());
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Copy this answer as text (Markdown) to paste anywhere.");
 				if (!card.relPath.empty())
 				{
 					ImGui::SameLine();
