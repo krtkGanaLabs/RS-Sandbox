@@ -4,7 +4,7 @@ Goal: Review this pull request against its story and the team's rules. Everythin
 
 Repository: demo · branch story/1145-axis-limits · base master · abc1234
 Where: module `src`
-Size: Small · ≈623 tokens
+Size: Small · ≈654 tokens
 
 ## Answer format
 
@@ -96,7 +96,8 @@ Outside any function:
 
 ## C7 Tests reaching the change
 
-- `Axis_Moves`
+- `Axis_Moves` src/AxisTest.cpp:1 — test file not part of this PR
+  - `Axis::Move`: calls it directly (1 argument, src/AxisTest.cpp:4)
 
 ## C8 Team rules and check findings
 

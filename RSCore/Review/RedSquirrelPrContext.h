@@ -150,6 +150,20 @@ namespace redsquirrel
 	// not reach it or the old side cannot be made.
 	std::string BaseSignature(const std::string& newText, const std::string& patch, const ContextFunction& function);
 
+	// What a declaration says about the parameters of the function `shortName`: whether it declares a function of that name at all, the fewest
+	// arguments a call needs (parameters without a default value) and the most it takes (-1: any number, or the list could not be read to its end).
+	struct ParameterRange
+	{
+		bool callable = false;
+		int fewest = 0;
+		int most = 0;
+	};
+	ParameterRange ParametersOfDeclaration(const std::string& declaration, const std::string& shortName);
+	// The number of arguments of each call of `shortName(` in `code`, in the order they stand; empty when the code has no such call.
+	std::vector<int> CallArgumentCountsIn(const std::string& code, const std::string& shortName);
+	// The declaration that starts at `line` (1-based) of a file's text, up to its '{' or ';' (at most three lines).
+	std::string SignatureAt(const std::string& text, int line);
+
 	// ---- The packet: the cards of a flow ----------------------------------------------------------------------------
 	struct PacketCard
 	{

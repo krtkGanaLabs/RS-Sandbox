@@ -496,6 +496,38 @@ TEST(AgentPacketKinds, PrShowsTheHeaderDeclarationNextToTheSourceChangeAndFlagsO
 	EXPECT_FALSE(Has(large, "Declaration not updated"));
 }
 
+TEST(AgentPacketKinds, PrSaysHowEachReachingTestCallsTheChangedFunctionAndWhetherItsFileIsPartOfThePr)
+{
+	for (const AgentDepth depth : { AgentDepth::Small, AgentDepth::Large })
+	{
+		const AgentContext context = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), depth);
+		ASSERT_TRUE(context.error.empty());
+		EXPECT_TRUE(Has(context.markdown, "- `Axis_Moves` src/AxisTest.cpp:1 \xE2\x80\x94 test file not part of this PR\n  - `Axis::Move`: calls the new signature (2 arguments, src/AxisTest.cpp:4)\n"));
+	}
+
+	// A test that still passes one argument calls the signature the function had before; its file may or may not be in the change.
+	AgentSources sources = MakeSources();
+	const auto read = sources.index.readFile;
+	sources.index.readFile = [read](const std::string& path) { return (path == "src/AxisTest.cpp" ? std::string("TEST(Axis, Moves)\n{\n\tAxis axis;\n\taxis.Move(1);\n}\n") : read(path)); };
+	AgentPrInput input = *sources.prInput("", "");
+	const std::string notInPr = BuildAgentPrBody(input, sources.index, AgentDepth::Small, 6000).markdown;
+	EXPECT_TRUE(Has(notInPr, "- `Axis_Moves` src/AxisTest.cpp:1 \xE2\x80\x94 test file not part of this PR\n  - `Axis::Move`: calls the OLD signature (1 argument, src/AxisTest.cpp:4)\n"));
+	input.files.push_back({ "src/AxisTest.cpp", "@@ -2 +2 @@\n-\tAxis axis;\n+\tAxis axis;   // fixture\n", 1, 1, {} });
+	const std::string inPr = BuildAgentPrBody(input, sources.index, AgentDepth::Small, 6000).markdown;
+	EXPECT_TRUE(Has(inPr, "- `Axis_Moves` src/AxisTest.cpp:1 \xE2\x80\x94 test file changed in this PR\n  - `Axis::Move`: calls the OLD signature (1 argument, src/AxisTest.cpp:4)\n"));
+}
+
+TEST(AgentPacketKinds, PrSaysWhenATestOnlyReachesTheFunctionThroughOtherCodeOrIsNotInTheIndex)
+{
+	AgentSources sources = MakeSources();
+	const auto read = sources.index.readFile;
+	sources.index.readFile = [read](const std::string& path) { return (path == "src/AxisTest.cpp" ? std::string("TEST(Axis, Moves)\n{\n\tDriveOnce();\n}\n") : read(path)); };
+	AgentPrInput input = *sources.prInput("", "");
+	EXPECT_TRUE(Has(BuildAgentPrBody(input, sources.index, AgentDepth::Small, 6000).markdown, "  - `Axis::Move`: reaches it through other code; the test body has no direct call\n"));
+	sources.index.locate = [](const std::string&) { return std::optional<ContextSymbol>(); };
+	EXPECT_TRUE(Has(BuildAgentPrBody(input, sources.index, AgentDepth::Small, 6000).markdown, "- `Axis_Moves`\n  - `Axis::Move`: the test's code is not in the index, so how it calls this function is not known\n"));
+}
+
 TEST(AgentPacketKinds, ACalleeBodyIsShownOnlyWhenItIsTheCalleesOwnBody)
 {
 	// The index line of Scale::Apply points at `struct Scale`: the label "callee Scale::Apply" must not carry that struct body, and the packet

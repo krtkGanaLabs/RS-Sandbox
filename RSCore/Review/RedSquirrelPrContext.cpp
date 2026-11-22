@@ -289,15 +289,6 @@ namespace redsquirrel
 			return parts;
 		}
 
-		// What a declaration says about the parameters of the function `shortName`: whether it is a declaration of a function of that name
-		// at all, the fewest arguments a call needs (parameters without a default) and the most it takes (-1: any number or not readable).
-		struct ParameterRange
-		{
-			bool callable = false;
-			int fewest = 0;
-			int most = 0;
-		};
-
 		bool IsWordAt(const std::string& text, std::size_t at, std::size_t length)
 		{
 			const auto isWordCharacter = [](char letter) { return (std::isalnum(static_cast<unsigned char>(letter)) != 0 || letter == '_'); };
@@ -490,6 +481,21 @@ namespace redsquirrel
 		if (oldFirst < 1 || oldFirst > static_cast<int>(oldLines.size()))
 			return std::string();
 		return Declaration(oldLines, oldFirst);
+	}
+
+	ParameterRange ParametersOfDeclaration(const std::string& declaration, const std::string& shortName)
+	{
+		return ParametersOf(declaration, shortName);
+	}
+
+	std::vector<int> CallArgumentCountsIn(const std::string& code, const std::string& shortName)
+	{
+		return CallArgumentCounts(code, shortName);
+	}
+
+	std::string SignatureAt(const std::string& text, int line)
+	{
+		return Declaration(SplitLines(text), line);
 	}
 
 	PrContext GatherContext(const std::vector<ContextChangedFile>& files, const ContextIndex& index, ContextDepth depth, int budgetTokens, std::chrono::seconds timeLimit)

@@ -4,7 +4,7 @@ Goal: Review this pull request against its story and the team's rules. Everythin
 
 Repository: demo · branch story/1145-axis-limits · base master @ def5678 · abc1234
 Where: module `src`
-Size: Large · ≈1016 tokens
+Size: Large · ≈1048 tokens
 
 ## Answer format
 
@@ -161,7 +161,8 @@ int Axis::Move(int target, int speed)
 
 ## C7 Tests reaching the change
 
-- `Axis_Moves`
+- `Axis_Moves` src/AxisTest.cpp:1 — test file not part of this PR
+  - `Axis::Move`: calls the new signature (2 arguments, src/AxisTest.cpp:4)
 
 #### test Axis_Moves reaches Axis::Move — src/AxisTest.cpp:1
 

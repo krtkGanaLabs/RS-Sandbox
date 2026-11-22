@@ -183,6 +183,24 @@ TEST(PrContext, ACalleeBodyIsShownOnlyForTheCalledFunctionNotForATypeOrAFunction
 			EXPECT_EQ(text.find("```"), std::string::npos) << title;   // no code block under a name that is not the function
 }
 
+TEST(PrContext, ParametersAndCallArgumentsAreCountedAtTheirOwnLevel)
+{
+	const ParameterRange range = ParametersOfDeclaration("int Axis::Move(std::map<int, int> targets, int speed = 3)", "Move");
+	EXPECT_TRUE(range.callable);
+	EXPECT_EQ(range.fewest, 1);   // the one with a default value is not needed
+	EXPECT_EQ(range.most, 2);
+	EXPECT_FALSE(ParametersOfDeclaration("struct Scale", "Apply").callable);
+	const ParameterRange none = ParametersOfDeclaration("void Reset(void)", "Reset");
+	EXPECT_TRUE(none.callable);
+	EXPECT_EQ(none.most, 0);
+	const ParameterRange variadic = ParametersOfDeclaration("int Log(const char* format, ...)", "Log");
+	EXPECT_EQ(variadic.fewest, 1);
+	EXPECT_EQ(variadic.most, -1);
+	// Nested calls and strings with commas count as one argument; Remove is another word than Move.
+	EXPECT_EQ(CallArgumentCountsIn("a.Move(Pick(1, 2), \"x,y\");\nMove();\nRemove(1);", "Move"), (std::vector<int>{ 2, 0 }));
+	EXPECT_EQ(SignatureAt("int a;\nint Axis::Move(int a,\n\tint b)\n{\n}\n", 2), "int Axis::Move(int a, int b)");
+}
+
 TEST(PrContext, NameOnlyHitsComeFromFilesTheIndexDidNotLink)
 {
 	const PrContext context = GatherContext(Changed(), MakeIndex(Files()), ContextDepth::Small);

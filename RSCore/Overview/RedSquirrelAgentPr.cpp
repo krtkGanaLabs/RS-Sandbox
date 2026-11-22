@@ -270,6 +270,41 @@ namespace redsquirrel
 			return false;
 		}
 
+		// The function that starts at `line` (1-based): its lines up to the closing brace, at most `most` lines.
+		std::string BodyFrom(const std::vector<std::string>& lines, int line, int most)
+		{
+			std::string text;
+			int depth = 0;
+			bool opened = false;
+			for (int number = line; number >= 1 && number <= static_cast<int>(lines.size()) && number < line + most; ++number)
+			{
+				const std::string& current = lines[static_cast<std::size_t>(number - 1)];
+				text += current + "\n";
+				for (const char letter : current)
+				{
+					depth += (letter == '{' ? 1 : letter == '}' ? -1 : 0);
+					opened = opened || (letter == '{');
+				}
+				if (opened && depth <= 0)
+					break;
+			}
+			return text;
+		}
+
+		std::string ArgumentsText(const std::vector<int>& counts)
+		{
+			std::string text;
+			for (std::size_t at = 0; at < counts.size(); ++at)
+				if (at == 0 || counts[at] != counts[at - 1])
+					text += (text.empty() ? "" : "/") + std::to_string(counts[at]);
+			return (text + (text == "1" ? " argument" : " arguments"));
+		}
+
+		bool FitsParameters(int arguments, const ParameterRange& range)
+		{
+			return (range.callable && arguments >= range.fewest && (range.most < 0 || arguments <= range.most));
+		}
+
 		bool IsSourcePath(const std::string& relPath)
 		{
 			for (const char* extension : { ".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".hh", ".hxx", ".inl" })
@@ -561,6 +596,8 @@ namespace redsquirrel
 
 		// Changed functions and callers
 		std::set<std::string> tests;
+		std::map<std::string, std::string> testPlaces;                // by test: "file:line", when the index knows it
+		std::map<std::string, std::vector<std::string>> testNotes;   // by test: one line per changed function it reaches, how it calls it
 		{
 			std::string text;
 			std::string signatureFindings;
@@ -639,7 +676,60 @@ namespace redsquirrel
 					}
 					if (index.testsReaching)
 						for (const std::string& test : index.testsReaching(function.name))
+						{
 							tests.insert(test);
+							// How the test calls the function: with the signature it has now or the one it had before, from the test's own code.
+							const std::string label = "`" + function.name + "`: ";
+							const std::optional<ContextSymbol> found = (index.locate ? index.locate(test) : std::nullopt);
+							const std::vector<std::string> noLines;
+							const std::vector<std::string>& testLines = (found ? linesOfFile(found->relPath) : noLines);
+							if (!found || testLines.empty())
+							{
+								testNotes[test].push_back(label + "the test's code is not in the index, so how it calls this function is not known");
+								continue;
+							}
+							testPlaces[test] = Where(found->relPath, found->line);
+							const std::string shortName = ShortNameOf(function.name);
+							const std::string testBody = BodyFrom(testLines, found->line, 80);
+							const std::vector<int> argumentCounts = CallArgumentCountsIn(testBody, shortName);
+							if (argumentCounts.empty())
+							{
+								testNotes[test].push_back(label + "reaches it through other code; the test body has no direct call");
+								continue;
+							}
+							int callLine = found->line;
+							for (int number = found->line; number < found->line + 80 && number <= static_cast<int>(testLines.size()); ++number)
+								if (HasFunctionShape(testLines[static_cast<std::size_t>(number - 1)], shortName))
+								{
+									callLine = number;
+									break;
+								}
+							const std::string callText = " (" + ArgumentsText(argumentCounts) + ", " + Where(found->relPath, callLine) + ")";
+							if (!function.signatureChanged)
+							{
+								testNotes[test].push_back(label + "calls it directly" + callText);
+								continue;
+							}
+							const ParameterRange nowRange = ParametersOfDeclaration(SignatureAt(headText, function.start), shortName);
+							const ParameterRange beforeRange = ParametersOfDeclaration(BaseSignature(headText, file.patch, function), shortName);
+							bool newOnly = false, oldOnly = false, both = false, neither = false;
+							for (const int count : argumentCounts)
+							{
+								const bool fitsNow = FitsParameters(count, nowRange);
+								const bool fitsBefore = FitsParameters(count, beforeRange);
+								newOnly = newOnly || (fitsNow && !fitsBefore);
+								oldOnly = oldOnly || (!fitsNow && fitsBefore);
+								both = both || (fitsNow && fitsBefore);
+								neither = neither || (!fitsNow && !fitsBefore);
+							}
+							const char* verdict = ((newOnly && oldOnly) ? "calls both the old and the new signature"
+								: oldOnly ? "calls the OLD signature"
+								: newOnly ? "calls the new signature"
+								: both ? "its call fits the old and the new signature"
+								: neither ? "its call fits neither signature"
+								: "calls it");
+							testNotes[test].push_back(label + verdict + callText);
+						}
 				}
 			}
 			std::string callersText = (text.empty() ? std::string("None.\n") : (signatureFindings.empty() ? text : signatureFindings + "\n" + text));
@@ -810,7 +900,18 @@ namespace redsquirrel
 		{
 			std::string text;
 			for (const std::string& test : tests)
-				text += "- `" + test + "`\n";
+			{
+				text += "- `" + test + "`";
+				const auto place = testPlaces.find(test);
+				if (place != testPlaces.end())
+				{
+					const std::string testFile = place->second.substr(0, place->second.rfind(':'));
+					text += " " + place->second + " \xE2\x80\x94 test file " + (addedByFile.count(testFile) > 0 ? "changed in this PR" : "not part of this PR");
+				}
+				text += "\n";
+				for (const std::string& note : testNotes[test])
+					text += "  - " + note + "\n";
+			}
 			if (text.empty())
 				text = "No test reaches the changed functions in the index.\n";
 			if (!testBodies.empty())
