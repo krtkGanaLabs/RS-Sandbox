@@ -38,6 +38,22 @@ namespace redsquirrel
 
 	namespace
 	{
+		// The id that takes the place of a removed row: the one below it, else the one above, else none.
+		std::string RowAfterRemoval(const std::vector<std::string>& ids, const std::string& removed)
+		{
+			const auto found = std::find(ids.begin(), ids.end(), removed);
+			if (found == ids.end())
+				return {};
+			if (found + 1 != ids.end())
+				return *(found + 1);
+			if (found != ids.begin())
+				return *(found - 1);
+			return {};
+		}
+	}
+
+	namespace
+	{
 		// Markdown special characters in names and paths ("TEST_P", "a*b") shown as written.
 		std::string Plain(const std::string& text)
 		{
@@ -767,10 +783,18 @@ namespace redsquirrel
 			ImGui::TextUnformatted("Remove this page for good?");
 			if (MotionButton("Remove"))
 			{
+				// What the tree shows next to the page goes on: personal notes newest first, shared ones in list order.
+				std::vector<NoteInfo> listed = store.List();
+				if (!shared)
+					std::stable_sort(listed.begin(), listed.end(), [](const NoteInfo& left, const NoteInfo& right) { return left.date > right.date; });
+				std::vector<std::string> noteIds;
+				for (const NoteInfo& listedNote : listed)
+					noteIds.push_back(listedNote.id);
+				const std::string nextId = RowAfterRemoval(noteIds, selected);
 				store.Remove(selected);
 				ImGui::CloseCurrentPopup();
 				ImGui::EndPopup();
-				Select(Kind::None, "");
+				Select(nextId.empty() ? Kind::None : (shared ? Kind::SharedNote : Kind::Note), nextId);
 				return;
 			}
 			ImGui::SameLine();
