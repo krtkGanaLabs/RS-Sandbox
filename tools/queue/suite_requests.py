@@ -23,7 +23,8 @@ import sys
 
 TIERS = ["fast", "merge", "full", "nightly"]
 # Tiers of their own: never part of another tier. "link" needs a build with the APACE link, so an OFF build never runs it.
-OWN_TIERS = ["link"]
+# "scale" holds the scripts that need a big repository; they take long, so the other tiers leave them out.
+OWN_TIERS = ["link", "scale"]
 MAKER_ORDER = ["focus", "replay", "git", "guidelines", "llama"]
 SINGLE_MAKERS = {"world", "self"}
 HANG_PROBES = {"hangprobe"}

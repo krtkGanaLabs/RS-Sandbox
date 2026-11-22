@@ -1,5 +1,5 @@
 {
- "_comment": "Every click script of tests/ui. maker: the fixture the queue builds for it. tier: the first tier that runs it (fast < merge < full < nightly; a tier runs its own and the lower ones). limit: seconds. lint_allow: lint rules (index, scroll, wait) a script is excused from; scroll and wait only for frozen scripts, whose steps may not change. The app itself waits for app_ready before every script's first step.",
+ "_comment": "Every click script of tests/ui. maker: the fixture the queue builds for it. tier: the first tier that runs it (fast < merge < full < nightly; a tier runs its own and the lower ones; link and scale are tiers of their own that no other tier includes). limit: seconds. lint_allow: lint rules (index, scroll, wait) a script is excused from; scroll and wait only for frozen scripts, whose steps may not change. The app itself waits for app_ready before every script's first step.",
  "scripts": [
   {
    "name": "actions",
@@ -315,7 +315,7 @@
   {
    "name": "layout",
    "maker": "llama",
-   "tier": "full",
+   "tier": "scale",
    "limit": 120,
    "frozen": false,
    "purpose": "Pages laid out like the design: Atlas dashboard, module page, chat answer card, PR Home."
@@ -656,7 +656,7 @@
   {
    "name": "fileopen",
    "maker": "llama",
-   "tier": "full",
+   "tier": "scale",
    "limit": 90,
    "frozen": false,
    "purpose": "Code: an opened file shows its code within a second while an index run goes on; the summary follows."
@@ -664,7 +664,7 @@
   {
    "name": "reposcope",
    "maker": "llama",
-   "tier": "full",
+   "tier": "scale",
    "limit": 120,
    "frozen": false,
    "purpose": "Switching repository: Survey and Tests show the new repository, never the previous one."
@@ -688,7 +688,7 @@
   {
    "name": "bigfolder",
    "maker": "llama",
-   "tier": "full",
+   "tier": "scale",
    "limit": 900,
    "frozen": false,
    "purpose": "Opening a repository with a very large folder (80k sibling folders): the file list and the Explorer tree are built off the window thread, no freeze."

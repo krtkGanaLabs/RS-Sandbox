@@ -151,7 +151,8 @@ TEST(RedSquirrelUiSuite, EveryEntryIsComplete)
 	ASSERT_TRUE(problem.empty()) << problem;
 	const std::set<std::string> makers = { "focus", "replay", "git", "guidelines", "llama", "world", "self" };
 	// "link": scripts that need a build with the APACE link. No tier of the queue includes it, so an OFF build never runs them.
-	const std::set<std::string> tiers = { "fast", "merge", "full", "nightly", "link" };
+	// "scale": scripts that need a big repository (the llama checkout, 80k folders). Also a tier of its own, run by its own queue request.
+	const std::set<std::string> tiers = { "fast", "merge", "full", "nightly", "link", "scale" };
 	double fastLimit = 0.0;
 	for (const SuiteEntry& entry : entries)
 	{
