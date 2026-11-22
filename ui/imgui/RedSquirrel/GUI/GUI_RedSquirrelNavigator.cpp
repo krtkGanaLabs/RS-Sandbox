@@ -1091,10 +1091,14 @@ namespace redsquirrel
 							}
 							else if (ImGui::IsMouseHoveringRect(rowMin, rowMax) || loaded)
 							{
+								const bool folderGone = row != nullptr && !row->rootPath.empty() && !FolderStillThere(row->rootPath);
+								ImGui::BeginDisabled(folderGone);   // an update of a folder that is gone could only fail
 								if (ChipButton(theme, ICON_FA_ARROWS_ROTATE, chip))
 									QueueIndexing(repository.id);
-								if (ImGui::IsItemHovered())
-									ImGui::SetTooltip("Update its index%s", row != nullptr && !row->lastIndexed.empty() ? (" (last " + ShortDate(row->lastIndexed) + ")").c_str() : "");
+								ImGui::EndDisabled();
+								if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+									ImGui::SetTooltip("%s", folderGone ? "Its folder is not there: open it, then Locate or Remove it"
+										: ("Update its index" + (row != nullptr && !row->lastIndexed.empty() ? " (last " + ShortDate(row->lastIndexed) + ")" : std::string())).c_str());
 								ImGui::SameLine(0.0f, chipGap);
 								if (ChipButton(theme, ICON_FA_XMARK, chip))
 								{
@@ -1107,7 +1111,8 @@ namespace redsquirrel
 							}
 							else if (row != nullptr)
 							{
-								const std::string files = std::to_string(row->files) + (row->files == 1 ? " file" : " files");
+								const std::string files = !row->rootPath.empty() && !FolderStillThere(row->rootPath) ? std::string("folder not found")
+									: std::to_string(row->files) + (row->files == 1 ? " file" : " files");
 								ImGui::SetCursorScreenPos(ImVec2(rowMax.x - ImGui::CalcTextSize(files.c_str()).x - theme.metrics.Scaled(10.0f), labelY));
 								ImGui::TextDisabled("%s", files.c_str());
 							}
