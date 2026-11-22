@@ -350,6 +350,7 @@ namespace redsquirrel
 		for (const GitBranch& candidate : snapshot.local)
 			signature += "|" + candidate.name;
 		bool launch = false;
+		bool firstRead = false;
 		std::set<std::string> names;
 		{
 			std::lock_guard<std::mutex> lock(ownCommits->mutex);
@@ -360,6 +361,7 @@ namespace redsquirrel
 				ownCommits->signature = signature;
 				ownCommits->started = std::chrono::steady_clock::now();
 				launch = true;
+				firstRead = !ownCommits->ready;
 				for (const GitBranch& candidate : snapshot.local)
 					names.insert(candidate.name);
 			}
@@ -368,6 +370,7 @@ namespace redsquirrel
 		{
 			SubmitOptions options;
 			options.key = "pr.owncommits:" + repoRootFolder.generic_string();
+			options.lane = firstRead ? TaskLane::Interactive : TaskLane::Normal;   // the page waits for the first read; a refresh does not
 			TaskHub::Instance().Submit("Own commits per branch", TaskKind::Git, [state = ownCommits, root = repoRootFolder, names](TaskContext&)
 				{
 					const ProcessEnvironment environment = { { "LC_ALL", "C" } };
