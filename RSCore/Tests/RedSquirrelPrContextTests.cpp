@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 
 #include "RSCore.h"
@@ -144,6 +145,42 @@ TEST(PrContext, ChangedCodeAndSignaturesAreNeverCut)
 		if (item.group == ContextGroup::Changed || item.group == ContextGroup::Signature || item.group == ContextGroup::TypeDeclaration)
 			EXPECT_TRUE(item.included) << item.title;
 	EXPECT_GT(tiny.tokens, 1);
+}
+
+TEST(PrContext, ACalleeBodyIsShownOnlyForTheCalledFunctionNotForATypeOrAFunctionOfAnotherArity)
+{
+	std::map<std::string, std::string> files = {
+		{ "src/Axis.cpp", "int Axis::Move(int target)\n{\n\tint limited = Clamp(target);\n\tint scaled = Apply(limited);\n\treturn Scale::Apply(scaled);\n}\n" },
+		{ "src/Types.h", "struct Scale\n{\n\tint value;\n};\n" },
+		{ "src/Apply.cpp", "int Apply(int value)\n{\n\treturn value;\n}\n" },
+		{ "src/Clamp.cpp", "int Clamp(int value, int low)\n{\n\treturn (value < low ? low : value);\n}\n" } };
+	ContextIndex index = MakeIndex(files);
+	index.callees = [](const std::string& name) -> std::vector<ContextRef>
+	{
+		if (name != "Axis::Move")
+			return {};
+		return { { "Apply", "src/Apply.cpp", 1, 0.9 }, { "Scale::Apply", "src/Types.h", 1, 0.9 }, { "Scale", "src/Types.h", 1, 0.9 }, { "Clamp", "src/Clamp.cpp", 1, 0.9 } };
+	};
+	ContextChangedFile file;
+	file.relPath = "src/Axis.cpp";
+	file.functions.push_back({ "Axis::Move", "src/Axis.cpp", 1, 6, false, false });
+	const PrContext context = GatherContext({ file }, index, ContextDepth::Full);
+	std::map<std::string, std::string> bodies;   // the callee items by title
+	for (const ContextItem& item : context.items)
+		if (item.group == ContextGroup::CalleeBody)
+			bodies[item.title] = item.text;
+	ASSERT_EQ(bodies.size(), 4u);
+	// The function itself: its body.
+	EXPECT_NE(bodies["callee Apply"].find("int Apply(int value)\n{\n\treturn value;\n}"), std::string::npos);
+	// The method of a type, resolved by the index to the line of the struct: no body, and the candidate is named.
+	EXPECT_EQ(bodies["callee Scale::Apply"], "Body not resolved: the index points at `struct Scale` (src/Types.h:1), which is not a function named `Apply`.\n");
+	// The type itself, which the index knows as a struct.
+	EXPECT_EQ(bodies["callee Scale"], "Body not resolved: the index names the struct `struct Scale` (src/Types.h:1), not the called function `Scale`.\n");
+	// A function of the same name taking two parameters when the call passes one.
+	EXPECT_EQ(bodies["callee Clamp"], "Body not resolved: `int Clamp(int value, int low)` (src/Clamp.cpp:1) takes 2 parameters, the call in `Axis::Move` passes 1.\n");
+	for (const auto& [title, text] : bodies)
+		if (title != "callee Apply")
+			EXPECT_EQ(text.find("```"), std::string::npos) << title;   // no code block under a name that is not the function
 }
 
 TEST(PrContext, NameOnlyHitsComeFromFilesTheIndexDidNotLink)

@@ -447,11 +447,13 @@ TEST(AgentPacketKinds, TheSignatureFindingSaysWhenEveryCallerIsUpdatedOrThereIsN
 
 TEST(AgentPacketKinds, ACalleeBodyIsShownOnlyWhenItIsTheCalleesOwnBody)
 {
-	// The index line of Scale::Apply points at `struct Scale`: the label "callee Scale::Apply" must not carry that struct body.
+	// The index line of Scale::Apply points at `struct Scale`: the label "callee Scale::Apply" must not carry that struct body, and the packet
+	// says so, naming what the index pointed at.
 	const AgentContext large = BuildAgentContext(MakeSources(), AgentKind::Pr, TargetFor(AgentKind::Pr), AgentDepth::Large);
 	ASSERT_TRUE(large.error.empty());
 	EXPECT_FALSE(Has(large.markdown, "`Scale::Apply` src/Types.h"));
-	EXPECT_FALSE(Has(large.markdown, "#### callee Scale::Apply"));
+	EXPECT_TRUE(Has(large.markdown, "#### callee Scale::Apply \xE2\x80\x94 src/Types.h:1\n\nBody not resolved: the index points at `struct Scale` (src/Types.h:1), which is not a function named `Apply`.\n"));
+	EXPECT_FALSE(Has(large.markdown, "struct Scale\n{"));
 	// A callee whose line is its own function keeps its body.
 	EXPECT_TRUE(Has(large.markdown, "`Clamp` src/Clamp.cpp"));
 }

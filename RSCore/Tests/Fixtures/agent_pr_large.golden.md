@@ -4,7 +4,7 @@ Goal: Review this pull request against its story and the team's rules. Everythin
 
 Repository: demo · branch story/1145-axis-limits · base master @ def5678 · abc1234
 Where: module `src`
-Size: Large · ≈874 tokens
+Size: Large · ≈913 tokens
 
 ## Answer format
 
@@ -133,6 +133,10 @@ int Clamp(int value)
 	return value;
 }
 ```
+
+#### callee Scale::Apply — src/Types.h:1
+
+Body not resolved: the index points at `struct Scale` (src/Types.h:1), which is not a function named `Apply`.
 
 ### Whole changed files (after the change)
 

@@ -243,6 +243,173 @@ namespace redsquirrel
 			return found;
 		}
 
+		// The parts between the parentheses that start at `open`, split on the commas of that level (strings and nested brackets are
+		// respected; with `angles`, so are < > of a template). `closed` says whether the closing parenthesis was found.
+		std::vector<std::string> ParenthesisParts(const std::string& text, std::size_t open, bool angles, bool& closed)
+		{
+			std::vector<std::string> parts;
+			std::string current;
+			int depth = 0;
+			closed = false;
+			for (std::size_t at = open + 1; at < text.size(); ++at)
+			{
+				const char letter = text[at];
+				if (letter == '"' || letter == '\'')
+				{
+					current.push_back(letter);
+					for (++at; at < text.size() && text[at] != letter; ++at)
+					{
+						current.push_back(text[at]);
+						if (text[at] == '\\' && at + 1 < text.size())
+							current.push_back(text[++at]);
+					}
+					if (at < text.size())
+						current.push_back(letter);
+					continue;
+				}
+				if (letter == '(' || letter == '[' || letter == '{' || (angles && letter == '<'))
+					++depth;
+				else if (letter == ')' && depth == 0)
+				{
+					closed = true;
+					break;
+				}
+				else if (letter == ')' || letter == ']' || letter == '}' || (angles && letter == '>'))
+					depth = (std::max)(depth - 1, 0);
+				if (letter == ',' && depth == 0)
+				{
+					parts.push_back(current);
+					current.clear();
+					continue;
+				}
+				current.push_back(letter);
+			}
+			if (!Trim(current).empty())
+				parts.push_back(current);
+			return parts;
+		}
+
+		// What a declaration says about the parameters of the function `shortName`: whether it is a declaration of a function of that name
+		// at all, the fewest arguments a call needs (parameters without a default) and the most it takes (-1: any number or not readable).
+		struct ParameterRange
+		{
+			bool callable = false;
+			int fewest = 0;
+			int most = 0;
+		};
+
+		bool IsWordAt(const std::string& text, std::size_t at, std::size_t length)
+		{
+			const auto isWordCharacter = [](char letter) { return (std::isalnum(static_cast<unsigned char>(letter)) != 0 || letter == '_'); };
+			return ((at == 0 || !isWordCharacter(text[at - 1])) && (at + length >= text.size() || !isWordCharacter(text[at + length])));
+		}
+
+		ParameterRange ParametersOf(const std::string& declaration, const std::string& shortName)
+		{
+			ParameterRange range;
+			if (shortName.empty())
+				return range;
+			for (std::size_t at = declaration.find(shortName); at != std::string::npos; at = declaration.find(shortName, at + 1))
+			{
+				if (!IsWordAt(declaration, at, shortName.size()))
+					continue;
+				std::size_t after = at + shortName.size();
+				while (after < declaration.size() && declaration[after] == ' ')
+					++after;
+				if (after >= declaration.size() || declaration[after] != '(')
+					continue;
+				bool closed = false;
+				const std::vector<std::string> parts = ParenthesisParts(declaration, after, true, closed);
+				range.callable = true;
+				range.most = (closed ? 0 : -1);
+				for (const std::string& raw : parts)
+				{
+					const std::string part = Trim(raw);
+					if (part == "void" && parts.size() == 1)
+						continue;
+					if (part == "...")
+					{
+						range.most = -1;
+						continue;
+					}
+					if (range.most >= 0)
+						++range.most;
+					if (part.find('=') == std::string::npos)
+						++range.fewest;
+				}
+				return range;
+			}
+			return range;
+		}
+
+		// The number of arguments of each call of `shortName(` in `code`; empty when the code has no such call.
+		std::vector<int> CallArgumentCounts(const std::string& code, const std::string& shortName)
+		{
+			std::vector<int> counts;
+			if (shortName.empty())
+				return counts;
+			for (std::size_t at = code.find(shortName); at != std::string::npos; at = code.find(shortName, at + 1))
+			{
+				if (!IsWordAt(code, at, shortName.size()))
+					continue;
+				std::size_t after = at + shortName.size();
+				while (after < code.size() && code[after] == ' ')
+					++after;
+				if (after >= code.size() || code[after] != '(')
+					continue;
+				bool closed = false;
+				const std::vector<std::string> parts = ParenthesisParts(code, after, false, closed);
+				if (closed)
+					counts.push_back(static_cast<int>(parts.size()));
+			}
+			return counts;
+		}
+
+		bool IsTypeKind(const std::string& kind)
+		{
+			return (kind == "class" || kind == "struct" || kind == "enum" || kind == "union" || kind == "namespace" || kind == "typedef" || kind == "alias" || kind == "type");
+		}
+
+		// True when the declaration at `line` ends in ';' before any '{': a prototype, whose body is somewhere else.
+		bool IsPrototype(const std::vector<std::string>& lines, int line)
+		{
+			for (int number = line; number < line + 3 && number <= static_cast<int>(lines.size()); ++number)
+			{
+				const std::size_t stop = lines[static_cast<std::size_t>(number - 1)].find_first_of("{;");
+				if (stop != std::string::npos)
+					return (lines[static_cast<std::size_t>(number - 1)][stop] == ';');
+			}
+			return false;
+		}
+
+		// Empty when the line the index gives for a callee is the called function itself (a function of that name taking the arguments the
+		// call passes); otherwise why its body is not shown, naming what the index points at instead.
+		std::string UnresolvedCalleeReason(const ContextRef& callee, const std::string& callerName, const std::vector<std::string>& calleeFileLines, const std::string& symbolKind,
+			const std::vector<int>& callArgumentCounts)
+		{
+			const std::string declaration = Declaration(calleeFileLines, callee.line);
+			const std::string shown = "`" + (declaration.empty() ? ShortName(callee.name) : declaration) + "` (" + Where(callee.relPath, callee.line) + ")";
+			if (IsTypeKind(symbolKind))
+				return ("the index names the " + symbolKind + " " + shown + ", not the called function `" + callee.name + "`");
+			const ParameterRange range = ParametersOf(declaration, ShortName(callee.name));
+			if (!range.callable)
+				return ("the index points at " + shown + ", which is not a function named `" + ShortName(callee.name) + "`");
+			if (IsPrototype(calleeFileLines, callee.line))
+				return ("the index points at the declaration " + shown + ", not at the body of `" + callee.name + "`");
+			if (callArgumentCounts.empty())
+				return std::string();   // the call is not in the changed code: nothing to compare with
+			bool fits = false;
+			for (const int count : callArgumentCounts)
+				fits = fits || (count >= range.fewest && (range.most < 0 || count <= range.most));
+			if (fits)
+				return std::string();
+			const std::string takes = (range.most == range.fewest ? std::to_string(range.fewest) : range.most < 0 ? "at least " + std::to_string(range.fewest) : std::to_string(range.fewest) + " to " + std::to_string(range.most));
+			std::string passes;
+			for (std::size_t at = 0; at < callArgumentCounts.size(); ++at)
+				passes += (at == 0 ? "" : "/") + std::to_string(callArgumentCounts[at]);
+			return (shown + " takes " + takes + (takes == "1" ? " parameter" : " parameters") + ", the call in `" + callerName + "` passes " + passes);
+		}
+
 		const char* const kSectionTitles[] = { "Callee bodies", "Call sites", "Tests that reach the change", "Last commits", "Class family",
 			"Types used (definitions)", "Whole files", "Changed code", "Callers and callees", "Types used" };
 
@@ -399,8 +566,8 @@ namespace redsquirrel
 				const int end = function.end > 0 ? function.end : function.start;
 				text += "After (" + Where(file.relPath, function.start) + "-" + std::to_string(end) + "):\n" + Fence(Slice(newLines, function.start, end, kChangedFunctionLines));
 				add(ContextGroup::Changed, function.name + (function.signatureChanged ? " (signature changed)" : ""), file.relPath, function.start, text);
-				const std::string body = Slice(newLines, function.start, end, 400);
-				changedBodies += body;
+				const std::string changedCode = Slice(newLines, function.start, end, 400);
+				changedBodies += changedCode;
 
 				// Direct callers and callees: their signatures, and in Full their call sites and bodies.
 				if (index.callers)
@@ -450,14 +617,23 @@ namespace redsquirrel
 						{
 							// Only a small callee, and not a GUI helper: the others stay a signature above.
 							const bool guiHelper = (callee.relPath.find("/GUI/") != std::string::npos || callee.name.rfind("ImGui::", 0) == 0);
-							int first = 0, last = 0;
-							const std::string body = guiHelper ? std::string() : bodyOf({ callee.name, callee.relPath, callee.line, "function" }, kCalleeBodyMaxLines + 1, first, last);
-							// The label and the body must match: an index line that points at the enclosing type (Scale::Apply -> struct Scale) is left as a signature.
-							const std::string bodyFirstLine = body.substr(0, body.find('\n'));
-							const bool bodyIsCallee = (bodyFirstLine.find(ShortName(callee.name)) != std::string::npos);
-							if (bodyIsCallee && !body.empty() && last > first && last - first + 1 <= kCalleeBodyMaxLines)
-								add(ContextGroup::CalleeBody, "callee " + callee.name, callee.relPath, callee.line,
-									"`" + callee.name + "` " + Where(callee.relPath, first) + "-" + std::to_string(last) + ":\n" + Fence(body));
+							if (!guiHelper)
+							{
+								// The label and the body must match: the line the index gives must be the called function itself (a function of that name taking
+								// the arguments of the call), not the type around it (Scale::Apply -> struct Scale) or a function of a similar name.
+								std::string symbolKind;
+								if (index.locate)
+									if (const std::optional<ContextSymbol> found = index.locate(callee.name))
+										symbolKind = found->kind;
+								const std::string unresolved = UnresolvedCalleeReason(callee, function.name, linesOf(callee.relPath), symbolKind, CallArgumentCounts(changedCode, ShortName(callee.name)));
+								int first = 0, last = 0;
+								const std::string body = (unresolved.empty() ? bodyOf({ callee.name, callee.relPath, callee.line, "function" }, kCalleeBodyMaxLines + 1, first, last) : std::string());
+								if (!unresolved.empty())
+									add(ContextGroup::CalleeBody, "callee " + callee.name, callee.relPath, callee.line, "Body not resolved: " + unresolved + ".\n");
+								else if (!body.empty() && last > first && last - first + 1 <= kCalleeBodyMaxLines)
+									add(ContextGroup::CalleeBody, "callee " + callee.name, callee.relPath, callee.line,
+										"`" + callee.name + "` " + Where(callee.relPath, first) + "-" + std::to_string(last) + ":\n" + Fence(body));
+							}
 						}
 					}
 				}
