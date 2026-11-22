@@ -1355,7 +1355,7 @@ namespace redsquirrel
 					library.SetTag(Text(arguments, "tag") == "any" ? std::string() : Text(arguments, "tag"));
 				if (arguments.contains("search"))
 					library.SetSearch(Text(arguments, "search"));
-				return done(std::to_string(library.Shown().size()) + " presets shown");
+				{ const size_t shown = library.Shown().size(); return done(std::to_string(shown) + (shown == 1 ? " playbook shown" : " playbooks shown")); }
 			} });
 		const auto presetAction = [this, done, no](int runKind, const char* what)
 		{
