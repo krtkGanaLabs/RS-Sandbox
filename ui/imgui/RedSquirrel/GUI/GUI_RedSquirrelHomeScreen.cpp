@@ -224,10 +224,10 @@ namespace redsquirrel
 			return;
 		}
 		const float width = ImGui::GetContentRegionAvail().x;
-		const float gap = theme.metrics.Scaled(12.0f);
+		const float gap = theme.metrics.Space(3);
 		const int columns = (std::max)(1, static_cast<int>(std::floor((width + gap) / (theme.metrics.Scaled(260.0f) + gap))));
 		const float cardWidth = (width - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
-		const float pad = theme.metrics.Scaled(12.0f);
+		const float pad = theme.metrics.Space(3);
 		const float line = ImGui::GetTextLineHeight();
 		const float cardHeight = pad * 2.0f + line * 3.0f + theme.metrics.Scaled(12.0f);
 		ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -636,7 +636,7 @@ namespace redsquirrel
 			}
 		}
 		EndSectionCard();
-		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(8.0f)));
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 	}
 
 	// Four tiles: Files, Symbols, Tests (from the overview) and Your work (the open branch's own commits).
@@ -660,9 +660,9 @@ namespace redsquirrel
 			{ "Tests", overviewReady ? std::to_string(SumFiles(*data.overview, true)) : std::string(), "files in test parts", overviewReady },
 			{ "Your work", data.ownCommits >= 0 ? std::to_string(data.ownCommits) : std::string(), "commits on this branch", data.ownCommits >= 0 },
 		};
-		const float gap = theme.metrics.Scaled(12.0f);
+		const float gap = theme.metrics.Space(3);
 		const float tileWidth = std::floor((width - gap * 3.0f) / 4.0f);
-		const float pad = theme.metrics.Scaled(12.0f);
+		const float pad = theme.metrics.Space(3);
 		const float height = pad * 2.0f + ImGui::GetTextLineHeight() * 3.8f + theme.metrics.Scaled(8.0f);
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -1109,7 +1109,7 @@ namespace redsquirrel
 		const float left = (ImGui::GetContentRegionAvail().x - width) * 0.5f;
 		if (left > 0.0f)
 			ImGui::Indent(left);
-		const float gap = theme.metrics.Scaled(16.0f);
+		const float gap = theme.metrics.Space(4);
 		const float third = (width - gap * 2.0f) / 3.0f;
 
 		// The head: the repository, then the stat tiles and the two cards of the start page.
@@ -1126,7 +1126,7 @@ namespace redsquirrel
 		EndCardColumns();
 
 		// The jump bar: a class, function or file name opens in the Atlas.
-		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 		if (std::exchange(focusFind, false))
 			ImGui::SetKeyboardFocusHere();
 		ImGui::SetNextItemWidth(width);
@@ -1139,7 +1139,7 @@ namespace redsquirrel
 			actions.find(query.data());
 			query[0] = '\0';
 		}
-		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 
 		// The first row: the repositories and how RedSquirrel runs (what Offline means, or what Connected uses).
 		const bool offline = RedSquirrelCapabilities::Mode() == ModelMode::Offline;
@@ -1176,7 +1176,7 @@ namespace redsquirrel
 			ImGui::EndTable();
 		}
 		ImGui::PopStyleVar();
-		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(24.0f)));
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(5)));
 		if (left > 0.0f)
 			ImGui::Unindent(left);
 		ImGui::End();
