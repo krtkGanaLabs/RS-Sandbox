@@ -1902,7 +1902,7 @@ namespace redsquirrel
 			ImGui::SetWindowFontScale(1.0f);
 			ImGui::PopStyleVar();
 			ImGui::PopStyleColor(2);
-			if (ImGui::IsItemHovered())
+			if (ImGui::IsItemHovered() || (ImGui::GetIO().NavVisible && ImGui::IsItemFocused()))
 				ImGui::SetTooltip(pill ? "Show the squirrel" : "Make the squirrel a small pill");
 		}
 		if (hovered && !ImGui::IsPopupOpen("##activityTray"))
