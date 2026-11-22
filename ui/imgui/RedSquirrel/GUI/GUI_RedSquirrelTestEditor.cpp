@@ -41,6 +41,9 @@ namespace redsquirrel
 				ImGui::SameLine();
 		}
 
+		// What the run card under the canvas needed last frame, its spacing included (0 before it was drawn).
+		float runBarNeeds = 0.0f;
+
 		// As wide as ImGui draws a button with this label.
 		float ButtonWidth(const char* label)
 		{
@@ -1284,7 +1287,9 @@ namespace redsquirrel
 				const std::string dataLabel = "Data Table · " + std::to_string(suite.rows.size()) + " rows";
 				const char* tabs[] = { "Canvas", dataLabel.c_str() };
 				SegmentedControl(theme, "##centreTab", tabs, 2, &centreTab, theme.metrics.Scaled(300.0f));
-				const float runBar = theme.metrics.Scaled(132.0f);
+				// Room for the run card: its usual height, or what it really took last frame when its chips wrap to more
+				// rows (a narrow column, a large scale), so its last line is never cut.
+				const float runBar = (std::max)(theme.metrics.Scaled(132.0f), runBarNeeds);
 				// The canvas tab: at least what its tool rows and a readable canvas need. In a narrow column the rows wrap
 				// to several lines; the panel then grows and the column scrolls, instead of the canvas being squeezed
 				// to nothing and drawn over what is under it.
@@ -1730,10 +1735,12 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelTestEditor::DrawRunBar(const RedSquirrelTheme& theme)
 	{
+		const float runBarTop = ImGui::GetCursorPosY();
 		ImGui::Spacing();
 		if (!BeginFlatCard(theme, "##runBar"))
 		{
 			EndFlatCard();
+			runBarNeeds = ImGui::GetCursorPosY() - runBarTop;
 			return;
 		}
 		IntegrationTest* test = Selected();
@@ -1811,6 +1818,7 @@ namespace redsquirrel
 		else
 			NoteWrapped(theme, icons::Note, "Sim: the run is simulated on stub data and never touches a machine.");
 		EndFlatCard();
+		runBarNeeds = ImGui::GetCursorPosY() - runBarTop;
 	}
 
 	struct GUI_RedSquirrelTestEditor::PlanCache
