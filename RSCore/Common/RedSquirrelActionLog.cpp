@@ -286,7 +286,7 @@ namespace redsquirrel
 					Prune(folder, NowMillis(settings), settings.maxAgeDays);
 				}
 			}
-			const std::string line = ActionEntryToJson(entry).dump() + "\n";
+			const std::string line = ActionEntryToJson(entry).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) + "\n";
 			if (current.bytes > 0 && current.bytes + line.size() > settings.maxFileBytes)
 			{
 				for (int number = 1; number < 100000; ++number)
@@ -341,7 +341,14 @@ namespace redsquirrel
 				ActionEntry entry = std::move(state->queue.front());
 				state->queue.pop_front();
 				lock.unlock();
-				AppendLine(settings, folder, current, entry, lastPruneDay);
+				try
+				{
+					AppendLine(settings, folder, current, entry, lastPruneDay);
+				}
+				catch (...)
+				{
+					// the entry stays in memory; an escape would end the process and leave Flush waiting
+				}
 				lock.lock();
 				++state->written;
 				state->entryWritten.notify_all();
