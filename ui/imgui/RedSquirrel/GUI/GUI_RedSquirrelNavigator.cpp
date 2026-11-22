@@ -693,6 +693,8 @@ namespace redsquirrel
 				if (MotionButton(ICON_FA_FOLDER_OPEN "##browse"))
 					if (const std::optional<std::string> picked = PickFolder("Open a repository"))
 						std::snprintf(openPath.data(), openPath.size(), "%s", picked->c_str());
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Browse for the repository folder");
 			}
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(360.0f));
 			ImGui::InputTextWithHint("##name", "Name (optional)", openName.data(), openName.size());
