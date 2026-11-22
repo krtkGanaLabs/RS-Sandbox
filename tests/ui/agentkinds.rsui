@@ -68,7 +68,7 @@ screenshot "03-commit"
 
 # A symbol, a code selection and a finding by their ids, Small: the same envelope for each.
 do "agent.copy" kind=symbol target=symbol:integrate depth=small
-expect clipboard "# Explain integrate"
+expect clipboard "# Explain ruckig::integrate"
 expect clipboard "Gaps: what this packet did not contain"
 expect clipboard "Small leaves out on purpose"
 do "agent.copy" kind=selection path=src/ruckig/brake.cpp first_line=1 last_line=3 depth=small
