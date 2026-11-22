@@ -202,7 +202,7 @@ namespace redsquirrel
 			if (commits > 0)
 			{
 				ImGui::SameLine();
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%d commits", commits);
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), commits == 1 ? "%d commit" : "%d commits", commits);
 			}
 			ImGui::PopID();
 		};
@@ -481,7 +481,7 @@ namespace redsquirrel
 			if (commits > 0)
 			{
 				ImGui::SameLine();
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%d commits", commits);
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), commits == 1 ? "%d commit" : "%d commits", commits);
 			}
 			ImGui::PopID();
 		};
