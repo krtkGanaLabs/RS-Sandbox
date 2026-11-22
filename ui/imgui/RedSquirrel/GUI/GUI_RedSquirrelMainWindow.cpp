@@ -2227,7 +2227,8 @@ namespace redsquirrel
 			ImGui::GetWindowDrawList()->AddLine(edge, ImVec2(edge.x, edge.y + ImGui::GetWindowHeight()), ToU32(look.Get(Token::Border)));
 			TitleText(look, "Activity");
 			ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
-			if (IconOnlyButton(ICON_FA_XMARK "##closeActivity", ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight())) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+			if (IconOnlyButton(ICON_FA_XMARK "##closeActivity", ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight())) || (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)
+					&& ImGui::IsKeyPressed(ImGuiKey_Escape)))   // Esc closes the drawer only while it has focus, never from a text box or a popup
 				activityOpen = false;
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Close (Esc)");
