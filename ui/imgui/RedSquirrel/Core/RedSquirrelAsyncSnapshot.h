@@ -1,12 +1,15 @@
 #pragma once
 
 #include <cstdint>
+#include <exception>
 #include <functional>
 #include <future>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <utility>
 
+#include "RedSquirrelLog.h"
 #include "RedSquirrelSnapshot.h"
 #include "RedSquirrelThreads.h"
 
@@ -75,7 +78,19 @@ namespace redsquirrel
 			SetThreadRoleName("ui loader");
 			for (;;)
 			{
-				std::shared_ptr<const T> value = next();
+				std::shared_ptr<const T> value;
+				try
+				{
+					value = next();
+				}
+				catch (const std::exception& problem)
+				{
+					Log(LogLevel::Warning, std::string("A snapshot build stopped: ") + problem.what());   // the last snapshot stays; Busy() must still end
+				}
+				catch (...)
+				{
+					Log(LogLevel::Warning, "A snapshot build stopped: unknown error");
+				}
 				if (value != nullptr)
 					snapshot.Publish(std::move(value));
 				std::lock_guard<std::mutex> lock(mutex);
