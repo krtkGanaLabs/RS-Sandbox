@@ -695,7 +695,7 @@ namespace redsquirrel
 				StateChip(theme, "mcp", ChipState::Neutral);   // an outside agent runs this job through the MCP server
 			}
 			ImGui::SameLine();
-			ImGui::TextUnformatted(meta.title.c_str());
+			FittedText(meta.title, (std::max)(theme.metrics.Scaled(160.0f), ImGui::GetContentRegionAvail().x * 0.3f));   // a long job name leaves room for the status chip and the Open button
 			ImGui::SameLine();
 			const std::string status = meta.endReason.empty() ? meta.status : meta.status + ": " + meta.endReason;
 			StateChip(theme, status.c_str(), StatusTone(meta));
