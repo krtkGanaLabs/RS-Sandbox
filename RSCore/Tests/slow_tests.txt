@@ -1,0 +1,12 @@
+# Unit tests that need real git processes (one repository built per test) and take over 1.5 s each.
+# One gtest pattern per line; '#' starts a comment (also after a pattern). The queue's quick run excludes them: join the lines with ':' and
+# pass "--gtest_filter=-<patterns>" (together with the serial filter); the merge and full runs leave this file out.
+# Times: shard run of test_2532.log (sum of the suite, seconds). Whole suites are listed where almost every test is slow.
+BranchReplayTest.*      # 99 s, 19 of 23 tests over 1.5 s
+GitServiceBatch.*       # 53 s, 8 of 9
+AgentMergeTest.*        # 51 s
+RedSquirrelFocus.*      # 44 s, 11 of 12
+BisectJob.*             # 20 s
+AgentBranchTest.*       # 19 s
+AgentMergeFlowTest.*    # 10 s
+BenchNodesTest.*        # 15 s, runs the stand-in hook

@@ -182,11 +182,11 @@ TEST_F(SplitTest, AShortWriteFinishesWhileALongChunkedWriteRuns)
 		{
 			WriterParts parts(database);
 			Statement insert = connection.Prepare("INSERT INTO big(id) VALUES (?)");
-			for (int id = 1; id <= 400; ++id)
+			for (int id = 1; id <= 250; ++id)
 			{
 				insert.Bind(1, id).Run();
 				insert.Reset();
-				std::this_thread::sleep_for(std::chrono::milliseconds(5));   // a unit of work: 2 s in all
+				std::this_thread::sleep_for(std::chrono::milliseconds(5));   // a unit of work: 1.25 s in all, long enough for ten short writes beside it
 				started = true;
 				parts.Boundary();
 			}
