@@ -294,6 +294,13 @@ namespace redsquirrel
 		if (!theme.Crisp() || item == 0)
 			return target;
 		const ImGuiID key = ImHashData(&item, sizeof(item), 0x52534856U);   // the item's id, salted so it never meets the item's own state
+		if (motion::On(theme) && motion::Quiet())
+		{
+			// Typing or scrolling: the hover is there or gone at once, and the eased value is kept in step so nothing
+			// fades late when the scrolling stops.
+			ImGui::GetStateStorage()->SetFloat(key, target);
+			return target;
+		}
 		return Eased(theme, key, target);
 	}
 
@@ -452,7 +459,8 @@ namespace redsquirrel
 		{
 			static int frame = -1;
 			static StockMotion motion{ 0.0f, 0.0f };
-			if (!theme.Crisp() || theme.metrics.motionFast <= 0.0f || theme.metrics.reduceMotion)
+			// Also at once while the person types or scrolls: rows that pass under the mouse do not fade in one by one.
+			if (!theme.Crisp() || theme.metrics.motionFast <= 0.0f || theme.metrics.reduceMotion || motion::Quiet())
 				return StockMotion{};
 			const ImGuiContext& context = *GImGui;
 			if (frame != context.FrameCount)   // several scopes open in a frame: step once

@@ -334,6 +334,10 @@ namespace redsquirrel
 		metric("pulse_seconds", theme.metrics.pulseSeconds);
 		metric("motion_fast", theme.metrics.motionFast);
 		metric("motion_slow", theme.metrics.motionSlow);
+		metric("motion_page", theme.metrics.motionPage);
+		metric("motion_card", theme.metrics.motionCard);
+		metric("motion_stagger", theme.metrics.motionStagger);
+		metric("motion_strength", theme.metrics.motionStrength);
 		if (const auto found = overrides.values.find("reduce_motion"); found != overrides.values.end())
 			theme.metrics.reduceMotion = (found->second == "true" || found->second == "1");
 		// scale: used once, at start, by the app (StartScale); here only checked, so a wrong value is reported.
@@ -357,7 +361,8 @@ namespace redsquirrel
 			const bool knownColor = std::find(TokenNames.begin(), TokenNames.end(), key) != TokenNames.end();
 			const bool knownMetric = key == "radius_small" || key == "radius_medium" || key == "radius_large"
 				|| key == "font_body" || key == "font_display" || key == "font_title" || key == "font_section" || key == "font_caption" || key == "font_code"
-				|| key == "pulse_seconds" || key == "reduce_motion" || key == "motion_fast" || key == "motion_slow" || key == "look" || key == "motion" || key == "scale"
+				|| key == "pulse_seconds" || key == "reduce_motion" || key == "motion_fast" || key == "motion_slow"
+				|| key == "motion_page" || key == "motion_card" || key == "motion_stagger" || key == "motion_strength" || key == "look" || key == "motion" || key == "scale"
 				|| key == "show_mascot" || key == "follow_host_accent";
 			if (!knownColor && !knownMetric)
 				Report(problems, "ui.toml: unknown key " + key);

@@ -11,6 +11,14 @@ namespace redsquirrel::motion
 {
 	bool On(const RedSquirrelTheme& theme);
 
+	// True while the person types or scrolls (keys went into a text field within the last half second, the wheel
+	// turned within the last third of a second, or the mouse drags): nothing starts to move then, and hover colours
+	// switch at once. Ask it once a frame or more; it notes the keys and the wheel itself.
+	bool Quiet();
+
+	// How much of a veil there is at its start, 0 to 1 (motion_strength): the arrivals are a hint, not a curtain.
+	float Strength(const RedSquirrelTheme& theme);
+
 	// How far `key` has appeared: 0 on the first frame it is asked for, 1 after `seconds`, eased. It starts again when
 	// the key was not asked for during a quarter of a second (the page was left and opened again). Staggered: keys that
 	// start in the same frame start 30 ms apart, in the order they ask.

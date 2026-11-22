@@ -240,3 +240,26 @@ TEST(RedSquirrelTheme, AWrongScaleIsReportedAndTheMonitorsIsUsed)
 	Resolve(DarkHost(), chosen, 1.0f, &problems);
 	EXPECT_EQ(problems.size(), 1u);
 }
+
+TEST(RedSquirrelTheme, TheArrivalTimingsAreUiTomlValues)
+{
+	const RedSquirrelTheme usual = Resolve(DarkHost());
+	EXPECT_FLOAT_EQ(usual.metrics.motionFast, 0.12f);
+	EXPECT_FLOAT_EQ(usual.metrics.motionPage, 0.16f);
+	EXPECT_FLOAT_EQ(usual.metrics.motionCard, 0.16f);
+	EXPECT_FLOAT_EQ(usual.metrics.motionStagger, 0.02f);
+	EXPECT_FLOAT_EQ(usual.metrics.motionStrength, 0.6f);
+
+	Overrides chosen;
+	chosen.values["motion_page"] = "0.1";
+	chosen.values["motion_card"] = "0.2";
+	chosen.values["motion_stagger"] = "0";
+	chosen.values["motion_strength"] = "0.3";
+	std::vector<std::string> problems;
+	const RedSquirrelTheme tuned = Resolve(DarkHost(), chosen, 1.0f, &problems);
+	EXPECT_TRUE(problems.empty());
+	EXPECT_FLOAT_EQ(tuned.metrics.motionPage, 0.1f);
+	EXPECT_FLOAT_EQ(tuned.metrics.motionCard, 0.2f);
+	EXPECT_FLOAT_EQ(tuned.metrics.motionStagger, 0.0f);
+	EXPECT_FLOAT_EQ(tuned.metrics.motionStrength, 0.3f);
+}

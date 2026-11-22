@@ -25,8 +25,27 @@ namespace redsquirrel::motion
 		constexpr double kForgetSeconds = 0.25;
 		// Nothing takes longer than a quarter of a second from the moment it is asked for, its stagger included.
 		constexpr double kLongestSeconds = 0.25;
-		constexpr double kStaggerSeconds = 0.02;
 		constexpr int kStaggerMost = 3;
+		constexpr double kQuietAfterWheel = 0.33;
+		constexpr double kQuietAfterTyping = 0.5;
+
+		// One arrival at a time: while the page arrives after a change of place, or what is under a row of tabs arrives
+		// after a change of tab, nothing else starts an arrival of its own (cards, charts). Nothing moves twice.
+		double arrivalAt = -1.0;
+		bool InArrival(double now) { return (arrivalAt >= 0.0 && now - arrivalAt < kLongestSeconds); }
+
+		double wheelAt = -1.0;
+		double typedAt = -1.0;
+		ImGuiID shownPlace = 0;
+		double placeAt = -1.0;
+
+		float Eased01(double elapsed, float seconds)
+		{
+			if (seconds <= 0.0f)
+				return 1.0f;
+			const float amount = std::clamp(static_cast<float>(elapsed / static_cast<double>(seconds)), 0.0f, 1.0f);
+			return (amount * amount * (3.0f - 2.0f * amount));
+		}
 
 		// A row of tabs: the tab in front, when it last changed, and when the row was last drawn.
 		struct TabRow
@@ -49,6 +68,24 @@ namespace redsquirrel::motion
 		return (theme.Crisp() && !theme.metrics.reduceMotion && theme.metrics.motionFast > 0.0f);
 	}
 
+	bool Quiet()
+	{
+		const ImGuiIO& io = ImGui::GetIO();
+		const double now = ImGui::GetTime();
+		if (io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f)
+			wheelAt = now;
+		// Typing is keys arriving in a text field, not a field that merely has the keyboard.
+		if (io.WantTextInput && (io.InputQueueCharacters.Size > 0 || ImGui::IsKeyDown(ImGuiKey_Backspace) || ImGui::IsKeyDown(ImGuiKey_Delete)))
+			typedAt = now;
+		return ((typedAt >= 0.0 && now - typedAt < kQuietAfterTyping) || (wheelAt >= 0.0 && now - wheelAt < kQuietAfterWheel)
+			|| ImGui::IsMouseDragging(ImGuiMouseButton_Left));
+	}
+
+	float Strength(const RedSquirrelTheme& theme)
+	{
+		return std::clamp(theme.metrics.motionStrength, 0.0f, 1.0f);
+	}
+
 	float Appear(const RedSquirrelTheme& theme, ImGuiID key, float seconds, bool staggered)
 	{
 		if (!On(theme) || seconds <= 0.0f || key == 0)
@@ -66,9 +103,13 @@ namespace redsquirrel::motion
 				staggerCount = 0;
 			}
 			Seen fresh;
-			const double delay = staggered ? kStaggerSeconds * static_cast<double>((std::min)(staggerCount++, kStaggerMost)) : 0.0;
+			const double stagger = std::clamp(static_cast<double>(theme.metrics.motionStagger), 0.0, 0.05);
+			const double delay = staggered ? stagger * static_cast<double>((std::min)(staggerCount++, kStaggerMost)) : 0.0;
 			fresh.start = now + delay;
-			fresh.seconds = static_cast<float>((std::min)(static_cast<double>(seconds), kLongestSeconds - delay));
+			// There at once (no arrival of its own) while the page or a tab's content arrives, and while the person
+			// types or scrolls: a list that is filtered by typing, or rows that scroll into view, do not flicker in.
+			fresh.seconds = (InArrival(now) || Quiet()) ? 0.0f
+				: static_cast<float>((std::min)(static_cast<double>(seconds), kLongestSeconds - delay));
 			found = seenKeys.insert_or_assign(key, fresh).first;
 		}
 		found->second.lastSeen = now;
@@ -98,13 +139,19 @@ namespace redsquirrel::motion
 		if (row.chosen != chosen)
 		{
 			row.chosen = chosen;
-			row.changedAt = now;
+			// Not on top of a page that is arriving, and not while typing or scrolling.
+			if (InArrival(now) || Quiet())
+				row.changedAt = -1.0;
+			else
+			{
+				row.changedAt = now;
+				arrivalAt = now;   // what is under the row is drawn after this call: its cards arrive with the veil, not again
+			}
 		}
-		const float seconds = (std::min)(theme.metrics.motionSlow, static_cast<float>(kLongestSeconds));
+		const float seconds = (std::min)(theme.metrics.motionPage, static_cast<float>(kLongestSeconds));
 		if (row.changedAt < 0.0 || seconds <= 0.0f)
 			return;
-		const float amount = std::clamp(static_cast<float>((now - row.changedAt) / static_cast<double>(seconds)), 0.0f, 1.0f);
-		const float shown = amount * amount * (3.0f - 2.0f * amount);
+		const float shown = Eased01(now - row.changedAt, seconds);
 		if (shown >= 1.0f)
 			return;
 		const ImGuiWindow* window = GImGui->CurrentWindow;
@@ -115,17 +162,35 @@ namespace redsquirrel::motion
 		// The colour the content lies on: a popup's, a card's, or the ground.
 		ImVec4 veil = (window->Flags & ImGuiWindowFlags_Popup) != 0 ? GImGui->Style.Colors[ImGuiCol_PopupBg]
 			: ToVec4(theme.Get(InCard() ? Token::Surface1 : Token::Surface0));
-		veil.w *= 0.85f * (1.0f - shown);
+		veil.w *= Strength(theme) * (1.0f - shown);
 		ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(visible.Min.x, from), visible.Max, ImGui::ColorConvertFloat4ToU32(veil));
 	}
 
 	void PageArrives(const RedSquirrelTheme& theme, const char* place, ImVec2 pageMin, ImVec2 pageMax)
 	{
-		const float shown = Appear(theme, ImHashStr(place == nullptr ? "" : place) ^ 0x50414745U, theme.metrics.motionSlow);
-		if (shown >= 1.0f || pageMax.x <= pageMin.x || pageMax.y <= pageMin.y)
+		if (!On(theme))
+			return;
+		const double now = ImGui::GetTime();
+		const ImGuiID placeKey = ImHashStr(place == nullptr ? "" : place) ^ 0x50414745U;
+		if (placeKey != shownPlace)
+		{
+			shownPlace = placeKey;
+			placeAt = now;
+			arrivalAt = now;
+			// This is called after the page was drawn: what started an arrival of its own in this very frame (the
+			// new page's cards and charts) is there at once instead, so only the page's veil is seen.
+			for (auto& entry : seenKeys)
+				if (entry.second.lastSeen == now && entry.second.start >= now)
+					entry.second.seconds = 0.0f;
+		}
+		const float seconds = (std::min)(theme.metrics.motionPage, static_cast<float>(kLongestSeconds));
+		if (placeAt < 0.0 || seconds <= 0.0f || pageMax.x <= pageMin.x || pageMax.y <= pageMin.y)
+			return;
+		const float shown = Eased01(now - placeAt, seconds);
+		if (shown >= 1.0f)
 			return;
 		Rgba veil = theme.Get(Token::Surface0);
-		veil.alpha = 1.0f - shown;
+		veil.alpha = Strength(theme) * (1.0f - shown);
 		ImGui::GetForegroundDrawList()->AddRectFilled(pageMin, pageMax, ToU32(veil));
 	}
 
@@ -148,7 +213,7 @@ namespace redsquirrel::motion
 			if (shown >= 1.0f)
 				continue;
 			ImVec4 veil = context.Style.Colors[ImGuiCol_PopupBg];
-			veil.w *= 1.0f - shown;
+			veil.w *= Strength(theme) * (1.0f - shown);
 			popup->DrawList->PushClipRect(min, max, false);
 			popup->DrawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(veil), rounding);
 			popup->DrawList->PopClipRect();

@@ -138,9 +138,9 @@ namespace redsquirrel
 		ImGui::PopStyleColor(2);
 		{
 			// Pushed whether the card is open or not: EndSectionCard always follows.
-			const float shown = motion::Appear(theme, ImGui::GetCurrentContext()->CurrentWindow->ID, metrics.motionSlow, true);
+			const float shown = motion::Appear(theme, ImGui::GetCurrentContext()->CurrentWindow->ID, metrics.motionCard, true);
 			Rgba veil = theme.Get(Token::Surface1);
-			veil.alpha = 1.0f - shown;
+			veil.alpha = motion::Strength(theme) * (1.0f - shown);
 			cardVeils.push_back(CardVeil{ shown < 1.0f ? ToU32(veil) : 0, metrics.Scaled(metrics.radiusLarge) });
 			motion::EnterCard();
 		}

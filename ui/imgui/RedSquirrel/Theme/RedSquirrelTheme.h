@@ -73,6 +73,11 @@ namespace redsquirrel
 		float pulseSeconds = 1.5f;
 		float motionFast = 0.12f;   // hover and press
 		float motionSlow = 0.20f;   // something that appears or moves: a toast, a sliding selection
+		// The arrivals (see GUI_RedSquirrelMotion.h). Whatever is set here, nothing takes longer than 0.25 s.
+		float motionPage = 0.16f;      // the page after a change of place
+		float motionCard = 0.16f;      // a card that arrives on a page already shown
+		float motionStagger = 0.02f;   // between cards that arrive together
+		float motionStrength = 0.6f;   // how much of a veil there is at its start: 0 none, 1 the content starts hidden
 		bool reduceMotion = false;
 
 		float Space(int level) const;        // 1..6, scaled
