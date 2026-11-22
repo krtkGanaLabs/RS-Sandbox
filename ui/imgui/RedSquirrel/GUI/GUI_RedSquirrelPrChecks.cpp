@@ -639,7 +639,9 @@ namespace redsquirrel
 
 		BeginSectionCard(theme, "##prChecksFindings", onlyChanged ? ("Findings on the lines " + branch + " changed").c_str() : ("Findings in the files " + branch + " changed").c_str(),
 			{ HeaderChip{ std::to_string(rows.size()) + " to look at", rows.empty() ? ChipState::Ok : ChipState::Warn, rows.empty() ? icons::Ok : icons::Warning },
-			  HeaderChip{ std::to_string(errors) + " error", errors > 0 ? ChipState::Bad : ChipState::Neutral, icons::Bug } }, icons::Bug);
+			  HeaderChip{ std::to_string(errors) + " error", errors > 0 ? ChipState::Bad : ChipState::Neutral, icons::Bug },
+			  HeaderChip{ std::to_string(warnings) + (warnings == 1 ? " warning" : " warnings"), warnings > 0 ? ChipState::Warn : ChipState::Neutral },
+			  HeaderChip{ std::to_string(notes) + (notes == 1 ? " note" : " notes"), ChipState::Neutral } }, icons::Bug);   // worst first: the stacks below follow the same order
 		ImGui::BeginDisabled(state.undo.empty());
 		if (SecondaryButton(theme, ICON_FA_ROTATE_LEFT "  Undo"))
 			Perform("undo", {}, branch, report);
