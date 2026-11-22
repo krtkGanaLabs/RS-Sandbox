@@ -2562,10 +2562,11 @@ namespace redsquirrel
 			int shownErrors = 0;
 			for (const StaticFinding& finding : shownRun.findings)
 				shownErrors += FindingSeverity(finding) == "error" ? 1 : 0;
-			char summary[256];
-			std::snprintf(summary, sizeof(summary), "%s \xC2\xB7 %d commits \xC2\xB7 %d rules \xC2\xB7 %zu findings \xC2\xB7 %d errors", shownRun.started.c_str(), prShown->commits,
-				static_cast<int>(shownRun.checks.size()), shownRun.findings.size(), shownErrors);
-			PageHeader(theme, ICON_FA_CODE_PULL_REQUEST, shownRun.scope.c_str(), summary);
+			const auto counted = [](std::size_t count, const char* one, const char* many) { return (std::to_string(count) + " " + (count == 1 ? one : many)); };
+			const std::string summary = shownRun.started + " \xC2\xB7 " + counted(static_cast<std::size_t>(prShown->commits), "commit", "commits") + " \xC2\xB7 "
+				+ counted(shownRun.checks.size(), "rule", "rules") + " \xC2\xB7 " + counted(shownRun.findings.size(), "finding", "findings") + " \xC2\xB7 "
+				+ counted(static_cast<std::size_t>(shownErrors), "error", "errors");
+			PageHeader(theme, ICON_FA_CODE_PULL_REQUEST, shownRun.scope.c_str(), summary.c_str());
 		}
 		const float sideWidth = theme.metrics.Scaled(360.0f);
 		if (ImGui::BeginChild("##prCheckSide", ImVec2(sideWidth, 0.0f)))
