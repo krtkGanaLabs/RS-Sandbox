@@ -714,7 +714,7 @@ namespace redsquirrel
 					added += file.value("added", 0);
 					removed += file.value("removed", 0);
 				}
-				text += "Branch `" + branch + "` against `" + report.value("base", std::string("the base")) + "`: " + std::to_string(files.size()) + " files, +"
+				text += "Branch `" + branch + "` against `" + report.value("base", std::string("the base")) + "`: " + std::to_string(files.size()) + (files.size() == 1 ? " file, +" : " files, +")
 					+ std::to_string(added) + " −" + std::to_string(removed) + ".\n\n";
 				for (const Json& subject : report.value("commits", Json::array()))
 					if (subject.is_string())
