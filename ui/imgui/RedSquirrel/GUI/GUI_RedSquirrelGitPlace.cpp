@@ -1158,7 +1158,7 @@ namespace redsquirrel
 		}
 		{
 			const StyleScope style(theme);   // popped before End: the window's style stack must match at End
-			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 			// PR & commit (page 2) is no tab: Overview checks the focus branch. The tabs are the other four pages.
 			static const char* const pages[] = { ICON_FA_HOUSE "  Overview", ICON_FA_CODE_MERGE "  Update branch", ICON_FA_CLOCK_ROTATE_LEFT "  History",
 				ICON_FA_CODE_BRANCH "  Branches" };
@@ -1233,7 +1233,7 @@ namespace redsquirrel
 			}
 			if (!data.notice.empty())
 				TextColoredWrapped(ToVec4(theme.Get(data.noticeOk ? Token::Success : Token::Error)), "%s", data.notice.c_str());
-			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(8.0f)));
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 			if (root.empty())
 				TextDisabledWrapped("Open a repository to see its git.");
 			else if (page == 2)

@@ -447,7 +447,7 @@ namespace redsquirrel
 			TextColoredWrapped(ToVec4(theme.Get(useModels ? Token::Accent : Token::Success)), "%s", name);
 			PopTextRole();
 			const float textWidth = width - theme.metrics.Scaled(60.0f);
-			ImGui::SetCursorScreenPos(ImVec2(cardMin.x + theme.metrics.Scaled(30.0f), ImGui::GetCursorScreenPos().y + theme.metrics.Scaled(4.0f)));
+			ImGui::SetCursorScreenPos(ImVec2(cardMin.x + theme.metrics.Scaled(30.0f), ImGui::GetCursorScreenPos().y + theme.metrics.Space(1)));
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + textWidth);
 			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
 			ImGui::TextWrapped("%s", meaning);

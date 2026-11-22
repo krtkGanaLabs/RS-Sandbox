@@ -525,7 +525,7 @@ namespace redsquirrel
 		{
 			static const char* const views[] = { ICON_FA_HOUSE "  Home", ICON_FA_USER "  My PRs", ICON_FA_USERS "  Reviews" };
 			// Three even segments with room around them, so the page below never crowds the switch.
-			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 			int pickedView = prView;
 			if (SegmentedControl(theme, "##prView", views, 3, &pickedView, theme.metrics.Scaled(420.0f)) && pickedView != prView)
 			{
@@ -887,9 +887,9 @@ namespace redsquirrel
 				ImGui::TextUnformatted(chosen.name.c_str());
 				if (codeFont != nullptr)
 					ImGui::PopFont();
-				ImGui::SameLine(0.0f, theme.metrics.Scaled(12.0f));
+				ImGui::SameLine(0.0f, theme.metrics.Space(3));
 				TextDisabledWrapped("%s:%d%s", chosen.path.c_str(), chosen.start, chosen.signature ? "  ·  signature changed" : "");
-				ImGui::SameLine(0.0f, theme.metrics.Scaled(12.0f));
+				ImGui::SameLine(0.0f, theme.metrics.Space(3));
 				if (Link(theme, "##openAtlasWide", "Open in Atlas") && openName)
 					openName(chosen.name);
 				if (functions.size() > 1)
@@ -926,7 +926,7 @@ namespace redsquirrel
 
 		if (ImGui::BeginChild("##reviewLeft", ImVec2(leftWidth, twoColumns ? 0.0f : ImGui::GetContentRegionAvail().y * 0.55f), ImGuiChildFlags_None))
 		{
-			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + leftWidth - theme.metrics.Scaled(16.0f));
+			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + leftWidth - theme.metrics.Space(4));
 			const Json checks = report.value("checks", Json::array());
 			if (BeginSectionCard(theme, "##checks", "To look at", { HeaderChip{ "found by checks, not by a model", ChipState::Neutral } }, icons::Checks))
 			{

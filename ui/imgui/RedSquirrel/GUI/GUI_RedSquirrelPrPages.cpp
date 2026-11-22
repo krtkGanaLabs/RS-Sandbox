@@ -140,7 +140,7 @@ namespace redsquirrel
 		const float gap = theme.metrics.Space(3);
 		const float tileWidth = (std::max)(1.0f, (width - gap * 3.0f) / 4.0f);
 		const float big = RoleSize(theme, TextRole::Display);
-		const float pad = theme.metrics.Scaled(16.0f);
+		const float pad = theme.metrics.Space(4);
 		const float tileHeight = pad * 2.0f + ImGui::GetTextLineHeight() * 2.0f + big + theme.metrics.Scaled(10.0f);
 		const float rounding = theme.metrics.Scaled(theme.metrics.radiusMedium);
 		for (int index = 0; index < 4; ++index)
@@ -171,7 +171,7 @@ namespace redsquirrel
 			DrawFittedText(list, numberAt, ImVec2(right, numberAt.y + big + 2.0f), number,
 				ToU32(theme.Get(tile.value == 0 && tile.tone != Token::Text ? Token::TextMuted : tile.tone)), numberStyle);
 			if (!tile.note.empty())
-				DrawFittedText(list, ImVec2(at.x + pad, numberAt.y + big + theme.metrics.Scaled(4.0f)), ImVec2(right, at.y + tileHeight - 2.0f), tile.note,
+				DrawFittedText(list, ImVec2(at.x + pad, numberAt.y + big + theme.metrics.Space(1)), ImVec2(right, at.y + tileHeight - 2.0f), tile.note,
 					ToU32(theme.Get(Token::TextMuted)));
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
