@@ -987,6 +987,14 @@ namespace redsquirrel
 			ImGui::SetTooltip("Read the playbooks again");
 		ImGui::AlignTextToFramePadding();
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%zu of %zu playbooks", shown, all.size());
+		if (Filtered())
+		{
+			ImGui::SameLine();
+			if (ChipButton(theme, ICON_FA_XMARK "##clearFilters"))
+				ClearFilters();
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Clear the search and the filters");
+		}
 		ImGui::SameLine();
 		if (ChipButton(theme, ICON_FA_COPY "  New from template##newFromTemplate"))
 			OpenNewPicker(true);
@@ -996,7 +1004,16 @@ namespace redsquirrel
 		if (ImGui::BeginChild("##libraryList", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
 		{
 			if (shown == 0)
-				EmptyState(theme, ICON_FA_MAGNIFYING_GLASS, all.empty() ? "No playbooks found: the presets come with RedSquirrel (a presets folder next to the program)." : "No playbook matches: clear the search or the filters.");
+			{
+				EmptyState(theme, ICON_FA_MAGNIFYING_GLASS, all.empty() ? "No playbooks found: they come with RedSquirrel (a presets folder next to the program). You can start your own." : "No playbook matches this search or these filters.");
+				if (all.empty())
+				{
+					if (PrimaryButton(theme, ICON_FA_PLUS "  New playbook##emptyNew"))
+						AskKey(Request::New, "");
+				}
+				else if (SecondaryButton(theme, "Clear search and filters##clearFiltersEmpty"))
+					ClearFilters();
+			}
 			std::vector<std::string> order(kShownSections.begin(), kShownSections.end());
 			for (const FlowCardInfo& card : all)
 				if (std::find(order.begin(), order.end(), card.section) == order.end())

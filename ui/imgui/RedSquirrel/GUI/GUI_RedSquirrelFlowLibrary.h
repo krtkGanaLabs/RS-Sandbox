@@ -125,6 +125,8 @@ namespace redsquirrel
 		const std::string& Section() const { return section; }
 		const std::string& Tag() const { return tag; }
 		const std::string& Search() const { return search; }
+		bool Filtered() const { return (!section.empty() || !tag.empty() || !search.empty()); }
+		void ClearFilters() { section.clear(); tag.clear(); search.clear(); }
 		std::vector<PresetEntry> Shown();   // the presets the filters let through, in library order
 		std::size_t ShownCards();           // every card the filters let through
 		std::string Rate(const std::string& id, int rating, const std::string& note);   // empty when saved, else why not
