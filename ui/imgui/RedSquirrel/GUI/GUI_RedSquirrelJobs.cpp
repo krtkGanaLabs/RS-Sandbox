@@ -2953,7 +2953,9 @@ namespace redsquirrel
 			if (found != known.end())
 				return found->second;
 		}
-		const bool inside = AgentIsInside(DataFolder(), AgentJobFolder(DataFolder(), jobId));
+		// Lexical, no disk: the job folder is built from the data folder, so both share the prefix and no symlink resolve is needed.
+		const std::filesystem::path relative = AgentJobFolder(DataFolder(), jobId).lexically_normal().lexically_relative(DataFolder().lexically_normal());
+		const bool inside = (!relative.empty() && *relative.begin() != "..");
 		std::lock_guard<std::mutex> guard(cacheLock);
 		known[jobId] = inside;
 		return inside;
