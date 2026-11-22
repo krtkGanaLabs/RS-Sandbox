@@ -93,7 +93,14 @@ namespace redsquirrel
 		const double time = ImGui::GetCurrentContext() != nullptr ? ImGui::GetTime() : 0.0;
 		UserDataStore& data = UserDataStore::Instance();
 		if (!data.IsOpen())
+		{
+			if (!userDataSkipLogged)
+			{
+				userDataSkipLogged = true;   // once: this runs every frame
+				Log(LogLevel::Warning, "The user data folder is not open (it could not be created or read?): settings, sessions and prompts are not saved in this run");
+			}
 			return;
+		}
 		if (!settingsSynced && RSCore::Instance().IsRunning())
 		{
 			// The settings file against the database: a new or lost database gets the person's settings back.

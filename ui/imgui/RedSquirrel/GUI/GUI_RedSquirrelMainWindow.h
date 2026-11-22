@@ -168,6 +168,7 @@ namespace redsquirrel
 		// UserData (settings, sessions, prompts, ...): what the panels hold, handed over once a second and saved every 30 s.
 		void KeepUserData(bool now);
 		bool settingsSynced = false;
+		bool userDataSkipLogged = false;   // the "user data is not open, nothing is saved" line is written once
 		double userDataKeptAt = -10.0;
 		std::filesystem::path gitRoot;   // the folder the git watcher reads
 		bool showReview = true;
