@@ -189,6 +189,7 @@ namespace redsquirrel
 					{ "depth", studio.Full() ? "full" : "small" }, { "has_packet", studio.HasPacket() } };
 			}
 			state["pr"] = pr;
+			state["pr_loaded"] = reviewPanel.PageLoaded() ? "yes" : "no";   // flat, for `expect state pr_loaded=yes`
 		}
 		if (place == "home")
 			state["home"] = { { "repositories", navigator.Repositories().size() }, { "changed_commits", homeScreen.ChangedCommits() } };

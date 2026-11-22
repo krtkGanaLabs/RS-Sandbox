@@ -442,6 +442,21 @@ namespace redsquirrel
 		return ownCommits->ready;
 	}
 
+	bool GUI_RedSquirrelReviewPanel::PageLoaded() const
+	{
+		if (!ownCommits)
+			return false;
+		{
+			std::lock_guard<std::mutex> lock(ownCommits->mutex);
+			if (!ownCommits->ready)
+				return false;
+		}
+		if (openMine.empty())
+			return true;
+		const FocusData focus = RedSquirrelFocusHub::Instance().Snapshot();
+		return (focus.kind != FocusKind::Repo && focus.branch == openMine);
+	}
+
 	void GUI_RedSquirrelReviewPanel::DrawMineList(const RedSquirrelTheme& theme, const GitSnapshot& snapshot)
 	{
 		PageHeader(theme, ICON_FA_BOX_OPEN, "My PRs", "The branches you work on: the checked-out one first. Open one for its commits and its packet.");

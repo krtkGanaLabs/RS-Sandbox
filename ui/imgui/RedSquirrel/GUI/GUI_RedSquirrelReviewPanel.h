@@ -113,6 +113,8 @@ namespace redsquirrel
 		const std::string& CheckedOutBranch() const { return lastBranch; }
 		bool ReviewBuilt(const std::string& branch) const { return reviews.count(branch) != 0; }
 		bool ChecksVisible() const { return ((prView == 1 && myPrPage == 1 && reviews.count(openMine) != 0) || (prView == 2 && view == 5 && reviews.count(shown) != 0)); }
+		// For a script's `expect state pr_loaded=yes`: the branch rows are read and, with a branch open, its focus is in.
+		bool PageLoaded() const;
 		bool PacketVisible() const { return ((prView == 1 && myPrPage == 0 && reviews.count(openMine) != 0) || (prView == 2 && view == 6 && reviews.count(shown) != 0)); }
 		std::string ChecksBranch() const { return (prView == 2 ? shown : openMine); }
 		GUI_RedSquirrelPrChecks& Checks() { return prChecks; }
