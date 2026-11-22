@@ -40,6 +40,13 @@
 
 namespace redsquirrel
 {
+	// The array under a key, by reference: value("x", Json::array()) deep-copies the whole array every call, per frame.
+	static const Json& ArrayOf(const Json& object, const char* key)
+	{
+		static const Json none = Json::array();
+		return (object.contains(key) && object.at(key).is_array() ? object.at(key) : none);
+	}
+
 	// A small icon in a tone drawn as its own text; the paragraph that follows stays on its line.
 	static void LeadIcon(const RedSquirrelTheme& theme, const char* icon, Token tone)
 	{
@@ -329,7 +336,7 @@ namespace redsquirrel
 		const std::string shortName = symbol.substr(symbol.rfind("::") == std::string::npos ? 0 : symbol.rfind("::") + 2);
 		for (const bool byFile : { false, true })
 			for (const Json& criterion : check->at("criteria"))
-				for (const Json& evidence : criterion.value("evidence", Json::array()))
+				for (const Json& evidence : ArrayOf(criterion, "evidence"))
 				{
 					const std::string named = evidence.is_string() ? evidence.get<std::string>() : std::string();
 					const bool matches = byFile ? (!relPath.empty() && named.find(relPath) != std::string::npos)
@@ -641,7 +648,7 @@ namespace redsquirrel
 				// Header: the branch and its numbers, the views, then what to do with it.
 				int added = 0;
 				int removed = 0;
-				for (const Json& file : report.value("files", Json::array()))
+				for (const Json& file : ArrayOf(report, "files"))
 				{
 					added += file.value("added", 0);
 					removed += file.value("removed", 0);
@@ -656,13 +663,13 @@ namespace redsquirrel
 					TextColoredWrapped(ToVec4(theme.Get(Token::Info)), ICON_FA_BOOKMARK "  %s", story.c_str());
 				diffBase = report.value("base", std::string());   // the diff's two sides are named after these
 				diffHead = shown;
-				std::string numbers = "against " + report.value("base", std::string()) + " · " + std::to_string(report.value("commits", Json::array()).size()) +
-					(report.value("commits", Json::array()).size() == 1 ? " commit · " : " commits · ") + std::to_string(report.value("files", Json::array()).size()) +
-					(report.value("files", Json::array()).size() == 1 ? " file · +" : " files · +") + std::to_string(added) + " −" + std::to_string(removed);
+				std::string numbers = "against " + report.value("base", std::string()) + " · " + std::to_string(ArrayOf(report, "commits").size()) +
+					(ArrayOf(report, "commits").size() == 1 ? " commit · " : " commits · ") + std::to_string(ArrayOf(report, "files").size()) +
+					(ArrayOf(report, "files").size() == 1 ? " file · +" : " files · +") + std::to_string(added) + " −" + std::to_string(removed);
 				const int merges = report.value("merges", -1);
 				numbers += merges == 1 ? " · merges cleanly" : merges == 0 ? " · conflicts with " + report.value("base", std::string()) : "";
 				numbers += " · built " + found->second.when;
-				if (report.value("commits", Json::array()).empty() && report.value("files", Json::array()).empty())
+				if (ArrayOf(report, "commits").empty() && ArrayOf(report, "files").empty())
 				{
 					const std::string baseSha = report.value("base_sha", std::string());
 					numbers = "No commits of its own on this branch yet (compared with " + report.value("base", std::string()) + (baseSha.empty() ? std::string() : " @ " + baseSha) +
@@ -718,7 +725,7 @@ namespace redsquirrel
 					else if (view == 1)
 					{
 						std::string patch;
-						for (const Json& file : report.value("files", Json::array()))
+						for (const Json& file : ArrayOf(report, "files"))
 							patch += file.value("patch", std::string());
 						// The rail is about the file the diff was just sent to, else the chosen function's, else the first.
 						const bool jumped = !diffJump.file.empty() && ImGui::GetTime() - diffJump.at < 2.5;
@@ -726,11 +733,11 @@ namespace redsquirrel
 						std::string railSymbol;
 						int railLine = !jumped ? 0 : diffJump.line < 0 ? -diffJump.line : diffJump.line;
 						int functionIndex = 0;
-						for (const Json& file : report.value("files", Json::array()))
+						for (const Json& file : ArrayOf(report, "files"))
 						{
 							if (railFile.empty() && functionIndex == 0)
 								railFile = file.value("path", std::string());
-							for (const Json& function : file.value("functions", Json::array()))
+							for (const Json& function : ArrayOf(file, "functions"))
 								if (functionIndex++ == selectedFunction && !jumped)
 								{
 									railFile = file.value("path", std::string());
@@ -818,7 +825,7 @@ namespace redsquirrel
 		for (const auto& [branch, data] : reviews)
 		{
 			ImGui::PushID(branch.c_str());
-			const int checks = static_cast<int>(data.report.value("checks", Json::array()).size());
+			const int checks = static_cast<int>(ArrayOf(data.report, "checks").size());
 			const bool hasPage = !AgentPageId(branch).empty();
 			// A row of two lines: the branch, then its state; padded so the highlight holds both.
 			const float pad = theme.metrics.Scaled(6.0f);
@@ -927,7 +934,7 @@ namespace redsquirrel
 		if (ImGui::BeginChild("##reviewLeft", ImVec2(leftWidth, twoColumns ? 0.0f : ImGui::GetContentRegionAvail().y * 0.55f), ImGuiChildFlags_None))
 		{
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + leftWidth - theme.metrics.Space(4));
-			const Json checks = report.value("checks", Json::array());
+			const Json& checks = ArrayOf(report, "checks");
 			if (BeginSectionCard(theme, "##checks", "To look at", { HeaderChip{ "found by checks, not by a model", ChipState::Neutral } }, icons::Checks))
 			{
 				if (checks.empty())
@@ -944,7 +951,7 @@ namespace redsquirrel
 			}
 			EndSectionCard();
 			ImGui::Spacing();
-			const Json commits = report.value("commits", Json::array());
+			const Json& commits = ArrayOf(report, "commits");
 			if (!commits.empty() && BeginSectionCard(theme, "##commits", "Commits", { HeaderChip{ std::to_string(commits.size()), ChipState::Info } }, icons::Commit))
 			{
 				for (const Json& subject : commits)
