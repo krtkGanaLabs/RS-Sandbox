@@ -179,25 +179,6 @@ namespace redsquirrel
 		}
 
 		// The classes of each module that the rest of the code calls most: what a module is known for.
-		// The parts but the tests, in the order the overview lists them, the module map draws them and the tour visits them.
-		std::vector<std::string> OrderedModuleNames(const std::map<std::string, ModuleFacts>& modules)
-		{
-			std::vector<std::tuple<int, int, std::string>> ordered;   // role rank, -size, module
-			for (const auto& [module, facts] : modules)
-			{
-				const std::string role = ModuleRoleName(module);
-				if (role == "tests")
-					continue;
-				const int rank = role == "library" ? 0 : role == "program" ? 1 : 2;
-				ordered.emplace_back(rank, -(facts.classes * 4 + facts.functions), module);
-			}
-			std::sort(ordered.begin(), ordered.end());
-			std::vector<std::string> names;
-			for (const auto& [rank, size, module] : ordered)
-				names.push_back(module);
-			return names;
-		}
-
 		std::map<std::string, std::vector<std::string>> KeyClasses(Connection& connection, const std::string& repositoryId, double minConfidence)
 		{
 			std::map<std::string, std::map<std::string, int>> callsByClass;   // module -> class -> calls into it
@@ -752,12 +733,72 @@ namespace redsquirrel
 					page.layersNote += " " + NameList(standalone) + (standalone.size() == 1 ? " uses" : " use") + " just one other part.";
 			}
 
+			// The parts but the tests in reading order: programs and the parts holding a main first, then by how far the includes lead
+			// from them, then the ones leaned on most, then the biggest. The overview's cards, the module map, the Walkthrough and the
+			// Next / Previous of every module page all take this one list.
+			std::vector<std::string> OrderedModuleNames(const std::map<std::string, ModuleFacts>& modules)
+			{
+				const std::map<std::string, std::map<std::string, int>> dependencies = ModuleDependencies(connection, repositoryId);
+				std::set<std::string> holdsMain;
+				{
+					Statement mains = connection.Prepare("SELECT f.rel_path FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.repo_id = ? "
+						"AND s.is_definition = 1 AND s.name IN ('main', 'wmain', 'WinMain', 'wWinMain')");
+					mains.Bind(1, repositoryId);
+					while (mains.Step())
+						if (RoleOf(mains.Text(0)) != "test")
+							holdsMain.insert(AtlasModuleOf(mains.Text(0)));
+				}
+				std::vector<std::string> names;   // by name: equal parts keep that order
+				for (const auto& [module, facts] : modules)
+					if (ModuleRoleName(module) != "tests")
+						names.push_back(module);
+				std::map<std::string, std::size_t> indexOf;
+				for (std::size_t index = 0; index < names.size(); ++index)
+					indexOf[names[index]] = index;
+				std::vector<std::pair<std::size_t, std::size_t>> edges;   // user, used
+				std::vector<int> users(names.size(), 0);
+				for (const auto& [user, used] : dependencies)
+				{
+					const auto userAt = indexOf.find(user);
+					if (userAt == indexOf.end())
+						continue;
+					for (const auto& [target, includes] : used)
+					{
+						const auto targetAt = indexOf.find(target);
+						if (targetAt == indexOf.end() || targetAt->second == userAt->second)
+							continue;
+						edges.emplace_back(userAt->second, targetAt->second);
+						++users[targetAt->second];
+					}
+				}
+				std::vector<bool> isEntry(names.size(), false);
+				std::vector<std::size_t> entries;
+				for (std::size_t index = 0; index < names.size(); ++index)
+					if (ModuleRoleName(names[index]) == "program" || holdsMain.count(names[index]) > 0)
+					{
+						isEntry[index] = true;
+						entries.push_back(index);
+					}
+				const std::vector<int> depth = DepthsFrom(names.size(), edges, entries);
+				std::vector<ReadingNode> nodes;
+				for (std::size_t index = 0; index < names.size(); ++index)
+				{
+					const ModuleFacts& facts = modules.at(names[index]);
+					nodes.push_back({ names[index], isEntry[index], depth[index], users[index], facts.classes * 4 + facts.functions });
+				}
+				std::vector<std::string> ordered;
+				for (const std::size_t index : ReadingOrder(nodes))
+					ordered.push_back(names[index]);
+				return ordered;
+			}
+
 			struct ModuleFile
 			{
 				std::string relPath;
 				std::string classes;
 				int functions = 0;
 				int includedBy = 0;
+				bool entry = false;   // it defines a main
 			};
 
 			// A part's files in reading order: what the rest of the code leans on first. The module page lists them so, and the
@@ -765,7 +806,7 @@ namespace redsquirrel
 			std::vector<ModuleFile> ModuleFiles(const std::string& module)
 			{
 				Statement row = connection.Prepare("SELECT f.rel_path, GROUP_CONCAT(CASE WHEN s.kind IN ('class', 'struct') THEN s.name END), "
-					"SUM(s.kind IN ('function', 'method')) FROM files f JOIN symbols s ON s.file_id = f.id AND s.is_definition = 1 "
+					"SUM(s.kind IN ('function', 'method')), SUM(s.kind = 'function' AND s.name IN ('main', 'wmain', 'WinMain', 'wWinMain')) FROM files f JOIN symbols s ON s.file_id = f.id AND s.is_definition = 1 "
 					"WHERE f.repo_id = ?1 AND (?2 = '.' OR f.rel_path LIKE ?2 || '/%') GROUP BY f.id ORDER BY COUNT(s.id) DESC");
 				row.Bind(1, repositoryId).Bind(2, module);
 				// How many files include each file: what the rest of the code leans on comes first.
@@ -783,12 +824,15 @@ namespace redsquirrel
 					const std::string relPath = row.Text(0);
 					if (AtlasModuleOf(relPath) != module)
 						continue;
-					found.push_back({ relPath, row.IsNull(1) ? std::string() : row.Text(1), static_cast<int>(row.Int(2)), includedBy[relPath] });
+					found.push_back({ relPath, row.IsNull(1) ? std::string() : row.Text(1), static_cast<int>(row.Int(2)), includedBy[relPath], row.Int(3) > 0 });
 				}
-				std::stable_sort(found.begin(), found.end(), [](const ModuleFile& left, const ModuleFile& right) {
-					return (left.includedBy > right.includedBy);
-				});
-				return found;
+				std::vector<ReadingNode> nodes;
+				for (const ModuleFile& file : found)
+					nodes.push_back({ file.relPath, file.entry, -1, file.includedBy, file.functions });
+				std::vector<ModuleFile> ordered;
+				for (const std::size_t index : ReadingOrder(nodes))
+					ordered.push_back(found[index]);
+				return ordered;
 			}
 
 			struct FileDefinition
@@ -823,8 +867,13 @@ namespace redsquirrel
 				std::vector<const FileDefinition*> small;
 				for (const FileDefinition& definition : definitions)
 					(IsClassKind(definition.kind) ? classes : IsSmallFunction(definition.lines, definition.callers) ? small : big).push_back(&definition);
-				std::stable_sort(big.begin(), big.end(), [](const FileDefinition* left, const FileDefinition* right)
-					{ return std::tie(right->callers, right->lines) < std::tie(left->callers, left->lines); });
+				std::vector<ReadingNode> nodes;
+				for (const FileDefinition* definition : big)
+					nodes.push_back({ definition->name, IsEntryPointName(definition->name), -1, definition->callers, definition->lines });
+				std::vector<const FileDefinition*> sorted;
+				for (const std::size_t index : ReadingOrder(nodes))
+					sorted.push_back(big[index]);
+				big = std::move(sorted);
 				classes.insert(classes.end(), big.begin(), big.end());
 				classes.insert(classes.end(), small.begin(), small.end());
 				return classes;
@@ -1052,10 +1101,14 @@ namespace redsquirrel
 					else
 						functions.emplace_back(-callers, -lines, std::move(row));
 				}
-				std::sort(functions.begin(), functions.end(), [](const auto& left, const auto& right)
-					{ return std::tie(std::get<0>(left), std::get<1>(left)) < std::tie(std::get<0>(right), std::get<1>(right)); });
-				for (auto& function : functions)
-					inside.rows.push_back(std::move(std::get<2>(function)));
+				{
+					// The same order as the neighbours of a function page: entry points, then the most called, longer first.
+					std::vector<ReadingNode> nodes;
+					for (const auto& function : functions)
+						nodes.push_back({ std::get<2>(function).name, IsEntryPointName(std::get<2>(function).name), -1, -std::get<0>(function), -std::get<1>(function) });
+					for (const std::size_t index : ReadingOrder(nodes))
+						inside.rows.push_back(std::move(std::get<2>(functions[index])));
+				}
 				Trim(inside, 10);
 				inside.hidden += static_cast<int>(small.size());
 				if (!small.empty())

@@ -2,12 +2,34 @@
 
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace redsquirrel
 {
 	// The order the Atlas is read in. The walkthrough, the module map and the Next / Previous links of every page take
 	// their order from here, so they cannot disagree.
+
+	// One thing to be put in reading order: a part, a file, a function.
+	struct ReadingNode
+	{
+		std::string name;
+		bool entryPoint = false;   // main(), a program, a part or file that holds one
+		int depth = -1;            // steps from an entry point along calls or includes; -1 when none reaches it
+		int leanedOn = 0;          // how many callers, or files that include it
+		int size = 0;              // functions, lines or files: what there is to read
+	};
+
+	// The one order: entry points first, then by depth from them (nearest first, the unreached last), then what is leaned on
+	// most, then the biggest. Equal nodes keep the order they were given in (give them by name for a stable result).
+	// Returns indexes into nodes.
+	std::vector<std::size_t> ReadingOrder(const std::vector<ReadingNode>& nodes);
+
+	// Breadth first from the entry nodes along edges (from, to): each node's steps from the nearest entry, -1 when none reaches it.
+	std::vector<int> DepthsFrom(std::size_t count, const std::vector<std::pair<std::size_t, std::size_t>>& edges, const std::vector<std::size_t>& entries);
+
+	// main, wmain, WinMain or wWinMain, by their last name part.
+	bool IsEntryPointName(const std::string& name);
 
 	// A part the tour may visit. main: a library or program; tests, tooling and the root folder are not main.
 	struct TourCandidate
