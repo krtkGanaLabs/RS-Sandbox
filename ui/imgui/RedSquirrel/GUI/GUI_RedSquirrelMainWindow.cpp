@@ -2334,7 +2334,8 @@ namespace redsquirrel
 				const float iconSize = rowHeight - look.metrics.Scaled(10.0f);
 				GUI_RedSquirrelMascot::DrawHead(list, ImVec2(start.x + gap, start.y + (rowHeight - iconSize) * 0.5f), iconSize, task.state, look, now);
 				// Right side, from the edge inwards: stop, progress, state chip; the name takes what is left.
-				const bool stoppable = static_cast<bool>(task.cancel) && task.state != MascotHead::Done;
+				const bool stoppable = static_cast<bool>(task.cancel) && task.state != MascotHead::Done && task.state != MascotHead::Failed && task.state != MascotHead::Plain
+					&& task.state != MascotHead::Paused;   // a Stop only where stopping does something
 				PillStyle chipStyle = TintedPill(look, stateTone(task.state), 0.2f);
 				chipStyle.height = ChipHeight(look);
 				const float chipWidth = ImGui::CalcTextSize(stateWord(task.state)).x + look.metrics.Scaled(20.0f);
@@ -2379,7 +2380,7 @@ namespace redsquirrel
 					if (DrawPill(look, ICON_FA_STOP "##stop", stopStyle, ChipHeight(look)))
 						task.cancel();
 					if (ImGui::IsItemHovered())
-						ImGui::SetTooltip("Stop");
+						ImGui::SetTooltip("Stop this task");
 				}
 				ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + rowHeight));
 				if (task.background || task.stalled)
