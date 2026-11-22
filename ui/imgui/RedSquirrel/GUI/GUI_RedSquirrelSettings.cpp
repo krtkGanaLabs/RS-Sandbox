@@ -1648,23 +1648,35 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		std::string folderNote;
 		if (!folder.empty())
 		{
+			// UI thread only. The disk is asked on the UiBackground worker (a disconnected network folder can make it wait for long).
 			static std::string lookedAt;
+			static std::string answeredFor;
 			static std::string lookedNote;
 			static double lookedWhen = -10.0;
-			if (lookedAt != folder || ImGui::GetTime() - lookedWhen > 0.5)
+			static bool asking = false;
+			if (!asking && (lookedAt != folder || ImGui::GetTime() - lookedWhen > 2.0))
 			{
+				asking = true;
 				lookedAt = folder;
 				lookedWhen = ImGui::GetTime();
-				std::error_code folderError;
-				const std::filesystem::path replayFolder = FromUtf8(folder);
-				if (!std::filesystem::is_directory(replayFolder, folderError))
-					lookedNote = "This folder is not there. Azure DevOps shows nothing until it is back or cleared.";
-				else if (std::filesystem::directory_iterator(replayFolder, folderError) == std::filesystem::directory_iterator())
-					lookedNote = "This folder holds no recorded replies. Azure DevOps shows nothing until it does or it is cleared.";
-				else
-					lookedNote.clear();
+				UiBackground::Instance().Post([folder]
+				{
+					std::string note;
+					std::error_code folderError;
+					const std::filesystem::path replayFolder = FromUtf8(folder);
+					if (!std::filesystem::is_directory(replayFolder, folderError))
+						note = "This folder is not there. Azure DevOps shows nothing until it is back or cleared.";
+					else if (std::filesystem::directory_iterator(replayFolder, folderError) == std::filesystem::directory_iterator())
+						note = "This folder holds no recorded replies. Azure DevOps shows nothing until it does or it is cleared.";
+					UiBackground::Instance().ToUi([folder, note]
+					{
+						answeredFor = folder;
+						lookedNote = note;
+						asking = false;
+					});
+				});
 			}
-			folderNote = lookedNote;
+			folderNote = (answeredFor == folder ? lookedNote : std::string());
 		}
 		ImGui::SameLine();
 		ImGui::BeginDisabled(!HasFolderPicker());
