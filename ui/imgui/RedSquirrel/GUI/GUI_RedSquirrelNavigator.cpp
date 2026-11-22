@@ -1194,20 +1194,44 @@ namespace redsquirrel
 	// progress; otherwise hovering it opens what its index holds and Update / Full re-index.
 	namespace
 	{
-		// Whether a repository's folder is still there, looked at once every two seconds per folder (a renamed or
-		// moved copy, a disconnected drive).
+		// What was last seen of a repository's folder (UI thread only). A folder not looked at yet counts as there.
+		struct FolderLook
+		{
+			double askedAt = -100.0;   // ImGui time of the last question
+			bool there = true;
+			bool asking = false;       // a question is on the background worker
+		};
+
+		std::map<std::string, FolderLook>& FolderLooks()
+		{
+			static std::map<std::string, FolderLook> looks;
+			return looks;
+		}
+
+		// Whether a repository's folder is still there (a renamed or moved copy, a disconnected drive). The answer shown is the
+		// last one that came back; it is asked again every two seconds on the background worker, because a disconnected network
+		// drive can make is_directory wait for a long time and the UI thread must not.
 		bool FolderStillThere(const std::string& rootPath)
 		{
-			static std::map<std::string, std::pair<double, bool>> looked;
+			FolderLook& look = FolderLooks()[rootPath];
 			const double now = ImGui::GetTime();
-			auto found = looked.find(rootPath);
-			if (found == looked.end() || now - found->second.first > 2.0)
+			if (!look.asking && now - look.askedAt > 2.0)
 			{
-				std::error_code error;
-				const bool there = std::filesystem::is_directory(FromUtf8(rootPath), error);
-				found = looked.insert_or_assign(rootPath, std::make_pair(now, there)).first;
+				look.asking = true;
+				look.askedAt = now;
+				UiBackground::Instance().Post([rootPath]
+				{
+					std::error_code error;
+					const bool there = std::filesystem::is_directory(FromUtf8(rootPath), error);
+					UiBackground::Instance().ToUi([rootPath, there]
+					{
+						FolderLook& answered = FolderLooks()[rootPath];
+						answered.there = there;
+						answered.asking = false;
+					});
+				});
 			}
-			return found->second.second;
+			return look.there;
 		}
 	}
 
