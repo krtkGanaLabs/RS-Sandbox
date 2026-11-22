@@ -1686,7 +1686,8 @@ namespace redsquirrel
 					TextDisabledWrapped("%s", info.commitWhy.c_str());
 					ImGui::Text("Tests run");
 					TextDisabledWrapped("%s", info.testsLine.empty() ? ("Tests " + info.tests).c_str() : info.testsLine.c_str());
-					TextDisabledWrapped("%d added, %d removed in %d files. Build %s.", info.commitAdded, info.commitRemoved, static_cast<int>(info.commitFiles.size()), info.build.c_str());
+					TextDisabledWrapped("%d added, %d removed in %d %s. Build %s.", info.commitAdded, info.commitRemoved, static_cast<int>(info.commitFiles.size()),
+						info.commitFiles.size() == 1 ? "file" : "files", info.build.c_str());
 					for (const std::string& file : info.commitFiles)
 						ImGui::BulletText("%s", file.c_str());
 					for (const AgentMergeResolved& resolved : info.resolutions)
