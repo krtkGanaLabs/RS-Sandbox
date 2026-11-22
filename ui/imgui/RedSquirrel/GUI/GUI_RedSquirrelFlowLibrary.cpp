@@ -824,6 +824,8 @@ namespace redsquirrel
 						const std::string problem = Rate(id, rating, noteDraft);
 						notice = problem.empty() ? "Saved the note on " + card.name : problem;
 						noticeWarns = !problem.empty();
+						if (problem.empty())
+							editingNote = false;   // saved: back to the note and its Edit link, not an input that stays open
 					}
 				}
 				ImGui::PopTextWrapPos();
