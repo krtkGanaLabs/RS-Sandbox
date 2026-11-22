@@ -1,5 +1,6 @@
 #include "RedSquirrelSlowScope.h"
 #include "GUI_RedSquirrelAtlas.h"
+#include "RedSquirrelReadingOrder.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -171,21 +172,13 @@ namespace redsquirrel
 			EndSectionCard();
 			return;
 		}
-		// A tour, not the index: the libraries and programs first, in the overview's order, at most a dozen; tests,
-		// tooling and the root folder only when there is little else.
-		constexpr std::size_t kMostSteps = 12;
+		// A tour, not the index: the same parts in the same order as the Next and Previous of every module page (ReadingOrder).
+		std::vector<TourCandidate> candidates;
+		for (const AtlasRow& candidate : partsSection->rows)
+			candidates.push_back({ candidate.name, TourMain(candidate.label, candidate.meta) });
 		std::vector<AtlasRow> steps;
-		for (int pass = 0; pass < 2 && steps.size() < kMostSteps; ++pass)
-			for (const AtlasRow& candidate : partsSection->rows)
-			{
-				const bool main = candidate.label != "." && !candidate.label.empty() && candidate.meta.find("tests") == std::string::npos
-					&& candidate.meta.find("tooling") == std::string::npos;
-				const bool taken = std::any_of(steps.begin(), steps.end(), [&](const AtlasRow& step) { return step.name == candidate.name; });
-				if ((pass == 0 ? main : !taken) && steps.size() < kMostSteps && (pass == 0 || steps.size() < 3))
-					steps.push_back(candidate);
-			}
-		if (steps.empty())
-			steps.push_back(partsSection->rows.front());
+		for (const std::size_t index : SelectTourSteps(candidates))
+			steps.push_back(partsSection->rows[index]);
 		if (walkDelta != 0)   // walkthrough.next / walkthrough.previous, and the two buttons below
 		{
 			if (walkDelta > 0)

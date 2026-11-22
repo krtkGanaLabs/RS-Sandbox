@@ -1,5 +1,6 @@
 #include "GUI_RedSquirrelAtlas.h"
 #include "RedSquirrelAtlasRules.h"
+#include <tuple>
 #include "RedSquirrelSlowScope.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "RSCore.h"
@@ -282,6 +283,7 @@ namespace redsquirrel
 		if (tab->history[tab->at] == key)
 			return;
 		tab->history.resize(tab->at + 1);
+		tab->scrollAt.erase(tab->scrollAt.upper_bound(tab->at), tab->scrollAt.end());
 		tab->history.push_back(key);
 		tab->at = tab->history.size() - 1;
 		tab->view = 0;
@@ -718,6 +720,29 @@ namespace redsquirrel
 			{ const SlowScope slowPage("atlas page"); DrawPage(theme, *page); }
 			else if (!LoadingPlaceholder(theme, 6))   // the whole page is on its way: nothing under it to keep in place
 				EmptyState(theme, ICON_FA_HOURGLASS_HALF, "Reading the index...");
+			// Where each page of this tab was scrolled to: back and forward land there, a page opened by a link starts at the top.
+			if (Tab* shown = Active(); shown != nullptr && current.rfind("file:", 0) != 0)
+			{
+				if (shown->shownKey != current || shown->shownAt != shown->at)
+				{
+					shown->shownKey = current;
+					shown->shownAt = shown->at;
+					const auto saved = shown->scrollAt.find(shown->at);
+					shown->restoreScroll = saved == shown->scrollAt.end() ? 0.0f : saved->second;
+					shown->restoreWait = 0;
+				}
+				if (shown->restoreScroll >= 0.0f)
+				{
+					// The page may still be loading: wait until it is tall enough (a few frames at most) before scrolling.
+					if (ImGui::GetScrollMaxY() >= shown->restoreScroll || ++shown->restoreWait > 20)
+					{
+						ImGui::SetScrollY(shown->restoreScroll);
+						shown->restoreScroll = -1.0f;
+					}
+				}
+				else
+					shown->scrollAt[shown->at] = ImGui::GetScrollY();
+			}
 		}
 		ImGui::EndChild();
 		if (home)
@@ -846,12 +871,15 @@ namespace redsquirrel
 					ImGui::SameLine();
 				}
 				ImGui::AlignTextToFramePadding();
+				// The trail reads repository > part > file > function: the first step wears the repository's own name.
+				const AtlasPage* home = index == 0 ? Page(Key("overview", "")) : nullptr;
+				const std::string stepLabel = home != nullptr && !home->title.empty() ? home->title : step.label;
 				if (index + 1 == page->location.size())
-					ImGui::TextUnformatted(step.label.c_str());
+					ImGui::TextUnformatted(stepLabel.c_str());
 				else
 				{
 					ImGui::PushID(static_cast<int>(index));
-					if (Link(theme, "##step", step.label.c_str()))
+					if (Link(theme, "##step", stepLabel.c_str()))
 						Follow(step);
 					ImGui::PopID();
 				}
@@ -866,6 +894,34 @@ namespace redsquirrel
 				ImGuiInputTextFlags_EnterReturnsTrue) && find[0] != '\0')
 		{
 			OpenTab(Key("find", find.data()));   // a search lists every match in a new tab; one click opens it
+		}
+		// The same row on every page: one step up, and the pages before and after in reading order (the tour's order).
+		if (page != nullptr && (!page->up.kind.empty() || !page->previous.kind.empty() || !page->next.kind.empty()))
+		{
+			const auto link = [&](const char* id, const char* lead, const AtlasRow& target, bool first)
+			{
+				if (target.kind.empty())
+					return;
+				if (!first)
+					ImGui::SameLine(0.0f, theme.metrics.Space(5));
+				ImGui::PushID(id);
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextDisabled("%s", lead);
+				ImGui::SameLine();
+				if (Link(theme, "##to", (target.kind == "overview" || target.label.empty() ? std::string("Overview") : target.label).c_str()))
+					Follow(target);
+				if (ImGui::IsItemHovered() && target.label != target.name && !target.name.empty())
+					ImGui::SetTooltip("%s", target.name.c_str());
+				ImGui::PopID();
+			};
+			bool first = true;
+			const std::tuple<const char*, const char*, const AtlasRow*> trail[] = { { "up", "Up", &page->up },
+				{ "previous", "Previous", &page->previous }, { "next", "Next", &page->next } };
+			for (const auto& [id, lead, target] : trail)
+			{
+				link(id, lead, *target, first);
+				first = first && target->kind.empty();
+			}
 		}
 	}
 
@@ -1404,6 +1460,12 @@ namespace redsquirrel
 		{
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", page.error.c_str());
 			return;
+		}
+		// What the Atlas shows is what the Code view shows: a class, function or field page moves it to the file and line.
+		if (!page.relPath.empty() && (page.kind == "function" || page.kind == "class" || page.kind == "field"))
+		{
+			lastFile = page.relPath;
+			lastLine = page.line;
 		}
 		const float width = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(kReadingWidth));
 		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);

@@ -1,6 +1,8 @@
 #include "RedSquirrelAtlasPage.h"
 #include "RedSquirrelDescriber.h"
 #include "RedSquirrelAtlasRules.h"
+#include "RedSquirrelReadingOrder.h"
+#include <tuple>
 
 #include <algorithm>
 #include <cctype>
@@ -64,6 +66,20 @@ namespace redsquirrel
 		std::string Plural(int count, const char* one, const char* many)
 		{
 			return std::to_string(count) + " " + (count == 1 ? one : many);
+		}
+
+		// What a part is for, from its name: tests, program, tooling or library.
+		std::string ModuleRoleName(const std::string& module)
+		{
+			const std::string role = RoleOf(module + "/");
+			if (role == "test")
+				return std::string("tests");
+			if (role == "program")
+				return std::string("program");
+			for (const char* tool : { "scripts", "cmake", "ci", "tools/", "build", "docs" })
+				if (module.rfind(tool, 0) == 0)
+					return std::string("tooling");
+			return std::string("library");
 		}
 
 		// "`A`, `B` and `C`": names for a sentence.
@@ -163,6 +179,25 @@ namespace redsquirrel
 		}
 
 		// The classes of each module that the rest of the code calls most: what a module is known for.
+		// The parts but the tests, in the order the overview lists them, the module map draws them and the tour visits them.
+		std::vector<std::string> OrderedModuleNames(const std::map<std::string, ModuleFacts>& modules)
+		{
+			std::vector<std::tuple<int, int, std::string>> ordered;   // role rank, -size, module
+			for (const auto& [module, facts] : modules)
+			{
+				const std::string role = ModuleRoleName(module);
+				if (role == "tests")
+					continue;
+				const int rank = role == "library" ? 0 : role == "program" ? 1 : 2;
+				ordered.emplace_back(rank, -(facts.classes * 4 + facts.functions), module);
+			}
+			std::sort(ordered.begin(), ordered.end());
+			std::vector<std::string> names;
+			for (const auto& [rank, size, module] : ordered)
+				names.push_back(module);
+			return names;
+		}
+
 		std::map<std::string, std::vector<std::string>> KeyClasses(Connection& connection, const std::string& repositoryId, double minConfidence)
 		{
 			std::map<std::string, std::map<std::string, int>> callsByClass;   // module -> class -> calls into it
@@ -442,6 +477,8 @@ namespace redsquirrel
 					Find(name);
 				else
 					Symbol(name);
+				if (page.location.size() >= 2)
+					page.up = page.location[page.location.size() - 2];   // one step up the trail
 				if (kind != "overview" && kind != "find")
 					TidyPage(page, facts);   // no empty card, no sentence that says nothing
 				return std::move(page);
@@ -505,17 +542,7 @@ namespace redsquirrel
 							best = { count, relPath };
 					}
 				}
-				const auto roleName = [](const std::string& module) {
-					const std::string role = RoleOf(module + "/");
-					if (role == "test")
-						return std::string("tests");
-					if (role == "program")
-						return std::string("program");
-					for (const char* tool : { "scripts", "cmake", "ci", "tools/", "build", "docs" })
-						if (module.rfind(tool, 0) == 0)
-							return std::string("tooling");
-					return std::string("library");
-				};
+				const auto roleName = [](const std::string& module) { return ModuleRoleName(module); };
 				const auto describe = [&](const std::string& module) {
 					if (const auto [readmeTitle, readme] = ReadMe(root / module); !readme.empty())
 						return (readme.size() > 180 ? readme.substr(0, readme.rfind(' ', 177)) + "..." : readme);
@@ -534,17 +561,8 @@ namespace redsquirrel
 					text += needs.empty() ? "; it needs no other part." : "; it builds on " + NameList(needs) + ".";
 					return text;
 				};
-				std::vector<std::tuple<int, int, std::string>> ordered;   // role rank, -size, module
-				for (const auto& [module, facts] : modules)
-				{
-					const std::string role = roleName(module);
-					if (role == "tests")
-						continue;
-					const int rank = role == "library" ? 0 : role == "program" ? 1 : 2;
-					ordered.emplace_back(rank, -(facts.classes * 4 + facts.functions), module);
-				}
-				std::sort(ordered.begin(), ordered.end());
-				for (const auto& [rank, size, module] : ordered)
+				const std::vector<std::string> ordered = OrderedModuleNames(modules);
+				for (const std::string& module : ordered)
 				{
 					const ModuleFacts& facts = modules.at(module);
 					AtlasRow card = ModuleRow(module, describe(module));
@@ -566,7 +584,7 @@ namespace redsquirrel
 				std::map<std::string, int> moduleChanges;
 				if (withHistory)
 					page.history = ReadHistory(root, std::string(), &moduleChanges);
-				for (const auto& [rank, size, module] : ordered)
+				for (const std::string& module : ordered)
 				{
 					const ModuleFacts& facts = modules.at(module);
 					AtlasModuleTile tile{ module, facts.files, facts.classes, moduleChanges[module], roleName(module), {} };
@@ -575,6 +593,14 @@ namespace redsquirrel
 					page.moduleMap.push_back(std::move(tile));
 				}
 				page.sections.push_back(std::move(parts));
+				// The first stop of the tour is where reading goes on from the overview.
+				{
+					std::vector<TourCandidate> candidates;
+					for (const std::string& name : ordered)
+						candidates.push_back({ name, TourMain(name, roleName(name)) });
+					if (const std::vector<std::size_t> steps = SelectTourSteps(candidates); !steps.empty())
+						page.next = ModuleRow(ordered[steps.front()]);
+				}
 
 				Layers(modules);
 
@@ -726,12 +752,18 @@ namespace redsquirrel
 					page.layersNote += " " + NameList(standalone) + (standalone.size() == 1 ? " uses" : " use") + " just one other part.";
 			}
 
-			void Module(const std::string& module)
+			struct ModuleFile
 			{
-				page.title = module;
-				page.location = { { "overview", "", "Overview", "", "", "", 0 }, ModuleRow(module) };
-				const auto dependencies = ModuleDependencies(connection, repositoryId);
-				AtlasSection files{ "files", "Files", "", {}, 0, "" };
+				std::string relPath;
+				std::string classes;
+				int functions = 0;
+				int includedBy = 0;
+			};
+
+			// A part's files in reading order: what the rest of the code leans on first. The module page lists them so, and the
+			// Next / Previous links of a file page walk them so.
+			std::vector<ModuleFile> ModuleFiles(const std::string& module)
+			{
 				Statement row = connection.Prepare("SELECT f.rel_path, GROUP_CONCAT(CASE WHEN s.kind IN ('class', 'struct') THEN s.name END), "
 					"SUM(s.kind IN ('function', 'method')) FROM files f JOIN symbols s ON s.file_id = f.id AND s.is_definition = 1 "
 					"WHERE f.repo_id = ?1 AND (?2 = '.' OR f.rel_path LIKE ?2 || '/%') GROUP BY f.id ORDER BY COUNT(s.id) DESC");
@@ -745,27 +777,120 @@ namespace redsquirrel
 					while (includes.Step())
 						includedBy[includes.Text(0)] = static_cast<int>(includes.Int(1));
 				}
-				struct FileFacts
-				{
-					std::string relPath;
-					std::string classes;
-					int functions = 0;
-				};
-				std::vector<FileFacts> found;
+				std::vector<ModuleFile> found;
 				while (row.Step())
 				{
 					const std::string relPath = row.Text(0);
 					if (AtlasModuleOf(relPath) != module)
 						continue;
-					found.push_back({ relPath, row.IsNull(1) ? std::string() : row.Text(1), static_cast<int>(row.Int(2)) });
+					found.push_back({ relPath, row.IsNull(1) ? std::string() : row.Text(1), static_cast<int>(row.Int(2)), includedBy[relPath] });
 				}
-				std::stable_sort(found.begin(), found.end(), [&](const FileFacts& left, const FileFacts& right) {
-					return includedBy[left.relPath] > includedBy[right.relPath];
+				std::stable_sort(found.begin(), found.end(), [](const ModuleFile& left, const ModuleFile& right) {
+					return (left.includedBy > right.includedBy);
 				});
+				return found;
+			}
+
+			struct FileDefinition
+			{
+				std::string kind;
+				std::string name;
+				int start = 0;
+				int lines = 0;
+				int callers = 0;
+			};
+
+			// What a file defines, in line order, with how often each is called.
+			std::vector<FileDefinition> DefinitionsOf(const std::string& relPath)
+			{
+				Statement defined = connection.Prepare("SELECT s.kind, s.qualified_name, s.start_line, s.end_line, "
+					"(SELECT COUNT(DISTINCT e.src_id) FROM graph_edges e WHERE e.repo_id = s.repo_id AND e.type = 'CALLS' AND e.dst_id = s.id AND e.confidence >= ?3) "
+					"FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.repo_id = ?1 AND f.rel_path = ?2 AND s.is_definition = 1 "
+					"AND s.kind IN ('class', 'struct', 'template', 'function', 'method') ORDER BY s.start_line");
+				defined.Bind(1, repositoryId).Bind(2, relPath).Bind(3, minConfidence);
+				std::vector<FileDefinition> definitions;
+				while (defined.Step())
+					definitions.push_back({ defined.Text(0), defined.Text(1), static_cast<int>(defined.Int(2)),
+						static_cast<int>(defined.Int(3)) - static_cast<int>(defined.Int(2)) + 1, static_cast<int>(defined.Int(4)) });
+				return definitions;
+			}
+
+			// The order a file's page lists its definitions: classes, then the functions called most (longer first), then the small ones.
+			std::vector<const FileDefinition*> InReadingOrder(const std::vector<FileDefinition>& definitions)
+			{
+				std::vector<const FileDefinition*> classes;
+				std::vector<const FileDefinition*> big;
+				std::vector<const FileDefinition*> small;
+				for (const FileDefinition& definition : definitions)
+					(IsClassKind(definition.kind) ? classes : IsSmallFunction(definition.lines, definition.callers) ? small : big).push_back(&definition);
+				std::stable_sort(big.begin(), big.end(), [](const FileDefinition* left, const FileDefinition* right)
+					{ return std::tie(right->callers, right->lines) < std::tie(left->callers, left->lines); });
+				classes.insert(classes.end(), big.begin(), big.end());
+				classes.insert(classes.end(), small.begin(), small.end());
+				return classes;
+			}
+
+			// Next and Previous of a function or class: its neighbours in its file's reading order.
+			void LinkDefinitionNeighbours(const Definition& definition)
+			{
+				const std::vector<FileDefinition> definitions = DefinitionsOf(definition.relPath);
+				const std::vector<const FileDefinition*> ordered = InReadingOrder(definitions);
+				std::vector<std::string> names;
+				for (const FileDefinition* entry : ordered)
+					names.push_back(entry->name);
+				const ReadingNeighbours around = NeighboursOf(names, definition.name);
+				const auto rowOf = [&](std::size_t index) {
+					const FileDefinition& entry = *ordered[index];
+					const std::string owner = LastPart(OwnerOf(entry.name));
+					return SymbolRow(entry.name, owner.empty() ? LastPart(entry.name) : owner + "::" + LastPart(entry.name), "", definition.relPath, entry.start);
+				};
+				if (around.previous < names.size())
+					page.previous = rowOf(around.previous);
+				if (around.next < names.size())
+					page.next = rowOf(around.next);
+			}
+
+			// Next and Previous of a part: the neighbours on the tour, the same list the Walkthrough reads.
+			void LinkModuleNeighbours(const std::string& module)
+			{
+				const std::vector<std::string> ordered = OrderedModuleNames(ModulesOf(connection, repositoryId));
+				std::vector<TourCandidate> candidates;
+				for (const std::string& name : ordered)
+					candidates.push_back({ name, TourMain(name, ModuleRoleName(name)) });
+				std::vector<std::string> tour;
+				for (const std::size_t step : SelectTourSteps(candidates))
+					tour.push_back(ordered[step]);
+				const ReadingNeighbours around = NeighboursOf(tour, module);
+				if (around.previous < tour.size())
+					page.previous = ModuleRow(tour[around.previous]);
+				if (around.next < tour.size())
+					page.next = ModuleRow(tour[around.next]);
+			}
+
+			// Next and Previous of a file: its neighbours among the files of its part, in the order the part's page lists them.
+			void LinkFileNeighbours(const std::string& module, const std::string& relPath)
+			{
+				std::vector<std::string> names;
+				for (const ModuleFile& file : ModuleFiles(module))
+					names.push_back(file.relPath);
+				const ReadingNeighbours around = NeighboursOf(names, relPath);
+				if (around.previous < names.size())
+					page.previous = FileRow(names[around.previous]);
+				if (around.next < names.size())
+					page.next = FileRow(names[around.next]);
+			}
+
+			void Module(const std::string& module)
+			{
+				page.title = module;
+				page.location = { { "overview", "", "Overview", "", "", "", 0 }, ModuleRow(module) };
+				const auto dependencies = ModuleDependencies(connection, repositoryId);
+				AtlasSection files{ "files", "Files", "", {}, 0, "" };
+				const std::vector<ModuleFile> found = ModuleFiles(module);
 				const int count = static_cast<int>(found.size());
 				for (std::size_t index = 0; index < found.size(); ++index)
 				{
-					const FileFacts& file = found[index];
+					const ModuleFile& file = found[index];
 					// What the file says it is (its opening comment), then who leans on it and how big it is. Class
 					// lists said little; the first class only when there is no comment.
 					std::string detail = index < 40 ? FileHeadline(root, file.relPath) : std::string();
@@ -774,7 +899,7 @@ namespace redsquirrel
 					if (detail.empty() && !file.classes.empty())
 						detail = "defines " + file.classes.substr(0, file.classes.find(','));
 					std::string facts;
-					if (const int users = includedBy[file.relPath]; users > 0)
+					if (const int users = file.includedBy; users > 0)
 						facts = "included by " + Plural(users, "file", "files");
 					if (file.functions > 0)
 						facts += (facts.empty() ? "" : " · ") + Plural(file.functions, "function", "functions");
@@ -824,6 +949,7 @@ namespace redsquirrel
 				Trim(usedBy);
 				page.sections.push_back(std::move(usedBy));
 				page.sections.push_back(std::move(uses));
+				LinkModuleNeighbours(module);
 				if (ModuleFoldsIntoFile(count))
 				{
 					// One file is the whole part: what its page says and what is inside it stand here, so there is no second page to open.
@@ -997,6 +1123,7 @@ namespace redsquirrel
 					page.sentences.push_back("Defines " + NameList(classNames) + ".");
 				else if (!implemented.empty())
 					page.sentences.push_back("Implements " + NameList(implemented) + (partner.empty() ? "." : ", declared in " + FileName(partner) + "."));
+				LinkFileNeighbours(module, relPath);
 				facts.classes = static_cast<int>(classNames.size());
 				facts.functions = functionCount;
 				facts.lines = lineCount;
@@ -1112,6 +1239,8 @@ namespace redsquirrel
 					Field(*definition);
 				else
 					Function(*definition);
+				if (definition->kind != "field")
+					LinkDefinitionNeighbours(*definition);
 			}
 
 			std::vector<std::string> Related(const std::string& name, bool bases)
@@ -1603,6 +1732,10 @@ namespace redsquirrel
 			{ "grid", { { "columns", page.grid.columns }, { "rows", page.grid.rows }, { "note", page.grid.note } } }, { "sections", sections },
 			{ "rel_path", page.relPath }, { "line", page.line }, { "code_first_line", page.codeFirstLine }, { "code", page.code },
 			{ "code_cut", page.codeCut }, { "uses", uses }, { "quiet", page.quiet }, { "error", page.error } };
+		const std::pair<const char*, const AtlasRow*> trail[] = { { "up", &page.up }, { "previous", &page.previous }, { "next", &page.next } };
+		for (const auto& [key, row] : trail)
+			if (!row->kind.empty())
+				json[key] = RowToJson(*row);
 		if (!page.moduleMap.empty())
 		{
 			Json tiles = Json::array();
@@ -1674,6 +1807,10 @@ namespace redsquirrel
 				use.value("first_line", 0), use.value("lines", std::vector<std::string>()) });
 		page.error = json.value("error", "");
 		page.quiet = json.value("quiet", std::vector<std::string>());
+		const std::pair<const char*, AtlasRow*> trail[] = { { "up", &page.up }, { "previous", &page.previous }, { "next", &page.next } };
+		for (const auto& [key, row] : trail)
+			if (json.contains(key))
+				*row = RowFromJson(json[key]);
 		page.symbols = json.value("symbols", 0);
 		for (const Json& entry : json.value("language_mix", Json::array()))
 			page.languageMix.emplace_back(entry.value("group", ""), entry.value("files", 0));

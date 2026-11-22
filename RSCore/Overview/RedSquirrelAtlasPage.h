@@ -104,6 +104,9 @@ namespace redsquirrel
 		std::string title;
 		std::string subtitle;
 		std::vector<AtlasRow> location;              // overview › module › file › class
+		AtlasRow up;                                 // one step up the trail; kind empty when there is none
+		AtlasRow previous;                           // the page before this one in reading order, same level
+		AtlasRow next;                               // the page after it
 		std::vector<std::string> sentences;          // Markdown
 		std::vector<AtlasBanner> banners;
 		std::vector<AtlasLayer> layers;              // overview: how the modules depend on each other

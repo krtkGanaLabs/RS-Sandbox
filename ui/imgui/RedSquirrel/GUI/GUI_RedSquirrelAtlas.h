@@ -162,6 +162,11 @@ namespace redsquirrel
 			std::vector<std::string> history;   // pages opened in this tab, for back and forward
 			std::size_t at = 0;
 			int view = 0;                       // a function's callers, flowchart or impact
+			std::map<std::size_t, float> scrollAt;   // each history entry's scroll, so back and forward land where you were
+			float restoreScroll = -1.0f;        // set when a page comes up: where to scroll once it is tall enough; -1 none
+			int restoreWait = 0;
+			std::size_t shownAt = static_cast<std::size_t>(-1);
+			std::string shownKey;
 		};
 
 		Tab* Active();
