@@ -541,6 +541,19 @@ namespace redsquirrel
 		if (index.listFiles && index.readFile)
 		{
 			const std::vector<std::string> all = index.listFiles();
+			if (index.prefetch)
+			{
+				// The scan below reads at most this many files of the repository: ask for them together.
+				const bool anyName = std::any_of(files.begin(), files.end(), [](const ContextChangedFile& file) {
+					return std::any_of(file.functions.begin(), file.functions.end(), [](const ContextFunction& function) { return ShortName(function.name).size() >= 4; });
+				});
+				std::vector<std::string> toRead;
+				for (const std::string& path : all)
+					if (anyName && toRead.size() <= 400 && IsSourceFile(path) && changedFiles.count(path) == 0 && linkedFiles.count(path) == 0)
+						toRead.push_back(path);
+				if (!toRead.empty())
+					index.prefetch(toRead);
+			}
 			int scanned = 0;
 			for (const ContextChangedFile& file : files)
 				for (const ContextFunction& function : file.functions)

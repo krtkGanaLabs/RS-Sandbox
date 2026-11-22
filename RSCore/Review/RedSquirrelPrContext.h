@@ -72,6 +72,7 @@ namespace redsquirrel
 		std::function<std::vector<std::string>(const std::string&)> includesOf;         // files a file includes, names only
 		std::function<std::vector<std::string>(const std::string&)> includedBy;         // files that include a file, names only
 		std::function<std::vector<std::string>()> listFiles;                            // every indexed source file, for name-only hits
+		std::function<void(const std::vector<std::string>&)> prefetch;                  // optional: these files are read next, so read them together
 	};
 
 	enum class ContextDepth { Small, Full };

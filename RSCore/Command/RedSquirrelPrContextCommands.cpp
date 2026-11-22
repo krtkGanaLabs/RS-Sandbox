@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <ctime>
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -12,6 +13,7 @@
 #include "RedSquirrelAdoStore.h"
 #include "RedSquirrelChangeSet.h"
 #include "RedSquirrelGitStatus.h"
+#include "RedSquirrelGitService.h"
 #include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelGraphQueries.h"
 #include "RedSquirrelGuidelines.h"
@@ -267,9 +269,26 @@ namespace redsquirrel
 				// Files come from the working tree when the branch is the checked-out one, else from the branch's own tree.
 				const bool checkedOut = branch == GitWorkspace(sources.root).CurrentBranch();
 				ContextIndex index;
+				std::map<std::string, std::string> branchFiles;   // read together by prefetch; a missing file is an empty text
 				index.readFile = [&](const std::string& relPath)
 				{
-					return (checkedOut ? ReadText(sources.root / relPath) : GitText(sources.root, { "show", branch + ":" + relPath }));
+					if (checkedOut)
+						return ReadText(sources.root / relPath);
+					const auto known = branchFiles.find(relPath);
+					return (known != branchFiles.end() ? known->second : GitText(sources.root, { "show", branch + ":" + relPath }));
+				};
+				index.prefetch = [&](const std::vector<std::string>& relPaths)
+				{
+					if (checkedOut)
+						return;
+					// The service's one `git cat-file --batch` answers them all: no process per file.
+					std::vector<std::string> specs;
+					for (const std::string& relPath : relPaths)
+						specs.push_back(branch + ":" + relPath);
+					const std::vector<GitObject> objects = GitServiceFor(sources.root)->ReadObjects(specs);
+					for (std::size_t position = 0; position < objects.size(); ++position)
+						if (!objects[position].failed)   // a failed read stays unknown and is read on its own later
+							branchFiles.emplace(relPaths[position], (objects[position].found && objects[position].type == "blob" ? objects[position].content : std::string()));
 				};
 				const auto qualified = [&](const std::string& name)
 				{

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -153,6 +154,20 @@ TEST(PrContext, NameOnlyHitsComeFromFilesTheIndexDidNotLink)
 	}
 	EXPECT_TRUE(other);
 	EXPECT_NE(PrContextMarkdown(context).find("## Name-only hits"), std::string::npos);
+}
+
+TEST(PrContext, TheNameScanAsksForItsFilesTogetherBeforeReadingThem)
+{
+	ContextIndex index = MakeIndex(Files());
+	std::vector<std::string> asked;
+	int prefetches = 0;
+	index.prefetch = [&](const std::vector<std::string>& paths) { asked = paths; ++prefetches; };
+	const PrContext context = GatherContext(Changed(), index, ContextDepth::Small);
+	EXPECT_EQ(prefetches, 1);
+	EXPECT_EQ(std::count(asked.begin(), asked.end(), "src/Axis.cpp"), 0) << "a changed file is not part of the scan";
+	EXPECT_EQ(std::count(asked.begin(), asked.end(), "src/Drive.cpp"), 0) << "a linked file is not part of the scan";
+	EXPECT_EQ(std::count(asked.begin(), asked.end(), "src/Other.cpp"), 1);
+	EXPECT_EQ(context.nameOnly.size(), GatherContext(Changed(), MakeIndex(Files()), ContextDepth::Small).nameOnly.size()) << "same hits with and without it";
 }
 
 TEST(PrContext, ConfidenceLabels)
