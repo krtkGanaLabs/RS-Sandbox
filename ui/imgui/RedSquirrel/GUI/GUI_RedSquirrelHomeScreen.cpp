@@ -108,6 +108,12 @@ namespace redsquirrel
 	HomeChanges ReadHomeChanges(const std::filesystem::path& root, const std::string& seenHash)
 	{
 		HomeChanges changes;
+		std::error_code folderError;
+		if (!std::filesystem::is_directory(root, folderError))
+		{
+			changes.error = "This repository's folder is not there any more. Locate it or remove it in the Files side bar.";
+			return changes;
+		}
 		const GitWorkspace git(root);
 		if (!git.IsRepository())
 		{
