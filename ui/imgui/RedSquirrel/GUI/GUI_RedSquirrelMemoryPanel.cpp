@@ -495,7 +495,7 @@ namespace redsquirrel
 			}
 			groupTitle("Remembered");
 			if (Db().facts.empty())
-				TextDisabledWrapped("Nothing remembered yet. Say "remember ..." in a chat and it is kept here.");
+				TextDisabledWrapped("Nothing remembered yet. Say \"remember ...\" in a chat and it is kept here.");
 			std::size_t factsListed = 0;
 			for (const MemoryEntry& entry : Db().facts)
 			{
