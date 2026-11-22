@@ -163,14 +163,14 @@ TEST(RedSquirrelApaceLinkClient, AStalledApaceKeepsTheLastStateAndIsNotAnUnexpec
 {
 	LinkFixture link;
 	link.client.Watch("DemoRun");
-	ASSERT_EQ(link.client.Poll()->processes.size(), 6u);
+	ASSERT_EQ(link.client.Poll()->processes.size(), 9u);
 	ApaceSimulator::Switches switches;
 	switches.stalled = true;
 	link.simulator.SetSwitches(switches);
 	const std::shared_ptr<const ApaceLinkSnapshot> stalled = link.client.Poll();
 	EXPECT_TRUE(stalled->reachable);
 	EXPECT_TRUE(stalled->stalled);
-	EXPECT_EQ(stalled->processes.size(), 6u) << "what was known stays on screen";
+	EXPECT_EQ(stalled->processes.size(), 9u) << "what was known stays on screen";
 	EXPECT_EQ(stalled->watched.nodes.size(), 5u);
 	EXPECT_TRUE(link.client.UnexpectedLines().empty());
 	const ApaceCommandRecord run = link.client.Send("process.run DemoRun");
@@ -221,7 +221,7 @@ TEST(RedSquirrelApaceLinkClient, PollPublishesAppStateProcessesAndTheWatchedNode
 	EXPECT_TRUE(snapshot->reachable);
 	EXPECT_TRUE(snapshot->app.known);
 	EXPECT_TRUE(snapshot->app.simulation);
-	ASSERT_EQ(snapshot->processes.size(), 6u);
+	ASSERT_EQ(snapshot->processes.size(), 9u);
 	EXPECT_EQ(snapshot->watched.name, "DemoFail");
 	EXPECT_EQ(snapshot->watched.nodes.size(), 5u);
 	EXPECT_EQ(link.client.Snapshot()->revision, snapshot->revision);
@@ -298,7 +298,7 @@ TEST(RedSquirrelApaceLinkClient, AnOlderApaceCannotConfirmSimulationSoNothingRun
 	switches.newVerbs = false;
 	link.simulator.SetSwitches(switches);
 	EXPECT_FALSE(link.client.Poll()->app.known);
-	EXPECT_EQ(link.client.Poll()->processes.size(), 6u);   // the old verbs still read
+	EXPECT_EQ(link.client.Poll()->processes.size(), 9u);   // the old verbs still read
 	const ApaceCommandRecord run = link.client.Send("process.run DemoRun", IsRunning("DemoRun"));
 	EXPECT_EQ(run.outcome, ApaceCommandOutcome::Refused);
 	EXPECT_FALSE(link.WasSent("process.run DemoRun"));

@@ -64,6 +64,9 @@ namespace redsquirrel
 		for (const char* name : { "SuitePassA", "SuitePassB", "SuitePassC" })
 			processes.push_back(MakeProcess(name, { "Start", "WaitSettle", "Finish" }, -1, ""));
 		processes.push_back(MakeProcess("SuiteFailB", { "Start", "WaitVacuum", "Finish" }, 1, "vacuum was not reached within 500 ms"));
+		// A few more names, some with an underscore in front as real processes have, for the name suggestions.
+		for (const char* name : { "_Homing", "_TableCalibration", "PickAndPlace" })
+			processes.push_back(MakeProcess(name, { "Start", "MoveToPick", "Finish" }, -1, ""));
 	}
 
 	ApaceSimulator::SimulatedProcess* ApaceSimulator::Find(const std::string& name)

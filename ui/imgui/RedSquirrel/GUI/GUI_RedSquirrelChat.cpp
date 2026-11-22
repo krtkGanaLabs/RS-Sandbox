@@ -1636,7 +1636,7 @@ namespace redsquirrel
 		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
 		if (paletteHeight > 1.0f)
 			DrawPalette(theme, paletteHeight);
-		const bool submitted = ImGui::InputTextMultiline("##RedSquirrelInput", input.data(), input.size(),
+		bool submitted = ImGui::InputTextMultiline("##RedSquirrelInput", input.data(), input.size(),
 			ImVec2(ImGui::GetContentRegionAvail().x, lineHeight * 3.0f), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine
 			| ImGuiInputTextFlags_WordWrap   // long questions wrap onto the next line instead of scrolling out of sight
 			| (input[0] == '/' ? ImGuiInputTextFlags_CallbackCompletion : 0), input[0] == '/' ? &GUI_RedSquirrelChat::CompleteTool : nullptr, this);
@@ -1648,6 +1648,10 @@ namespace redsquirrel
 				--paletteSelected;
 		}
 		focusedInput = ImGui::IsItemActive();
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		// "run <name>": APACE's processes are offered above the input; a click sends the phrase like Enter does.
+		submitted = GUI_RedSquirrelApaceLink::Instance().DrawRunSuggestions(theme, input.data(), input.size(), focusedInput, submitted) || submitted;
+#endif
 		ImGui::PopStyleVar();
 		ImGui::PopStyleColor();
 		if (input[0] == '\0' && !focusedInput)

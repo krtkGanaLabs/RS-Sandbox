@@ -40,6 +40,16 @@ namespace redsquirrel
 		void Ask(std::function<void(ApaceLinkService&)> request);
 		// The action apace.run: the newest card for that process, when there is one, becomes the card of this run.
 		void RunProcess(const std::string& process);
+
+		// The process names the link knows (fetched at connect or on Refresh, else kept from the last connect).
+		std::vector<std::string> ProcessNames() const { return service->Catalog()->names; }
+		// Ask's input: while "run <name>" is typed, a list of matching processes above the input. With submitted (Enter)
+		// a part of a name is completed to the first match. True when a name was clicked: the input holds
+		// "run <name>" and is to be sent as if Enter had been pressed.
+		bool DrawRunSuggestions(const RedSquirrelTheme& theme, char* input, std::size_t size, bool inputActive, bool submitted);
+		// A Call step's Process property in Tests > Integration: a dropdown of the names, free text still allowed, and
+		// a chip when the name is not in the list (a warning, not an error).
+		void DrawProcessProperty(const RedSquirrelTheme& theme, std::string& value);
 		// The state as text, for click scripts: "apace_link_ready=1 ...".
 		Json StateJson() const;
 		void Shutdown();
@@ -83,6 +93,12 @@ namespace redsquirrel
 		std::size_t runCard = 0;           // the card whose Run started the last chain
 		bool hasRunCard = false;
 		std::string lastAutoReset;         // the process the link reset by itself after its own run ended
+		void ConfigureInBackground();
+		std::string CatalogLabel(const ApaceProcessCatalog& catalog) const;
+		bool suggestHovered = false;       // the suggestion list was under the mouse last frame: it stays for the click
+		int suggestShown = 0;              // how many names the list showed last (state for scripts)
+		std::string lastDidYouMean;        // the names the last "did you mean" offered
+		std::string lastProcessProperty;   // the Process property last drawn in the Integration inspector
 		void MarkRunCard(std::size_t index);
 		std::shared_ptr<std::mutex> chosenMutex = std::make_shared<std::mutex>();
 		std::shared_ptr<ApaceRunner::ProgramChoice> chosen = std::make_shared<ApaceRunner::ProgramChoice>();
