@@ -958,17 +958,29 @@ namespace redsquirrel
 				if (anyLog)
 					ImGui::TableSetupColumn("Log", ImGuiTableColumnFlags_WidthFixed);
 				ImGui::TableHeadersRow();
+				// Failed suites first, then flaky ones, then the rest in the order they ran.
+				std::vector<const NightlySuiteReport*> ordered;
 				for (const NightlySuiteReport& suite : report.suites)
+					ordered.push_back(&suite);
+				std::stable_sort(ordered.begin(), ordered.end(), [](const NightlySuiteReport* left, const NightlySuiteReport* right)
 				{
+					const auto rank = [](const NightlySuiteReport& item) { return (item.failed > 0 ? 0 : item.flaky > 0 ? 1 : 2); };
+					return rank(*left) < rank(*right);
+				});
+				for (const NightlySuiteReport* picked : ordered)
+				{
+					const NightlySuiteReport& suite = *picked;
+					ImGui::PushID(suite.name.c_str());
 					ImGui::TableNextRow();
 					ImGui::TableNextColumn();
-					ImGui::TextUnformatted(suite.name.c_str());
+					FittedText(suite.name, ImGui::GetContentRegionAvail().x);   // a long suite name is cut with its tooltip
 					ImGui::TableNextColumn();
 					ImGui::TextUnformatted(suite.tier.c_str());
 					if (suite.waiting || !suite.skipReason.empty())
 					{
 						ImGui::TableNextColumn();
 						ImGui::TextWrapped("%s", suite.waiting ? (suite.skipReason.empty() ? "waiting for approval" : suite.skipReason.c_str()) : ("skipped: " + suite.skipReason).c_str());
+						ImGui::PopID();
 						continue;
 					}
 					ImGui::TableNextColumn();
@@ -990,6 +1002,7 @@ namespace redsquirrel
 							openLog(("##rerunlog" + suite.name).c_str(), suite.rerunLog);
 						}
 					}
+					ImGui::PopID();
 				}
 				ImGui::EndTable();
 			}
