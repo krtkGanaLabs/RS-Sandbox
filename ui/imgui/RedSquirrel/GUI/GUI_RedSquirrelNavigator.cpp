@@ -641,6 +641,11 @@ namespace redsquirrel
 			ImGui::SetTooltip("Chats idle for 30 days move here. Writing in one brings it back.");
 	}
 
+	namespace
+	{
+		bool FolderStillThere(const std::string& rootPath);   // below: the cached look at a repository's folder
+	}
+
 	void GUI_RedSquirrelNavigator::DrawProjects(const RedSquirrelTheme& theme)
 	{
 		if (NavRow(theme, "##openProject", ICON_FA_PLUS, "Open a repository") || std::exchange(wantOpenRepository, false))
@@ -724,6 +729,11 @@ namespace redsquirrel
 	// The open project as a card: what it is, how far its index is, and what can be done with it.
 	void GUI_RedSquirrelNavigator::DrawCurrentProject(const RedSquirrelTheme& theme, const RepositoryRow& row)
 	{
+		if (!row.rootPath.empty() && !FolderStillThere(row.rootPath))
+		{
+			DrawMissingRepository(theme, row);   // Update would only fail on a folder that is gone: Locate or Remove instead
+			return;
+		}
 		const std::string title = Utf8Fit(row.name, ImGui::GetContentRegionAvail().x * 0.5f, [](const std::string& part) { return (ImGui::CalcTextSize(part.c_str()).x); });
 		if (BeginSectionCard(theme, "##current", title.c_str(),
 			{ HeaderChip{ std::to_string(row.files) + (row.files == 1 ? " file" : " files"), index.running ? ChipState::Info : ChipState::Ok } }))
