@@ -401,7 +401,7 @@ namespace redsquirrel
 					if (Link(theme, "##commit", subject.c_str()))
 						OpenFile(firstFile, 0);
 					if (ImGui::IsItemHovered())
-						ImGui::SetTooltip("%s  %s\n%d files, the first opens", commit.hash.c_str(), commit.subject.c_str(), commit.filesTotal);
+						ImGui::SetTooltip("%s  %s\n%d %s, the first opens", commit.hash.c_str(), commit.subject.c_str(), commit.filesTotal, commit.filesTotal == 1 ? "file" : "files");
 				}
 				else
 					ImGui::TextUnformatted(subject.c_str());
