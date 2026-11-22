@@ -65,9 +65,12 @@ namespace redsquirrel
 		}
 
 		// ImGui text input straight into a std::string.
-		bool InputString(const char* label, std::string& text, bool multiline = false, float height = 0.0f)
+		// hint: grey text shown while a one-line field is empty, so an empty field never reads as a stray bar.
+		bool InputString(const char* label, std::string& text, bool multiline = false, float height = 0.0f, const char* hint = nullptr)
 		{
 			const ImGuiInputTextFlags flags = ImGuiInputTextFlags_CallbackResize;
+			if (!multiline && hint != nullptr)
+				return ImGui::InputTextWithHint(label, hint, text.data(), text.capacity() + 1, flags, ResizeString, &text);
 			return multiline
 				? ImGui::InputTextMultiline(label, text.data(), text.capacity() + 1, ImVec2(-1.0f, height), flags, ResizeString, &text)
 				: ImGui::InputText(label, text.data(), text.capacity() + 1, flags, ResizeString, &text);
@@ -838,9 +841,9 @@ namespace redsquirrel
 					if (BeginSectionCard(theme, "##inspectFlow", "Playbook", { { std::to_string(flow->Nodes().size()) + " steps", ChipState::Neutral } }))
 					{
 						ImGui::SetNextItemWidth(-1.0f);
-						editsPending |= InputString("##name", flow->name);
+						editsPending |= InputString("##name", flow->name, false, 0.0f, "Playbook name");
 						ImGui::SetNextItemWidth(-1.0f);
-						editsPending |= InputString("##description", flow->description);
+						editsPending |= InputString("##description", flow->description, false, 0.0f, "Description: what this playbook is for");
 						if (ImGui::IsItemHovered() && !flow->description.empty())
 							ImGui::SetTooltip("%s", flow->description.c_str());
 					}
