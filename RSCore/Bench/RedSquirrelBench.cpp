@@ -753,8 +753,16 @@ namespace redsquirrel
 				threads.emplace_back([&, shard]
 					{
 						SetThreadRoleName("bench lane");
-						RunTestLane(shared, settings, runner, programs, tempRoot, "shard" + std::to_string(shard), "shard " + std::to_string(shard) + " of " + std::to_string(shardCount),
-							shardFilter, shardCount, shard - 1, cancel);
+						try
+						{
+							RunTestLane(shared, settings, runner, programs, tempRoot, "shard" + std::to_string(shard), "shard " + std::to_string(shard) + " of " + std::to_string(shardCount),
+								shardFilter, shardCount, shard - 1, cancel);
+						}
+						catch (...)
+						{
+							// the other lanes go on; an escape would end the process
+							EndLane(shared, "shard" + std::to_string(shard), BenchLaneState::Failed, "stopped by an error");
+						}
 					});
 			// The click scripts run beside the shards, N at a time.
 			std::vector<NightlySuiteReport> scriptReports;
@@ -788,24 +796,31 @@ namespace redsquirrel
 							workers.emplace_back([&]
 								{
 									SetThreadRoleName("bench script");
-									for (std::size_t index = next.fetch_add(1); index < chosen.size() && !cancel.load(); index = next.fetch_add(1))
+									try
 									{
-										const NightlySuite& suite = chosen[index];
-										std::vector<BenchTest> mine;
-										const std::string skip = suite.skipBefore ? suite.skipBefore() : std::string();
-										if (skip.empty())
-											for (const NightlyTest& test : suite.run({}, cancel))
-											{
-												BenchTest item;
-												item.name = test.name;
-												item.program = suite.name;
-												item.lane = "scripts";
-												item.state = test.state;
-												item.seconds = test.seconds;
-												mine.push_back(std::move(item));
-											}
-										shared.AddTests(std::move(mine));
-										shared.Lane("scripts", [](BenchLane& lane) { ++lane.done; });
+										for (std::size_t index = next.fetch_add(1); index < chosen.size() && !cancel.load(); index = next.fetch_add(1))
+										{
+											const NightlySuite& suite = chosen[index];
+											std::vector<BenchTest> mine;
+											const std::string skip = suite.skipBefore ? suite.skipBefore() : std::string();
+											if (skip.empty())
+												for (const NightlyTest& test : suite.run({}, cancel))
+												{
+													BenchTest item;
+													item.name = test.name;
+													item.program = suite.name;
+													item.lane = "scripts";
+													item.state = test.state;
+													item.seconds = test.seconds;
+													mine.push_back(std::move(item));
+												}
+											shared.AddTests(std::move(mine));
+											shared.Lane("scripts", [](BenchLane& lane) { ++lane.done; });
+										}
+									}
+									catch (...)
+									{
+										// this worker ends; the others take what is left and the lane reports what ran
 									}
 								});
 						for (std::thread& worker : workers)
