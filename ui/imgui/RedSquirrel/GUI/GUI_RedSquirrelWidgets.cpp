@@ -633,7 +633,20 @@ namespace redsquirrel
 		set(ImGuiCol_TitleBg, ground);
 		set(ImGuiCol_TitleBgActive, ground);
 		set(ImGuiCol_TitleBgCollapsed, ground);
-		set(ImGuiCol_PopupBg, card);
+		if (theme.dark)
+		{
+			// Popups, menus and tooltips are nearest to the person: one step above the raised surface. Tables get the
+			// theme's own header and lines, and what is behind a modal window is dimmed.
+			set(ImGuiCol_PopupBg, Mix(Elevate(raised, true, 0.035f), accent, 0.04f));
+			set(ImGuiCol_TableHeaderBg, raised);
+			set(ImGuiCol_TableBorderStrong, theme.Get(Token::Border));
+			set(ImGuiCol_TableBorderLight, Mix(ground, theme.Get(Token::Border), 0.6f));
+			faint(ImGuiCol_ModalWindowDimBg, { 0.0f, 0.0f, 0.0f, 1.0f }, 0.55f);
+		}
+		else
+		{
+			set(ImGuiCol_PopupBg, card);
+		}
 		set(ImGuiCol_Tab, ground);
 		set(ImGuiCol_TabHovered, raised);
 #if IMGUI_VERSION_NUM >= 19090
