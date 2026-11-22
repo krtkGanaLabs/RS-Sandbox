@@ -198,6 +198,8 @@ namespace redsquirrel
 		historyFor.clear();
 		confirmDelete.clear();
 		announcedBase.clear();
+		wantedCommit.clear();    // a commit of the other repository would be read here and fail
+		loadingCommit.clear();
 	}
 
 	void GUI_RedSquirrelGitPlace::SetBranch(const std::string& name)
