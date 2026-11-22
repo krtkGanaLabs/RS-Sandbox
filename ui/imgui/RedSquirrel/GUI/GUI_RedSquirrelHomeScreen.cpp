@@ -111,7 +111,7 @@ namespace redsquirrel
 		const GitWorkspace git(root);
 		if (!git.IsRepository())
 		{
-			changes.error = "This folder is not a git clone.";
+			changes.error = "This folder is not a git clone. Open a repository to see its changes.";
 			return changes;
 		}
 		for (const char* candidate : { "origin/HEAD", "origin/main", "origin/master", "main", "master", "develop" })
