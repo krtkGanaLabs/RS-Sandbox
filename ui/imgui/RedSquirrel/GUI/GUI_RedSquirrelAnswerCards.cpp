@@ -37,7 +37,7 @@ namespace redsquirrel
 		const float width = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(760.0f));
 		// The card sits in a child of its own width, so a wide chat keeps the card readable.
 		const bool wrap = ImGui::BeginChild("##answerWrap", ImVec2(width, 0.0f), ImGuiChildFlags_AutoResizeY, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
-		const bool open = wrap && BeginSectionCard(theme, "##answerCard", "Offline answer, from the index",
+		const bool open = wrap && BeginSectionCard(theme, "##answerCard", "Answer from the index, no model",
 			{ HeaderChip{ LayerName(card), ChipState::Info } });
 		if (open)
 		{
