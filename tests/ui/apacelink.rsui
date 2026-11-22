@@ -37,6 +37,9 @@ screenshot "03-done"
 # The APACE page: the process that fails shows its node and the error text.
 do "settings.open" page=run_apace
 expect text "APACE workspace folder"
+# Run APACE gave the program its port and asked for remote control, in its own environment only: it listens there.
+expect text "Running, remote control listening on port 18793"
+expect state apace_link_connect=hidden
 expect text "Close does not save."
 click "DemoFail##apaceProcess"
 click "##apacePageRun"
@@ -77,3 +80,15 @@ expect text "node WaitVacuum (NodeWait) is in Error: vacuum was not reached with
 expect text "Wait: SuitePassC reached Done"
 expect text "2 pass"
 screenshot "07-suite-second-fails"
+
+# Connect from the page: Close ends the simulator, Start asks in the small window, Connect starts it again and the window
+# closes by itself once APACE answers.
+do "settings.open" page=run_apace
+click "##apaceClose"
+expect state apace_link_ready=no
+click "##apaceStart"
+expect state apace_link_connect=ask
+expect text "Start APACE with remote control on port 18793 and connect?"
+click "##apaceConnectYes"
+expect state apace_link_ready=yes
+expect state apace_link_connect=hidden

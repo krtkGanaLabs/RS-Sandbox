@@ -32,6 +32,9 @@ namespace redsquirrel
 		void DrawRunCard(const RedSquirrelTheme& theme, const std::string& asked, std::size_t index);
 		// The APACE page: connection, axes, processes and nodes, command log.
 		void DrawPage(const RedSquirrelTheme& theme);
+		// The small window that connects to APACE: asks (from the Start button), shows the squirrel reaching APACE while
+		// it starts and answers, a short happy moment when connected, then closes by itself. Drawn once per frame.
+		void DrawConnectWindow(const RedSquirrelTheme& theme);
 
 		// Reads the Settings, finds the program off the UI thread, then hands the request to the service.
 		void Ask(std::function<void(ApaceLinkService&)> request);
@@ -45,6 +48,12 @@ namespace redsquirrel
 	private:
 		GUI_RedSquirrelApaceLink();
 		void StopService();
+		enum class ConnectPhase { Hidden, Ask, Connecting, Connected, Failed };
+		void OpenConnect(ConnectPhase phase);
+		ConnectPhase connectPhase = ConnectPhase::Hidden;
+		double connectSince = 0.0;       // when the phase began (ImGui time)
+		int connectDrawnFrame = -1;
+		bool connectFocus = false;       // bring the window to the front once, when it opens
 		void DrawStateChips(const RedSquirrelTheme& theme, const ApaceLinkSnapshot& snapshot) const;
 
 		std::shared_ptr<ApaceRunner> runner = std::make_shared<ApaceRunner>();

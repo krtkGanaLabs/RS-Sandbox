@@ -5,10 +5,12 @@
 #include <algorithm>
 #include <filesystem>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <ctime>
 
 #include "GUI_RedSquirrelIcons.h"
+#include "GUI_RedSquirrelSquirrel.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "IconsFontAwesome7.h"
 #include "RedSquirrelCapabilities.h"
@@ -168,7 +170,9 @@ namespace redsquirrel
 		Json state = { { "apace_link_ready", snapshot->reachable ? "yes" : "no" }, { "apace_link_simulation", snapshot->app.simulation ? "on" : "off" },
 			{ "apace_link_on_hardware", std::to_string(snapshot->app.resourcesOnHardware) },
 			{ "apace_link_run", report->started ? "started" : report->failure.empty() ? "none" : "failed" }, { "apace_link_node_error", nodeError.empty() ? "none" : "yes" },
-			{ "apace_link_last_result", snapshot->log.empty() ? std::string("none") : ApaceCommandOutcomeName(snapshot->log.back().outcome) } };
+			{ "apace_link_last_result", snapshot->log.empty() ? std::string("none") : ApaceCommandOutcomeName(snapshot->log.back().outcome) },
+			{ "apace_link_connect", connectPhase == ConnectPhase::Hidden ? "hidden" : connectPhase == ConnectPhase::Ask ? "ask" : connectPhase == ConnectPhase::Connecting ? "connecting"
+				: connectPhase == ConnectPhase::Connected ? "connected" : "failed" } };
 		for (const ApaceProcessRow& row : snapshot->processes)
 			state["apace_process_" + row.name] = ApaceStateLabel(row.state);   // apace_process_DemoRun=Done
 		return state;
@@ -304,7 +308,11 @@ namespace redsquirrel
 		const bool busy = service->Busy() && mine && !report->started && report->failure.empty();
 		ImGui::BeginDisabled(process.empty() || busy);
 		if (MotionButton(ICON_FA_PLAY "  Run##apaceCardRun"))
+		{
+			if (!snapshot->reachable)
+				OpenConnect(ConnectPhase::Connecting);   // pressing Run was the question: show APACE being reached
 			Ask([process](ApaceLinkService& link) { link.RequestRun(process); });
+		}
 		ImGui::EndDisabled();
 		ImGui::SameLine();
 		ImGui::BeginDisabled(process.empty() || !snapshot->reachable);
@@ -322,6 +330,137 @@ namespace redsquirrel
 		TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", failure.empty() ? " " : failure.c_str());
 		EndCard(theme);
 		ImGui::PopID();
+		DrawConnectWindow(theme);
+	}
+
+	void GUI_RedSquirrelApaceLink::OpenConnect(ConnectPhase phase)
+	{
+		service->ClearStartProblem();
+		connectPhase = phase;
+		connectSince = ImGui::GetTime();
+		connectFocus = true;
+	}
+
+	void GUI_RedSquirrelApaceLink::DrawConnectWindow(const RedSquirrelTheme& theme)
+	{
+		if (connectPhase == ConnectPhase::Hidden || connectDrawnFrame == ImGui::GetFrameCount())
+			return;
+		connectDrawnFrame = ImGui::GetFrameCount();
+		service->Show();
+		const std::shared_ptr<const ApaceLinkSnapshot> snapshot = service->Snapshot();
+		const double now = ImGui::GetTime();
+		// The whole of it takes under two seconds when APACE answers at once: 0.6 s of reaching, 1.1 s of being glad.
+		if (connectPhase == ConnectPhase::Connecting)
+		{
+			const std::string problem = service->LastStartProblem();
+			if (snapshot->reachable && now - connectSince > 0.6)
+			{
+				connectPhase = ConnectPhase::Connected;
+				connectSince = now;
+			}
+			else if (!snapshot->reachable && !problem.empty() && now - connectSince > 0.5)
+			{
+				connectPhase = ConnectPhase::Failed;
+				connectSince = now;
+			}
+		}
+		else if (connectPhase == ConnectPhase::Connected && now - connectSince > 1.1)
+		{
+			connectPhase = ConnectPhase::Hidden;
+			return;
+		}
+		const float since = static_cast<float>(now - connectSince);
+
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		const ImVec2 size(theme.metrics.Scaled(400.0f), theme.metrics.Scaled(236.0f));
+		ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->WorkPos.y + viewport->WorkSize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(size);
+		if (connectFocus)
+			ImGui::SetNextWindowFocus();
+		connectFocus = false;
+		if (ImGui::Begin("Connect to APACE##apaceConnect", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings
+			| ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollbar))
+		{
+			// The picture: the squirrel on the left, APACE on the right, and what travels between them.
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			const ImVec2 origin = ImGui::GetCursorScreenPos();
+			const float width = ImGui::GetContentRegionAvail().x;
+			const float figure = theme.metrics.Scaled(76.0f);
+			const float rowHeight = theme.metrics.Scaled(92.0f);
+			const bool connected = connectPhase == ConnectPhase::Connected;
+			const bool failed = connectPhase == ConnectPhase::Failed;
+			const squirrel::State pose = connected ? squirrel::State::Done : failed ? squirrel::State::Failed
+				: connectPhase == ConnectPhase::Connecting ? squirrel::State::Working : squirrel::State::Idle;
+			DrawSquirrel(drawList, ImVec2(origin.x + theme.metrics.Scaled(6.0f), origin.y + (rowHeight - figure) * 0.5f), figure, pose, theme, now, since);
+
+			// APACE's side: a plain badge that swells once when the connection is there.
+			const float swell = connected ? 1.0f + 0.14f * std::sin(3.14159f * (std::min)(since / 0.45f, 1.0f)) : 1.0f;
+			const ImVec2 badgeHalf(theme.metrics.Scaled(54.0f) * swell, theme.metrics.Scaled(24.0f) * swell);
+			const ImVec2 badgeCentre(origin.x + width - theme.metrics.Scaled(64.0f), origin.y + rowHeight * 0.5f);
+			const ImU32 tone = ImGui::GetColorU32(ToVec4(theme.Get(connected ? Token::Success : failed ? Token::Error : Token::Accent)));
+			const ImU32 quiet = ImGui::GetColorU32(ToVec4(theme.Get(Token::TextMuted)));
+			drawList->AddRectFilled(ImVec2(badgeCentre.x - badgeHalf.x, badgeCentre.y - badgeHalf.y), ImVec2(badgeCentre.x + badgeHalf.x, badgeCentre.y + badgeHalf.y),
+				ImGui::GetColorU32(ToVec4(theme.Get(Token::Surface1))), theme.metrics.Scaled(10.0f));
+			drawList->AddRect(ImVec2(badgeCentre.x - badgeHalf.x, badgeCentre.y - badgeHalf.y), ImVec2(badgeCentre.x + badgeHalf.x, badgeCentre.y + badgeHalf.y), tone,
+				theme.metrics.Scaled(10.0f), 0, theme.metrics.Scaled(2.0f));
+			const ImVec2 nameSize = ImGui::CalcTextSize("APACE");
+			drawList->AddText(ImVec2(badgeCentre.x - nameSize.x * 0.5f, badgeCentre.y - nameSize.y * 0.5f), tone, "APACE");
+
+			// Between them: dots on their way while connecting, one solid line once connected, a gap when it failed.
+			const float from = origin.x + figure + theme.metrics.Scaled(18.0f);
+			const float to = badgeCentre.x - badgeHalf.x - theme.metrics.Scaled(12.0f);
+			const float lineY = origin.y + rowHeight * 0.5f;
+			if (connected)
+			{
+				const float reach = (std::min)(since / 0.25f, 1.0f);
+				drawList->AddLine(ImVec2(from, lineY), ImVec2(from + (to - from) * reach, lineY), tone, theme.metrics.Scaled(3.0f));
+			}
+			else
+			{
+				const int dots = 6;
+				for (int dot = 0; dot < dots; ++dot)
+				{
+					float along = static_cast<float>(dot) / static_cast<float>(dots);
+					if (connectPhase == ConnectPhase::Connecting)
+						along = std::fmod(along + static_cast<float>(now - connectSince) / 0.9f, 1.0f);   // one crossing in 0.9 s
+					if (failed && dot >= dots / 2)
+						continue;   // the dots stop half way
+					const float bright = connectPhase == ConnectPhase::Connecting ? 0.35f + 0.65f * along : 0.45f;
+					ImVec4 colour = ToVec4(theme.Get(failed ? Token::Error : connectPhase == ConnectPhase::Connecting ? Token::Accent : Token::TextMuted));
+					colour.w *= bright;
+					drawList->AddCircleFilled(ImVec2(from + (to - from) * along, lineY), theme.metrics.Scaled(3.5f), ImGui::GetColorU32(colour));
+				}
+			}
+			(void)quiet;
+			ImGui::Dummy(ImVec2(width, rowHeight));
+
+			// One line of text, always the same height, then the buttons.
+			const std::string port = std::to_string(linkPort.load());
+			const std::string problem = service->LastStartProblem();
+			const std::string line = connectPhase == ConnectPhase::Ask ? "Start APACE with remote control on port " + port + " and connect?"
+				: connectPhase == ConnectPhase::Connecting ? "Reaching APACE on port " + port + " ..."
+				: connected ? std::string("Connected to APACE.") : (problem.empty() ? std::string("APACE could not be reached.") : problem);
+			ImGui::BeginChild("##apaceConnectText", ImVec2(0.0f, theme.metrics.Scaled(54.0f)));
+			TextColoredWrapped(ToVec4(theme.Get(connected ? Token::Success : failed ? Token::Error : Token::Text)), "%s", line.c_str());
+			ImGui::EndChild();
+			if (connectPhase == ConnectPhase::Ask)
+			{
+				if (MotionButton(ICON_FA_PLUG "  Connect##apaceConnectYes"))
+				{
+					OpenConnect(ConnectPhase::Connecting);
+					Ask([](ApaceLinkService& link) { link.RequestStart(); });
+				}
+				ImGui::SameLine();
+				if (MotionButton("Cancel##apaceConnectNo"))
+					connectPhase = ConnectPhase::Hidden;
+			}
+			else if (!connected)
+			{
+				if (MotionButton(failed ? "Close##apaceConnectClose" : "Hide##apaceConnectClose"))
+					connectPhase = ConnectPhase::Hidden;   // hiding does not stop the start; the page shows how it goes
+			}
+		}
+		ImGui::End();
 	}
 
 	void GUI_RedSquirrelApaceLink::DrawPage(const RedSquirrelTheme& theme)
@@ -348,7 +487,7 @@ namespace redsquirrel
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "Workspace: %s", workspace.empty() ? "set when it starts" : workspace.c_str());
 		ImGui::BeginDisabled(snapshot->reachable || (service->Busy() && runner->Active()));
 		if (MotionButton(ICON_FA_PLAY "  Start##apaceStart"))
-			Ask([](ApaceLinkService& link) { link.RequestStart(); });
+			OpenConnect(ConnectPhase::Ask);   // the small window asks, starts APACE and shows the connection
 		ImGui::EndDisabled();
 		ImGui::SameLine();
 		ImGui::BeginDisabled(!snapshot->reachable);
@@ -437,7 +576,7 @@ namespace redsquirrel
 				ImGui::TableNextColumn();
 				ImGui::TextDisabled("%s", ClockText(record->at).c_str());
 				ImGui::TableNextColumn();
-				ImGui::TextUnformatted(record->sent.c_str());
+				ImGui::TextUnformatted(record->sent.c_str());   // as asked; the wire word may differ
 				ImGui::TableNextColumn();
 				const Token tone = (record->outcome == ApaceCommandOutcome::Confirmed) ? Token::Success : (record->outcome == ApaceCommandOutcome::Refused) ? Token::Error : Token::Warning;
 				TextColoredWrapped(ToVec4(theme.Get(tone)), "%s: %s", ApaceCommandOutcomeName(record->outcome), record->detail.c_str());
@@ -445,6 +584,7 @@ namespace redsquirrel
 			ImGui::EndTable();
 		}
 		ImGui::EndChild();
+		DrawConnectWindow(theme);
 	}
 }
 

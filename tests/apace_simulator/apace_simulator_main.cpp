@@ -118,6 +118,7 @@ int main(int argumentCount, char** arguments)
 	};
 	bool headless = (variable("APACE_SIMULATOR_HEADLESS") == "1");
 	int port = (variable("APACE_REMOTE_CONTROL_PORT") == "0") ? 0 : redsquirrel::ApacePortFromEnvironment();   // 0: any free port
+	bool portGiven = false;
 	int nodeMilliseconds = variable("APACE_SIMULATOR_NODE_MS").empty() ? 4000 : std::atoi(variable("APACE_SIMULATOR_NODE_MS").c_str());
 	for (int index = 1; index < argumentCount; ++index)
 	{
@@ -125,7 +126,10 @@ int main(int argumentCount, char** arguments)
 		if (std::strcmp(arguments[index], "--headless") == 0)
 			headless = true;
 		else if (std::strcmp(arguments[index], "--port") == 0 && hasValue)
+		{
 			port = std::atoi(arguments[++index]);
+			portGiven = true;
+		}
 		else if (std::strcmp(arguments[index], "--node-ms") == 0 && hasValue)
 			nodeMilliseconds = std::atoi(arguments[++index]);
 		else
@@ -140,17 +144,24 @@ int main(int argumentCount, char** arguments)
 		return 2;
 	}
 
+	// Like APACE: remote control listens only when APACE_REMOTE_CONTROL=1 is in the environment (or a port was given
+	// on the command line, for a run by hand).
+	const bool listens = portGiven || (variable("APACE_REMOTE_CONTROL") == "1");
 	redsquirrel::ApaceSimulator simulator{ std::chrono::milliseconds(nodeMilliseconds) };
 	redsquirrel::ApaceSimulatorServer server(simulator);
 	std::string error;
-	if (!server.Start(port, error))
+	if (listens && !server.Start(port, error))
 	{
 		std::fprintf(stderr, "apace_simulator: %s\n", error.c_str());
 		return 1;
 	}
 	std::error_code folderError;
-	std::printf("listening %d\nworkspace %s\nremote-control %s\n", server.Port(), std::filesystem::current_path(folderError).filename().string().c_str(),
-		variable("APACE_REMOTE_CONTROL").c_str());
+	const std::string folderName = std::filesystem::current_path(folderError).filename().string();
+	if (listens)
+		std::printf("listening %d\n", server.Port());
+	else
+		std::printf("remote control is off: APACE_REMOTE_CONTROL is not 1\n");
+	std::printf("workspace %s\nremote-control %s\n", folderName.c_str(), variable("APACE_REMOTE_CONTROL").c_str());
 	std::fflush(stdout);
 
 	if (headless)

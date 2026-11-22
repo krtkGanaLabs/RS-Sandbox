@@ -96,11 +96,11 @@ namespace redsquirrel
 		{
 			const fs::path base = FromUtf8(apaceDir);
 			for (const fs::path& root : { base, base / "APACE" })
-				for (const char* build : { "_Release", "_Debug" })
+				for (const char* build : { "_ReleaseRemote", "_DebugRemote", "_Release", "_Debug" })   // a build with remote control first
 					candidates.emplace_back(root / build / "APACE.exe", "APACE_DIR");
 		}
 		if (!ownFolder.empty())
-			for (const char* build : { "_Release", "_Debug" })
+			for (const char* build : { "_ReleaseRemote", "_DebugRemote", "_Release", "_Debug" })   // a build with remote control first
 				candidates.emplace_back(ownFolder.parent_path() / "APACE" / build / "APACE.exe", "beside RedSquirrel");
 		for (const auto& [candidate, from] : candidates)
 		{
@@ -247,8 +247,13 @@ namespace redsquirrel
 		// Started as it is: no arguments, no shell, in its workspace folder; stderr comes with stdout. The one variable the
 		// runner may add is fixed text, never something a person typed.
 		ProcessEnvironment environment;
+		// Only this program's own environment block: nothing system-wide changes and no file is written.
 		if (options.remoteControl)
+		{
 			environment.emplace_back("APACE_REMOTE_CONTROL", "1");
+			if (options.remoteControlPort >= 1 && options.remoteControlPort <= 65535)
+				environment.emplace_back("APACE_REMOTE_CONTROL_PORT", std::to_string(options.remoteControlPort));
+		}
 		if (!child.Start(program, {}, FromUtf8(options.workspace), error, true, environment))
 		{
 			Finish(Phase::Failed, -1, error);

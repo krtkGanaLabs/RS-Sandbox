@@ -116,6 +116,10 @@ TEST(ApaceRunner, FindsTheProgramFromSettingsThenApaceDirThenBesideRedSquirrel)
 	choice = ApaceRunner::FindProgram("", "", ownFolder);
 	EXPECT_EQ(fs::path(FromUtf8(choice.program)).parent_path().filename().string(), "_Release") << "Release before Debug";
 
+	makeExe(root / "APACE" / "_DebugRemote" / "APACE.exe");
+	choice = ApaceRunner::FindProgram("", "", ownFolder);
+	EXPECT_EQ(fs::path(FromUtf8(choice.program)).parent_path().filename().string(), "_DebugRemote") << "a build with remote control before one without";
+
 	makeExe(root / "elsewhere" / "APACE" / "_Debug" / "APACE.exe");
 	choice = ApaceRunner::FindProgram("", ToUtf8(root / "elsewhere"), ownFolder);
 	EXPECT_EQ(choice.from, "APACE_DIR");
@@ -150,8 +154,10 @@ TEST(ApaceRunner, RunsTheProgramInItsWorkspaceAndAsksForRemoteControlOnlyWhenTol
 		ApaceRunner::RunOptions options;
 		options.workspace = ToUtf8(folder / "workspace_here");
 		options.remoteControl = true;
+		options.remoteControlPort = 18817;   // goes into the program's environment and wins over the test's own variable
 		ASSERT_TRUE(runner.Run(ToUtf8(program), options, error)) << error;
 		EXPECT_TRUE(WaitForLine(runner, "workspace workspace_here", std::chrono::seconds(15)));
+		EXPECT_TRUE(WaitForLine(runner, "listening 18817", std::chrono::seconds(5)));
 		EXPECT_TRUE(WaitForLine(runner, "remote-control 1", std::chrono::seconds(5)));
 		EXPECT_EQ(runner.State().workspace, ToUtf8(folder / "workspace_here"));
 		runner.Stop();
@@ -164,7 +170,10 @@ TEST(ApaceRunner, RunsTheProgramInItsWorkspaceAndAsksForRemoteControlOnlyWhenTol
 		EXPECT_TRUE(WaitForLine(runner, "workspace bin", std::chrono::seconds(15))) << "its own folder when no workspace is set";
 		EXPECT_TRUE(WaitForLine(runner, "remote-control", std::chrono::seconds(5)));
 		for (const std::string& line : runner.State().tail)
+		{
 			EXPECT_EQ(line.find("remote-control 1"), std::string::npos) << "not asked for, so not set";
+			EXPECT_EQ(line.find("listening"), std::string::npos) << "without the variable the simulator does not listen, like APACE";
+		}
 		runner.Stop();
 		EXPECT_TRUE(runner.WaitUntilDone(std::chrono::seconds(10)));
 	}
