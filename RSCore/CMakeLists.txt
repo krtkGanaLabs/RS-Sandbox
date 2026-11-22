@@ -76,6 +76,7 @@ add_library(RSCore STATIC
     Library/RedSquirrelLibrary.cpp
     Library/RedSquirrelZip.cpp
     Ado/RedSquirrelAdoStore.cpp
+    Ado/RedSquirrelAdoRecorded.cpp
     Ado/RedSquirrelAdoSync.cpp
     Ado/RedSquirrelAdoView.cpp
     Ado/RedSquirrelAdoWebView2.cpp
@@ -647,7 +648,7 @@ if(TARGET GTest::gtest_main)
     if(NOT REDSQUIRREL_DEMO_DATA)
         # These tests read the recorded demo; without it they are left out.
         get_target_property(rscoreTestSources RSCoreTests SOURCES)
-        list(REMOVE_ITEM rscoreTestSources Tests/RedSquirrelAdoTests.cpp Tests/RedSquirrelAdoReplayTests.cpp Tests/RedSquirrelStoryCheckTests.cpp Tests/RedSquirrelPrContextTests.cpp Tests/RedSquirrelGoldenPacketsTests.cpp)
+        list(REMOVE_ITEM rscoreTestSources Tests/RedSquirrelAdoTests.cpp Tests/RedSquirrelStoryCheckTests.cpp Tests/RedSquirrelPrContextTests.cpp Tests/RedSquirrelGoldenPacketsTests.cpp)
         set_target_properties(RSCoreTests PROPERTIES SOURCES "${rscoreTestSources}")
     endif()
     if(TARGET fake_apace)

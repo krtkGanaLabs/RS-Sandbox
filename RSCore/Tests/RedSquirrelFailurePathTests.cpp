@@ -25,6 +25,7 @@
 #include "RSCore.h"
 #include "RedSquirrelActivityLog.h"
 #include "RedSquirrelAdo.h"
+#include "RedSquirrelAdoRecorded.h"
 #ifdef REDSQUIRREL_DEMO_DATA
 #include "RedSquirrelAdoDemo.h"
 #endif

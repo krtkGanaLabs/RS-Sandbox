@@ -5,7 +5,7 @@
 #include <fstream>
 
 #include "RedSquirrelAdo.h"
-#include "RedSquirrelAdoDemo.h"
+#include "RedSquirrelAdoRecorded.h"
 
 using namespace redsquirrel::ado;
 

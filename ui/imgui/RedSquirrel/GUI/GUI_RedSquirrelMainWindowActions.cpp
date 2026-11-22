@@ -1683,7 +1683,6 @@ namespace redsquirrel
 				const std::string path = Text(arguments, "path");
 				return done(settings.ExportSettings(path.empty() ? GUI_RedSquirrelSettings::DefaultSettingsFile() : FromUtf8(path)));
 			} });
-#ifdef REDSQUIRREL_DEMO_DATA
 		hub.Register({ "settings.set_ado_replay_folder", "Set the recorded Azure DevOps folder", "Save the folder of recorded Azure DevOps replies (Settings > Connections) and open Azure DevOps again from it; an empty path clears it.",
 			{ argument("path", "text", false) }, UiActionClass::Change, {},
 			[this, done, no](const Json& arguments)
@@ -1694,7 +1693,6 @@ namespace redsquirrel
 					return no(problem);
 				return done(path.empty() ? "Recorded Azure DevOps folder cleared" : "Recorded Azure DevOps folder: " + path);
 			} });
-#endif
 		hub.Register({ "settings.import", "Import settings", "Read settings from a JSON file; the default is Exports/settings.json in the data folder.",
 			{ argument("path", "text", false) }, UiActionClass::Change, {},
 			[this, done](const Json& arguments)

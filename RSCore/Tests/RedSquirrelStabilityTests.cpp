@@ -38,7 +38,6 @@ TEST(Stability, EverySettingTheAppUsesIsDeclared)
 	std::filesystem::remove_all(folder);
 }
 
-#ifdef REDSQUIRREL_DEMO_DATA
 // The recorded Azure DevOps folder is a plain text setting: it is saved as given and clears with an empty value.
 TEST(Stability, RecordedAdoFolderSettingSavesAndClears)
 {
@@ -57,7 +56,6 @@ TEST(Stability, RecordedAdoFolderSettingSavesAndClears)
 	core.Stop();
 	std::filesystem::remove_all(folder);
 }
-#endif
 
 // Linking calls reports how far it is, so a long run on a large repository visibly moves.
 TEST(Stability, LinkingCallsReportsProgress)

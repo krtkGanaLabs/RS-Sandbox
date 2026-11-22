@@ -1668,10 +1668,8 @@ LeadIcon(theme, icons::Tip, Token::TextMuted);
 LeadIcon(theme, icons::Note, Token::TextMuted);
 			TextColoredWrapped(secondary, "Optional, read only scopes are enough. Kept for tools that ask for one; the PR panel does not use it yet.");
 			DrawSecretField(theme, "##adoToken", "ado_pat", "paste the token", secretInputs["ado_pat"].data(), secretInputs["ado_pat"].size());
-#ifdef REDSQUIRREL_DEMO_DATA
 			ImGui::Spacing();
 			DrawAdoReplayFolderRow(theme);
-#endif
 		}
 		else if (connectionOpen == "github")
 		{

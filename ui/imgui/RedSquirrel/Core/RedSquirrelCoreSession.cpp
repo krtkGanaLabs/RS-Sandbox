@@ -11,9 +11,7 @@
 #include <system_error>
 
 #include "RedSquirrelAdoCommands.h"
-#ifdef REDSQUIRREL_DEMO_DATA
-#include "RedSquirrelAdoDemo.h"
-#endif
+#include "RedSquirrelAdoRecorded.h"
 #include "RedSquirrelLibraryCommands.h"
 #ifdef REDSQUIRREL_WITH_TESTBENCH
 #include "RedSquirrelTestCommands.h"
@@ -572,17 +570,16 @@ namespace redsquirrel
 		ado::AdoTarget target = remote.Succeeded() ? ado::TargetFromRemote(remote.output) : ado::AdoTarget{};
 		parts.onPrem = remote.Succeeded() && ado::IsOnPremRemote(remote.output);
 		RSCore& core = RSCore::Instance();
-		ado::AdoFetch replay;   // demo builds: recorded replies from a folder stand in for the network (setting ado_replay_folder)
-#ifdef REDSQUIRREL_DEMO_DATA
+		ado::AdoFetch replay;   // recorded replies from a local folder stand in for the network (setting ado_replay_folder)
 		if (const std::string replayFolder = ReadSetting(core.AppConfig(), "ado_replay_folder"); !replayFolder.empty())
 		{
 			replay = ado::RecordedFetch(std::filesystem::path(replayFolder));
+			Log(LogLevel::Info, "ADO: reading recorded replies from the folder " + replayFolder + " (local files, no network)");
 			parts.replay = true;
 			if (!target.IsSet())
 				target = ado::DemoTarget();   // the folder's replies are recorded for this target
 			parts.onPrem = false;
 		}
-#endif
 		if (!target.IsSet())
 			return parts;   // not on Azure DevOps: the PR panel says so
 		parts.targeted = true;

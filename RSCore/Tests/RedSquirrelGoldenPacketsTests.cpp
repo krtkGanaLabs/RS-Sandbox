@@ -11,6 +11,7 @@
 #include "RSCore.h"
 #include "RedSquirrelAdo.h"
 #include "RedSquirrelAdoDemo.h"
+#include "RedSquirrelAdoRecorded.h"
 #include "RedSquirrelAdoStore.h"
 #include "RedSquirrelAgentCommands.h"
 #include "RedSquirrelIndexPipeline.h"

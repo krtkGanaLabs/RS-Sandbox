@@ -221,7 +221,7 @@ TEST_F(AdoSyncStubTest, AOneOffReadWhileOffIsNotStoppedByTheOffSwitch)
 
 // Timing of a whole replay sync of the recorded world (threading slice B5). Prints, asserts only that it worked.
 #ifdef REDSQUIRREL_WORLD_ADO
-#include "RedSquirrelAdoDemo.h"
+#include "RedSquirrelAdoRecorded.h"
 
 TEST_F(AdoSyncStubTest, BenchFullReplaySyncOfTheWorld)
 {
