@@ -2005,7 +2005,7 @@ namespace redsquirrel
 			}
 			for (const SummarizedFile& file : summaryCache.files)
 			{
-				ImGui::TextUnformatted((file.path + "  (" + std::to_string(file.total) + ")").c_str());
+				FittedText(file.path + "  (" + std::to_string(file.total) + ")", ImGui::GetContentRegionAvail().x);   // a long path is cut with its tooltip
 				for (const StaticFinding& finding : file.shown)
 				{
 					ImGui::PushID(&finding);
@@ -2342,9 +2342,9 @@ namespace redsquirrel
 				{
 					const char* icon = kind == "static" ? ICON_FA_MAGNIFYING_GLASS : ICON_FA_BOX_OPEN;
 					ImGui::AlignTextToFramePadding();
-					ImGui::TextUnformatted((std::string(icon) + "  " + entry.value("title", name) + mark).c_str());
+					FittedText(std::string(icon) + "  " + entry.value("title", name) + mark, ImGui::GetContentRegionAvail().x);
 					if (kind == "static")
-						TextDisabledWrapped("Static · %s · %d findings", entry.value("made", std::string()).c_str(), entry.value("findings", 0));
+						TextDisabledWrapped("Static · %s · %d %s", entry.value("made", std::string()).c_str(), entry.value("findings", 0), entry.value("findings", 0) == 1 ? "finding" : "findings");
 					else
 						TextDisabledWrapped("Packet · %s · opens read-only", entry.value("made", std::string()).c_str());
 					// Imported ones say so on the button too, so each can be told apart (and picked by a script).
@@ -2357,7 +2357,7 @@ namespace redsquirrel
 				else
 				{
 					ImGui::AlignTextToFramePadding();
-					ImGui::TextUnformatted((ICON_FA_FILE_EXPORT "  " + name + mark).c_str());
+					FittedText(ICON_FA_FILE_EXPORT "  " + name + mark, ImGui::GetContentRegionAvail().x);
 					TextDisabledWrapped("Exported %s", ToUtf8(file.extension()).c_str() + (file.has_extension() ? 1 : 0));
 					if (SecondaryButton(theme, "Open with the system"))
 					{
