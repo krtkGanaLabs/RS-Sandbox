@@ -1630,6 +1630,28 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		const float pathWidth = (std::max)(theme.metrics.Scaled(120.0f), (std::min)(ImGui::GetContentRegionAvail().x - buttonsWidth, theme.metrics.Scaled(420.0f)));
 		const std::string shown = folder.empty() ? std::string("not set") : folder;
 		FittedText(shown, pathWidth, folder.empty() ? &muted : nullptr);   // the full path in its tooltip
+		// A folder that was moved, deleted or holds no replies leaves the Azure DevOps pages empty: say so here. Looked at twice a second at most.
+		std::string folderNote;
+		if (!folder.empty())
+		{
+			static std::string lookedAt;
+			static std::string lookedNote;
+			static double lookedWhen = -10.0;
+			if (lookedAt != folder || ImGui::GetTime() - lookedWhen > 0.5)
+			{
+				lookedAt = folder;
+				lookedWhen = ImGui::GetTime();
+				std::error_code folderError;
+				const std::filesystem::path replayFolder = FromUtf8(folder);
+				if (!std::filesystem::is_directory(replayFolder, folderError))
+					lookedNote = "This folder is not there. Azure DevOps shows nothing until it is back or cleared.";
+				else if (std::filesystem::directory_iterator(replayFolder, folderError) == std::filesystem::directory_iterator())
+					lookedNote = "This folder holds no recorded replies. Azure DevOps shows nothing until it does or it is cleared.";
+				else
+					lookedNote.clear();
+			}
+			folderNote = lookedNote;
+		}
 		ImGui::SameLine();
 		ImGui::BeginDisabled(!HasFolderPicker());
 		if (ChipButton(theme, "Choose\xE2\x80\xA6##adoReplayChoose"))
@@ -1641,6 +1663,8 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		if (ChipButton(theme, "Clear##adoReplayClear"))
 			ChooseVia(uiCall, "settings.set_ado_replay_folder", { { "path", "" } }, [&] { lastMessage = SetAdoReplayFolder(std::string()); });
 		ImGui::EndDisabled();
+		if (!folderNote.empty())
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", folderNote.c_str());
 		ImGui::Spacing();
 		ImGui::PopID();
 	}
