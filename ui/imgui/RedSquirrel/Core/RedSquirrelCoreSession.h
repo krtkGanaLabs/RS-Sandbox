@@ -108,6 +108,7 @@ namespace redsquirrel
 		bool AdoOnPrem() const { return adoOnPrem; }   // origin is an on-premises Azure DevOps Server: recognised, not read
 		void SetAdoMode(ado::AdoSyncMode mode);   // saved as ado_sync; No sync closes the browser
 		ado::AdoSyncMode ChosenAdoMode() const;   // the ado_sync setting, whatever the model mode
+		bool AdoOpening() const { return adoOpening; }   // ReopenAdo is reading the store and the remote on a task: Ado() is null until it lands. UI thread.
 		bool AdoHeldOffline() const;              // offline: the sync stays off until connected
 		// Refresh on a person's click: one read now, also with the sync off or held offline (the reader starts
 		// for it if it was closed). False when there is nothing to read with.
@@ -122,7 +123,21 @@ namespace redsquirrel
 		bool OpenState(const std::filesystem::path& folder, std::string& error, const CoreSettings& settings, const std::function<bool()>& cancelled);
 		void CloseState();
 		void AdoptState(RedSquirrelCoreSession& staged);   // swaps the repository's parts with the staged session's
-		void OpenAdo(const std::filesystem::path& dataFolder);
+		// What opening Azure DevOps makes, built without touching the session so a task can build it and the UI thread installs it.
+		struct AdoParts
+		{
+			std::filesystem::path dataFolder;
+			bool onPrem = false;
+			bool replay = false;
+			bool targeted = false;   // the remote is on Azure DevOps (or the demo replay stands in); else only onPrem and replay count
+			std::filesystem::path profile;
+			std::string organisation;
+			std::unique_ptr<ado::AdoStore> store;
+			std::unique_ptr<ado::AdoSync> sync;
+		};
+		static AdoParts BuildAdoParts(const std::filesystem::path& root, const std::string& repositoryId, const std::filesystem::path& dataFolder, bool heldOffline, const std::shared_ptr<ado::AdoReaderHolder>& reader);   // git, database, files: never on the UI thread
+		void InstallAdoParts(AdoParts parts);
+		void OpenAdo(const std::filesystem::path& dataFolder);   // builds and installs at once: for the thread that opens the session
 		bool adoOnPrem = false;
 		bool adoReplay = false;   // recorded replies stand in for the network: no browser is needed
 		void ApplyAdoMode(ado::AdoSyncMode mode);
@@ -133,6 +148,9 @@ namespace redsquirrel
 		std::atomic<bool> startedCoreByOpen{ false };        // a BeginOpen started RSCore on the session's thread
 		std::atomic<bool> loading{ false };
 		bool reopenAdoAfterOpen = false;
+		bool adoOpening = false;                             // a ReopenAdo task is running (UI thread)
+		unsigned long long adoOpenSerial = 0;                // the newest ReopenAdo; an older task's parts, or ones from before a session swap, are dropped (UI thread)
+		std::shared_ptr<std::atomic<RedSquirrelCoreSession*>> adoOpenTarget = std::make_shared<std::atomic<RedSquirrelCoreSession*>>(this);   // what the task's answer is posted to; null once this session is gone
 		std::filesystem::path requestedRoot;                 // what BeginOpen was last given (UI thread)
 		std::shared_ptr<std::atomic<RedSquirrelCoreSession*>> self = std::make_shared<std::atomic<RedSquirrelCoreSession*>>(this);   // what callbacks in the commands point at; follows the parts into the session that shows them
 		std::unique_ptr<OpenWorker> openWorker;              // made by the first BeginOpen

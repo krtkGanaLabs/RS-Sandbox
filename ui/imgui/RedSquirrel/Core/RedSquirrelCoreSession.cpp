@@ -34,6 +34,8 @@
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelProcess.h"
+#include "RedSquirrelTaskHub.h"
+#include "RedSquirrelUiBackground.h"
 #include "RedSquirrelProviderConfig.h"
 
 namespace redsquirrel
@@ -53,6 +55,7 @@ namespace redsquirrel
 
 	RedSquirrelCoreSession::~RedSquirrelCoreSession()
 	{
+		adoOpenTarget->store(nullptr);   // an Azure DevOps answer still on its way finds nobody
 		openWorker.reset();   // waits for the opening thread: it reads this session's shared parts
 		if (reaping.valid())
 			reaping.wait();
@@ -200,6 +203,8 @@ namespace redsquirrel
 		std::swap(adoDataFolder, staged.adoDataFolder);
 		std::swap(adoProfile, staged.adoProfile);
 		std::swap(adoOrganisation, staged.adoOrganisation);
+		++adoOpenSerial;   // a ReopenAdo task still running was for the old repository
+		adoOpening = false;
 		const bool wasOnPrem = adoOnPrem;
 		adoOnPrem = staged.adoOnPrem;
 		staged.adoOnPrem = wasOnPrem;
@@ -534,37 +539,80 @@ namespace redsquirrel
 		adoReader->Set(nullptr);
 		adoStore.reset();
 		adoReplay = false;
-		OpenAdo(adoDataFolder);
+		// The store load and the git remote lookup run on a keyed task; Ado() stays null (AdoOpening()) until it lands.
+		adoOpening = true;
+		const unsigned long long serial = ++adoOpenSerial;
+		const std::filesystem::path sessionRoot = root;
+		const std::string repositoryId = repository.id;
+		const std::filesystem::path dataFolder = adoDataFolder;
+		const bool heldOffline = AdoHeldOffline();
+		const std::shared_ptr<ado::AdoReaderHolder> reader = adoReader;
+		const std::shared_ptr<std::atomic<RedSquirrelCoreSession*>> target = adoOpenTarget;
+		SubmitOptions options;
+		options.key = "ado.open:" + ToUtf8(sessionRoot) + ":" + std::to_string(serial);
+		TaskHub::Instance().Submit("Open Azure DevOps", TaskKind::Ado, [=](TaskContext&)
+		{
+			std::shared_ptr<AdoParts> parts = std::make_shared<AdoParts>(BuildAdoParts(sessionRoot, repositoryId, dataFolder, heldOffline, reader));
+			UiBackground::Instance().ToUi([target, serial, parts]
+			{
+				RedSquirrelCoreSession* const owner = target->load();
+				if (owner == nullptr || owner->adoOpenSerial != serial)
+					return;   // the session is gone, or a newer open or a session swap came after this one
+				owner->adoOpening = false;
+				owner->InstallAdoParts(std::move(*parts));
+			});
+		}, options);
 	}
 
-	void RedSquirrelCoreSession::OpenAdo(const std::filesystem::path& dataFolder)
+	RedSquirrelCoreSession::AdoParts RedSquirrelCoreSession::BuildAdoParts(const std::filesystem::path& root, const std::string& repositoryId, const std::filesystem::path& dataFolder, bool heldOffline, const std::shared_ptr<ado::AdoReaderHolder>& reader)
 	{
-		adoDataFolder = dataFolder;
+		AdoParts parts;
+		parts.dataFolder = dataFolder;
 		const ProcessResult remote = RunProcess("git", { "remote", "get-url", "origin" }, root, {}, std::chrono::seconds(5));
 		ado::AdoTarget target = remote.Succeeded() ? ado::TargetFromRemote(remote.output) : ado::AdoTarget{};
-		adoOnPrem = remote.Succeeded() && ado::IsOnPremRemote(remote.output);
+		parts.onPrem = remote.Succeeded() && ado::IsOnPremRemote(remote.output);
 		RSCore& core = RSCore::Instance();
 		ado::AdoFetch replay;   // demo builds: recorded replies from a folder stand in for the network (setting ado_replay_folder)
 #ifdef REDSQUIRREL_DEMO_DATA
 		if (const std::string replayFolder = ReadSetting(core.AppConfig(), "ado_replay_folder"); !replayFolder.empty())
 		{
 			replay = ado::RecordedFetch(std::filesystem::path(replayFolder));
-			adoReplay = true;
+			parts.replay = true;
 			if (!target.IsSet())
 				target = ado::DemoTarget();   // the folder's replies are recorded for this target
-			adoOnPrem = false;
+			parts.onPrem = false;
 		}
 #endif
 		if (!target.IsSet())
-			return;   // not on Azure DevOps: the PR panel says so
-		adoStore = std::make_unique<ado::AdoStore>(core.GetDatabase());
-		adoProfile = dataFolder / "WebView2";
-		adoOrganisation = target.organisation;
-		const ado::AdoSyncMode mode = ado::EffectiveAdoSyncMode(ado::AdoSyncModeFrom(ReadSetting(core.AppConfig(), "ado_sync")), AdoHeldOffline());
+			return parts;   // not on Azure DevOps: the PR panel says so
+		parts.targeted = true;
+		parts.store = std::make_unique<ado::AdoStore>(core.GetDatabase());
+		parts.profile = dataFolder / "WebView2";
+		parts.organisation = target.organisation;
+		const ado::AdoSyncMode mode = ado::EffectiveAdoSyncMode(ado::AdoSyncModeFrom(ReadSetting(core.AppConfig(), "ado_sync")), heldOffline);
 		if (mode != ado::AdoSyncMode::Off && !replay)   // No sync: the browser is never started
-			adoReader->Set(ado::AdoWebReader::Start(adoProfile, adoOrganisation));   // null without the WebView2 SDK
-		adoSync = std::make_unique<ado::AdoSync>(*adoStore,
-			ado::AdoSyncSetup{ repository.id, target, ReadSetting(core.AppConfig(), "ado_team"), replay ? replay : ado::FetchThrough(adoReader) }, mode);
+			reader->Set(ado::AdoWebReader::Start(parts.profile, parts.organisation));   // null without the WebView2 SDK
+		parts.sync = std::make_unique<ado::AdoSync>(*parts.store,
+			ado::AdoSyncSetup{ repositoryId, target, ReadSetting(core.AppConfig(), "ado_team"), replay ? replay : ado::FetchThrough(reader) }, mode);
+		return parts;
+	}
+
+	void RedSquirrelCoreSession::InstallAdoParts(AdoParts parts)
+	{
+		adoDataFolder = parts.dataFolder;
+		adoOnPrem = parts.onPrem;
+		adoReplay = parts.replay;
+		if (!parts.targeted)
+			return;
+		adoStore = std::move(parts.store);
+		adoProfile = std::move(parts.profile);
+		adoOrganisation = std::move(parts.organisation);
+		adoSync = std::move(parts.sync);
+	}
+
+	void RedSquirrelCoreSession::OpenAdo(const std::filesystem::path& dataFolder)
+	{
+		InstallAdoParts(BuildAdoParts(root, repository.id, dataFolder, AdoHeldOffline(), adoReader));
 	}
 
 	bool RedSquirrelCoreSession::AdoHeldOffline() const

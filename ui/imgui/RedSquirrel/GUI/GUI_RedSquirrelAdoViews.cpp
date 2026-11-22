@@ -273,6 +273,11 @@ namespace redsquirrel
 			return true;
 		}
 		AdoSync* sync = session.Ado();
+		if (sync == nullptr && session.AdoOpening())
+		{
+			TextDisabledWrapped(ICON_FA_SPINNER "  Opening Azure DevOps...");
+			return false;
+		}
 		if (sync == nullptr)
 		{
 			TextDisabledWrapped("This repository's remote is not on Azure DevOps, so there is nothing to sync.");
