@@ -513,7 +513,7 @@ namespace redsquirrel
 			return;
 		}
 		if (tab.truncated)
-			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Only the first 2 MB are shown.");
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Only the first 2 MB are shown. Open the file in your editor to see the rest.");
 
 		if (tab.view == 0)
 		{
