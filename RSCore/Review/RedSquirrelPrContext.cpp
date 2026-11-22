@@ -1123,7 +1123,7 @@ namespace redsquirrel
 			text += ".\n";
 		}
 		if (context.depth == ContextDepth::Small)
-			text += "\nSmall depth: call sites, callee bodies, class family, commits and whole files are left out on purpose, and of the tests only the first case per changed function. Answer from what is shown; name a missing file only when your verdict depends on it.\n";
+			text += "\nSmall depth: call sites, callee bodies, class family, commits and whole files are left out on purpose, and of the tests only the first case per changed function; ask for the Full depth to get them.\n";
 		for (const ContextGroup group : kReadingOrder)
 		{
 			bool heading = false;
