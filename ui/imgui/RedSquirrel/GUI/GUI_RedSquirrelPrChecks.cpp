@@ -786,7 +786,11 @@ namespace redsquirrel
 						ImGui::SetTooltip("Open %s in Code", where.c_str());
 					ImGui::SameLine();
 					const bool canCopyOne = header != nullptr && footer != nullptr;
-					const float buttons = theme.metrics.Scaled(canCopyOne ? 270.0f : 170.0f);
+					// The width the buttons really take at this scale and font (pill = text + Space(3) each side), so none leaves the row.
+					const auto pillWidth = [&theme](const char* label) { return (ImGui::CalcTextSize(label).x + theme.metrics.Space(3) * 2.0f); };
+					const float itemGap = ImGui::GetStyle().ItemSpacing.x;
+					const float buttons = pillWidth(isAccepted ? ICON_FA_CHECK "  Accepted" : "Accept") + itemGap + pillWidth(ICON_FA_EYE_SLASH "  Hide")
+						+ (canCopyOne ? itemGap + pillWidth(ICON_FA_COPY "  Copy finding") : 0.0f) + itemGap;
 					const float textWidth = (std::max)(theme.metrics.Scaled(80.0f), ImGui::GetContentRegionAvail().x - buttons);
 					ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + textWidth);
 					ImGui::AlignTextToFramePadding();
