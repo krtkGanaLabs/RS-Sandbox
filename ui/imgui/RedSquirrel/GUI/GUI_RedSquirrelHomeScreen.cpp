@@ -1209,8 +1209,8 @@ namespace redsquirrel
 		if (ImGui::BeginTable("##homeCols", 3, ImGuiTableFlags_SizingStretchSame))
 		{
 			ImGui::TableNextColumn();
+			DrawContinue(theme, data, actions, third);   // where you left off comes first, then the map of the parts
 			DrawMainParts(theme, data, actions);
-			DrawContinue(theme, data, actions, third);
 			ImGui::TableNextColumn();
 			DrawChanges(theme, data, actions, third);
 			DrawWork(theme, data, actions, third);
