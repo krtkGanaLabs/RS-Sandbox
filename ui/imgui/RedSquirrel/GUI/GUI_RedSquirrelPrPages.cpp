@@ -522,7 +522,7 @@ namespace redsquirrel
 			}
 		}
 		if (!any && (ready || !LoadingPlaceholder(theme)))
-			TextDisabledWrapped(ready ? "No branch of your own with commits yet: make one and commit." : "Reading your branches...");
+			MutedNote(theme, ready ? icons::Branch : icons::Running, ready ? "No branch of your own with commits yet: make one and commit." : "Reading your branches...");
 	}
 
 	void GUI_RedSquirrelReviewPanel::DrawForMe(const RedSquirrelTheme& theme, const GitSnapshot& snapshot)
