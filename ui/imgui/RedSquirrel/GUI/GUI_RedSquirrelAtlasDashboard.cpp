@@ -492,9 +492,9 @@ namespace redsquirrel
 				hovered ? theme.metrics.Scaled(1.5f) : 1.0f);
 			// What fits the tile: the name and its numbers when there is room, the name alone (cut, or on two lines) when
 			// small, nothing when tiny (the tooltip has it all). Never outside the tile.
-			const std::string facts = rest ? Grouped(restFiles) + " files"
-				: Grouped(tile->files) + " files" + (tile->changes > 0 ? kDot + std::to_string(tile->changes) + (tile->changes == 1 ? " change" : " changes") : std::string());
-			const std::string shortFacts = rest ? facts : Grouped(tile->files) + " files";
+			const std::string facts = rest ? Grouped(restFiles) + (restFiles == 1 ? " file" : " files")
+				: Grouped(tile->files) + (tile->files == 1 ? " file" : " files") + (tile->changes > 0 ? kDot + std::to_string(tile->changes) + (tile->changes == 1 ? " change" : " changes") : std::string());
+			const std::string shortFacts = rest ? facts : Grouped(tile->files) + (tile->files == 1 ? " file" : " files");
 			const float tileWidth = max.x - min.x;
 			const float tileHeight = max.y - min.y;
 			const float line = ImGui::GetTextLineHeight();
