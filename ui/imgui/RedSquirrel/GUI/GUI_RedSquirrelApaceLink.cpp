@@ -112,11 +112,12 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelApaceLink::Shutdown()
 	{
-		StopService();
 		// The app ends without destroying its statics, so the runner's destructor never runs: the program it started is
-		// ended here, as closing RedSquirrel always ended it. Otherwise it would stay behind, holding its port.
+		// ended here, as closing RedSquirrel always ended it. Otherwise it would stay behind, holding its port. The stop
+		// is asked first (main also asks at the very start of closing) and waited for before anything else.
 		runner->Stop();
-		runner->WaitUntilDone(std::chrono::seconds(5));
+		runner->WaitUntilDone(std::chrono::seconds(3));
+		StopService();
 	}
 
 	void GUI_RedSquirrelApaceLink::UsePort(int port)

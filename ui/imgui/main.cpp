@@ -496,6 +496,11 @@ int main(int argc, char** argv)
 	redsquirrel::Log(redsquirrel::LogLevel::Info, "Closing");
 	// A git request that is still running must not hold the close: running processes are killed, later ones refused.
 	redsquirrel::StopAllProcesses();
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+	// The program the link started is told to end first of all, so it is gone before the close watchdog can end
+	// RedSquirrel: a program left behind would keep its port and answer the next start.
+	redsquirrel::GUI_RedSquirrelApaceLink::Instance().Runner()->Stop();
+#endif
 	// Everything the person changed since the last autosave, before anything else can hang.
 	app.SaveUserData();
 	ImGui::SaveIniSettingsToDisk(io.IniFilename);
