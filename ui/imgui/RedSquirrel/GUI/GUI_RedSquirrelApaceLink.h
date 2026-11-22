@@ -50,6 +50,12 @@ namespace redsquirrel
 		// A Call step's Process property in Tests > Integration: a dropdown of the names, free text still allowed, and
 		// a chip when the name is not in the list (a warning, not an error).
 		void DrawProcessProperty(const RedSquirrelTheme& theme, std::string& value);
+		// The one APACE status chip, the same in the top bar, on the run cards, on the APACE section and in the Link
+		// header of Tests > Integration: green "APACE · simulation", amber "APACE · not in simulation" (runs are refused),
+		// grey "not connected", striped "SIMULATOR". A click opens the APACE section. It looks at APACE every few
+		// seconds by itself, so it is right without a card on screen. True when clicked.
+		bool DrawStatusChip(const RedSquirrelTheme& theme);
+		void SetOpenSection(std::function<void()> open) { openSection = std::move(open); }
 		// The state as text, for click scripts: "apace_link_ready=1 ...".
 		Json StateJson() const;
 		void Shutdown();
@@ -93,6 +99,8 @@ namespace redsquirrel
 		std::size_t runCard = 0;           // the card whose Run started the last chain
 		bool hasRunCard = false;
 		std::string lastAutoReset;         // the process the link reset by itself after its own run ended
+		std::function<void()> openSection; // opens Settings > Run APACE, where the APACE section is
+		double lastGlance = -100.0;        // when the status chip last asked for the state (ImGui time)
 		void ConfigureInBackground();
 		std::string CatalogLabel(const ApaceProcessCatalog& catalog) const;
 		bool suggestHovered = false;       // the suggestion list was under the mouse last frame: it stays for the click

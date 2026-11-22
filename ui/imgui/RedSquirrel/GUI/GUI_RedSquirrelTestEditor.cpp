@@ -1230,6 +1230,10 @@ namespace redsquirrel
 		ImGui::PushTextWrapPos(0.0f);
 #ifdef REDSQUIRREL_WITH_APACE_LINK
 		if (mode == 2)   // Link: nothing is stubbed, so the sample banner would not be true
+			GUI_RedSquirrelApaceLink::Instance().DrawStatusChip(theme);
+		if (mode == 2)
+			ImGui::SameLine();
+		if (mode == 2)
 			ImGui::TextColored(ToVec4(theme.Get(Token::TextSecondary)), ICON_FA_FLASK "  Link: each test runs its APACE process through the link, in simulation only.");
 		else
 #endif

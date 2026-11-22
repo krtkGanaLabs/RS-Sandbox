@@ -53,6 +53,7 @@ namespace redsquirrel
 		void RequestStart();                               // Run APACE and wait until it answers
 		void RequestRestart();                             // quit, wait until it is gone, start again
 		void RequestRefresh();                             // fetch the process names again now
+		void RequestPoll();                                // read the state once (the status chip's glance)
 		void SetCatalogFile(const std::filesystem::path& file);
 		// The process names: fetched when the link connects and on RequestRefresh, else the kept list of this
 		// workspace and port ("from last connect"). Never null.
@@ -70,7 +71,7 @@ namespace redsquirrel
 	private:
 		struct Request
 		{
-			enum class Kind { Command, Run, Start, Restart, Refresh };
+			enum class Kind { Command, Run, Start, Restart, Refresh, Poll };
 			Kind kind = Kind::Command;
 			std::string text;
 		};

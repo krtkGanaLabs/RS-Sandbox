@@ -18,6 +18,7 @@
 #include "RedSquirrelUserData.h"
 #include "RedSquirrelTaskHub.h"
 #include "imgui.h"
+#include "imgui_internal.h"   // ClearActiveID
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -87,6 +88,19 @@ namespace redsquirrel
 			char text[16] = {};
 			std::strftime(text, sizeof(text), "%H:%M:%S", &parts);
 			return text;
+		}
+	}
+
+	namespace
+	{
+		// What the status chip says: 0 not connected, 1 simulator, 2 simulation, 3 not in simulation.
+		int StatusOf(const ApaceLinkSnapshot& snapshot)
+		{
+			if (!snapshot.reachable)
+				return 0;
+			if (snapshot.app.user == "simulator")
+				return 1;
+			return (snapshot.app.known && snapshot.app.simulation && snapshot.app.resourcesOnHardware == 0) ? 2 : 3;
 		}
 	}
 
@@ -359,6 +373,8 @@ namespace redsquirrel
 		state["apace_suggestions"] = std::to_string(suggestShown);
 		state["apace_did_you_mean"] = lastDidYouMean.empty() ? std::string("none") : lastDidYouMean;
 		state["apace_property_process"] = lastProcessProperty.empty() ? std::string("none") : lastProcessProperty;
+		static const char* const kStatusNames[] = { "not_connected", "simulator", "simulation", "not_in_simulation" };
+		state["apace_status_chip"] = kStatusNames[StatusOf(*snapshot)];
 		state["apace_card_count"] = std::to_string(cards.size());
 		std::string firstNodes;
 		if (!cards.empty())
@@ -429,17 +445,53 @@ namespace redsquirrel
 		ImGui::EndChild();
 	}
 
+	bool GUI_RedSquirrelApaceLink::DrawStatusChip(const RedSquirrelTheme& theme)
+	{
+		// A glance every few seconds keeps the chip right while no card or page keeps the state polled.
+		const double now = ImGui::GetTime();
+		if (now - lastGlance > 5.0)
+		{
+			lastGlance = now;
+			service->RequestPoll();
+		}
+		const std::shared_ptr<const ApaceLinkSnapshot> snapshot = service->Snapshot();
+		const int status = StatusOf(*snapshot);
+		static const char* const kLabels[] = { "not connected##apaceStatusChip", "SIMULATOR##apaceStatusChip", "APACE \xC2\xB7 simulation##apaceStatusChip",
+			"APACE \xC2\xB7 not in simulation##apaceStatusChip" };
+		static const Token kTones[] = { Token::TextMuted, Token::Warning, Token::Success, Token::Warning };
+		PillStyle style = TintedPill(theme, kTones[status], 0.16f);
+		const bool clicked = DrawPill(theme, kLabels[status], style);
+		if (status == 1)
+		{
+			// Striped: the stand-in must never be taken for APACE.
+			const ImVec2 from = ImGui::GetItemRectMin();
+			const ImVec2 to = ImGui::GetItemRectMax();
+			ImVec4 stripe = ToVec4(theme.Get(Token::Warning));
+			stripe.w = 0.28f;
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			drawList->PushClipRect(from, to, true);
+			const float height = to.y - from.y;
+			for (float x = from.x - height; x < to.x; x += theme.metrics.Scaled(9.0f))
+				drawList->AddLine(ImVec2(x, to.y), ImVec2(x + height, from.y), ImGui::GetColorU32(stripe), theme.metrics.Scaled(2.0f));
+			drawList->PopClipRect();
+		}
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("%s", status == 0 ? "APACE does not answer on this PC. Click for the APACE section." : status == 1 ? "The stand-in answers, not APACE."
+				: status == 2 ? "APACE is in global simulation with nothing on hardware: runs are allowed." : "APACE is not fully in simulation: runs are refused.");
+		if (clicked && openSection)
+			openSection();
+		return clicked;
+	}
+
 	void GUI_RedSquirrelApaceLink::DrawStateChips(const RedSquirrelTheme& theme, const ApaceLinkSnapshot& snapshot) const
 	{
 		const ApaceAppState& app = snapshot.app;
-		Chip(theme, snapshot.reachable ? "ready##apaceChipReady" : "not running##apaceChipReady", snapshot.reachable ? Token::Success : Token::TextMuted);
-		if (snapshot.reachable && app.user == "simulator")
-			Chip(theme, "SIMULATOR, not APACE##apaceChipSimulator", Token::Warning);   // the stand-in says who it is
+		const_cast<GUI_RedSquirrelApaceLink*>(this)->DrawStatusChip(theme);
+		ImGui::SameLine();
 		if (snapshot.reachable && app.known)
 		{
-			const std::string simulation = app.simulation ? (app.resourcesOnHardware > 0 ? "simulation, " + std::to_string(app.resourcesOnHardware) + " on hardware" : "simulation")
-				: "simulation off";
-			Chip(theme, simulation + "##apaceChipSim", (app.simulation && app.resourcesOnHardware == 0) ? Token::Success : Token::Warning);
+			if (app.resourcesOnHardware > 0)
+				Chip(theme, std::to_string(app.resourcesOnHardware) + " on hardware##apaceChipSim", Token::Warning);
 			Chip(theme, "licence " + (app.licence.empty() ? std::string("unknown") : app.licence) + "##apaceChipLicence", app.licenceValid ? Token::Success : Token::Error);
 			Chip(theme, (app.loggedIn ? "logged in" : "no login") + std::string("##apaceChipLogin"), app.loggedIn ? Token::Success : Token::Warning);
 		}

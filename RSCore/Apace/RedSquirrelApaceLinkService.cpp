@@ -74,6 +74,17 @@ namespace redsquirrel
 		Enqueue({ Request::Kind::Refresh, {} });
 	}
 
+	void ApaceLinkService::RequestPoll()
+	{
+		{
+			std::scoped_lock lock(mutex);
+			for (const Request& waiting : queue)
+				if (waiting.kind == Request::Kind::Poll)
+					return;   // one glance is enough
+		}
+		Enqueue({ Request::Kind::Poll, {} });
+	}
+
 	void ApaceLinkService::SetCatalogFile(const std::filesystem::path& file)
 	{
 		std::scoped_lock lock(mutex);
@@ -281,7 +292,7 @@ namespace redsquirrel
 				hooks.progress = [this](const ApaceRunReport& soFar) { Publish(soFar); };
 				Publish(RunApaceProcess(client, request.text, hooks));
 			}
-			else if (hasRequest && request.kind != Request::Kind::Refresh)
+			else if (hasRequest && request.kind != Request::Kind::Refresh && request.kind != Request::Kind::Poll)
 			{
 				std::string error;
 				if (request.kind == Request::Kind::Restart && client.Ping())

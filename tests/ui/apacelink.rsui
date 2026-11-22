@@ -18,6 +18,7 @@ press Enter
 expect text "Run DemoRun in APACE"
 expect item "##apaceCardRun"
 expect state apace_link_ready=no
+expect state apace_status_chip=not_connected
 screenshot "01-card"
 
 # Run: the simulator is started, the state is checked, the process runs.
@@ -47,6 +48,11 @@ expect state apace_process_DemoFail=Error
 expect state apace_card_first_nodes=Done,Done,Done,Done,Done
 expect text "target 480.0 is outside the travel range 0 to 300"
 screenshot "03b-two-cards"
+
+# The status chip in the top bar says what answers, and a click opens the APACE section.
+expect state apace_status_chip=simulator
+click "##apaceStatusChip"
+expect state settings.page=run_apace
 
 # The APACE page: the process that fails shows its node and the error text.
 do "settings.open" page=run_apace
