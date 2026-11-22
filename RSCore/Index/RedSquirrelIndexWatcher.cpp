@@ -143,6 +143,10 @@ namespace redsquirrel
 				{
 					Log(LogLevel::Warning, std::string("Watching the repository failed once: ") + error.what());
 				}
+				catch (...)
+				{
+					Log(LogLevel::Warning, "Watching the repository failed once: unknown error");   // not a std::exception: still must not end the process
+				}
 				lock.lock();
 			}
 		});
