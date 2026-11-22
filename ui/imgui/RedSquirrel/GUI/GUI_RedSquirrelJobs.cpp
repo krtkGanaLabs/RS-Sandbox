@@ -1952,7 +1952,7 @@ namespace redsquirrel
 			}
 			ImGui::SameLine();
 			ImGui::AlignTextToFramePadding();
-			ImGui::TextUnformatted(meta.title.c_str());
+			FittedText(meta.title, (std::max)(theme.metrics.Scaled(160.0f), ImGui::GetContentRegionAvail().x * 0.4f));   // a long name leaves room for the status chip and Stop job
 			ImGui::SameLine();
 			StateChip(theme, meta.status.c_str(), StatusTone(meta));
 			if (meta.Active())
