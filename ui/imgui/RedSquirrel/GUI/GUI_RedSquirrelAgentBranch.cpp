@@ -89,6 +89,14 @@ namespace redsquirrel
 			return options;
 		}
 
+		// A read the person waits for (the diff of a commit they opened): ahead of index runs and housekeeping.
+		SubmitOptions InteractiveLane()
+		{
+			SubmitOptions options;
+			options.lane = TaskLane::Interactive;
+			return options;
+		}
+
 		void SaveAsync(const std::shared_ptr<JobSlot>& slot)
 		{
 			TaskHub::Instance().Submit("Agent job record", TaskKind::Git, [slot](TaskContext&)
@@ -979,7 +987,7 @@ namespace redsquirrel
 									const AgentGitRun shown = AgentGit(FromUtf8(root), { "show", "--format=", "--patch", sha });
 									std::lock_guard<std::mutex> guard(Shared().lock);
 									slot->patches[sha] = shown.ok ? shown.output : shown.Text();
-								}, BackgroundLane());
+								}, InteractiveLane());
 					}
 				}
 				if (diffShown)
