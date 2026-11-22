@@ -78,7 +78,16 @@ namespace redsquirrel
 					{
 						while (!finished.load())
 						{
-							if ((*check)())
+							bool asked = false;
+							try
+							{
+								asked = (*check)();
+							}
+							catch (...)
+							{
+								asked = true;   // a check that throws on this thread would end the process: treat it as "stop"
+							}
+							if (asked)
 							{
 								stop.store(true);
 								return;
