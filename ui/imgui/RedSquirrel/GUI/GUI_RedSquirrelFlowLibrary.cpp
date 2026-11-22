@@ -568,9 +568,9 @@ namespace redsquirrel
 			FlowPresetLibrary* presets = LibraryNow();
 			const std::optional<PresetEntry> entry = presets != nullptr ? presets->Find(key.substr(7)) : std::nullopt;
 			if (!entry)
-				return ("No preset " + key.substr(7));
+				return ("No playbook " + key.substr(7));
 			if (IsFuture(*entry))
-				return ("This preset is for later: it needs " + NeedsOf(*entry));
+				return ("This playbook is for later: it needs " + NeedsOf(*entry));
 			if (!entry->unavailable.empty())
 				return entry->unavailable;
 			if (what == Request::Run && !Runnable(*entry, connected))
@@ -597,7 +597,7 @@ namespace redsquirrel
 		if (presets == nullptr)
 			return "Open a repository first";
 		if (!presets->Find(id))
-			return ("No preset " + id);
+			return ("No playbook " + id);
 		// The same checks as the library's, so the answer is the same; the file is written on a worker.
 		if (rating < 0 || rating > 5)
 			return "A rating is 1 to 5 (0 for none)";
@@ -620,7 +620,7 @@ namespace redsquirrel
 		LibraryNow();   // asked for by a click or a script: the cards must be there
 		const std::vector<FlowCardInfo> all = Cards();
 		if (std::none_of(all.begin(), all.end(), [&](const FlowCardInfo& card) { return (card.key == key); }))
-			return ("No playbook or preset " + key);
+			return ("No playbook " + key);
 		if (sheetKey != key)
 		{
 			sheetInput.clear();
@@ -982,7 +982,7 @@ namespace redsquirrel
 			StartFeedbackLoad();
 		}
 		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("Read the presets again");
+			ImGui::SetTooltip("Read the playbooks again");
 		ImGui::AlignTextToFramePadding();
 		TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%zu of %zu playbooks", shown, all.size());
 		ImGui::SameLine();

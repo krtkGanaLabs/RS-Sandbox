@@ -617,7 +617,7 @@ namespace redsquirrel
 		const bool previewing = !library.PreviewKey().empty();
 		if (!editing && !(narrowLayout && previewing))
 		{
-			const std::string count = std::to_string(library.PresetCount()) + " presets";
+			const std::string count = std::to_string(library.PresetCount()) + (library.PresetCount() == 1 ? " playbook" : " playbooks");
 			if (BeginSectionCard(theme, "##flowsWhat", "What is a playbook",
 				{ { count, ChipState::Neutral }, { "Offline", ChipState::Ok }, { "Approval before posting", ChipState::Info } }))
 			{
@@ -3735,9 +3735,9 @@ namespace redsquirrel
 		FlowPresetLibrary* presets = library.LibraryNow();
 		const std::optional<PresetEntry> entry = presets != nullptr ? presets->Find(id) : std::nullopt;
 		if (!entry)
-			return ("No preset " + id);
+			return ("No playbook " + id);
 		if (GUI_RedSquirrelFlowLibrary::IsFuture(*entry))
-			return ("This preset is for later: it needs " + GUI_RedSquirrelFlowLibrary::NeedsOf(*entry));
+			return ("This playbook is for later: it needs " + GUI_RedSquirrelFlowLibrary::NeedsOf(*entry));
 		if (!entry->unavailable.empty())
 			return entry->unavailable;
 		if (RunActive())
@@ -3745,14 +3745,14 @@ namespace redsquirrel
 		std::vector<std::string> warnings;
 		std::unique_ptr<FlowGraph> graph = presets->Load(id, &warnings);
 		if (!graph)
-			return ("Could not read the preset " + id + ". Pick another one.");
+			return ("Could not read the playbook " + id + ". Pick another one.");
 		// A fresh copy, not saved under a name: runs are local (with the run view), Save keeps it as yours.
 		LoadGraph(std::move(graph), std::string());
 		presetId = id;
 		runKey = "preset:" + id;
 		presetNeedsModel = entry->needsModel;
 		openNeedsModel = entry->needsModel;
-		status = warnings.empty() ? "Preset " + entry->name + ": Save keeps a copy as yours." : warnings.front();
+		status = warnings.empty() ? "Playbook " + entry->name + ": Save keeps a copy as yours." : warnings.front();
 		page = View::Editor;
 		if (runKind == 0)
 			return {};
