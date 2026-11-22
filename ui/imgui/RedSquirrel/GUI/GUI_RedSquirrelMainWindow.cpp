@@ -2200,6 +2200,8 @@ namespace redsquirrel
 			ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
 			if (IconOnlyButton(ICON_FA_XMARK "##closeActivity", ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight())) || ImGui::IsKeyPressed(ImGuiKey_Escape))
 				activityOpen = false;
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Close (Esc)");
 			ImGui::TextColored(ToVec4(look.Get(Token::TextMuted)), "%s", icons::Note);
 			ImGui::SameLine(0.0f, look.metrics.Space(2));
 			TextDisabledWrapped("What runs in the background. Open one where it shows, or stop it.");
