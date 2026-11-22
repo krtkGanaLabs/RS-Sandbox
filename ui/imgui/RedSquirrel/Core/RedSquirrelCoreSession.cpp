@@ -1,5 +1,6 @@
 #include "RedSquirrelCoreSession.h"
 
+#include <algorithm>
 #include <chrono>
 #include <exception>
 #include <string>
@@ -57,8 +58,9 @@ namespace redsquirrel
 	{
 		adoOpenTarget->store(nullptr);   // an Azure DevOps answer still on its way finds nobody
 		openWorker.reset();   // waits for the opening thread: it reads this session's shared parts
-		if (reaping.valid())
-			reaping.wait();
+		for (std::future<void>& teardown : reaping)
+			if (teardown.valid())
+				teardown.wait();   // exit: every replaced session is gone before the core stops
 		CloseState();
 		if (startedCore || startedCoreByOpen.load())
 			RSCore::Instance().Stop();
@@ -184,13 +186,16 @@ namespace redsquirrel
 		OpenReport report = outcome->report;
 		if (std::exchange(reopenAdoAfterOpen, false))
 			ReopenAdo();
-		if (reaping.valid())
-			reaping.wait();
-		reaping = std::async(std::launch::async, [old = std::move(outcome->staged)]() mutable
+		// A teardown still running (a chat run that is slow to stop) must not hold the UI thread: finished ones leave, the rest go on.
+		reaping.erase(std::remove_if(reaping.begin(), reaping.end(), [](std::future<void>& teardown)
+			{
+				return (!teardown.valid() || teardown.wait_for(std::chrono::seconds(0)) == std::future_status::ready);
+			}), reaping.end());
+		reaping.push_back(std::async(std::launch::async, [old = std::move(outcome->staged)]() mutable
 		{
 			SetThreadRoleName("session close");
 			old.reset();   // stops the old chat's runs and closes its files, off the UI thread
-		});
+		}));
 		return report;
 	}
 

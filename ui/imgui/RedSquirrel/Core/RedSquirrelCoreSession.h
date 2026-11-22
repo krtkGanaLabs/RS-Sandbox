@@ -154,7 +154,7 @@ namespace redsquirrel
 		std::filesystem::path requestedRoot;                 // what BeginOpen was last given (UI thread)
 		std::shared_ptr<std::atomic<RedSquirrelCoreSession*>> self = std::make_shared<std::atomic<RedSquirrelCoreSession*>>(this);   // what callbacks in the commands point at; follows the parts into the session that shows them
 		std::unique_ptr<OpenWorker> openWorker;              // made by the first BeginOpen
-		std::future<void> reaping;                           // the replaced session being torn down off the UI thread
+		std::vector<std::future<void>> reaping;              // the replaced sessions being torn down off the UI thread (UI thread)
 		bool providersLoaded = false;
 		std::vector<ProviderSettings> providerSettings;
 		RepositoryRecord repository;
