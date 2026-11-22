@@ -765,6 +765,7 @@ namespace redsquirrel
 					ImGui::TextDisabled(ICON_FA_SPINNER "  Checking...");
 				else if (PrimaryButton(theme, ICON_FA_LIST_CHECK "  Check this branch##gitCheck"))
 					ChooseVia(uiCall, "git.checks.run", nlohmann::json::object(), [&] { CheckFocusBranch(); });
+				ImGui::Spacing();   // the next row (Upstream) does not touch the button
 			}
 			else
 			{
@@ -1337,7 +1338,9 @@ namespace redsquirrel
 			if (!data.busy.empty())
 			{
 				ImGui::SameLine();
-				ImGui::TextDisabled(ICON_FA_SPINNER "  Reading: %s", data.busy.c_str());
+				ImGui::AlignTextToFramePadding();   // on the line of the buttons, not above them
+				const ImVec4 mutedBusy = ToVec4(theme.Get(Token::TextMuted));
+				FittedText(std::string(ICON_FA_SPINNER "  Reading: ") + data.busy, ImGui::GetContentRegionAvail().x, &mutedBusy);
 			}
 			{
 				std::string waiting;
