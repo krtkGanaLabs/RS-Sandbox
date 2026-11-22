@@ -776,7 +776,7 @@ namespace redsquirrel
 				else
 					settings.OpenAt(GUI_RedSquirrelSettings::kModeSection);
 			}
-			if (ImGui::IsItemHovered())
+			if (ImGui::IsItemHovered() || (ImGui::GetIO().NavVisible && ImGui::IsItemFocused()))
 				ImGui::SetTooltip("%s", offline ? "No AI model is used. Git fetch and Azure DevOps reads still use the network." : "Connected: the chat and playbooks use the models in Settings.");
 			ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + current.metrics.Scaled(6.0f)), ImGuiCond_Appearing);
 			ImGui::SetNextWindowSize(ImVec2(current.metrics.Scaled(420.0f), 0.0f));
@@ -810,7 +810,7 @@ namespace redsquirrel
 				ImGui::SetCursorPosY(frameY);
 				if (StatusChip(current, (chip + "##activity").c_str(), failing ? Token::Error : hubPaused ? Token::Warning : runningCount > 0 ? Token::Accent : Token::TextMuted))
 					activityOpen = !activityOpen;
-				if (ImGui::IsItemHovered())
+				if (ImGui::IsItemHovered() || (ImGui::GetIO().NavVisible && ImGui::IsItemFocused()))
 					ImGui::SetTooltip(failing ? "%s\nThe log has the details. Click for Activity." : "Activity: what runs in the background. Click to open.", lastFailure.c_str());
 				{
 					// A slot of steady width for the chip: room for the widest usual text, and never narrower than it has
