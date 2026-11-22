@@ -1082,7 +1082,7 @@ namespace redsquirrel
 		const bool asked = tab.scrollToExpand || !tab.expandName.empty();
 		if (!tab.summaryShowAll && !asked)
 		{
-			if (Link(theme, "##summaryShowAll", ("Show all: " + std::to_string(tab.map.functions) + " functions, who uses it, files around it").c_str()))
+			if (Link(theme, "##summaryShowAll", ("Show all: " + std::to_string(tab.map.functions) + (tab.map.functions == 1 ? " function" : " functions") + ", who uses it, files around it").c_str()))
 				tab.summaryShowAll = true;
 			ImGui::PopTextWrapPos();
 			ImGui::EndChild();
@@ -1251,7 +1251,7 @@ namespace redsquirrel
 
 		// Inside, by role.
 		TitleText(theme, "Inside");
-		TextColoredWrapped(muted, "%d functions, grouped by what they do. Click one to open it here.", tab.map.functions);
+		TextColoredWrapped(muted, "%d %s, grouped by what they do. Click one to open it here.", tab.map.functions, (tab.map.functions == 1 ? "function" : "functions"));
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(6.0f)));
 		constexpr size_t kRowsShown = 12;
 		int rowId = 0;
