@@ -901,6 +901,8 @@ namespace redsquirrel
 		ImGui::EndDisabled();
 		if (ImGui::BeginPopupModal("Restart APACE?##apaceRestartAsk", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
 		{
+			if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+				ImGui::CloseCurrentPopup();   // Esc cancels, but never while a text input or drag is active
 			ImGui::TextUnformatted("APACE is closed without saving and started again.\nWhat is not saved in APACE is lost.");
 			if (MotionButton("Restart##apaceRestartYes"))
 			{
@@ -908,8 +910,11 @@ namespace redsquirrel
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::SameLine();
+			ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Accent)));   // the safe choice is the default: Enter cancels
 			if (MotionButton("Cancel##apaceRestartNo"))
 				ImGui::CloseCurrentPopup();
+			ImGui::PopStyleColor();
+			ImGui::SetItemDefaultFocus();
 			ImGui::EndPopup();
 		}
 		TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Close does not save.");
