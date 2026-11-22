@@ -797,7 +797,7 @@ namespace redsquirrel
 					if (ImGui::IsItemHovered())
 						ImGui::SetTooltip("%d of 5", star);
 					ImGui::PopID();
-					ImGui::SameLine(0.0f, 2.0f);
+					ImGui::SameLine(0.0f, theme.metrics.Scaled(2.0f));
 				}
 				ImGui::PopStyleColor();
 				ImGui::NewLine();
