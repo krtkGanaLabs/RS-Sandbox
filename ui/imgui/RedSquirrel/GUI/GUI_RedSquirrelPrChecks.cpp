@@ -35,6 +35,13 @@
 
 namespace redsquirrel
 {
+	// The array under a key, by reference: value("x", Json::array()) deep-copies the whole array every call, per frame.
+	static const Json& ArrayOf(const Json& object, const char* key)
+	{
+		static const Json none = Json::array();
+		return (object.contains(key) && object.at(key).is_array() ? object.at(key) : none);
+	}
+
 	// A small icon in a tone drawn as its own text; the paragraph that follows stays on its line.
 	static void LeadIcon(const RedSquirrelTheme& theme, const char* icon, Token tone)
 	{
@@ -192,13 +199,13 @@ namespace redsquirrel
 		// What to check: each changed file with the lines the branch added or changed; without a patch (cut or binary),
 		// the changed functions from start to end.
 		std::vector<std::pair<std::string, std::set<int>>> files;
-		for (const Json& file : report.value("files", Json::array()))
+		for (const Json& file : ArrayOf(report, "files"))
 		{
 			if (file.value("status", std::string()) == "deleted")
 				continue;
 			std::set<int> lines = AddedLines(file.value("patch", std::string()));
 			if (lines.empty())
-				for (const Json& function : file.value("functions", Json::array()))
+				for (const Json& function : ArrayOf(file, "functions"))
 					for (int line = function.value("start", 0); line > 0 && line <= function.value("end", 0); ++line)
 						lines.insert(line);
 			files.push_back({ file.value("path", std::string()), std::move(lines) });
@@ -361,10 +368,10 @@ namespace redsquirrel
 			saved = WorkState::Instance().Get("prchecks:" + branch);
 		if (!saved.is_object())
 			return;
-		for (const Json& key : saved.value("hidden", Json::array()))
+		for (const Json& key : ArrayOf(saved, "hidden"))
 			if (key.is_string())
 				state.marks.hidden.insert(key.get<std::string>());
-		for (const Json& key : saved.value("accepted", Json::array()))
+		for (const Json& key : ArrayOf(saved, "accepted"))
 			if (key.is_string())
 				state.marks.accepted.insert(key.get<std::string>());
 	}
@@ -861,7 +868,7 @@ namespace redsquirrel
 			}
 			std::string filesKey;
 			std::set<std::string> prFiles;
-			for (const Json& file : report.value("files", Json::array()))
+			for (const Json& file : ArrayOf(report, "files"))
 			{
 				const std::string path = file.value("path", std::string());
 				if (prFiles.insert(path).second)
