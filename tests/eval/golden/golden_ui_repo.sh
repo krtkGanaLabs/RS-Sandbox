@@ -13,7 +13,19 @@ folder="${1:-}"
 [ -n "$folder" ] || { echo "usage: golden_ui_repo.sh <folder>" >&2; exit 2; }
 python=python3; command -v python3 >/dev/null 2>&1 || python=python
 mkdir -p "$folder"
-"$python" "$here/golden_build.py" --for-ui "$folder" ${RS_GOLDEN_ZIP:+--zip "$RS_GOLDEN_ZIP"}
+if "$python" -c "import sys" >/dev/null 2>&1; then
+  "$python" "$here/golden_build.py" --for-ui "$folder" ${RS_GOLDEN_ZIP:+--zip "$RS_GOLDEN_ZIP"}
+else
+  # No working Python (Git Bash on a PC without it; the Store alias answers but fails): unpack the prebuilt UI repository,
+  # $RS_GOLDEN_UI_TAR or the newest _beta_zips/fixtures/golden-ui-<tip>.tar (made here with golden_build.py --for-ui). No DEMO_DIRTY then.
+  tarfile="${RS_GOLDEN_UI_TAR:-$(ls "$here"/../../../_beta_zips/fixtures/golden-ui-*.tar 2>/dev/null | tail -1)}"
+  [ -f "$tarfile" ] || { echo "golden ui repo: no Python and no prebuilt golden-ui tar" >&2; exit 1; }
+  tarfile="$(cd "$(dirname "$tarfile")" && pwd)/$(basename "$tarfile")"   # /d/... not D:/...: tar reads a colon as a host name
+  rm -rf "$folder/focus-demo" "$folder/origin.git" "$folder/golden_ado"
+  (cd "$folder" && tar --force-local -xf "$tarfile")
+  git -C "$folder/focus-demo" remote set-url origin "$(cd "$folder" && pwd)/origin.git"
+  echo "golden ui repo: unpacked $(basename "$tarfile")"
+fi
 script="${RS_UI_SCRIPT:-$(basename "$(dirname "$folder")" | sed 's/^.*[0-9]-//')}"
 if [ "$(basename "$(dirname "$folder")")" = fixtures ]; then script="$(basename "$folder")"; fi
 file="${RS_UI_DIR:-$here/../../ui}/$script.rsui"
