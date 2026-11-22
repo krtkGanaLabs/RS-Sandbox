@@ -632,6 +632,17 @@ if(TARGET GTest::gtest_main)
     if(REDSQUIRREL_PCH)
         target_precompile_headers(RSCoreTests PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${REDSQUIRREL_PCH_STD};<nlohmann/json.hpp>;<gtest/gtest.h>>")
     endif()
+    if(REDSQUIRREL_UNITY_TESTS)
+        # Batches of 8 files. Files that include windows.h or define a macro of their own (REQUIRE_GIT_SEED), and the shared fixture sources, stay
+        # single so a macro or a using-directive cannot leak into the files beside them; FailurePathTests is simply too big to share a batch.
+        set_target_properties(RSCoreTests PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 8)
+        set_source_files_properties(Tests/RedSquirrelFixtureCache.cpp Tests/RedSquirrelTestGitCeiling.cpp Tests/RedSquirrelCodeRuleKindsTests.cpp
+            Tests/RedSquirrelFailurePathTests.cpp Tests/RedSquirrelBisectJobTests.cpp
+            PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+        if(TARGET RSCoreTests AND EXISTS "${REDSQUIRREL_DIFF_MODEL_DIR}/RedSquirrelDiffModel.cpp")
+            set_source_files_properties("${REDSQUIRREL_DIFF_MODEL_DIR}/RedSquirrelDiffModel.cpp" PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+        endif()
+    endif()
     if(NOT REDSQUIRREL_DEMO_DATA)
         # These tests read the recorded demo; without it they are left out.
         get_target_property(rscoreTestSources RSCoreTests SOURCES)

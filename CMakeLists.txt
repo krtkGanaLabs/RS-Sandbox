@@ -26,6 +26,9 @@ endif()
 # library and the two unit test programs; no project header goes in, so editing one never rebuilds the precompiled header. Switch it off
 # (-DREDSQUIRREL_PCH=OFF) when hunting a missing #include: the precompiled header hides it.
 option(REDSQUIRREL_PCH "Precompile the common standard library, JSON and SQLite headers" ON)
+# Unity build of RSCoreTests and RedSquirrelTests: sources are glued into batches. Each test file keeps its helpers in an anonymous
+# namespace, so equal names in two files (Write, Git, Folder, MakeRepo...) clash inside a batch; a trial decides if it is worth fixing them.
+option(REDSQUIRREL_UNITY_TESTS "Unity build for the unit test programs (RSCoreTests, RedSquirrelTests)" OFF)
 set(REDSQUIRREL_PCH_STD
     <algorithm> <array> <atomic> <chrono> <cstdint> <filesystem> <fstream> <functional> <map> <memory> <mutex> <optional>
     <set> <sstream> <string> <string_view> <unordered_map> <unordered_set> <vector>)

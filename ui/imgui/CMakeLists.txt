@@ -417,6 +417,10 @@ if(REDSQUIRREL_BUILD_TESTS OR TARGET GTest::gtest_main)
         # The ImGui sources and the sources shared with the app (also used by the other programs) keep their own flags and headers.
         set_property(SOURCE ${_redsquirrelTestsOwn} PROPERTY SKIP_PRECOMPILE_HEADERS ON)
     endif()
+    if(REDSQUIRREL_UNITY_TESTS)
+        set_target_properties(RedSquirrelTests PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 6)
+        set_property(SOURCE ${_redsquirrelTestsOwn} PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
+    endif()
 
     # The script runner on a headless ImGui frame (no window, no renderer): it scrolls to text and buttons above, below and inside child windows.
     # Its own program, because the runner's item hooks need ImGui built with IMGUI_ENABLE_TEST_ENGINE (the tests above use the plain build).
