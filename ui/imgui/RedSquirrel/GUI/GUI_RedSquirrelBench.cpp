@@ -293,6 +293,19 @@ namespace redsquirrel
 						TextDisabledWrapped("Run of %s, %s", startedAt.c_str(), Seconds(run->wallSeconds).c_str());
 					ImGui::Spacing();
 				}
+				// Failed tests before the lanes: the thing to look at first. A long name is cut with its tooltip.
+				if (!run->failedTests.empty())
+				{
+					SectionLabel(theme, "Failed tests");
+					for (const BenchTest& test : run->failedTests)
+					{
+						ImGui::PushID(test.name.c_str());
+						ImGui::Bullet();
+						FittedText(test.name + "  (" + test.program + ")", ImGui::GetContentRegionAvail().x);
+						ImGui::PopID();
+					}
+					ImGui::Spacing();
+				}
 				if (ImGui::BeginTable("##benchLanes", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
 				{
 					ImGui::TableSetupColumn("Lane", ImGuiTableColumnFlags_WidthStretch, 3.0f);
@@ -342,13 +355,6 @@ namespace redsquirrel
 					InfoBanner(theme, ChipState::Bad, "The source changed while Bench ran: Bench never changes it, so something else did.");
 				if (!run->message.empty())
 					InfoBanner(theme, ChipState::Warn, run->message.c_str());
-				if (!run->failedTests.empty())
-				{
-					ImGui::Spacing();
-					SectionLabel(theme, "Failed tests");
-					for (const BenchTest& test : run->failedTests)
-						ImGui::BulletText("%s  (%s)", test.name.c_str(), test.program.c_str());
-				}
 				if (!run->slowest.empty())
 				{
 					ImGui::Spacing();
