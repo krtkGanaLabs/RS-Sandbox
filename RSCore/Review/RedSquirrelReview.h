@@ -11,6 +11,8 @@
 
 namespace redsquirrel
 {
+	class GitRunCache;
+
 	// A change ready for review, made from git and the index without a model: what was touched and
 	// who calls it. Written as one Markdown file (.rsreview.md) a reviewer, Claude or Copilot reads
 	// instead of asking for the diff, the callers and the team's rules one by one.
@@ -78,7 +80,7 @@ namespace redsquirrel
 	// Touched functions are read from head's own files; callers come from the indexed checkout.
 	// Blocks on git; call it off the UI thread.
 	ReviewReport BuildReview(GraphQueries& graph, const std::string& repositoryId, const std::filesystem::path& root,
-		const std::string& base = {}, int callersPerFunction = 8, const std::string& head = "HEAD");
+		const std::string& base = {}, int callersPerFunction = 8, const std::string& head = "HEAD", GitRunCache* gitCache = nullptr);
 
 	// The full commits a review of `head` against `base` (empty: the usual one) would start from. A cached review whose
 	// two differ is stale. Two quick git calls; empty strings when git cannot tell.
@@ -96,7 +98,7 @@ namespace redsquirrel
 	bool IsFunctionFinding(const std::string& check);
 	std::string FunctionFindingKey(const StaticFinding& finding);
 	std::set<std::string> FunctionFindingsAtBase(const std::filesystem::path& root, const std::string& base, const std::string& relPath,
-		const std::vector<std::string>& checks, const RuleSet* rules);
+		const std::vector<std::string>& checks, const RuleSet* rules, GitRunCache* gitCache = nullptr);
 
 	// A branch or commit name safe to hand to git: not an option, no spaces or control characters.
 	bool IsSafeRef(const std::string& ref);

@@ -8,6 +8,9 @@
 #include "RSCore.h"
 #include "RedSquirrelAdoDemo.h"
 #include "RedSquirrelAdoStore.h"
+#include "RedSquirrelChangeSet.h"
+#include "RedSquirrelGitRunCache.h"
+#include "RedSquirrelReview.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelPrContext.h"
 #include "RedSquirrelPrContextCommands.h"
@@ -297,6 +300,80 @@ TEST(PrContext, CommandReturnsThePacketFromARealBranch)
 	EXPECT_FALSE(commands.Run("pr_context", { { "flow", "Nope" } }, agent).error.empty());
 	EXPECT_FALSE(commands.Run("pr_context", { { "branch", "--upload-pack=x" } }, agent).error.empty());
 
+	core.Stop();
+	std::filesystem::remove_all(folder);
+}
+
+TEST(PrContext, TheGitRunCacheAnswersTheSameArgumentsOnce)
+{
+	GitRunCache cache;
+	int runs = 0;
+	const auto ask = [&](const std::vector<std::string>& arguments, bool ok)
+	{
+		return cache.Answer(arguments, [&] { ++runs; return GitAnswer{ ok, "text of " + arguments.back() }; });
+	};
+	EXPECT_EQ(ask({ "merge-base", "main", "story" }, true).text, "text of story");
+	EXPECT_EQ(ask({ "merge-base", "main", "story" }, false).text, "text of story") << "the first answer stays";
+	EXPECT_TRUE(ask({ "merge-base", "main", "story" }, false).ok);
+	EXPECT_EQ(runs, 1);
+	EXPECT_FALSE(ask({ "rev-parse", "--verify", "origin/main" }, false).ok);
+	EXPECT_FALSE(ask({ "rev-parse", "--verify", "origin/main" }, true).ok) << "a failure is kept too";
+	EXPECT_EQ(runs, 2);
+	EXPECT_EQ(cache.Hits(), 3u);
+}
+
+TEST(PrContext, ReviewAndChangeSetShareOneRunsGitAnswers)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_prcontext_cache";
+	std::filesystem::remove_all(folder);
+	const std::filesystem::path repo = folder / "repo";
+	const auto write = [](const std::filesystem::path& file, const std::string& text)
+	{
+		std::filesystem::create_directories(file.parent_path());
+		std::ofstream(file, std::ios::binary) << text;
+	};
+	const auto git = [&](std::vector<std::string> arguments) { RunProcess("git", arguments, repo); };
+	write(repo / "src/Axis.cpp", "int Axis_Move(int target)\n{\n\treturn target;\n}\n");
+	git({ "init", "-q", "-b", "main" });
+	git({ "config", "user.name", "Test" });
+	git({ "config", "user.email", "test@example.com" });
+	git({ "add", "." });
+	git({ "commit", "-q", "-m", "chore: start" });
+	git({ "switch", "-q", "-c", "story/1-axis" });
+	write(repo / "src/Axis.cpp", "int Axis_Move(int target)\n{\n\tint clamped = target;\n\treturn clamped;\n}\n");
+	git({ "add", "." });
+	git({ "commit", "-q", "-m", "fix(axis): clamp" });
+
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "redsquirrel.db";
+	RSCore& core = RSCore::Instance();
+	core.Start(settings);
+	const RepositoryRecord repository = core.Repositories().Upsert("demo", ToUtf8(repo));
+	GraphQueries graph(core.GetDatabase(), 0.4);
+
+	const ReviewReport plainReport = BuildReview(graph, repository.id, repo, "main", 8, "story/1-axis");
+	const ChangeSet plainChanges = BuildChangeSet(core.GetDatabase(), repository.id, repo, plainReport.base, "story/1-axis", ChangeSetOptions());
+
+	GitRunCache cache;
+	const std::size_t before = ProcessStartCount();
+	const ReviewReport report = BuildReview(graph, repository.id, repo, "main", 8, "story/1-axis", &cache);
+	ChangeSetOptions options;
+	options.gitCache = &cache;
+	const ChangeSet changes = BuildChangeSet(core.GetDatabase(), repository.id, repo, report.base, "story/1-axis", options);
+	const std::size_t cachedProcesses = ProcessStartCount() - before;
+	const std::size_t beforePlain = ProcessStartCount();
+	BuildReview(graph, repository.id, repo, "main", 8, "story/1-axis");
+	BuildChangeSet(core.GetDatabase(), repository.id, repo, plainReport.base, "story/1-axis", ChangeSetOptions());
+	const std::size_t plainProcesses = ProcessStartCount() - beforePlain;
+
+	EXPECT_GE(cache.Hits(), 4u) << "merge-base, the short head, the name-status diff and the head file are asked by both";
+	EXPECT_LT(cachedProcesses, plainProcesses);
+	EXPECT_EQ(report.base, plainReport.base);
+	EXPECT_EQ(report.head, plainReport.head);
+	EXPECT_EQ(report.files.size(), plainReport.files.size());
+	EXPECT_EQ(report.files.at(0).patch, plainReport.files.at(0).patch);
+	EXPECT_EQ(changes.mergeBase, plainChanges.mergeBase);
+	EXPECT_EQ(changes.symbols.size(), plainChanges.symbols.size());
 	core.Stop();
 	std::filesystem::remove_all(folder);
 }

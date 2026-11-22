@@ -10,6 +10,8 @@
 
 namespace redsquirrel
 {
+	class GitRunCache;
+
 	// A change as symbols, not lines: both sides of every changed C++ file are parsed (no index writes),
 	// matched symbol by symbol, and each change gets what it reaches in the index: callers, caller paths
 	// up to the tests, the class family and thread hand-overs. One construct for the PR review and the
@@ -78,6 +80,7 @@ namespace redsquirrel
 		std::size_t callerPaths = 5;
 		std::size_t callerPathDepth = 6;
 		double minConfidence = 0.4;
+		GitRunCache* gitCache = nullptr;   // one run's answers: what the review already asked git is not asked again
 	};
 
 	// From the merge base with `base` to `head`; neither needs to be checked out. Callers and the class

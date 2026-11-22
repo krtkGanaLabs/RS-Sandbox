@@ -13,6 +13,7 @@
 #include "RedSquirrelAdoStore.h"
 #include "RedSquirrelChangeSet.h"
 #include "RedSquirrelGitStatus.h"
+#include "RedSquirrelGitRunCache.h"
 #include "RedSquirrelGitService.h"
 #include "RedSquirrelGitWorkspace.h"
 #include "RedSquirrelGraphQueries.h"
@@ -40,11 +41,16 @@ namespace redsquirrel
 			return text.str();
 		}
 
-		std::string GitText(const std::filesystem::path& root, std::vector<std::string> arguments)
+		std::string GitText(const std::filesystem::path& root, std::vector<std::string> arguments, GitRunCache* cache = nullptr)
 		{
 			arguments.insert(arguments.begin(), { "-c", "core.pager=", "-c", "core.quotePath=false" });
-			const ProcessResult run = RunProcess("git", arguments, root);
-			return (run.Succeeded() ? run.output : std::string());
+			const auto run = [&]
+			{
+				const ProcessResult result = RunProcess("git", arguments, root);
+				return GitAnswer{ result.Succeeded(), result.Succeeded() ? result.output : std::string() };
+			};
+			const GitAnswer answer = (cache != nullptr ? cache->Answer(arguments, run) : run());
+			return (answer.ok ? answer.text : std::string());
 		}
 
 		std::string Now()
@@ -105,7 +111,7 @@ namespace redsquirrel
 	}
 
 	std::string ChecksMarkdown(const std::filesystem::path& root, const std::string& branch, int level,
-		const std::vector<std::pair<std::string, std::string>>& filesWithPatch, const RuleSet* rules, const std::string& base)
+		const std::vector<std::pair<std::string, std::string>>& filesWithPatch, const RuleSet* rules, const std::string& base, GitRunCache* gitCache)
 	{
 		const std::vector<std::string> checks = rules != nullptr ? rules->ChecksUpTo(level) : StaticChecksUpTo(level);
 		std::string text;
@@ -118,7 +124,7 @@ namespace redsquirrel
 			const std::vector<std::pair<int, int>> changed = ChangedLines(patch, path);
 			const std::vector<StaticFinding> found = CheckSource(path, source, checks, rules);
 			const bool anyFunctionFinding = std::any_of(found.begin(), found.end(), [](const StaticFinding& finding) { return IsFunctionFinding(finding.check); });
-			const std::set<std::string> atBase = anyFunctionFinding ? FunctionFindingsAtBase(root, base, path, checks, rules) : std::set<std::string>();
+			const std::set<std::string> atBase = anyFunctionFinding ? FunctionFindingsAtBase(root, base, path, checks, rules, gitCache) : std::set<std::string>();
 			for (const StaticFinding& finding : found)
 			{
 				if (IsFunctionFinding(finding.check) && atBase.count(FunctionFindingKey(finding)) != 0)
@@ -245,13 +251,15 @@ namespace redsquirrel
 				const ContextDepth depth = arguments["depth"].get<std::string>() == "full" ? ContextDepth::Full : ContextDepth::Small;
 
 				const std::chrono::steady_clock::time_point reviewStarted = std::chrono::steady_clock::now();
+				GitRunCache gitCache;   // this run's git answers: the review, the change set, the file reads and the checks ask the same things
 				GraphQueries graph(sources.database, sources.minConfidence);
-				ReviewReport report = BuildReview(graph, sources.repositoryId, sources.root, base, 8, branch);
+				ReviewReport report = BuildReview(graph, sources.repositoryId, sources.root, base, 8, branch, &gitCache);
 				if (!report.error.empty())
 					return CommandResult::Failed(report.error);
 				const std::chrono::steady_clock::time_point reviewDone = std::chrono::steady_clock::now();
 				ChangeSetOptions changeOptions;
 				changeOptions.minConfidence = sources.minConfidence;
+				changeOptions.gitCache = &gitCache;
 				const ChangeSet changeSet = BuildChangeSet(sources.database, sources.repositoryId, sources.root, report.base, branch, changeOptions);
 				const std::chrono::steady_clock::time_point changeSetDone = std::chrono::steady_clock::now();
 
@@ -275,7 +283,7 @@ namespace redsquirrel
 					if (checkedOut)
 						return ReadText(sources.root / relPath);
 					const auto known = branchFiles.find(relPath);
-					return (known != branchFiles.end() ? known->second : GitText(sources.root, { "show", branch + ":" + relPath }));
+					return (known != branchFiles.end() ? known->second : GitText(sources.root, { "show", branch + ":" + relPath }, &gitCache));
 				};
 				index.prefetch = [&](const std::vector<std::string>& relPaths)
 				{
@@ -383,7 +391,7 @@ namespace redsquirrel
 				const std::vector<GuidelineCard> guidelineCards = SelectGuidelines(rules, guidelineTags);
 				const std::string guidelines = GuidelinesMarkdown(guidelineCards, sources.guidelines ? sources.guidelines() : std::string(), guidelineTags);
 				const std::chrono::steady_clock::time_point checksStarted = std::chrono::steady_clock::now();
-				const std::string checks = ChecksMarkdown(sources.root, branch, arguments["checks_level"].get<int>(), forChecks, &rules, base);
+				const std::string checks = ChecksMarkdown(sources.root, branch, arguments["checks_level"].get<int>(), forChecks, &rules, base, &gitCache);
 				const std::chrono::steady_clock::time_point checksDone = std::chrono::steady_clock::now();
 
 				const std::vector<PacketCard> cards = OrderCards(flow, story, pullRequestText, ChangesMarkdown(files), PrContextMarkdown(context), checks, guidelines);

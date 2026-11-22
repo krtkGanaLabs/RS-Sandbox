@@ -8,6 +8,7 @@
 
 #include "RedSquirrelCppParser.h"
 #include "RedSquirrelFileRules.h"
+#include "RedSquirrelGitRunCache.h"
 #include "RedSquirrelGitStatus.h"
 #include "RedSquirrelProcess.h"
 
@@ -21,11 +22,16 @@ namespace redsquirrel
 			std::string text;
 		};
 
-		GitOutput Git(const std::filesystem::path& root, std::vector<std::string> arguments)
+		GitOutput Git(const std::filesystem::path& root, std::vector<std::string> arguments, GitRunCache* cache = nullptr)
 		{
 			arguments.insert(arguments.begin(), { "-c", "core.pager=", "-c", "core.quotePath=false" });
-			const ProcessResult run = RunProcess("git", arguments, root);
-			return { run.Succeeded(), run.Succeeded() ? run.output : run.errors };
+			const auto run = [&]
+			{
+				const ProcessResult result = RunProcess("git", arguments, root);
+				return GitAnswer{ result.Succeeded(), result.Succeeded() ? result.output : result.errors };
+			};
+			const GitAnswer answer = (cache != nullptr ? cache->Answer(arguments, run) : run());
+			return { answer.ok, answer.text };
 		}
 
 		std::string Trimmed(std::string text)
@@ -101,12 +107,12 @@ namespace redsquirrel
 	}
 
 	std::set<std::string> FunctionFindingsAtBase(const std::filesystem::path& root, const std::string& base, const std::string& relPath,
-		const std::vector<std::string>& checks, const RuleSet* rules)
+		const std::vector<std::string>& checks, const RuleSet* rules, GitRunCache* gitCache)
 	{
 		std::set<std::string> keys;
 		if (base.empty() || !IsSafeRef(base) || relPath.empty())
 			return keys;
-		const GitOutput content = Git(root, { "show", PreferRemoteBranch(root, base) + ":" + relPath });
+		const GitOutput content = Git(root, { "show", PreferRemoteBranch(root, base, gitCache) + ":" + relPath }, gitCache);
 		if (!content.ok)
 			return keys;
 		for (const StaticFinding& finding : CheckSource(relPath, content.text, checks, rules))
@@ -137,47 +143,48 @@ namespace redsquirrel
 	}
 
 	ReviewReport BuildReview(GraphQueries& graph, const std::string& repositoryId, const std::filesystem::path& root,
-		const std::string& base, int callersPerFunction, const std::string& head)
+		const std::string& base, int callersPerFunction, const std::string& head, GitRunCache* gitCache)
 	{
+		const auto git = [&](std::vector<std::string> arguments) { return redsquirrel::Git(root, std::move(arguments), gitCache); };
 		ReviewReport report;
 		if ((!base.empty() && !IsSafeRef(base)) || !IsSafeRef(head))
 		{
 			report.error = "Not a branch or commit name: " + (IsSafeRef(head) ? base : head);
 			return report;
 		}
-		if (!Git(root, { "rev-parse", "--is-inside-work-tree" }).ok)
+		if (!git({ "rev-parse", "--is-inside-work-tree" }).ok)
 		{
 			report.error = "The repository is not a git working tree";
 			return report;
 		}
-		report.base = PreferRemoteBranch(root, base);
+		report.base = PreferRemoteBranch(root, base, gitCache);
 		if (report.base.empty())
 			for (const char* candidate : { "main", "master", "HEAD~1" })
 			{
-				const std::string preferred = PreferRemoteBranch(root, candidate);
-				if (Git(root, { "rev-parse", "--verify", "--quiet", preferred }).ok)
+				const std::string preferred = PreferRemoteBranch(root, candidate, gitCache);
+				if (git({ "rev-parse", "--verify", "--quiet", preferred }).ok)
 				{
 					report.base = preferred;
 					break;
 				}
 			}
-		report.baseSha = Trimmed(Git(root, { "rev-parse", "--short", report.base + "^{commit}" }).text);
-		report.baseTip = Trimmed(Git(root, { "rev-parse", report.base + "^{commit}" }).text);
-		report.headTip = Trimmed(Git(root, { "rev-parse", head + "^{commit}" }).text);
-		const GitOutput mergeBase = Git(root, { "merge-base", report.base, head });
+		report.baseSha = Trimmed(git({ "rev-parse", "--short", report.base + "^{commit}" }).text);
+		report.baseTip = Trimmed(git({ "rev-parse", report.base + "^{commit}" }).text);
+		report.headTip = Trimmed(git({ "rev-parse", head + "^{commit}" }).text);
+		const GitOutput mergeBase = git({ "merge-base", report.base, head });
 		if (!mergeBase.ok)
 		{
 			report.error = "No common commit with " + report.base + ": " + Trimmed(mergeBase.text);
 			return report;
 		}
 		const std::string from = Trimmed(mergeBase.text);
-		report.head = Trimmed(Git(root, { "rev-parse", "--short", head }).text);
-		report.branch = head == "HEAD" ? Trimmed(Git(root, { "rev-parse", "--abbrev-ref", "HEAD" }).text) : head;
+		report.head = Trimmed(git({ "rev-parse", "--short", head }).text);
+		report.branch = head == "HEAD" ? Trimmed(git({ "rev-parse", "--abbrev-ref", "HEAD" }).text) : head;
 
-		const GitOutput status = Git(root, { "diff", "--name-status", "-M", from, head });
-		const GitOutput counts = Git(root, { "diff", "--numstat", "-M", from, head });
-		const GitOutput diff = Git(root, { "diff", "--unified=0", "--no-color", "-M", from, head });
-		const GitOutput readable = Git(root, { "diff", "--unified=3", "--no-color", "-M", from, head });
+		const GitOutput status = git({ "diff", "--name-status", "-M", from, head });
+		const GitOutput counts = git({ "diff", "--numstat", "-M", from, head });
+		const GitOutput diff = git({ "diff", "--unified=0", "--no-color", "-M", from, head });
+		const GitOutput readable = git({ "diff", "--unified=3", "--no-color", "-M", from, head });
 		std::map<std::string, std::string> patches;   // path -> its part of the readable diff
 		{
 			std::string current;
@@ -192,7 +199,7 @@ namespace redsquirrel
 					patches[current] += line + "\n";
 			}
 		}
-		for (const std::string& subject : Lines(Git(root, { "log", "--reverse", "--format=%s", from + ".." + head }).text))
+		for (const std::string& subject : Lines(git({ "log", "--reverse", "--format=%s", from + ".." + head }).text))
 			if (!subject.empty())
 				report.commits.push_back(subject);
 		{
@@ -236,7 +243,7 @@ namespace redsquirrel
 			if (code != 'D' && IsCode(file.relPath))
 			{
 				// The file as it is on head, parsed here: right even when head is not checked out.
-				const GitOutput content = Git(root, { "show", head + ":" + file.relPath });
+				const GitOutput content = git({ "show", head + ":" + file.relPath });
 				const ParsedFile parsed = content.ok ? parser.Parse(file.relPath, content.text, LanguageFor(file.relPath)) : ParsedFile{};
 				const std::vector<std::pair<int, int>> changed = ChangedLines(diff.text, file.relPath);
 				std::set<std::string> inChange;

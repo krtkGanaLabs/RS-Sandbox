@@ -5,6 +5,7 @@
 #include <limits>
 #include <sstream>
 
+#include "RedSquirrelGitRunCache.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelTaskHub.h"
 
@@ -135,12 +136,14 @@ namespace redsquirrel
 		return (gitFolder.empty() ? 0.0 : QuietSecondsOf(gitFolder));
 	}
 
-	std::string PreferRemoteBranch(const std::filesystem::path& root, const std::string& name)
+	std::string PreferRemoteBranch(const std::filesystem::path& root, const std::string& name, GitRunCache* cache)
 	{
 		if (name.empty() || name.rfind("origin/", 0) == 0 || name.rfind("refs/", 0) == 0 || name.rfind("HEAD", 0) == 0)
 			return name;
 		const std::string remote = "origin/" + name;
-		return (Git(root, { "rev-parse", "--verify", "--quiet", remote + "^{commit}" }).ok ? remote : name);
+		const std::vector<std::string> arguments = { "rev-parse", "--verify", "--quiet", remote + "^{commit}" };
+		const auto exists = [&] { return GitAnswer{ Git(root, arguments).ok, std::string() }; };
+		return ((cache != nullptr ? cache->Answer(arguments, exists) : exists()).ok ? remote : name);
 	}
 
 	GitRequest BranchRefsRequest()

@@ -16,7 +16,9 @@ namespace redsquirrel
 {
 	// A branch name as the pull request will be compared against: origin/<name> when that remote-tracking
 	// branch exists (a local copy may be behind it), else the name itself. Names with a slash or origin/ stay.
-	std::string PreferRemoteBranch(const std::filesystem::path& root, const std::string& name);
+	// With a cache (one run's), the same question is asked of git once.
+	class GitRunCache;
+	std::string PreferRemoteBranch(const std::filesystem::path& root, const std::string& name, GitRunCache* cache = nullptr);
 
 	struct GitBranch
 	{

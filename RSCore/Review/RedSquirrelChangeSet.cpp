@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "RedSquirrelCppParser.h"
+#include "RedSquirrelGitRunCache.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelReview.h"
 
@@ -412,11 +413,16 @@ namespace redsquirrel
 			std::string text;
 		};
 
-		GitOutput Git(const std::filesystem::path& root, std::vector<std::string> arguments)
+		GitOutput Git(const std::filesystem::path& root, std::vector<std::string> arguments, GitRunCache* cache = nullptr)
 		{
 			arguments.insert(arguments.begin(), { "-c", "core.pager=", "-c", "core.quotePath=false" });
-			const ProcessResult run = RunProcess("git", arguments, root);
-			return { run.Succeeded(), run.Succeeded() ? run.output : run.errors };
+			const auto run = [&]
+			{
+				const ProcessResult result = RunProcess("git", arguments, root);
+				return GitAnswer{ result.Succeeded(), result.Succeeded() ? result.output : result.errors };
+			};
+			const GitAnswer answer = (cache != nullptr ? cache->Answer(arguments, run) : run());
+			return { answer.ok, answer.text };
 		}
 
 		std::string FirstLine(const std::string& text)
@@ -755,6 +761,7 @@ namespace redsquirrel
 	ChangeSet BuildChangeSet(Database& database, const std::string& repositoryId, const std::filesystem::path& root,
 		const std::string& base, const std::string& head, const ChangeSetOptions& options)
 	{
+		const auto git = [&](std::vector<std::string> arguments) { return Git(root, std::move(arguments), options.gitCache); };
 		ChangeSet changeSet;
 		changeSet.base = base;
 		if (!IsSafeRef(base) || !IsSafeRef(head))
@@ -763,14 +770,14 @@ namespace redsquirrel
 			return changeSet;
 		}
 
-		const GitOutput mergeBase = Git(root, { "merge-base", base, head });
-		const GitOutput headCommit = Git(root, { "rev-parse", "--short", head });
+		const GitOutput mergeBase = git({ "merge-base", base, head });
+		const GitOutput headCommit = git({ "rev-parse", "--short", head });
 		if (!mergeBase.ok || !headCommit.ok)
 		{
 			changeSet.error = "git could not compare " + base + " and " + head + ": " + FirstLine(mergeBase.ok ? headCommit.text : mergeBase.text);
 			return changeSet;
 		}
-		const GitOutput workingTree = Git(root, { "rev-parse", "--short", "HEAD" });
+		const GitOutput workingTree = git({ "rev-parse", "--short", "HEAD" });
 		if (workingTree.ok)
 		{
 			changeSet.checkedOut = FirstLine(workingTree.text);
@@ -780,7 +787,7 @@ namespace redsquirrel
 		changeSet.mergeBase = from.substr(0, 9);
 		changeSet.head = FirstLine(headCommit.text);
 
-		const GitOutput status = Git(root, { "diff", "--name-status", "-M", from, head });
+		const GitOutput status = git({ "diff", "--name-status", "-M", from, head });
 		if (!status.ok)
 		{
 			changeSet.error = "git diff failed: " + FirstLine(status.text);
@@ -813,13 +820,13 @@ namespace redsquirrel
 			bool readable = true;
 			if (kind != 'A')
 			{
-				const GitOutput content = Git(root, { "show", from + ":" + oldPath });
+				const GitOutput content = git({ "show", from + ":" + oldPath });
 				readable = readable && content.ok;
 				baseSource = content.ok ? content.text : std::string();
 			}
 			if (kind != 'D')
 			{
-				const GitOutput content = Git(root, { "show", head + ":" + newPath });
+				const GitOutput content = git({ "show", head + ":" + newPath });
 				readable = readable && content.ok;
 				headSource = content.ok ? content.text : std::string();
 			}
