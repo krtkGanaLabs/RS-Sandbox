@@ -588,7 +588,7 @@ namespace redsquirrel
 			if (!outcome.error.empty())
 				TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", outcome.error.c_str());
 			else
-				TextDisabledWrapped("Pull request rules on %s..%s (%d commits).", outcome.base.c_str(), outcome.branch.c_str(), outcome.commits);
+				TextDisabledWrapped(outcome.commits == 1 ? "Pull request rules on %s..%s (%d commit)." : "Pull request rules on %s..%s (%d commits).", outcome.base.c_str(), outcome.branch.c_str(), outcome.commits);
 			for (const CheckRuleRow& row : outcome.rules)
 			{
 				ImGui::PushID(row.id.c_str());
@@ -722,7 +722,10 @@ namespace redsquirrel
 				baseCommits = candidate.commits;
 		std::vector<HeaderChip> baseChips;
 		if (baseCommits >= 0 || focus.kind != FocusKind::Repo)
-			baseChips.push_back({ std::to_string(focus.kind != FocusKind::Repo ? static_cast<int>(focus.commits.size()) : baseCommits) + (baseCommits == 1 ? " commit" : " commits"), ChipState::Info });
+		{
+			const int chipCommits = (focus.kind != FocusKind::Repo ? static_cast<int>(focus.commits.size()) : baseCommits);
+			baseChips.push_back({ std::to_string(chipCommits) + (chipCommits == 1 ? " commit" : " commits"), ChipState::Info });
+		}
 		if (BeginSectionCard(theme, "##gitBaseCard", "Base", baseChips, icons::Compare))
 		{
 			if (focus.kind != FocusKind::Repo)
