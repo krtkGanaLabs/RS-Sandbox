@@ -195,7 +195,7 @@ namespace redsquirrel
 	int FlowCardGrid(const RedSquirrelTheme& theme, const char* id, const std::vector<FlowCardInfo>& cards, float minWidth, const std::string& selectedKey,
 		int* runClicked)
 	{
-		const float gap = theme.metrics.Scaled(12.0f);
+		const float gap = theme.metrics.Space(3);
 		const float room = ImGui::GetContentRegionAvail().x;
 		const float least = theme.metrics.Scaled(minWidth);
 		const int columns = (std::max)(1, static_cast<int>(std::floor((room + gap) / (least + gap))));
@@ -827,7 +827,7 @@ namespace redsquirrel
 			}
 			EndSectionCard();
 		}
-		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(16.0f)));
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
 	}
 
 	std::size_t GUI_RedSquirrelFlowLibrary::PresetCount()
@@ -1025,7 +1025,7 @@ namespace redsquirrel
 					Preview(key == sheetKey ? std::string() : key);
 				}
 			}
-			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(16.0f)));
+			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
 		}
 		ImGui::EndChild();
 	}
