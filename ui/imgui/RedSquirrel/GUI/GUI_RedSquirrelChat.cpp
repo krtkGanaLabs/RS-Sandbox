@@ -1034,6 +1034,8 @@ namespace redsquirrel
 			const float width = (std::min)(ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(40.0f), theme.metrics.Scaled(560.0f));
 			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (ImGui::GetContentRegionAvail().x - width) * 0.5f);
 			SectionLabel(theme, "Try asking");
+			if (!RedSquirrelCapabilities::Chat())
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Answered from the index on this PC: no model, nothing leaves it.");
 			for (std::size_t index = 0; index < questions.size(); ++index)
 			{
 				ImGui::PushID(static_cast<int>(index));
