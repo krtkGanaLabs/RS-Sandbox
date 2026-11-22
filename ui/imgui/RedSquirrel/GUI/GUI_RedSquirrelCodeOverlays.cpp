@@ -209,6 +209,7 @@ namespace redsquirrel
 		const auto slot = std::make_shared<CheckedSlot>();
 		SubmitOptions options;
 		options.key = "overlays.check:" + key;
+		options.lane = TaskLane::Interactive;   // a click that waits for its answer: never behind an index run
 		TaskHub::Instance().Submit("Check file", TaskKind::Checks, [slot, file, relPath, projectRoot](TaskContext&)
 		{
 			const auto check = [&]
