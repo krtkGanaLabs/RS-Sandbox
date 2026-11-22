@@ -939,7 +939,7 @@ namespace redsquirrel
 			if (BeginSectionCard(theme, "##checks", "To look at", { HeaderChip{ "found by checks, not by a model", ChipState::Neutral } }, icons::Checks))
 			{
 				if (checks.empty())
-					EmptyState(theme, icons::Ok, "Nothing the checks know of.");
+					EmptyState(theme, icons::Ok, "Nothing the checks know of. Open the Checks page to run the static checks on the changed lines.");
 				for (const Json& check : checks)
 				{
 					const std::string tone = check.value("tone", std::string());
@@ -964,7 +964,7 @@ namespace redsquirrel
 			if (BeginSectionCard(theme, "##functions", "Changed functions", { HeaderChip{ std::to_string(functions.size()), ChipState::Info } }, icons::Parts))
 			{
 				if (functions.empty())
-					EmptyState(theme, icons::Parts, "No indexed function is touched (other files only, or the index is behind).");
+					EmptyState(theme, icons::Parts, "No indexed function is touched (other files only, or the index is behind). The Diff page still shows every changed line; Atlas > Rebuild brings the index up to date.");
 				for (int index = 0; index < static_cast<int>(functions.size()); ++index)
 				{
 					const Changed& function = functions[static_cast<std::size_t>(index)];
@@ -1002,7 +1002,7 @@ namespace redsquirrel
 			if (BeginSectionCard(theme, "##reaches", "From the Atlas: who this reaches", {}, icons::Search))
 			{
 				if (function.callers == nullptr || function.callers->empty())
-					EmptyState(theme, icons::Branch, "No callers outside the change in the index.");
+					EmptyState(theme, icons::Branch, "No callers outside the change in the index. Open in Atlas above shows the function's own page.");
 				else
 					for (const Json& caller : *function.callers)
 					{
