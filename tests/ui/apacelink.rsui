@@ -89,6 +89,7 @@ expect state apace_link_ready=no
 click "##apaceStart"
 expect state apace_link_connect=ask
 expect text "Start APACE with remote control on port 18793 and connect?"
+screenshot "08-connect-ask"
 click "##apaceConnectYes"
 expect state apace_link_ready=yes
 expect state apace_link_connect=hidden
