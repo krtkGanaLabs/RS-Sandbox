@@ -1027,7 +1027,13 @@ namespace redsquirrel
 				ImGui::SameLine();
 				ImGui::TextDisabled("%s", commit.sha.c_str());
 				ImGui::SameLine();
-				ImGui::TextUnformatted(commit.subject.c_str());
+				{
+					// Cut with an ellipsis before the Copy to agent button, so a long subject does not push the card wider.
+					const float room = ImGui::GetContentRegionAvail().x - ImGui::GetTextLineHeight() * 1.6f - ImGui::GetStyle().ItemSpacing.x * 2.0f;
+					ImGui::TextUnformatted(FitToWidth(commit.subject, (std::max)(theme.metrics.Scaled(60.0f), room)).c_str());
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s\n%s", commit.subject.c_str(), commit.sha.c_str());
+				}
 				ImGui::SameLine();
 				ImGui::PushID(commit.sha.c_str());
 				const AgentCopyRequest request = AgentCopyForCommit(commit.sha);
