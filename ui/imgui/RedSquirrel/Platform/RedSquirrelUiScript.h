@@ -186,6 +186,19 @@ namespace redsquirrel
 			double seconds = 0.0;
 		};
 		const std::vector<Outcome>& Outcomes() const { return outcomes; }
+		// How long the script took and where: the wall time from its first frame to the end of its last step (0 while it runs), and the steps
+		// that took longest. Both go into report.json (wall_seconds, slowest_steps) and, as one line, into report.md.
+		struct SlowStep
+		{
+			int line = 0;
+			std::string source;
+			double seconds = 0.0;
+		};
+		double WallSeconds() const { return ((scriptStartedAt >= 0.0 && scriptEndedAt >= scriptStartedAt) ? (scriptEndedAt - scriptStartedAt) : 0.0); }
+		// The `count` slowest outcomes, longest first (the earlier line first on a tie); a step that took no time is left out.
+		static std::vector<SlowStep> SlowestSteps(const std::vector<Outcome>& outcomes, std::size_t count);
+		// One line: "Time: 12.3 s. Slowest: line 14 `wait 5` 5.0 s; line 3 `click \"Ask\"` 1.2 s".
+		static std::string TimingSummary(double wallSeconds, const std::vector<SlowStep>& slowest);
 		static bool ParseLine(const std::string& text, int line, Step& step, std::string& error);
 
 	private:
@@ -211,6 +224,8 @@ namespace redsquirrel
 		Actions actions;
 		std::size_t current = 0;
 		double stepStarted = -1.0;
+		double scriptStartedAt = -1.0;   // the first frame AfterFrame looked at (the implicit wait for app_ready counts)
+		double scriptEndedAt = -1.0;     // when the last step finished
 		double stepTimeout = 5.0;
 		int phase = 0;          // within a click or a key: mouse moved, button down, button up
 		float targetX = 0.0f;

@@ -1197,6 +1197,8 @@ namespace redsquirrel
 		outcome.screenshot = screenshot;
 		outcome.seconds = stepStarted >= 0.0 ? now - stepStarted : 0.0;
 		outcomes.push_back(outcome);
+		if (current + 1 >= steps.size())
+			scriptEndedAt = now;
 		Seen().probeReady = false;
 		Seen().probeNext = false;
 		settleFrames = 0;
@@ -1216,6 +1218,8 @@ namespace redsquirrel
 		Seen().now = now;
 		if (finished)
 			return std::nullopt;
+		if (scriptStartedAt < 0.0)
+			scriptStartedAt = now;
 		if (stepStarted < 0.0)
 			stepStarted = now;
 		const Step& step = steps[current];
@@ -1641,6 +1645,36 @@ namespace redsquirrel
 			std::to_string(first.line) + (first.callers.empty() ? std::string() : " from " + first.callers);
 	}
 
+	std::vector<RedSquirrelUiScript::SlowStep> RedSquirrelUiScript::SlowestSteps(const std::vector<Outcome>& outcomes, std::size_t count)
+	{
+		std::vector<SlowStep> slowest;
+		for (const Outcome& outcome : outcomes)
+			if (outcome.seconds > 0.0)
+				slowest.push_back({ outcome.line, outcome.source, outcome.seconds });
+		std::stable_sort(slowest.begin(), slowest.end(), [](const SlowStep& left, const SlowStep& right) { return (left.seconds > right.seconds); });
+		if (slowest.size() > count)
+			slowest.resize(count);
+		return slowest;
+	}
+
+	std::string RedSquirrelUiScript::TimingSummary(double wallSeconds, const std::vector<SlowStep>& slowest)
+	{
+		char seconds[32];
+		std::snprintf(seconds, sizeof(seconds), "%.1f", wallSeconds);
+		std::string line = wallSeconds > 0.0 ? std::string("Time: ") + seconds + " s." : std::string("Time: not measured.");
+		for (std::size_t index = 0; index < slowest.size(); ++index)
+		{
+			std::string step = slowest[index].source;
+			std::replace(step.begin(), step.end(), '|', '/');
+			std::replace(step.begin(), step.end(), '`', '\'');
+			if (step.size() > 50)
+				step = step.substr(0, 47) + "...";
+			std::snprintf(seconds, sizeof(seconds), "%.1f", slowest[index].seconds);
+			line += (index == 0 ? " Slowest: " : "; ") + std::string("line ") + std::to_string(slowest[index].line) + " `" + step + "` " + seconds + " s";
+		}
+		return line;
+	}
+
 	void RedSquirrelUiScript::CompareScreenshots()
 	{
 		NoteThreadChecks(ThreadCheckViolationList(), ThreadCheckWarnRequested());   // the end of the run: everything that ran is known
@@ -1688,6 +1722,11 @@ namespace redsquirrel
 		report["script"] = scriptFile.string();
 		report["passed"] = Passed();
 		report["failed"] = Failed();
+		const std::vector<SlowStep> slowest = SlowestSteps(outcomes, 5);
+		report["wall_seconds"] = WallSeconds();
+		report["slowest_steps"] = nlohmann::json::array();
+		for (const SlowStep& slow : slowest)
+			report["slowest_steps"].push_back({ { "line", slow.line }, { "step", slow.source }, { "seconds", slow.seconds } });
 		report["steps"] = nlohmann::json::array();
 		report["freezes"] = nlohmann::json::array();
 		for (const Freeze& freeze : freezes)
@@ -1698,6 +1737,7 @@ namespace redsquirrel
 			report["imgui_errors"].push_back({ { "window", error.window }, { "message", error.message }, { "line", error.line }, { "count", error.count } });
 		std::ostringstream markdown;
 		markdown << "# " << scriptFile.filename().string() << ": " << Passed() << " passed, " << Failed() << " failed\n\n";
+		markdown << TimingSummary(WallSeconds(), slowest) << "\n\n";
 		markdown << "| Line | Step | Result | Detail | Picture |\n|---|---|---|---|---|\n";
 		for (const Outcome& outcome : outcomes)
 		{

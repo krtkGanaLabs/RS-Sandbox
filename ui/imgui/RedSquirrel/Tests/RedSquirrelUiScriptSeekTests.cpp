@@ -701,6 +701,57 @@ namespace
 
 }
 
+TEST(UiScriptTimings, TheSlowestStepsComeLongestFirstAndSkipStepsWithoutTime)
+{
+	std::vector<RedSquirrelUiScript::Outcome> outcomes;
+	const double seconds[] = { 0.5, 5.0, 0.0, 2.0, 2.0, 1.0, 0.25 };
+	for (int index = 0; index < 7; ++index)
+	{
+		RedSquirrelUiScript::Outcome outcome;
+		outcome.line = index + 1;
+		outcome.source = "step " + std::to_string(index + 1);
+		outcome.seconds = seconds[index];
+		outcomes.push_back(outcome);
+	}
+	const auto slowest = RedSquirrelUiScript::SlowestSteps(outcomes, 5);
+	ASSERT_EQ(slowest.size(), 5u);
+	EXPECT_EQ(slowest[0].line, 2);
+	EXPECT_EQ(slowest[1].line, 4);   // a tie keeps the earlier line first
+	EXPECT_EQ(slowest[2].line, 5);
+	EXPECT_EQ(slowest[3].line, 6);
+	EXPECT_EQ(slowest[4].line, 1);
+	EXPECT_EQ(RedSquirrelUiScript::SlowestSteps(outcomes, 10).size(), 6u);   // the step without time is not listed
+}
+
+TEST(UiScriptTimings, TheSummaryIsOneLineWithTheWallTimeAndTheSlowSteps)
+{
+	const std::vector<RedSquirrelUiScript::SlowStep> slowest = { { 14, "wait 5", 5.0 }, { 3, "click \"A|B\"", 1.26 } };
+	const std::string line = RedSquirrelUiScript::TimingSummary(12.34, slowest);
+	EXPECT_EQ(line, "Time: 12.3 s. Slowest: line 14 `wait 5` 5.0 s; line 3 `click \"A/B\"` 1.3 s");
+	EXPECT_EQ(line.find('\n'), std::string::npos);
+	EXPECT_EQ(RedSquirrelUiScript::TimingSummary(0.0, {}), "Time: not measured.");
+	EXPECT_NE(RedSquirrelUiScript::TimingSummary(1.0, { { 1, std::string(80, 'x'), 1.0 } }).find("..."), std::string::npos);
+}
+
+TEST(UiScriptTimings, TheReportCarriesTheTimingKeysAndLine)
+{
+	RedSquirrelUiScript script;
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_timing_report";
+	script.SetShotsFolder(folder);
+	const std::filesystem::path report = script.WriteReport();
+	const auto readFile = [](const std::filesystem::path& file)
+	{
+		std::ifstream in(file);
+		return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	};
+	EXPECT_NE(readFile(report).find("Time: not measured."), std::string::npos);
+	const std::string json = readFile(folder / "report.json");
+	EXPECT_NE(json.find("\"wall_seconds\""), std::string::npos);
+	EXPECT_NE(json.find("\"slowest_steps\""), std::string::npos);
+	std::error_code ignored;
+	std::filesystem::remove_all(folder, ignored);
+}
+
 TEST(UiScriptThreadChecks, ACleanRunHasNoThreadCheckFailure)
 {
 	RedSquirrelUiScript script;
