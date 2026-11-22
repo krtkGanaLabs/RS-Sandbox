@@ -684,8 +684,11 @@ namespace redsquirrel
 		TitleText(theme, card.name.c_str());
 		ImGui::PopTextWrapPos();
 		ImGui::SameLine(ImGui::GetContentRegionMax().x - closeWidth);
-		if (ChipButton(theme, ICON_FA_XMARK "##sheetClose", closeWidth))
+		const bool escapeCloses = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+		if (ChipButton(theme, ICON_FA_XMARK "##sheetClose", closeWidth) || escapeCloses)
 			sheetKey.clear();
+		else if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Close (Esc)");
 		StateChip(theme, card.status.size() > 40 ? (card.status.substr(0, 37) + "...").c_str() : card.status.c_str(), CardChipState(card));
 		if (card.needsModel)
 		{
