@@ -18,6 +18,9 @@ endforeach()
 # ("Settings › Connections"). Set it here so every target below gets it, not only the ones that list it themselves.
 if(MSVC)
     add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+    # Release keeps a PDB next to the exe (never packaged) so thread-check lines and crash stacks name their functions.
+    add_compile_options($<$<CONFIG:Release>:/Zi> $<$<CONFIG:Release>:/FS>)
+    add_link_options($<$<CONFIG:Release>:/DEBUG> $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
 endif()
 add_subdirectory(ui/imgui)
 
