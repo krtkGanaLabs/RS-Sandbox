@@ -1282,7 +1282,22 @@ namespace redsquirrel
 						EmptyState(theme, icons::Branch, "Check out your own branch: Update branch replays its commits onto the latest main branch when that moved underneath it.");
 					}
 					else
+					{
+						// What will happen, before the steps below: how far the branch is from the base, read from the divergence of the Branches page.
+						const auto spread = data.divergence.find(branch);
+						if (spread != data.divergence.end() && !data.divergenceBase.empty() && !replay.Busy())
+						{
+							const int own = spread->second.first;
+							const int incoming = spread->second.second;
+							if (incoming == 0)
+								TextDisabledWrapped("Nothing to bring in: %s has no commit that %s lacks.", data.divergenceBase.c_str(), branch.c_str());
+							else
+								TextDisabledWrapped(own == 1 ? "Would bring in %d commit of %s and replay your %d commit on top; a backup branch is made first. Fetch first to see the server's latest."
+									: "Would bring in %d commit of %s and replay your %d commits on top; a backup branch is made first. Fetch first to see the server's latest.",
+									incoming, data.divergenceBase.c_str(), own);
+						}
 						replay.Draw(theme, branch);
+					}
 				}
 				else if (page == 3)
 					DrawHistory(theme, data);
