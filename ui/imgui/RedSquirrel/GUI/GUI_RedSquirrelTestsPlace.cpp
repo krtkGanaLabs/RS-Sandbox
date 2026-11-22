@@ -1758,7 +1758,7 @@ namespace redsquirrel
 		baselineFor = repoName + "|" + BaselineBranch();
 		compared = nullptr;
 		baselineFilter = 0;
-		notice = "Saved as the baseline of " + BaselineBranch() + ": " + std::to_string(made.entries.size()) + " findings.";
+		notice = "Saved as the baseline of " + BaselineBranch() + ": " + std::to_string(made.entries.size()) + (made.entries.size() == 1 ? " finding." : " findings.");
 		return {};
 	}
 
@@ -1792,7 +1792,8 @@ namespace redsquirrel
 	void GUI_RedSquirrelTestsPlace::DrawResults(const RedSquirrelTheme& theme, const StaticRun& run)
 	{
 		ImGui::TextUnformatted(run.scope.c_str());
-		TextDisabledWrapped("%s · %d files · %d lines · %.1f s%s", run.started.c_str(), run.files, run.lines, run.seconds, run.cancelled ? " · stopped early" : "");
+		const std::string runCounts = std::to_string(run.files) + (run.files == 1 ? " file" : " files") + " · " + std::to_string(run.lines) + (run.lines == 1 ? " line" : " lines");
+		TextDisabledWrapped("%s · %s · %.1f s%s", run.started.c_str(), runCounts.c_str(), run.seconds, run.cancelled ? " · stopped early" : "");
 		if (run.scope.rfind("Branch", 0) == 0)
 			IconLabel(theme, icons::Note, Token::TextMuted, "Analysers: only findings on changed lines");
 		ImGui::Spacing();
