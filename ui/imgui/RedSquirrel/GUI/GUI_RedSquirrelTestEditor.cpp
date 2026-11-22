@@ -1408,9 +1408,19 @@ namespace redsquirrel
 		Keep();
 		static const char* const pages[] = { "Editor", "Run", "Coverage", "Processes" };
 		int pickedPage = page;
+		const float rowWidth = ImGui::GetContentRegionAvail().x;
 		if (SegmentedControl(theme, "##integrationPage", pages, 4, &pickedPage, theme.metrics.Scaled(440.0f)) && pickedPage != page)
 			ChooseVia(uiCall, "tests.integration.page", { { "page", PageNames()[static_cast<std::size_t>(pickedPage)] } }, [&] { page = pickedPage; });
-		ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
+		// The banner stays beside the tabs when its sentence fits there; otherwise it takes its own line under them
+		// (at a large scale or in a narrow window it used to wrap into a ragged block next to the tabs).
+		const float bannerGap = theme.metrics.Scaled(16.0f);
+		const std::string bannerText = sample
+			? std::string(ICON_FA_FLASK "  Sample suites: stub data until .redsquirrel/tests holds suites. Runs are simulated.")
+			: std::to_string(suites.size()) + " suites from .redsquirrel/tests · runs are simulated";
+		const bool linkBanner = (mode == 2);   // the Link banner carries chips: it gets its own line unless the window is wide
+		const float bannerNeeds = linkBanner ? theme.metrics.Scaled(900.0f) : ImGui::CalcTextSize(bannerText.c_str()).x;
+		if (rowWidth - ImGui::GetItemRectSize().x - bannerGap >= bannerNeeds)
+			ImGui::SameLine(0.0f, bannerGap);
 		ImGui::AlignTextToFramePadding();
 		// Wrapped at the window's edge: in a narrow window or at a large scale the sentence takes a second line
 		// instead of being cut.
@@ -1435,7 +1445,7 @@ namespace redsquirrel
 		if (sample)
 			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), ICON_FA_FLASK "  Sample suites: stub data until .redsquirrel/tests holds suites. Runs are simulated.");
 		else
-			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%zu suites from .redsquirrel/tests · runs are simulated", suites.size());
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", bannerText.c_str());
 		ImGui::PopTextWrapPos();
 		if (edited)
 		{
