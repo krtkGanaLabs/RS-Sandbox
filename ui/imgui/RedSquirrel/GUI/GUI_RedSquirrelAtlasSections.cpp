@@ -598,8 +598,8 @@ namespace redsquirrel
 		if (ImGui::BeginChild("##surveyBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
 		{
 			char facts[256];
-			std::snprintf(facts, sizeof(facts), "%s · run %s · %d files · %d lines · %.1f s", survey.scope.c_str(), survey.started.c_str(),
-				survey.files, survey.lines, survey.seconds);
+			std::snprintf(facts, sizeof(facts), "%s · run %s · %d %s · %d %s · %.1f s", survey.scope.c_str(), survey.started.c_str(),
+				survey.files, survey.files == 1 ? "file" : "files", survey.lines, survey.lines == 1 ? "line" : "lines", survey.seconds);
 			if (BeginSectionCard(theme, "##surveyRun", "Survey",
 				{ HeaderChip{ std::to_string(survey.findings) + (survey.findings == 1 ? " finding" : " findings"), survey.findings == 0 ? ChipState::Ok : ChipState::Warn } }))
 			{
@@ -840,7 +840,7 @@ namespace redsquirrel
 			}
 			EndSectionCard();
 			ImGui::Spacing();
-			ImGui::TextDisabled("%d pages", static_cast<int>(wikiFiles.size()));
+			ImGui::TextDisabled("%d %s", static_cast<int>(wikiFiles.size()), wikiFiles.size() == 1 ? "page" : "pages");
 			// The files as a tree: a folder opens and closes, a file shows on the right.
 			std::vector<std::string> openFolders;
 			for (std::size_t index = 0; index < wikiFiles.size(); ++index)
