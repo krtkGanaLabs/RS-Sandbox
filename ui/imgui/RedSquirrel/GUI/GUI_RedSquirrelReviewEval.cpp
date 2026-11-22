@@ -23,7 +23,7 @@ namespace redsquirrel
 			LocalModelManager& model = LocalModelManager::Shared();
 			if (model.State() != LocalModelManager::Status::Ready)
 			{
-				explanation.error = "The local model is not running";
+				explanation.error = "The local model is not running. Start it in Settings, then ask again.";
 				return explanation;
 			}
 			const LocalAnswer answer = model.Ask(ReviewExplainPrompt(finding), nullptr, nullptr);
