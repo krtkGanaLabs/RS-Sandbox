@@ -119,7 +119,7 @@ namespace redsquirrel
 			const int target = shownSections[picked];
 			ChooseVia(uiCall, "code.section", { { "section", names[target] } }, [&] { section = target; });
 		}
-		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Scaled(4.0f)));
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 	}
 
 	// Walkthrough: a reading path through the repository, one main part per step, in the overview's order.
