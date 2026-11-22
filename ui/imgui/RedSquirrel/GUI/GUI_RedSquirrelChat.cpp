@@ -1960,6 +1960,8 @@ namespace redsquirrel
 		// Not understood: teach it once. The question becomes a shape with its subject as {x}.
 		if (!answer.understood && answer.entry.rfind("tool:", 0) != 0)
 		{
+			if (teaching != index)
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "The index has no match. Ask with a name from the code (\"who calls integrate\"), or teach this question once.");
 			if (teaching != index && MotionButton(ICON_FA_GRADUATION_CAP "  Teach this question"))
 			{
 				teaching = index;
