@@ -1378,8 +1378,10 @@ namespace redsquirrel
 		{
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 			DrawLoadedRepository(theme, *current);
+			// A folder that is gone shows its card (Locate or Remove) and no branch or tree of what was there.
+			const bool folderMissing = !current->rootPath.empty() && !FolderStillThere(current->rootPath);
 			// The branch, its counts and fetch; a click lists the branches, and picking one reviews it in the PR panel.
-			const std::string picked = DrawBranchChip(theme, bridge.Git());
+			const std::string picked = folderMissing ? std::string() : DrawBranchChip(theme, bridge.Git());
 			if (!picked.empty() && reviewBranch)
 				reviewBranch(picked);
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
@@ -1398,7 +1400,7 @@ namespace redsquirrel
 				chatsBelow = false;
 			if (chatsBelow)
 				DrawChats(theme);
-			else
+			else if (!folderMissing)
 				DrawExplorer(theme);
 		}
 		else
