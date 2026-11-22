@@ -2,11 +2,11 @@
 # the files with the most code and the last static run's findings under it, instead of "Could not read <folder>".
 # A sub-folder moves the tab there; a file still opens its own summary.
 #   RedSquirrelApp.exe --script tests\ui\folder.rsui --shots out\ui-shots-folder
-# maker: llama
+# maker: focus
 timeout 30
 # Ready: the window has drawn and a repository is open and indexed before the first step acts.
 wait ready index
-do "code.open" path=ggml/src
+do "code.open" path=src
 expect state folder_summary=true
 expect text "Sub-folders"
 expect text "Main classes"
@@ -15,10 +15,11 @@ expect text "Findings"
 expect no text "Could not read"
 screenshot "01-folder"
 
-click "ggml-cpu"
-expect state page=file=ggml/src/ggml-cpu
+# The first sub-folder row (src/io or src/planner): the tab moves there and shows that folder's summary.
+click "##folderSub0"
+expect state page=file=src/
 expect state folder_summary=true
 screenshot "02-sub-folder"
 
-do "code.open" path=ggml/src/ggml-backend-reg.cpp
+do "code.open" path=src/Axis.cpp
 expect state folder_summary=false
