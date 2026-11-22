@@ -725,12 +725,12 @@ namespace redsquirrel
 		{
 			const ImVec4 dim = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
 			if (worktreeThere)
-				FittedText("Worktree  " + record.worktree, ImGui::GetContentRegionAvail().x, &dim);   // a deep path is cut with its tooltip
+				FittedText("Worktree " + record.worktree, ImGui::GetContentRegionAvail().x, &dim);   // a deep path is cut with its tooltip
 			else
-				TextDisabledWrapped("Worktree  removed (%s); the branch and its commits stay", record.worktree.c_str());
+				TextDisabledWrapped("Worktree removed (%s); the branch and its commits stay", record.worktree.c_str());
 		}
 		else if (record.status == "Running")
-			TextDisabledWrapped("Worktree  made with the first change");
+			TextDisabledWrapped("Worktree made with the first change");
 		TextDisabledWrapped("Started from %s at %s. Your branch, your folder and your index are not touched; nothing is merged or pushed.",
 			record.baseBranch.empty() ? "your branch" : record.baseBranch.c_str(), record.baseCommit.empty() ? "its tip" : ShortSha(record.baseCommit).c_str());
 		if (!notice.empty())
@@ -884,7 +884,7 @@ namespace redsquirrel
 			if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
 				ImGui::CloseCurrentPopup();   // Esc cancels, but never while a text input or drag is active
 			ImGui::TextWrapped("This removes the worktree folder %s. Work in it that is not committed is lost.", record.worktree.c_str());
-			ImGui::TextWrapped("The branch %s and its %d commits stay; Delete branch is a separate step.", record.branch.c_str(), record.Live());
+			ImGui::TextWrapped("The branch %s and its %d %s stay; Delete branch is a separate step.", record.branch.c_str(), record.Live(), (record.Live() == 1 ? "commit" : "commits"));
 			if (MotionButton("Discard job and remove worktree"))
 			{
 				const std::shared_ptr<JobCore> core = slot->core;
@@ -963,7 +963,7 @@ namespace redsquirrel
 				else
 					TextDisabledWrapped("%s", ShortSha(commit.sha).c_str());
 				ImGui::TextWrapped("%s", commit.subject.c_str());
-				TextDisabledWrapped("%d files  +%d -%d", static_cast<int>(commit.files.size()), commit.added, commit.removed);
+				TextDisabledWrapped("%d %s  +%d -%d", static_cast<int>(commit.files.size()), (commit.files.size() == 1 ? "file" : "files"), commit.added, commit.removed);
 				ImGui::Text("Why");
 				TextDisabledWrapped("%s", commit.body.empty() ? commit.why.c_str() : commit.body.c_str());
 				ImGui::Text("Tests run");
