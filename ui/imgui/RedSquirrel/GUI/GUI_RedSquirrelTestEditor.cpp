@@ -1460,6 +1460,19 @@ namespace redsquirrel
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("The suites keep your edits in UserData/test-suites.json; this drops them");
 		}
+		// What the open page is for, in one sentence.
+		static const char* const purposes[] = {
+			"Build a test as a flow of steps, check it against its data table and run it in the simulator.",
+			"Run the open suite and read each test's log and result.",
+			"See which verbs, handlers and files the tests reach and which have no test yet.",
+			"" };
+		const char* const purpose = purposes[static_cast<std::size_t>((std::clamp)(page, 0, 3))];
+		if (purpose[0] != '\0')
+		{
+			ImGui::PushTextWrapPos(0.0f);
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", purpose);
+			ImGui::PopTextWrapPos();
+		}
 		ImGui::Spacing();
 		if (page == 0)
 			DrawEditor(theme);
