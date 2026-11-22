@@ -617,7 +617,7 @@ namespace redsquirrel
 		temporary += ".tmp";
 		{
 			std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
-			stream << state.ToJson().dump(2) << "\n";
+			stream << state.ToJson().dump(2, ' ', false, Json::error_handler_t::replace) << "\n";
 			stream.flush();
 			if (!stream.good())
 				return false;
