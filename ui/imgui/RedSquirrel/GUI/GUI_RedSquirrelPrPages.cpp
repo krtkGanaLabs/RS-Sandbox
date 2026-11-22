@@ -273,7 +273,11 @@ namespace redsquirrel
 					drawMine(row.first, false);
 					listed.insert(row.first);
 				}
-			if (!anyMine)
+			// The local branches arrive after the pull request cards: grey bars hold their place so the groups below do not jump down.
+			if (!ownReady && LoadingPlaceholder(theme, anyMine ? 1 : 2))
+			{
+			}
+			else if (!anyMine)
 				MutedNote(theme, ownReady ? icons::Branch : icons::Running, ownReady ? "No branch of your own with commits yet: make one and commit." : "Reading your branches...");
 
 			GroupSeparator(theme);
