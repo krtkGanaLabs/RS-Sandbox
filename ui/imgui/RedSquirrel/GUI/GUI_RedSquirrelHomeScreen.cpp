@@ -250,6 +250,9 @@ namespace redsquirrel
 			ImGui::PushID(repository.id.c_str());
 			const bool clicked = ImGui::InvisibleButton((repository.name + "##repo").c_str(), ImVec2(cardWidth, cardHeight));
 			const bool hovered = ImGui::IsItemHovered();
+			if (hovered)
+				ImGui::SetTooltip("%s\n%s\n%s", repository.name.c_str(), repository.branch.empty() ? repository.detail.c_str() : ("branch " + repository.branch).c_str(),
+					repository.indexState.c_str());
 			ImGui::PopID();
 			if (clicked && actions.openRepository)
 				actions.openRepository(repository.id);
