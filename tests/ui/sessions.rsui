@@ -1,7 +1,6 @@
 # The shell: the place rail, the focus chip in the header, and the Activity drawer.
 #   RedSquirrelApp.exe --script tests\ui\sessions.rsui --shots out\ui-shots-sessions
 # maker: focus
-# fixture: golden
 timeout 20
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready

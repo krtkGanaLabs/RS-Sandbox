@@ -1,11 +1,10 @@
-# The PR place on the golden repository and its recorded Azure DevOps replies (tests/eval/golden/golden_ado): the pull requests
+# The PR place on the demo repository and its recorded Azure DevOps replies (tests/ui/fixtures/demo_ado): the pull requests
 # on PR Home, the packet of a pull request with its story (copied for an agent), its Merge page with the story check and
 # the drafted description. Offline and read-only (Copy writes the clipboard).
 #   RedSquirrelApp.exe --script tests\ui\pr.rsui --shots out\ui-shots-pr
-# Needs the golden repository (tests/eval/golden/golden_ui_repo.sh) with ado_replay_folder set. The built-in demo button
+# Needs the demo repository (tests/ui/fixtures/demo_repo.sh) with ado_replay_folder set. The built-in demo button
 # ("Try with recorded data") has its own script, prdemo.rsui.
 # maker: focus
-# fixture: golden
 timeout 15
 # Ready: the window has drawn and a repository is open before the first step acts.
 wait ready
@@ -19,8 +18,8 @@ screenshot 01-home
 
 # The pull request with its story (!1174, story 1145) opens as a packet on My PRs.
 click "!1174"
-expect text "Limit the brake start velocity"
-expect text "feat(brake): pass a hard limit to the position brake"
+expect text "Limit the axis target"
+expect text "feat(axis): pass the limits to Axis::Move"
 expect item "Copy to agent"
 screenshot "10-my-prs"
 # Copy to agent at the right end of the page header: the pull request prompt (envelope, answer format, sections), offline.
@@ -36,7 +35,7 @@ do "agent.copy" kind=pr depth=large
 expect clipboard "Size: Large"
 
 # Its Merge page on Reviews: the story check, the reviewers and the drafted description.
-do "pr.review_branch" branch=story/1145-brake-hard-limit
+do "pr.review_branch" branch=story/1145-axis-limits
 do "pr.view" view=reviews page=merge
 expect state view=reviews
 expect text "Story check"
