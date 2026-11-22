@@ -2,10 +2,13 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <exception>
 #include <limits>
 #include <sstream>
+#include <string>
 
 #include "RedSquirrelGitRunCache.h"
+#include "RedSquirrelLog.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelTaskHub.h"
 
@@ -424,38 +427,50 @@ namespace redsquirrel
 				doFetch = fetchRequested || (every > 0 && now - lastFetchTry > std::chrono::seconds(every));
 				refresh = false;
 			}
-			if (doFetch)
+			try
 			{
-				// Automatic fetches wait for a quiet repository; one the person asked for runs now unless git is busy.
-				bool asked = false;
+				if (doFetch)
 				{
-					std::lock_guard lock(mutex);
-					asked = fetchRequested;
-				}
-				if (asked || (!status->Busy() && status->QuietSeconds() > kQuietBeforeFetch))
-				{
-					fetching = true;
-					std::string error;
+					// Automatic fetches wait for a quiet repository; one the person asked for runs now unless git is busy.
+					bool asked = false;
 					{
-						ScopedTask task(TaskHub::Instance(), "Git fetch", TaskKind::Git);   // git itself cannot be stopped half way
-						status->Fetch(error);
-						if (!error.empty())
-							task.End(TaskState::Failed, error);
+						std::lock_guard lock(mutex);
+						asked = fetchRequested;
 					}
-					fetching = false;
+					if (asked || (!status->Busy() && status->QuietSeconds() > kQuietBeforeFetch))
+					{
+						fetching = true;
+						std::string error;
+						{
+							ScopedTask task(TaskHub::Instance(), "Git fetch", TaskKind::Git);   // git itself cannot be stopped half way
+							status->Fetch(error);
+							if (!error.empty())
+								task.End(TaskState::Failed, error);
+						}
+						fetching = false;
+						std::lock_guard lock(mutex);
+						lastError = error;
+						fetchRequested = false;
+						lastFetchTry = std::chrono::steady_clock::now();
+						doRead = true;
+					}
+				}
+				if (doRead)
+				{
+					GitSnapshot fresh = status->Read(GitPriority::Background);
+					lastRead = std::chrono::steady_clock::now();
 					std::lock_guard lock(mutex);
-					lastError = error;
-					fetchRequested = false;
-					lastFetchTry = std::chrono::steady_clock::now();
-					doRead = true;
+					snapshot = std::move(fresh);
 				}
 			}
-			if (doRead)
+			catch (const std::exception& problem)
 			{
-				GitSnapshot fresh = status->Read(GitPriority::Background);
-				lastRead = std::chrono::steady_clock::now();
+				// A throw here would end the process; the watcher tries again at the next look.
+				Log(LogLevel::Warning, std::string("Watching git failed once: ") + problem.what());
+				fetching = false;
 				std::lock_guard lock(mutex);
-				snapshot = std::move(fresh);
+				fetchRequested = false;
+				lastFetchTry = std::chrono::steady_clock::now();
 			}
 		}
 	}
