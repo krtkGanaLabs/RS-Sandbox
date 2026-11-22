@@ -671,7 +671,8 @@ namespace redsquirrel
 				ImGui::SetTooltip("The accepted findings (or all left when none is accepted) as Markdown, between the header and footer prompts of My PRs.");
 		}
 		LeadIcon(theme, icons::Note, Token::TextMuted);
-		TextDisabledWrapped("%d to look at · %d error · %d warning · %d note · %d accepted · %d hidden · %d files, %d changed lines · run %s%s", static_cast<int>(rows.size()),
+		TextDisabledWrapped(state.files == 1 ? "%d to look at · %d error · %d warning · %d note · %d accepted · %d hidden · %d file, %d changed lines · run %s%s"
+			: "%d to look at · %d error · %d warning · %d note · %d accepted · %d hidden · %d files, %d changed lines · run %s%s", static_cast<int>(rows.size()),
 			errors, warnings, notes, accepted, hiddenHere, state.files, state.changedLines, state.when.c_str(),
 			onlyChanged && older > 0 ? (" · " + std::to_string(older) + " older findings in these files not shown").c_str() : "");
 		if (!notice.empty() && header != nullptr)
