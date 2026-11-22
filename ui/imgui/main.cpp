@@ -207,8 +207,13 @@ static void EndProcessAfter(int seconds, int exitCode)
 	std::thread([seconds, exitCode]
 	{
 		std::this_thread::sleep_for(std::chrono::seconds(seconds));
-		redsquirrel::Log(redsquirrel::LogLevel::Warning, "Closing did not end in " + std::to_string(seconds) + " s; ending the process");
-		redsquirrel::LogFlush();
+		// The log may be what is stuck: it gets half a second on a thread of its own, then the process ends either way.
+		std::thread([seconds]
+		{
+			redsquirrel::Log(redsquirrel::LogLevel::Warning, "Closing did not end in " + std::to_string(seconds) + " s; ending the process");
+			redsquirrel::LogFlush();
+		}).detach();
+		std::this_thread::sleep_for(std::chrono::milliseconds(500));
 #ifdef _WIN32
 		TerminateProcess(GetCurrentProcess(), static_cast<UINT>(exitCode));
 #endif
