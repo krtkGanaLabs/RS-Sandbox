@@ -1008,6 +1008,16 @@ namespace redsquirrel
 					: "It builds on " + NameList(usedNames) + ".");
 				if (usedBy.rows.empty())
 					page.sentences.push_back("No other part includes it.");
+				{
+					std::vector<std::string> testParts;
+					for (const AtlasRow& user : usedBy.rows)
+						if (ModuleRoleName(user.name) == "tests")
+							testParts.push_back(user.name);
+					if (!testParts.empty())
+						page.sentences.push_back("Tested from " + NameList(testParts) + ".");
+					else if (!usedBy.rows.empty() && ModuleRoleName(module) == "library")
+						page.sentences.push_back("No test part includes it.");
+				}
 				Trim(uses);
 				Trim(usedBy);
 				page.sections.push_back(std::move(usedBy));
