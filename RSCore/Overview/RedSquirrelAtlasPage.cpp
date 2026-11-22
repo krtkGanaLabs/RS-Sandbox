@@ -1140,10 +1140,13 @@ namespace redsquirrel
 					"AND fs.rel_path NOT IN " + unit + " GROUP BY fs.rel_path ORDER BY COUNT(*) DESC");
 				callers.Bind(1, repositoryId).Bind(2, relPath).Bind(3, partner.empty() ? relPath : partner).Bind(4, minConfidence);
 				AtlasSection usedBy{ "used_by", "Who uses this file", "", {}, 0, "" };
+				std::vector<std::string> testers;   // test files that call into it, named in a sentence even when the card trims them
 				while (callers.Step())
 				{
 					const std::string user = callers.Text(0);
 					const std::string role = RoleOf(user);
+					if (role == "test")
+						testers.push_back(FileName(user));
 					usedBy.rows.push_back(FileRow(user, Plural(static_cast<int>(callers.Int(1)), "call", "calls") + (role.empty() ? "" : " · " + role)));
 				}
 				// The code the file serves comes first: tests and programs after it.
@@ -1225,6 +1228,10 @@ namespace redsquirrel
 				if (!usedBy.rows.empty())
 					page.sentences.push_back("Used by " + Plural(static_cast<int>(usedBy.rows.size()) + usedBy.hidden, "other file", "other files")
 						+ (outside < static_cast<int>(usedBy.rows.size()) ? ", some of them tests or programs." : "."));
+				if (!testers.empty())
+					page.sentences.push_back("Exercised by " + NameList(testers) + ".");
+				else if (RoleOf(relPath).empty() && ModuleRoleName(module) == "library" && functionCount > 0)
+					page.sentences.push_back("No test file in the index calls into it.");
 				page.sections.push_back(std::move(usedBy));
 				page.sections.push_back(std::move(uses));
 				page.sections.push_back(std::move(inside));
