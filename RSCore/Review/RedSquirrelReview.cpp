@@ -9,7 +9,6 @@
 #include "RedSquirrelCppParser.h"
 #include "RedSquirrelFileRules.h"
 #include "RedSquirrelGitRunCache.h"
-#include "RedSquirrelGitService.h"
 #include "RedSquirrelGitStatus.h"
 #include "RedSquirrelProcess.h"
 
@@ -63,26 +62,6 @@ namespace redsquirrel
 		}
 	}
 
-	ShownFile ShowFileAt(const std::filesystem::path& root, const std::string& revision, const std::string& relPath, GitRunCache* gitCache)
-	{
-		const std::string spec = revision + ":" + relPath;
-		// The same key as a plain `git show` through Git(): a run that asked either way finds the answer.
-		const std::vector<std::string> plain = { "-c", "core.pager=", "-c", "core.quotePath=false", "show", spec };
-		const auto read = [&]
-		{
-			// The service's one `git cat-file --batch` answers every file of a run: no process per file.
-			const GitObject object = GitServiceFor(root)->ReadObject(spec);
-			if (object.found && object.type == "blob")
-				return GitAnswer{ true, object.content };
-			if (!object.found && !object.failed)
-				return GitAnswer{ false, "fatal: path '" + relPath + "' does not exist in '" + revision + "'" };
-			const GitOutput shown = Git(root, { "show", spec });   // not a blob, or cat-file could not be asked: as before
-			return GitAnswer{ shown.ok, shown.text };
-		};
-		const GitAnswer answer = (gitCache != nullptr ? gitCache->Answer(plain, read) : read());
-		return { answer.ok, answer.text };
-	}
-
 	std::vector<std::pair<int, int>> ChangedLines(const std::string& unifiedDiff, const std::string& relPath)
 	{
 		std::vector<std::pair<int, int>> ranges;
@@ -133,7 +112,7 @@ namespace redsquirrel
 		std::set<std::string> keys;
 		if (base.empty() || !IsSafeRef(base) || relPath.empty())
 			return keys;
-		const ShownFile content = ShowFileAt(root, PreferRemoteBranch(root, base, gitCache), relPath, gitCache);
+		const GitOutput content = Git(root, { "show", PreferRemoteBranch(root, base, gitCache) + ":" + relPath }, gitCache);
 		if (!content.ok)
 			return keys;
 		for (const StaticFinding& finding : CheckSource(relPath, content.text, checks, rules))
@@ -265,7 +244,7 @@ namespace redsquirrel
 			if (code != 'D' && IsCode(file.relPath))
 			{
 				// The file as it is on head, parsed here: right even when head is not checked out.
-				const ShownFile content = ShowFileAt(root, head, file.relPath, gitCache);
+				const GitOutput content = git({ "show", head + ":" + file.relPath });
 				const ParsedFile parsed = content.ok ? parser.Parse(file.relPath, content.text, LanguageFor(file.relPath)) : ParsedFile{};
 				const std::vector<std::pair<int, int>> changed = ChangedLines(diff.text, file.relPath);
 				std::set<std::string> inChange;

@@ -4,8 +4,6 @@
 
 #include "RSCore.h"
 #include "RedSquirrelPaths.h"
-#include "RedSquirrelGitRunCache.h"
-#include "RedSquirrelGitService.h"
 #include "RedSquirrelGitStatus.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelReview.h"
@@ -263,41 +261,5 @@ TEST(RedSquirrelReview, FunctionFindingsOfTheBaseAreNotTheBranchsOwn)
 	EXPECT_TRUE(FunctionFindingsAtBase(repo, "main", "New.cpp", checks, nullptr).empty());   // a new file: every function is new
 	EXPECT_TRUE(IsFunctionFinding("complexity"));
 	EXPECT_FALSE(IsFunctionFinding("deep-nesting"));
-	std::filesystem::remove_all(folder);
-}
-
-// A file of a revision comes through the service's one cat-file process, byte for byte as `git show` prints it.
-TEST(RedSquirrelReview, ShowFileAtReadsRevisionFilesWithoutAProcessPerFile)
-{
-	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_review_show_file";
-	std::filesystem::remove_all(folder);
-	const std::filesystem::path repo = folder / "repo";
-	Write(repo / "src" / "A.cpp", "void A()\r\n{\r\n}\r\n");
-	Write(repo / "src" / "B.cpp", "void B()\n{\n}\n");
-	Git(repo, { "init", "-q", "-b", "main" });
-	Git(repo, { "config", "user.name", "Test" });
-	Git(repo, { "config", "user.email", "test@example.com" });
-	Git(repo, { "config", "core.autocrlf", "false" });
-	Git(repo, { "add", "." });
-	Git(repo, { "commit", "-q", "-m", "chore: start" });
-
-	const std::shared_ptr<GitService> service = GitServiceFor(repo);
-	const std::uint64_t before = service->SpawnCount();
-	GitRunCache cache;
-	const ShownFile first = ShowFileAt(repo, "HEAD", "src/A.cpp", &cache);
-	const ShownFile second = ShowFileAt(repo, "main", "src/B.cpp", &cache);
-	const ShownFile missing = ShowFileAt(repo, "HEAD", "src/None.cpp", &cache);
-	ASSERT_TRUE(first.ok);
-	ASSERT_TRUE(second.ok);
-	EXPECT_EQ(first.text, "void A()\r\n{\r\n}\r\n");   // CRLF kept
-	EXPECT_EQ(second.text, "void B()\n{\n}\n");
-	EXPECT_FALSE(missing.ok);
-	EXPECT_LE(service->SpawnCount() - before, 1u);   // the cat-file process, started once for the three
-	// The same question again is the run cache's answer, not a second read.
-	EXPECT_EQ(ShowFileAt(repo, "HEAD", "src/A.cpp", &cache).text, first.text);
-	EXPECT_GE(cache.Hits(), 1u);
-	// Git is the oracle.
-	const ProcessResult shown = RunProcess("git", { "show", "HEAD:src/B.cpp" }, repo);
-	EXPECT_EQ(second.text, shown.output);
 	std::filesystem::remove_all(folder);
 }
