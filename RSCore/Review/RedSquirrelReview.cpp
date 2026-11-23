@@ -31,7 +31,8 @@ namespace redsquirrel
 				const ProcessResult result = RunProcess("git", arguments, root);
 				return GitAnswer{ result.Succeeded(), result.Succeeded() ? result.output : result.errors };
 			};
-			const GitAnswer answer = (cache != nullptr ? cache->Answer(arguments, run) : run());
+			// With a run cache the question is a read-only one: an identical one that another run has going is joined, not started twice.
+			const GitAnswer answer = (cache != nullptr ? cache->Answer(arguments, [&] { return JoinRunning(root.generic_string(), arguments, run); }) : run());
 			return { answer.ok, answer.text };
 		}
 

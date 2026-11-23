@@ -11,6 +11,10 @@
 #include "RedSquirrelReview.h"
 #include "RedSquirrelReviewBrief.h"
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <thread>
+#include "RedSquirrelGitRunCache.h"
 
 using namespace redsquirrel;
 
@@ -27,6 +31,41 @@ namespace
 		std::filesystem::create_directories(file.parent_path());
 		std::ofstream(file, std::ios::binary) << text;
 	}
+}
+
+// The same git question asked twice at once runs once (the page's load and Copy to agent's packet); afterwards nothing is kept.
+TEST(RedSquirrelReview, AnIdenticalGitQuestionAlreadyRunningIsJoinedNotStartedTwice)
+{
+	std::atomic<int> runs{ 0 };
+	std::atomic<bool> started{ false };
+	const std::vector<std::string> question = { "-c", "core.pager=", "diff", "main", "feature" };
+	const auto slow = [&]
+	{
+		++runs;
+		started.store(true);
+		std::this_thread::sleep_for(std::chrono::milliseconds(400));
+		return GitAnswer{ true, "the diff" };
+	};
+	GitAnswer first;
+	std::thread leader([&] { first = JoinRunning("c:/repo", question, slow); });
+	while (!started.load())
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	const GitAnswer second = JoinRunning("c:/repo", question, slow);   // joins: waits for the running one
+	leader.join();
+	EXPECT_EQ(runs.load(), 1);
+	EXPECT_TRUE(second.ok);
+	EXPECT_EQ(second.text, "the diff");
+	EXPECT_EQ(first.text, "the diff");
+	// Nothing is kept: a question asked after it ended runs again, and another repository is another question.
+	JoinRunning("c:/repo", question, slow);
+	EXPECT_EQ(runs.load(), 2);
+	started.store(false);
+	std::thread other([&] { JoinRunning("c:/other", question, slow); });
+	while (!started.load())
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	JoinRunning("c:/repo", question, slow);
+	other.join();
+	EXPECT_EQ(runs.load(), 4);
 }
 
 TEST(RedSquirrelReview, ChangedLinesFollowTheHunksOfOneFile)
