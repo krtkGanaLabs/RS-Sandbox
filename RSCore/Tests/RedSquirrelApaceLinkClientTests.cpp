@@ -181,6 +181,21 @@ TEST(RedSquirrelApaceLinkClient, AStalledApaceKeepsTheLastStateAndIsNotAnUnexpec
 	EXPECT_FALSE(link.client.Poll()->stalled);
 }
 
+TEST(RedSquirrelApaceLinkClient, OneLostReplyKeepsTheAppStateAndTheWatchedNodes)
+{
+	LinkFixture link;
+	link.client.Watch("DemoRun");
+	ASSERT_TRUE(link.client.Poll()->app.known);
+	link.loseReplyTo = "app.state";
+	const std::shared_ptr<const ApaceLinkSnapshot> lostApp = link.client.Poll();
+	EXPECT_TRUE(lostApp->app.known) << "the chips keep what they showed";
+	EXPECT_EQ(lostApp->watched.nodes.size(), 5u);
+	link.loseReplyTo = "process.state DemoRun";
+	const std::shared_ptr<const ApaceLinkSnapshot> lostNodes = link.client.Poll();
+	EXPECT_TRUE(lostNodes->app.known);
+	EXPECT_EQ(lostNodes->watched.nodes.size(), 5u) << "the node rows are not cleared by one missed reply";
+}
+
 TEST(RedSquirrelApaceLinkClient, AnExecutionLeftActiveIsListedUntilAReset)
 {
 	LinkFixture link;

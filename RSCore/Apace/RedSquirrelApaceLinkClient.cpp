@@ -144,8 +144,8 @@ namespace redsquirrel
 			NoteUnexpected("process.list", unexpected);
 			const ApaceReply app = transport->Exchange("app.state", timing.reply);
 			unexpected.clear();
-			if (ApaceReplySaysStalled(app))
-				snapshot->app = Snapshot()->app;   // stalled in between: the last known state stays
+			if (ApaceReplySaysStalled(app) || !app.arrived)
+				snapshot->app = Snapshot()->app;   // stalled, or this one reply lost: the last known state stays (the chips must not blink to "unsupported")
 			else if (KindOfApaceReply(app) == ApaceReplyKind::Ok)
 				ParseApaceAppState(app.text, snapshot->app, &unexpected);
 			NoteUnexpected("app.state", unexpected);
@@ -153,8 +153,8 @@ namespace redsquirrel
 			{
 				const ApaceReply detail = transport->Exchange("process.state " + watchedName, timing.reply);
 				unexpected.clear();
-				if (ApaceReplySaysStalled(detail))
-					snapshot->watched = Snapshot()->watched;
+				if (ApaceReplySaysStalled(detail) || !detail.arrived)
+					snapshot->watched = Snapshot()->watched;   // a lost reply keeps the rows of the last poll
 				else if (KindOfApaceReply(detail) == ApaceReplyKind::Ok)
 					ParseApaceProcessState(detail.text, snapshot->watched, &unexpected);
 				NoteUnexpected("process.state", unexpected);
