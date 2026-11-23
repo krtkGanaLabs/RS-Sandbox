@@ -1502,9 +1502,15 @@ namespace redsquirrel
 			if (test != nullptr)
 			{
 				IntegrationSuite& suite = suites[static_cast<std::size_t>(suiteIndex)];
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s%s  ›", suite.name.c_str(), suite.source == "sample" ? " (sample)" : "");
+				// Suite and test name: the suite part takes at most 45 % of the column, the test name what is left, each cut with an
+				// ellipsis (the whole text as a tooltip), so a long name never runs out of the column.
+				const std::string suiteCrumb = suite.name + (suite.source == "sample" ? " (sample)" : "") + "  ›";
+				const float crumbRoom = ImGui::GetContentRegionAvail().x;
+				const float suiteCrumbWidth = (std::min)(ImGui::CalcTextSize(suiteCrumb.c_str()).x, crumbRoom * 0.45f);
+				const ImVec4 mutedColour = ToVec4(theme.Get(Token::TextMuted));
+				FittedText(suiteCrumb, suiteCrumbWidth, &mutedColour);
 				ImGui::SameLine();
-				ImGui::TextUnformatted(test->name.c_str());
+				FittedText(test->name, crumbRoom - suiteCrumbWidth - ImGui::GetStyle().ItemSpacing.x);
 				const std::string dataLabel = "Data Table · " + std::to_string(suite.rows.size()) + (suite.rows.size() == 1 ? " row" : " rows");
 				const char* tabs[] = { "Canvas", dataLabel.c_str() };
 				SegmentedControl(theme, "##centreTab", tabs, 2, &centreTab, theme.metrics.Scaled(300.0f));
