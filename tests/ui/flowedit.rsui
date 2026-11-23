@@ -80,3 +80,5 @@ screenshot "03-undo"
 # Saved, the flow is a file the library reads.
 click "Save for me"
 expect text "Saved"
+# the "saved" chip shows when the save starts; the file is written once "Saving ..." is gone
+expect no text "Saving"

@@ -62,6 +62,8 @@ press "escape"
 # Saved and opened again, the wire is still listed in the inspector.
 click "Save for me"
 expect text "Saved"
+# the "saved" chip shows when the save starts; the file is written once "Saving ..." is gone
+expect no text "Saving"
 do "flows.reopen"
 expect state view=editor
 click "Compare"
