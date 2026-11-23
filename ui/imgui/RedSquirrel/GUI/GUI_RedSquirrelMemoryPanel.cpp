@@ -899,6 +899,15 @@ namespace redsquirrel
 		ImGui::Spacing();
 		if (MotionButton(ICON_FA_TRASH "  Forget"))
 		{
+			// The neighbour takes the selection: the fact below, else the one above (the list shows the first 50).
+			std::vector<std::string> factIds;
+			for (const MemoryEntry& listedFact : facts)
+			{
+				if (factIds.size() >= 50)
+					break;
+				factIds.push_back(listedFact.id);
+			}
+			const std::string nextId = RowAfterRemoval(factIds, selected);
 			// Forgotten on a worker; the fact leaves the list when the next read comes back.
 			UiBackground::Instance().Post([id = selected]
 			{
@@ -912,7 +921,7 @@ namespace redsquirrel
 				return std::shared_ptr<const MemoryDb>(trimmed);
 			}();
 			UiBackground::Instance().Post([this] { UiBackground::Instance().ToUi([this] { dbAskedAt = -100.0; }); });   // read again once the delete ran
-			Select(Kind::None, "");
+			Select(nextId.empty() ? Kind::None : Kind::Fact, nextId);
 		}
 	}
 
