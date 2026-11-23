@@ -38,6 +38,9 @@ click "##pick4_1"
 click "Merge"
 expect text "from Branch (Yes)"
 expect text "from Branch (No)"
+# park the mouse on a button without a tooltip, so no list tooltip lands in the golden picture
+hover "##toggleInspector"
+wait 1
 screenshot "01-branch-merge"
 # Golden picture of the canvas after the layout: Start, Branch, Merge and End with their links. No clock or counter on this page.
 expect screenshot "flowedit-canvas"
