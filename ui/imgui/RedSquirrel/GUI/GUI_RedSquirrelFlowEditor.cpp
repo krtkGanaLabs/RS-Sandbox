@@ -339,8 +339,9 @@ namespace redsquirrel
 		}
 	}
 
-	void GUI_RedSquirrelFlowEditor::Open(const std::string& name)
+	void GUI_RedSquirrelFlowEditor::Open(const std::string& requested)
 	{
+		const std::string name = requested;   // a copy: Reopen passes openName itself, which ForgetOpenFlow clears
 		std::vector<std::string> warnings;
 		ForgetOpenFlow();
 		flow = session.FlowFiles().Load(name, &warnings);
@@ -647,7 +648,7 @@ namespace redsquirrel
 					// Which playbook, and whether it holds changes that are not saved, before the click.
 					const std::string openTitle = flow->name.empty() ? std::string("Untitled playbook") : flow->name;
 					const std::string resumeLabel = std::string(ICON_FA_PEN_TO_SQUARE "  Back to \"") + Utf8Fit(openTitle, theme.metrics.Scaled(200.0f), [](const std::string& part) { return (ImGui::CalcTextSize(part.c_str()).x); })
-						+ "\"" + (dirty ? " (unsaved)" : "") + "##flowsResume";
+						+ "\"" + (dirty ? " (edited)" : "") + "##flowsResume";
 					if (SecondaryButton(theme, resumeLabel.c_str()))
 						page = View::Editor;
 					ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
