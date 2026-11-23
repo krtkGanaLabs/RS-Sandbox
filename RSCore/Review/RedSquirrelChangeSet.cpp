@@ -794,6 +794,46 @@ namespace redsquirrel
 			return changeSet;
 		}
 
+		// Both sides of every changed source file, read together: one git process, not two per file.
+		std::map<std::string, ShownFile> sides;
+		{
+			std::vector<std::pair<std::string, std::string>> wanted;
+			std::istringstream preLines(status.text);
+			for (std::string line; std::getline(preLines, line);)
+			{
+				std::vector<std::string> fields;
+				std::istringstream parts(line);
+				for (std::string field; std::getline(parts, field, '\t');)
+				{
+					fields.push_back(field);
+				}
+				if (fields.size() < 2 || fields[0].empty())
+				{
+					continue;
+				}
+				const std::string oldPath = fields[1];
+				const std::string newPath = fields.size() >= 3 ? fields[2] : fields[1];
+				if (!IsSourceFile(newPath) && !IsSourceFile(oldPath))
+				{
+					continue;
+				}
+				if (fields[0][0] != 'A')
+				{
+					wanted.emplace_back(from, oldPath);
+				}
+				if (fields[0][0] != 'D')
+				{
+					wanted.emplace_back(head, newPath);
+				}
+			}
+			sides = ShowFilesAt(root, wanted, options.gitCache);   // also kept in the run cache when there is one
+		}
+		const auto showSide = [&](const std::string& revision, const std::string& path)
+		{
+			const auto found = sides.find(revision + ":" + path);
+			return (found != sides.end() ? GitOutput{ found->second.ok, found->second.text } : git({ "show", revision + ":" + path }));
+		};
+
 		std::istringstream lines(status.text);
 		for (std::string line; std::getline(lines, line);)
 		{
@@ -820,13 +860,13 @@ namespace redsquirrel
 			bool readable = true;
 			if (kind != 'A')
 			{
-				const GitOutput content = git({ "show", from + ":" + oldPath });
+				const GitOutput content = showSide(from, oldPath);
 				readable = readable && content.ok;
 				baseSource = content.ok ? content.text : std::string();
 			}
 			if (kind != 'D')
 			{
-				const GitOutput content = git({ "show", head + ":" + newPath });
+				const GitOutput content = showSide(head, newPath);
 				readable = readable && content.ok;
 				headSource = content.ok ? content.text : std::string();
 			}

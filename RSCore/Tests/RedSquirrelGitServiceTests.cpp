@@ -546,3 +546,36 @@ TEST(GitServiceBatch, ManyBranchNameChecksCostOneGitProcess)
 		verifies += (line.find("--verify") != std::string::npos ? 1 : 0);
 	EXPECT_LE(verifies, 1u) << counter.Commands();   // the head of the comparison; none per candidate name
 }
+
+// Several blobs through one cat-file process that ends before the call returns: nothing holds the repository folder.
+TEST(GitServiceBatch, ReadObjectsOnceAnswersTogetherAndLeavesNothingOpen)
+{
+	const fs::path repo = MakeRepo("catonce");
+	Commit(repo, "src/Crlf.cpp", "void A()\r\n{\r\n}\r\n", "chore: crlf");
+	Commit(repo, "src/Empty.cpp", "", "chore: empty");
+	{
+		GitService service(repo);
+		const std::uint64_t before = service.SpawnCount();
+		const std::vector<GitObject> objects = service.ReadObjectsOnce({ "HEAD:src/Crlf.cpp", "HEAD:src/None.cpp", "HEAD:src/Empty.cpp", "HEAD:src", "-bad", "HEAD:src/Axis.cpp" });
+		ASSERT_EQ(objects.size(), 6u);
+		EXPECT_TRUE(objects[0].found);
+		EXPECT_EQ(objects[0].type, "blob");
+		EXPECT_EQ(objects[0].content, "void A()\r\n{\r\n}\r\n");   // CRLF kept
+		EXPECT_FALSE(objects[1].found);
+		EXPECT_FALSE(objects[1].failed);   // missing, as before
+		EXPECT_TRUE(objects[2].found);
+		EXPECT_EQ(objects[2].content, "");
+		EXPECT_TRUE(objects[3].found);
+		EXPECT_EQ(objects[3].type, "tree");
+		EXPECT_TRUE(objects[4].failed);   // an option is never handed to git
+		EXPECT_TRUE(objects[5].found);
+		EXPECT_EQ(objects[5].content, GitText(repo, { "show", "HEAD:src/Axis.cpp" }));
+		EXPECT_EQ(service.SpawnCount() - before, 1u) << "one process for all";
+		EXPECT_EQ(service.CatFileStartCount(), 0u) << "no persistent process";
+		// The process has ended: the folder can go while the service object still lives (the Windows lock regression).
+		std::error_code error;
+		fs::remove_all(repo, error);
+		EXPECT_FALSE(error) << error.message();
+		EXPECT_FALSE(fs::exists(repo));
+	}
+}

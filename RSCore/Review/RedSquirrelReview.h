@@ -1,8 +1,10 @@
 #pragma once
 
 #include <filesystem>
+#include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "RedSquirrelChat.h"
@@ -103,6 +105,21 @@ namespace redsquirrel
 
 	// A branch or commit name safe to hand to git: not an option, no spaces or control characters.
 	bool IsSafeRef(const std::string& ref);
+
+	// What `git show <revision>:<path>` prints, as asked of a set of files at once.
+	struct ShownFile
+	{
+		bool ok = false;   // false: the file is not in that revision
+		std::string text;
+	};
+	// Reads many `<revision>:<path>` files with ONE `git cat-file --batch` that exists only for this call (stdin closed and the
+	// process gone before it returns, so the repository folder is never held open). The result is keyed "<revision>:<path>". Files
+	// the run cache already holds are not asked again; what is read is put into the cache under the key of the plain `git show`, so
+	// the code that then asks `git show` one by one finds the answers. A file that is not a blob, or a batch that fails, is simply
+	// absent from the result and from the cache: its own `git show` answers as before. Fewer than two files to read: nothing is
+	// done (one `git show` costs the same). Blocks on git; never on the UI thread.
+	std::map<std::string, ShownFile> ShowFilesAt(const std::filesystem::path& root, const std::vector<std::pair<std::string, std::string>>& revisionAndPath,
+		GitRunCache* gitCache = nullptr);
 
 	std::string ReviewToMarkdown(const ReviewReport& report);
 	constexpr std::size_t kPatchLimit = 60000;

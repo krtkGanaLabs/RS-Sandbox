@@ -4,6 +4,8 @@
 
 #include "RSCore.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelGitRunCache.h"
+#include "RedSquirrelGitService.h"
 #include "RedSquirrelGitStatus.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelReview.h"
@@ -262,4 +264,44 @@ TEST(RedSquirrelReview, FunctionFindingsOfTheBaseAreNotTheBranchsOwn)
 	EXPECT_TRUE(IsFunctionFinding("complexity"));
 	EXPECT_FALSE(IsFunctionFinding("deep-nesting"));
 	std::filesystem::remove_all(folder);
+}
+
+// Many files of a revision come in one short-lived cat-file process, byte for byte as `git show` prints them.
+TEST(RedSquirrelReview, ShowFilesAtReadsRevisionFilesInOneProcessAndLeavesNothingOpen)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_review_show_files";
+	std::filesystem::remove_all(folder);
+	const std::filesystem::path repo = folder / "repo";
+	Write(repo / "src" / "A.cpp", "void A()\r\n{\r\n}\r\n");
+	Write(repo / "src" / "B.cpp", "void B()\n{\n}\n");
+	Git(repo, { "init", "-q", "-b", "main" });
+	Git(repo, { "config", "user.name", "Test" });
+	Git(repo, { "config", "user.email", "test@example.com" });
+	Git(repo, { "config", "core.autocrlf", "false" });
+	Git(repo, { "add", "." });
+	Git(repo, { "commit", "-q", "-m", "chore: start" });
+
+	const std::shared_ptr<GitService> service = GitServiceFor(repo);
+	const std::uint64_t before = service->SpawnCount();
+	GitRunCache cache;
+	const std::map<std::string, ShownFile> shown = ShowFilesAt(repo, { { "HEAD", "src/A.cpp" }, { "main", "src/B.cpp" }, { "HEAD", "src/None.cpp" }, { "HEAD", "src/A.cpp" } }, &cache);
+	ASSERT_EQ(shown.size(), 3u);   // the duplicate is one
+	ASSERT_TRUE(shown.at("HEAD:src/A.cpp").ok);
+	EXPECT_EQ(shown.at("HEAD:src/A.cpp").text, "void A()\r\n{\r\n}\r\n");   // CRLF kept
+	EXPECT_EQ(shown.at("main:src/B.cpp").text, "void B()\n{\n}\n");
+	EXPECT_FALSE(shown.at("HEAD:src/None.cpp").ok);
+	EXPECT_EQ(service->SpawnCount() - before, 1u);   // one process for the three
+	EXPECT_EQ(service->CatFileStartCount(), 0u);
+	// The answers wait in the run cache under the key of the plain `git show`: asking again reads nothing.
+	EXPECT_TRUE(cache.Has({ "-c", "core.pager=", "-c", "core.quotePath=false", "show", "HEAD:src/A.cpp" }));
+	EXPECT_TRUE(ShowFilesAt(repo, { { "HEAD", "src/A.cpp" }, { "main", "src/B.cpp" } }, &cache).empty());
+	EXPECT_EQ(service->SpawnCount() - before, 1u);
+	// Git is the oracle.
+	const ProcessResult oracle = RunProcess("git", { "show", "main:src/B.cpp" }, repo);
+	EXPECT_EQ(shown.at("main:src/B.cpp").text, oracle.output);
+	// Nothing stays open: the temp repository can be removed (a long-lived process held it on Windows).
+	std::error_code error;
+	std::filesystem::remove_all(folder, error);
+	EXPECT_FALSE(error) << error.message();
+	EXPECT_FALSE(std::filesystem::exists(folder));
 }

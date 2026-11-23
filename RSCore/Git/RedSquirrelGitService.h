@@ -91,7 +91,12 @@ namespace redsquirrel
 
 		// One object by spec (`<sha>`, `HEAD:path`, `origin/main:src/a.cpp`). Serialized: one request at a time.
 		GitObject ReadObject(const std::string& spec);
-		std::vector<GitObject> ReadObjects(const std::vector<std::string>& specs);
+		// Many objects with ONE `git cat-file --batch` that is started for this call only: every request is written, every answer read,
+		// stdin closed and the process has ended before this returns, so nothing stays open (a long-lived process would keep the
+		// repository folder locked on Windows). Answers are in request order; a spec git cannot be asked (empty, a line break, starts
+		// with '-') or a batch that fails gives failed objects, and the caller reads those on its own. Blocks; never on the UI thread.
+		std::vector<GitObject> ReadObjectsOnce(const std::vector<std::string>& specs);
+		std::vector<GitObject> ReadObjects(const std::vector<std::string>& specs);   // = ReadObjectsOnce
 
 		// Counters for tests and measuring: git processes started (queued commands and cat-file starts), cache hits.
 		std::uint64_t SpawnCount() const { return spawns.load(); }

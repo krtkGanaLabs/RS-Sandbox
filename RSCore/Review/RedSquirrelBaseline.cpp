@@ -12,6 +12,7 @@
 #include "RedSquirrelHash.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelReview.h"
 #include "RedSquirrelUserData.h"
 #include "nlohmann/json.hpp"
 
@@ -152,17 +153,34 @@ namespace redsquirrel
 		std::error_code error;
 		std::filesystem::remove_all(scratch, error);
 		std::vector<std::string> present;
+		// Every file of the base in one git process (no process stays open); one the batch could not answer gets its own git show below.
+		std::vector<std::pair<std::string, std::string>> wanted;
+		for (const std::string& file : files)
+			wanted.emplace_back(baseRef, file);
+		const std::map<std::string, ShownFile> together = (options.cancelled && options.cancelled()) ? std::map<std::string, ShownFile>() : ShowFilesAt(std::filesystem::path(root), wanted);
 		for (const std::string& file : files)
 		{
 			if (options.cancelled && options.cancelled())
 				break;
-			const ProcessResult blob = RunProcess("git", { "show", baseRef + ":" + file }, root, {}, std::chrono::seconds(30));
-			if (!blob.Succeeded())
-				continue;   // not in the base: a new file
+			const auto known = together.find(baseRef + ":" + file);
+			std::string content;
+			if (known != together.end())
+			{
+				if (!known->second.ok)
+					continue;   // not in the base: a new file
+				content = known->second.text;
+			}
+			else
+			{
+				const ProcessResult blob = RunProcess("git", { "show", baseRef + ":" + file }, root, {}, std::chrono::seconds(30));
+				if (!blob.Succeeded())
+					continue;   // not in the base: a new file
+				content = blob.output;
+			}
 			const std::filesystem::path target = scratch / std::filesystem::path(file);
 			std::filesystem::create_directories(target.parent_path(), error);
 			std::ofstream out(target, std::ios::binary);
-			out << blob.output;
+			out << content;
 			present.push_back(file);
 		}
 		StaticOptions atBase = options;

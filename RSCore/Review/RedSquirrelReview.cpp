@@ -9,6 +9,7 @@
 #include "RedSquirrelCppParser.h"
 #include "RedSquirrelFileRules.h"
 #include "RedSquirrelGitRunCache.h"
+#include "RedSquirrelGitService.h"
 #include "RedSquirrelGitStatus.h"
 #include "RedSquirrelProcess.h"
 
@@ -60,6 +61,43 @@ namespace redsquirrel
 			static const std::set<std::string> extensions = { ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp" };
 			return dot != std::string::npos && extensions.count(relPath.substr(dot)) > 0;
 		}
+	}
+
+	std::map<std::string, ShownFile> ShowFilesAt(const std::filesystem::path& root, const std::vector<std::pair<std::string, std::string>>& revisionAndPath,
+		GitRunCache* gitCache)
+	{
+		std::map<std::string, ShownFile> shown;
+		std::vector<std::string> specs;
+		std::set<std::string> seen;
+		for (const auto& [revision, relPath] : revisionAndPath)
+		{
+			if (revision.empty() || relPath.empty())
+				continue;
+			const std::string spec = revision + ":" + relPath;
+			if (!seen.insert(spec).second)
+				continue;
+			if (gitCache != nullptr && gitCache->Has({ "-c", "core.pager=", "-c", "core.quotePath=false", "show", spec }))
+				continue;
+			specs.push_back(spec);
+		}
+		if (specs.size() < 2)
+			return shown;
+		const std::vector<GitObject> objects = GitServiceFor(root)->ReadObjectsOnce(specs);
+		for (std::size_t position = 0; position < objects.size() && position < specs.size(); ++position)
+		{
+			const GitObject& object = objects[position];
+			ShownFile file;
+			if (object.found && object.type == "blob")
+				file = { true, object.content };
+			else if (!object.found && !object.failed)
+				file = { false, "fatal: path does not exist: " + specs[position] };
+			else
+				continue;   // a tree, or git could not be asked: its own `git show` answers
+			if (gitCache != nullptr)
+				gitCache->Put({ "-c", "core.pager=", "-c", "core.quotePath=false", "show", specs[position] }, GitAnswer{ file.ok, file.text });
+			shown.emplace(specs[position], std::move(file));
+		}
+		return shown;
 	}
 
 	std::vector<std::pair<int, int>> ChangedLines(const std::string& unifiedDiff, const std::string& relPath)
@@ -225,6 +263,16 @@ namespace redsquirrel
 			lineCounts[path] = { added == "-" ? 0 : std::atoi(added.c_str()), removed == "-" ? 0 : std::atoi(removed.c_str()) };
 		}
 
+		// The head versions of every changed code file, read together: one git process, not one per file.
+		std::map<std::string, ShownFile> headFiles;
+		{
+			std::vector<std::pair<std::string, std::string>> wanted;
+			for (const std::string& line : Lines(status.text))
+				if (!line.empty() && line[0] != 'D' && line.find('\t') != std::string::npos && IsCode(line.substr(line.rfind('\t') + 1)))
+					wanted.emplace_back(head, line.substr(line.rfind('\t') + 1));
+			headFiles = ShowFilesAt(root, wanted, gitCache);   // also kept in the run cache when there is one
+		}
+
 		for (const std::string& line : Lines(status.text))
 		{
 			if (line.empty())
@@ -244,7 +292,8 @@ namespace redsquirrel
 			if (code != 'D' && IsCode(file.relPath))
 			{
 				// The file as it is on head, parsed here: right even when head is not checked out.
-				const GitOutput content = git({ "show", head + ":" + file.relPath });
+				const auto readTogether = headFiles.find(head + ":" + file.relPath);
+				const GitOutput content = (readTogether != headFiles.end() ? GitOutput{ readTogether->second.ok, readTogether->second.text } : git({ "show", head + ":" + file.relPath }));
 				const ParsedFile parsed = content.ok ? parser.Parse(file.relPath, content.text, LanguageFor(file.relPath)) : ParsedFile{};
 				const std::vector<std::pair<int, int>> changed = ChangedLines(diff.text, file.relPath);
 				std::set<std::string> inChange;

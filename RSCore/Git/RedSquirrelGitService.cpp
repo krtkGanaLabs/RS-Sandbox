@@ -600,12 +600,76 @@ namespace redsquirrel
 		return object;
 	}
 
+	std::vector<GitObject> GitService::ReadObjectsOnce(const std::vector<std::string>& specs)
+	{
+		std::vector<GitObject> objects(specs.size());
+		std::vector<std::size_t> asked;   // positions written to git, in order
+		std::string request;
+		for (std::size_t position = 0; position < specs.size(); ++position)
+		{
+			const std::string& spec = specs[position];
+			if (spec.empty() || spec.find('\n') != std::string::npos || spec.find('\r') != std::string::npos || spec.front() == '-')
+			{
+				objects[position].failed = true;
+				continue;
+			}
+			request += spec + "\n";
+			asked.push_back(position);
+		}
+		if (asked.empty())
+			return objects;
+		GitRequest batch;
+		batch.args = { "cat-file", "--batch" };
+		batch.input = std::move(request);
+		batch.timeout = std::chrono::seconds(120);
+		const ProcessResult run = Execute(std::move(batch), GitPriority::Normal);   // the process ends before this returns
+		std::size_t at = 0;
+		bool broken = !run.Succeeded();
+		for (const std::size_t position : asked)
+		{
+			GitObject& object = objects[position];
+			if (broken)
+			{
+				object.failed = true;
+				continue;
+			}
+			const std::size_t lineEnd = run.output.find('\n', at);
+			if (lineEnd == std::string::npos)
+			{
+				broken = true;
+				object.failed = true;
+				continue;
+			}
+			const std::string header = run.output.substr(at, lineEnd - at);   // "<id> <type> <size>", or "<spec> missing" / "<spec> ambiguous"
+			at = lineEnd + 1;
+			const std::size_t lastSpace = header.rfind(' ');
+			const std::string tail = (lastSpace == std::string::npos ? std::string() : header.substr(lastSpace + 1));
+			if (tail == "missing" || tail == "ambiguous")
+				continue;   // not found, not failed: as ReadObject
+			const std::size_t typeSpace = ((lastSpace == std::string::npos || lastSpace == 0) ? std::string::npos : header.rfind(' ', lastSpace - 1));
+			if (typeSpace == std::string::npos || tail.empty() || tail.size() > 12 || tail.find_first_not_of("0123456789") != std::string::npos)
+			{
+				broken = true;
+				object.failed = true;
+				continue;
+			}
+			const std::size_t size = static_cast<std::size_t>(std::stoull(tail));
+			if (at + size + 1 > run.output.size())
+			{
+				broken = true;
+				object.failed = true;
+				continue;
+			}
+			object.type = header.substr(typeSpace + 1, lastSpace - typeSpace - 1);
+			object.content = run.output.substr(at, size);
+			object.found = true;
+			at += size + 1;   // the content, then one line feed
+		}
+		return objects;
+	}
+
 	std::vector<GitObject> GitService::ReadObjects(const std::vector<std::string>& specs)
 	{
-		std::vector<GitObject> objects;
-		objects.reserve(specs.size());
-		for (const std::string& spec : specs)
-			objects.push_back(ReadObject(spec));
-		return objects;
+		return ReadObjectsOnce(specs);
 	}
 }

@@ -40,6 +40,20 @@ namespace redsquirrel
 			return answers.emplace(arguments, std::move(fresh)).first->second;
 		}
 
+		// Whether these arguments already have a kept answer.
+		bool Has(const std::vector<std::string>& arguments) const
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			return (answers.find(arguments) != answers.end());
+		}
+
+		// Keeps an answer read some other way (one batch for many questions); an answer already kept stays.
+		void Put(const std::vector<std::string>& arguments, GitAnswer answer)
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			answers.emplace(arguments, std::move(answer));
+		}
+
 		std::size_t Hits() const
 		{
 			std::lock_guard<std::mutex> lock(mutex);
