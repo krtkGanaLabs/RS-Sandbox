@@ -455,18 +455,59 @@ namespace redsquirrel
 			remote = data.overview.remotes.empty() ? std::string("origin") : data.overview.remotes.front().name;
 		if (std::none_of(data.overview.remotes.begin(), data.overview.remotes.end(), [&remote](const GitRemoteInfo& info) { return info.name == remote; }))
 			return ("No remote called " + remote);
-		return Launch("fetch " + remote, [remote](const std::filesystem::path& folder, Data& state, TaskContext& context)
+		if (root.empty())
+			return std::string();
+		// A fetch can take many seconds on a big repository. It runs as its own task, not through the request queue, so the reads of
+		// the place (the page's data) are never queued behind it; the "fetching..." chip shows it and the page keeps its data.
+		{
+			std::lock_guard<std::mutex> lock(shared->mutex);
+			if (shared->data.fetching)
+			{
+				refusal = "fetch " + remote + " is already running";
+				refusalAt = ImGui::GetCurrentContext() != nullptr ? ImGui::GetTime() : 0.0;
+				return refusal;
+			}
+			shared->data.fetching = true;
+		}
+		std::shared_ptr<Shared> state = shared;
+		const std::filesystem::path folder = root;
+		const TaskId id = TaskHub::Instance().Submit("Git · fetch " + remote, TaskKind::Git, [state, folder, remote](TaskContext& context)
 		{
 			const GitFetchResult fetched = FetchRemote(folder, remote, [&context] { return context.Cancelled(); });
-			state.fetching = false;
-			state.fetchOutput = fetched.output;
-			state.noticeOk = fetched.ok || fetched.cancelled;
-			state.notice = fetched.cancelled ? "The fetch was stopped" : fetched.ok ? "Fetched " + remote : "Fetch: " + fetched.message + ". Your branches and files are untouched; fix the cause and press Fetch again.";
-			state.overview = ReadGitOverview(folder);
-			state.bases = FindBaseCandidates(folder);
-			state.branches = ReadGitBranches(folder, state.branchesError);
-			ReadDivergence(folder, state.divergence, state.divergenceBase);
-		}, std::string(), true, "fetch:" + remote);
+			// What a fetch moves is read again here, outside the lock; only these parts of the shared data are replaced below.
+			GitOverview overview = ReadGitOverview(folder);
+			std::vector<BaseCandidate> bases = FindBaseCandidates(folder);
+			std::string branchesError;
+			std::vector<GitBranchRow> branches = ReadGitBranches(folder, branchesError);
+			std::map<std::string, std::pair<int, int>> divergence;
+			std::string divergenceBase;
+			ReadDivergence(folder, divergence, divergenceBase);
+			const bool noticeOk = (fetched.ok || fetched.cancelled);
+			const std::string notice = fetched.cancelled ? "The fetch was stopped" : fetched.ok ? "Fetched " + remote : "Fetch: " + fetched.message + ". Your branches and files are untouched; fix the cause and press Fetch again.";
+			if (!noticeOk)
+				context.Fail(notice);
+			std::lock_guard<std::mutex> lock(state->mutex);
+			Data& data = state->data;
+			data.fetching = false;
+			data.fetchOutput = fetched.output;
+			data.noticeOk = noticeOk;
+			data.notice = notice;
+			data.overview = std::move(overview);
+			data.bases = std::move(bases);
+			data.branches = std::move(branches);
+			data.branchesError = std::move(branchesError);
+			data.divergence = std::move(divergence);
+			data.divergenceBase = std::move(divergenceBase);
+			data.revision += 1;
+			state->fetchTask = 0;
+		},
+		SubmitOptions{ TaskLane::Normal, std::string(), 60.0 });
+		launched.erase(std::remove_if(launched.begin(), launched.end(), [](TaskId old) { return !TaskActive(old); }), launched.end());
+		launched.push_back(id);
+		std::lock_guard<std::mutex> lock(shared->mutex);
+		if (shared->data.fetching)   // not already finished
+			shared->fetchTask = id;
+		return std::string();
 	}
 
 	std::string GUI_RedSquirrelGitPlace::CheckFocusBranch()
@@ -526,8 +567,8 @@ namespace redsquirrel
 		TaskId taskToCancel = 0;
 		{
 			std::lock_guard<std::mutex> lock(shared->mutex);
-			if (shared->data.fetching && shared->task != 0)
-				taskToCancel = shared->task;
+			if (shared->data.fetching)
+				taskToCancel = shared->fetchTask;
 		}
 		if (taskToCancel != 0)
 			TaskHub::Instance().Cancel(taskToCancel);

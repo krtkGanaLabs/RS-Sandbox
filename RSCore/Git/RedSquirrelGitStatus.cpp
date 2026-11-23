@@ -370,6 +370,37 @@ namespace redsquirrel
 		wake.notify_all();
 		if (worker.joinable())
 			worker.join();
+		if (fetchWorker.joinable())
+			fetchWorker.join();
+	}
+
+	void GitWatcher::StartFetch()
+	{
+		if (fetchWorker.joinable())
+			fetchWorker.join();   // the last one has ended: fetching is false
+		fetching = true;
+		fetchWorker = std::thread([this]
+		{
+			std::string error;
+			try
+			{
+				ScopedTask task(TaskHub::Instance(), "Git fetch", TaskKind::Git);   // git itself cannot be stopped half way
+				status->Fetch(error);
+				if (!error.empty())
+					task.End(TaskState::Failed, error);
+			}
+			catch (const std::exception& problem)
+			{
+				Log(LogLevel::Warning, std::string("Fetching git failed once: ") + problem.what());
+			}
+			fetching = false;
+			{
+				std::lock_guard lock(mutex);
+				lastError = error;
+				refresh = true;   // read the branches again now that the fetch moved them
+			}
+			wake.notify_all();
+		});
 	}
 
 	GitSnapshot GitWatcher::Snapshot() const
@@ -445,20 +476,13 @@ namespace redsquirrel
 					}
 					if (asked || (!status->Busy() && status->QuietSeconds() > kQuietBeforeFetch))
 					{
-						fetching = true;
-						std::string error;
-						{
-							ScopedTask task(TaskHub::Instance(), "Git fetch", TaskKind::Git);   // git itself cannot be stopped half way
-							status->Fetch(error);
-							if (!error.empty())
-								task.End(TaskState::Failed, error);
-						}
-						fetching = false;
+						// The fetch runs on its own thread: the snapshot reads below go on while it runs (a big repository can take
+						// many seconds to fetch). The request counts as handled now, so the wait above does not spin on it.
+						if (!fetching.load())
+							StartFetch();
 						std::lock_guard lock(mutex);
-						lastError = error;
 						fetchRequested = false;
 						lastFetchTry = std::chrono::steady_clock::now();
-						doRead = true;
 					}
 				}
 				if (doRead)
@@ -473,7 +497,6 @@ namespace redsquirrel
 			{
 				// A throw here would end the process; the watcher tries again at the next look.
 				Log(LogLevel::Warning, std::string("Watching git failed once: ") + problem.what());
-				fetching = false;
 				std::lock_guard lock(mutex);
 				fetchRequested = false;
 				lastFetchTry = std::chrono::steady_clock::now();

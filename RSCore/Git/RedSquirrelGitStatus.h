@@ -123,6 +123,7 @@ namespace redsquirrel
 
 	private:
 		void Run();
+		void StartFetch();   // the fetch on its own thread, so the snapshot reads do not wait for it
 		std::unique_ptr<GitStatus> status;
 		mutable std::mutex mutex;
 		std::condition_variable wake;
@@ -135,6 +136,7 @@ namespace redsquirrel
 		std::atomic<long long> autoFetchSeconds{ 120 };
 		std::chrono::steady_clock::time_point lastFetchTry{};
 		std::thread worker;
+		std::thread fetchWorker;
 	};
 
 	// "3 min ago" for a time point; for the status line.

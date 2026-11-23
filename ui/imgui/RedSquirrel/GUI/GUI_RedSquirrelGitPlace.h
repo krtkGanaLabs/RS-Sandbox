@@ -142,6 +142,7 @@ namespace redsquirrel
 			mutable std::mutex mutex;
 			Data data;
 			TaskId task = 0;
+			TaskId fetchTask = 0;       // the running fetch: it has its own task, so the reads of the place never wait behind it
 			RequestQueue<Work> queue;   // what was asked while a task ran; started one by one by StartNext
 		};
 		// Never drops a request: while a task runs it is queued (reads of one kind coalesce, writes keep their order).
