@@ -282,6 +282,7 @@ namespace redsquirrel
 		first.push_back(BranchRefsRequest());
 		GitRequest changedRequest;
 		changedRequest.args = { "status", "--porcelain", "--untracked-files=no" };
+		changedRequest.reuseFor = std::chrono::seconds(3);   // the watcher and the status line read this often; a few seconds old is fine there
 		first.push_back(std::move(changedRequest));
 		const std::vector<ProcessResult> firstResults = GitServiceFor(root)->ExecuteMany(std::move(first), priority);
 		const std::vector<BranchRefRow> rows = ParseBranchRefRows(firstResults[0].Succeeded() ? firstResults[0].output : std::string());

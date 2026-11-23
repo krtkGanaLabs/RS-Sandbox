@@ -345,13 +345,16 @@ namespace redsquirrel
 			const bool reads = GitCommandIsReadOnly(request.args);
 			Pending entry;
 			entry.index = index;
-			entry.keep = (cached && reads && request.input.empty() && GitCommandIsCacheable(request.args));
+			// A read of the working tree (status) is kept only for the caller that allowed it, and only for that long.
+			const bool shortLived = (cached && reads && request.input.empty() && request.reuseFor.count() > 0 && !GitCommandIsCacheable(request.args));
+			entry.keep = (cached && reads && request.input.empty() && (shortLived || GitCommandIsCacheable(request.args)));
 			if (entry.keep)
 			{
 				entry.key = CacheKey(request.args, request.environment);
 				std::lock_guard<std::mutex> lock(cacheMutex);
 				const auto found = cache.find(entry.key);
-				if (found != cache.end() && found->second.generation == before)
+				if (found != cache.end() && found->second.generation == before
+					&& (!shortLived || std::chrono::steady_clock::now() - found->second.storedAt <= request.reuseFor))
 				{
 					cacheHits.fetch_add(1);
 					results[index] = found->second.result;
@@ -375,7 +378,7 @@ namespace redsquirrel
 			{
 				std::lock_guard<std::mutex> lock(cacheMutex);
 				if (generation.load() == before)   // not invalidated while it ran
-					cache[entry.key] = CacheEntry{ before, results[entry.index] };
+					cache[entry.key] = CacheEntry{ before, results[entry.index], std::chrono::steady_clock::now() };
 			}
 		}
 		if (mutated)

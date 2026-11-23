@@ -408,6 +408,47 @@ TEST(GitServiceBatch, CachedReadsRunOnceAndInvalidateWhenGitChanges)
 	EXPECT_EQ(service.SpawnCount(), before + 2u);
 }
 
+// A status is run every time, unless the caller allows a result a few seconds old; a change through the service ends the reuse.
+TEST(GitServiceBatch, StatusIsReusedOnlyWhenAllowedAndOnlyBriefly)
+{
+	const fs::path root = fs::temp_directory_path() / "redsquirrel_gitservice_status_reuse";
+	fs::remove_all(root);
+	fs::create_directories(root / ".git" / "refs");
+	Write(root / ".git" / "HEAD", "ref: refs/heads/main\n");
+	LetSettle();
+	std::atomic<int> runs{ 0 };
+	GitService service(root, 1, [&runs](const std::vector<std::string>&, const std::atomic<bool>&)
+	{
+		++runs;
+		ProcessResult result;
+		result.exitCode = 0;
+		result.output = " M a.cpp\n";
+		return result;
+	});
+	const auto status = [&service](std::chrono::milliseconds reuse)
+	{
+		GitRequest request;
+		request.args = { "status", "--porcelain", "--untracked-files=no" };
+		request.reuseFor = reuse;
+		return service.ExecuteCached(std::move(request));
+	};
+	status(std::chrono::milliseconds(0));
+	status(std::chrono::milliseconds(0));
+	EXPECT_EQ(runs.load(), 2);   // not allowed: always run
+	status(std::chrono::seconds(5));
+	status(std::chrono::seconds(5));
+	status(std::chrono::seconds(5));
+	EXPECT_EQ(runs.load(), 3);   // one run answers the three
+	service.Invalidate();
+	status(std::chrono::seconds(5));
+	EXPECT_EQ(runs.load(), 4);   // a change was announced: read again
+	status(std::chrono::milliseconds(50));
+	std::this_thread::sleep_for(std::chrono::milliseconds(120));
+	status(std::chrono::milliseconds(50));
+	EXPECT_EQ(runs.load(), 5);   // too old for this caller
+	fs::remove_all(root);
+}
+
 TEST(GitServiceBatch, RegistryGivesOneServicePerRootAndInvalidatesByRoot)
 {
 	const fs::path repo = MakeRepo("registry");

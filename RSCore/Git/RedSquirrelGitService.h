@@ -29,6 +29,10 @@ namespace redsquirrel
 		std::string input;                                   // stdin
 		std::chrono::milliseconds timeout = std::chrono::seconds(30);
 		ProcessEnvironment environment;                      // empty: LC_ALL=C
+		// For a read that follows edits to files (status): a kept result of the same arguments at most this old may answer it,
+		// when nothing changed in .git or went through the service since. 0 (the default): always run. Only callers that can
+		// show a few seconds old data set it (the status line); the person's own Refresh does not.
+		std::chrono::milliseconds reuseFor{ 0 };
 	};
 
 	// One object read through the persistent `git cat-file --batch`.
@@ -112,6 +116,7 @@ namespace redsquirrel
 		{
 			std::uint64_t generation = 0;
 			ProcessResult result;
+			std::chrono::steady_clock::time_point storedAt{};
 		};
 
 		void WorkerLoop();
