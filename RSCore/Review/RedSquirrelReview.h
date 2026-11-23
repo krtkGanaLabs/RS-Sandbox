@@ -104,6 +104,16 @@ namespace redsquirrel
 	// A branch or commit name safe to hand to git: not an option, no spaces or control characters.
 	bool IsSafeRef(const std::string& ref);
 
+	// What `git show <revision>:<relPath>` prints, read through the repository service's one `git cat-file --batch` (no git
+	// process per file). ok is false when the file is not in that revision. With a cache, the answer is kept under the key of the
+	// plain `git show`. Blocks on git; never on the UI thread.
+	struct ShownFile
+	{
+		bool ok = false;
+		std::string text;
+	};
+	ShownFile ShowFileAt(const std::filesystem::path& root, const std::string& revision, const std::string& relPath, GitRunCache* gitCache = nullptr);
+
 	std::string ReviewToMarkdown(const ReviewReport& report);
 	constexpr std::size_t kPatchLimit = 60000;
 	Json ReviewToJson(const ReviewReport& report);

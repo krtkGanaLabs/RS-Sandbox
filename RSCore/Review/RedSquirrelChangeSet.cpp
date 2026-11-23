@@ -820,13 +820,13 @@ namespace redsquirrel
 			bool readable = true;
 			if (kind != 'A')
 			{
-				const GitOutput content = git({ "show", from + ":" + oldPath });
+				const ShownFile content = ShowFileAt(root, from, oldPath, options.gitCache);
 				readable = readable && content.ok;
 				baseSource = content.ok ? content.text : std::string();
 			}
 			if (kind != 'D')
 			{
-				const GitOutput content = git({ "show", head + ":" + newPath });
+				const ShownFile content = ShowFileAt(root, head, newPath, options.gitCache);
 				readable = readable && content.ok;
 				headSource = content.ok ? content.text : std::string();
 			}

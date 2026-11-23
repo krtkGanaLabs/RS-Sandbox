@@ -9,6 +9,7 @@
 #include <map>
 #include <sstream>
 
+#include "RedSquirrelGitService.h"
 #include "RedSquirrelHash.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelPaths.h"
@@ -156,13 +157,24 @@ namespace redsquirrel
 		{
 			if (options.cancelled && options.cancelled())
 				break;
-			const ProcessResult blob = RunProcess("git", { "show", baseRef + ":" + file }, root, {}, std::chrono::seconds(30));
-			if (!blob.Succeeded())
+			// The service's one `git cat-file --batch` reads every file: no git process per file.
+			const GitObject object = GitServiceFor(std::filesystem::path(root))->ReadObject(baseRef + ":" + file);
+			std::string content;
+			if (object.found && object.type == "blob")
+				content = object.content;
+			else if (!object.found && !object.failed)
 				continue;   // not in the base: a new file
+			else
+			{
+				const ProcessResult blob = RunProcess("git", { "show", baseRef + ":" + file }, root, {}, std::chrono::seconds(30));   // not a blob, or cat-file could not be asked: as before
+				if (!blob.Succeeded())
+					continue;
+				content = blob.output;
+			}
 			const std::filesystem::path target = scratch / std::filesystem::path(file);
 			std::filesystem::create_directories(target.parent_path(), error);
 			std::ofstream out(target, std::ios::binary);
-			out << blob.output;
+			out << content;
 			present.push_back(file);
 		}
 		StaticOptions atBase = options;
