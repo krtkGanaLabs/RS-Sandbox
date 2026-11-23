@@ -26,7 +26,7 @@ expect no item "##RedSquirrelInput" in "Home"
 screenshot "01-home"
 # Golden picture of the start page (window 1600x1000). The masks leave out the stat tiles' counts and the lists with times and
 # counts (recently changed, changed since the last visit, your work); tune them from `dump` if the first Windows run shows noise.
-expect screenshot "home-start" tolerance=1 mask=240,90,420,24;1470,340,100,80
+expect screenshot "home-start" tolerance=1 mask=240,90,420,24;1470,340,100,100;896,486,660,96
 
 # Below the pictures (the page scrolls): the jump bar, the repositories, what Offline means and the three columns of cards.
 scroll down 30
