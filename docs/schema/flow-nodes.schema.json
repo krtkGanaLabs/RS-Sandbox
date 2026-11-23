@@ -13,7 +13,7 @@
 			"title": "NodeStart",
 			"description": "The run starts here with the question.",
 			"x-path": "Flow/Start",
-			"x-summary": "Starts the chain",
+			"x-summary": "Starts the playbook",
 			"x-forUser": false,
 			"x-inputs": [],
 			"x-outputs": [
@@ -39,7 +39,7 @@
 			"title": "NodeEnd",
 			"description": "The run is finished when it gets here.",
 			"x-path": "Flow/End",
-			"x-summary": "Ends the chain",
+			"x-summary": "Ends the playbook",
 			"x-forUser": false,
 			"x-inputs": [
 				"in"
@@ -512,9 +512,9 @@
 		},
 		{
 			"title": "NodeNote",
-			"description": "A note on the canvas for people reading the chain. It is not linked and never runs.",
+			"description": "A note on the canvas for people reading the playbook. It is not linked and never runs.",
 			"x-path": "Flow/Note",
-			"x-summary": "Adds a note to the chain",
+			"x-summary": "Adds a note to the playbook",
 			"x-forUser": true,
 			"x-inputs": [],
 			"x-outputs": [],
@@ -523,7 +523,7 @@
 					"const": "NodeNote"
 				},
 				"text": {
-					"description": "Note: For people reading the chain",
+					"description": "Note: For people reading the playbook",
 					"x-kind": "multiline text",
 					"default": ""
 				}
@@ -613,7 +613,7 @@
 		},
 		{
 			"title": "NodePlaceholder",
-			"description": "Stands for a step an imported chain named but RedSquirrel does not know. It never runs: map the name in the chain catalog or replace this node.",
+			"description": "Stands for a step an imported playbook named but RedSquirrel does not know. It never runs: map the name in the playbook catalog or replace this node.",
 			"x-path": "Flow/Placeholder",
 			"x-summary": "Holds the place of an unknown step",
 			"x-forUser": false,
@@ -628,7 +628,7 @@
 					"const": "NodePlaceholder"
 				},
 				"wanted": {
-					"description": "Step: The step name the imported chain used",
+					"description": "Step: The step name the imported playbook used",
 					"x-kind": "text",
 					"default": ""
 				},
@@ -1441,7 +1441,7 @@
 		},
 		{
 			"title": "NodeNightlyStep",
-			"description": "One step of the Nightly check: build, suites (unit tests, click-through tests, TestBench suites), static analysis, scale or report. The steps of one chain run share one check, the same as Run now in Tests > Nightly. A step that fails does not stop the chain: the Morning report still runs, also after Cancel. Everything stays on this PC.",
+			"description": "One step of the Nightly check: build, suites (unit tests, click-through tests, TestBench suites), static analysis, scale or report. The steps of one playbook run share one check, the same as Run now in Tests > Nightly. A step that fails does not stop the playbook: the Morning report still runs, also after Cancel. Everything stays on this PC.",
 			"x-path": "Test/NightlyStep",
 			"x-summary": "Runs one step of the Nightly check",
 			"x-forUser": true,
@@ -1563,9 +1563,9 @@
 		},
 		{
 			"title": "NodeSubflow",
-			"description": "Run chain: runs another chain as one step. It reads the listed values (list them; an old node with none hands in all), runs every step of that chain, and hands the listed values back. If the nested chain sets end_reason, this run stops with that reason.",
+			"description": "Run playbook: runs another playbook as one step. It reads the listed values (list them; an old node with none hands in all), runs every step of that playbook, and hands the listed values back. If the nested playbook sets end_reason, this run stops with that reason.",
 			"x-path": "Flow/Subflow",
-			"x-summary": "Runs another chain as one step",
+			"x-summary": "Runs another playbook as one step",
 			"x-forUser": true,
 			"x-inputs": [
 				"in"
@@ -1578,7 +1578,7 @@
 					"const": "NodeSubflow"
 				},
 				"flow": {
-					"description": "Chain: The chain to run, by its name",
+					"description": "Playbook: The playbook to run, by its name",
 					"x-kind": "text",
 					"default": ""
 				},
@@ -1588,7 +1588,7 @@
 					"default": ""
 				},
 				"outputs": {
-					"description": "Hands back: Values handed back by name; a name the nested chain did not write comes back empty",
+					"description": "Hands back: Values handed back by name; a name the nested playbook did not write comes back empty",
 					"x-kind": "list (one item per line)",
 					"default": ""
 				}
@@ -1596,9 +1596,9 @@
 		},
 		{
 			"title": "NodeMergeStep",
-			"description": "A step of the Merge agent branch chain: check the branches, make the merge branch, merge, resolve with rules, commit the merge, build, run the targeted tests, and move your branch after you confirm. Works in the agent worktree; your branch moves only at the last step, by a fast-forward. Runs only inside a Task job.",
+			"description": "A step of the Merge agent branch playbook: check the branches, make the merge branch, merge, resolve with rules, commit the merge, build, run the targeted tests, and move your branch after you confirm. Works in the agent worktree; your branch moves only at the last step, by a fast-forward. Runs only inside a Task job.",
 			"x-path": "Agent/MergeStep",
-			"x-summary": "A step of the Merge agent branch chain",
+			"x-summary": "A step of the Merge agent branch playbook",
 			"x-forUser": true,
 			"x-inputs": [
 				"in"
@@ -1904,7 +1904,7 @@
 					"default": "2"
 				},
 				"mode": {
-					"description": "Mode: How an agent job (Task) that runs this chain goes on between steps: step waits for you after every step, auto does all steps and lets you review the commits at the end. Either way it stops and asks on a failing check, a budget, an approve tool and before your branch moves",
+					"description": "Mode: How an agent job (Task) that runs this playbook goes on between steps: step waits for you after every step, auto does all steps and lets you review the commits at the end. Either way it stops and asks on a failing check, a budget, an approve tool and before your branch moves",
 					"x-kind": "choice",
 					"default": "step",
 					"enum": [
@@ -2038,7 +2038,7 @@
 		},
 		{
 			"title": "NodeGatherContext",
-			"description": "Builds the pull request packet for a branch or a pull request number: the story, the pull request, the diff, the Gather Context, the checks and the guidelines, wrapped in the prompts of the named PR chain. No model. Follows Done, or Failed with the reason.",
+			"description": "Builds the pull request packet for a branch or a pull request number: the story, the pull request, the diff, the Gather Context, the checks and the guidelines, wrapped in the prompts of the named PR playbook. No model. Follows Done, or Failed with the reason.",
 			"x-path": "PR/GatherContext",
 			"x-summary": "Gathers the context of a pull request",
 			"x-forUser": true,
@@ -2073,12 +2073,12 @@
 					]
 				},
 				"flow": {
-					"description": "PR chain: Whose prompts wrap the packet: Review, Self-review, Describe, Test plan, Risk check or a chain of .redsquirrel/flows/pr",
+					"description": "PR playbook: Whose prompts wrap the packet: Review, Self-review, Describe, Test plan, Risk check or a playbook of .redsquirrel/flows/pr",
 					"x-kind": "text",
 					"default": "Review"
 				},
 				"guidelineTags": {
-					"description": "Guideline tags: The tags whose guideline cards (rules.json) the Guidelines card takes, \"naming, threading\"; empty: the chain's, else every card",
+					"description": "Guideline tags: The tags whose guideline cards (rules.json) the Guidelines card takes, \"naming, threading\"; empty: the playbook's, else every card",
 					"x-kind": "text",
 					"default": ""
 				},
