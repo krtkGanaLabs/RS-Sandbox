@@ -449,6 +449,48 @@ TEST(GitServiceBatch, StatusIsReusedOnlyWhenAllowedAndOnlyBriefly)
 	fs::remove_all(root);
 }
 
+// The stamp no longer walks every ref file on each call, and still sees a ref move inside a nested branch folder, a new folder, and a
+// ref moved inside that new folder.
+TEST(GitServiceBatch, TheRepositoryStampStillSeesNestedRefFolders)
+{
+	const fs::path repo = MakeRepo("stampnested");
+	LetSettle();
+	GitService service(repo);
+	const std::vector<std::string> question = { "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads" };
+	const ProcessResult first = service.ExecuteCached(question);
+	service.ExecuteCached(question);
+	service.ExecuteCached(question);
+	EXPECT_EQ(service.SpawnCount(), 1u) << "nothing changed: kept";
+	// A ref moved inside a folder that already existed (refs/heads/story/).
+	Git(repo, { "branch", "-q", "-f", "story/1031-old", "master" });
+	LetSettle();
+	const ProcessResult second = service.ExecuteCached(question);
+	EXPECT_NE(second.output, first.output);
+	EXPECT_EQ(service.SpawnCount(), 2u);
+	// A new folder (its parent's time moves), then a ref moved inside it: the folder was not in the list the last walk made.
+	Git(repo, { "branch", "-q", "fresh/one", "master" });
+	LetSettle();
+	const ProcessResult third = service.ExecuteCached(question);
+	EXPECT_NE(third.output, second.output);
+	EXPECT_EQ(service.SpawnCount(), 3u);
+	Git(repo, { "branch", "-q", "-f", "fresh/one", "story/1114-mine" });
+	LetSettle();
+	const ProcessResult fourth = service.ExecuteCached(question);
+	EXPECT_NE(fourth.output, third.output);
+	EXPECT_EQ(service.SpawnCount(), 4u);
+	service.ExecuteCached(question);
+	EXPECT_EQ(service.SpawnCount(), 4u) << "kept again";
+	// A remote-tracking ref in a nested folder.
+	Git(repo, { "update-ref", "refs/remotes/origin/story/x", "master" });
+	LetSettle();
+	service.ExecuteCached(std::vector<std::string>{ "for-each-ref", "refs/remotes" });
+	Git(repo, { "update-ref", "refs/remotes/origin/story/x", "story/1114-mine" });
+	LetSettle();
+	const std::uint64_t generation = service.CacheGeneration();
+	service.ExecuteCached(std::vector<std::string>{ "for-each-ref", "refs/remotes" });
+	EXPECT_GT(service.CacheGeneration(), generation);
+}
+
 TEST(GitServiceBatch, RegistryGivesOneServicePerRootAndInvalidatesByRoot)
 {
 	const fs::path repo = MakeRepo("registry");

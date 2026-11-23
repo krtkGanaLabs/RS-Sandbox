@@ -5,6 +5,8 @@
 #include <deque>
 #include <chrono>
 #include <fstream>
+#include <map>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <utility>
@@ -60,8 +62,29 @@ namespace redsquirrel
 			return {};
 		}
 
+		// What the last full look at one repository's .git found: the folders under refs, and the stamps that look gave.
+		struct RefsWatch
+		{
+			bool known = false;
+			std::vector<std::filesystem::path> directories;   // every folder under refs (not the ref files in them)
+			std::uint64_t quickStamp = 0;                     // the times of the top-level files and of those folders
+			std::uint64_t stamp = 0;                          // the stamp of the full look
+			std::filesystem::file_time_type newest = std::filesystem::file_time_type::min();
+		};
+
+		std::mutex refsWatchMutex;   // taken inside the service's cache lock, never the other way round
+		std::map<std::string, RefsWatch>& RefsWatches()
+		{
+			static std::map<std::string, RefsWatch> watches;
+			return watches;
+		}
+
 		// Changes when HEAD, the index, packed-refs, FETCH_HEAD or any folder under refs changes (a ref update renames a
 		// file into its folder, which moves the folder's time). 0 when there is no .git.
+		// Cheap: the refs tree is walked in full only the first time and after a change. A call that finds the times of the
+		// top-level files and of the folders the last walk found all as before answers with the last stamp, without reading the
+		// (maybe thousands of) ref files. A new or removed folder moves its parent's time, so that is a change and the next walk
+		// finds the new list.
 		// settling: something changed in the last 100 ms, so a result read now could still predate that change (the file
 		// times are too coarse to tell); such a result is used but not kept.
 		std::uint64_t StampOf(const std::filesystem::path& root, bool* settling = nullptr)
@@ -75,38 +98,66 @@ namespace redsquirrel
 					*settling = true;   // no .git to watch: nothing is kept
 				return 0;
 			}
-			std::uint64_t stamp = 1469598103934665603ull;
-			std::filesystem::file_time_type newest = std::filesystem::file_time_type::min();
-			const auto mix = [&stamp](std::uint64_t value) { stamp = ((stamp ^ value) * 1099511628211ull); };
+			constexpr std::uint64_t kSeed = 1469598103934665603ull;
+			const auto mixInto = [](std::uint64_t& stamp, std::uint64_t value) { stamp = ((stamp ^ value) * 1099511628211ull); };
+			std::lock_guard<std::mutex> lock(refsWatchMutex);
+			RefsWatch& watch = RefsWatches()[folder.generic_string()];
 			std::error_code error;
-			for (const char* name : { "HEAD", "index", "packed-refs", "FETCH_HEAD", "ORIG_HEAD", "MERGE_HEAD", "refs" })
+			const auto timeOf = [&error](const std::filesystem::path& path, std::filesystem::file_time_type& newest)
 			{
-				const auto time = std::filesystem::last_write_time(folder / name, error);
-				mix(error ? 0ull : static_cast<std::uint64_t>(time.time_since_epoch().count()));
+				const auto time = std::filesystem::last_write_time(path, error);
+				const std::uint64_t count = (error ? 0ull : static_cast<std::uint64_t>(time.time_since_epoch().count()));
 				if (!error && time > newest)
 					newest = time;
 				error.clear();
-			}
-			const auto walk = [&](const std::filesystem::path& start)
+				return count;
+			};
+			const auto topLevel = [&](std::uint64_t& stamp, std::filesystem::file_time_type& newest)
 			{
-				std::filesystem::recursive_directory_iterator iterator(start, std::filesystem::directory_options::skip_permission_denied, error);
+				for (const char* name : { "HEAD", "index", "packed-refs", "FETCH_HEAD", "ORIG_HEAD", "MERGE_HEAD", "refs" })
+					mixInto(stamp, timeOf(folder / name, newest));
+			};
+			std::uint64_t quick = kSeed;
+			std::filesystem::file_time_type newest = std::filesystem::file_time_type::min();
+			topLevel(quick, newest);
+			for (const std::filesystem::path& directory : watch.directories)
+				mixInto(quick, timeOf(directory, newest));
+			if (!watch.known || quick != watch.quickStamp)
+			{
+				// Something changed (or the first look): the full walk, as before, and the folder list for the next calls.
+				watch.directories.clear();
+				std::uint64_t stamp = kSeed;
+				newest = std::filesystem::file_time_type::min();
+				topLevel(stamp, newest);
+				std::filesystem::recursive_directory_iterator iterator(folder / "refs", std::filesystem::directory_options::skip_permission_denied, error);
 				for (; !error && iterator != std::filesystem::recursive_directory_iterator(); iterator.increment(error))
 				{
 					std::error_code entryError;
 					if (iterator->is_directory(entryError))
 					{
 						const auto time = iterator->last_write_time(entryError);
-						mix(static_cast<std::uint64_t>(time.time_since_epoch().count()));
+						mixInto(stamp, static_cast<std::uint64_t>(time.time_since_epoch().count()));
 						if (time > newest)
 							newest = time;
+						watch.directories.push_back(iterator->path());
 					}
 				}
 				error.clear();
-			};
-			walk(folder / "refs");
+				watch.stamp = stamp;
+				std::uint64_t again = kSeed;
+				std::filesystem::file_time_type ignored = std::filesystem::file_time_type::min();
+				topLevel(again, ignored);
+				for (const std::filesystem::path& directory : watch.directories)
+					mixInto(again, timeOf(directory, ignored));
+				watch.quickStamp = again;
+				watch.newest = newest;
+				watch.known = true;
+			}
+			else
+				newest = watch.newest;
 			if (settling != nullptr)
 				*settling = (newest != std::filesystem::file_time_type::min() && std::filesystem::file_time_type::clock::now() - newest < std::chrono::milliseconds(100));
-			return stamp;
+			return watch.stamp;
 		}
 
 		std::string NormalizedKey(const std::filesystem::path& root)
