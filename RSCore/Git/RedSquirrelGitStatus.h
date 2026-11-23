@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -19,6 +20,10 @@ namespace redsquirrel
 	// With a cache (one run's), the same question is asked of git once.
 	class GitRunCache;
 	std::string PreferRemoteBranch(const std::filesystem::path& root, const std::string& name, GitRunCache* cache = nullptr);
+	// The full name of every local and remote branch ("refs/heads/x", "refs/remotes/origin/x") from one for-each-ref, which the
+	// repository's service keeps until .git changes: asking whether many names exist costs one git process, not one per name.
+	// False when git failed (names is then empty).
+	bool ReadBranchRefNames(const std::filesystem::path& root, std::set<std::string>& names);
 
 	struct GitBranch
 	{

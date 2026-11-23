@@ -11,6 +11,7 @@
 
 #include "RedSquirrelAdo.h"
 #include "RedSquirrelFileRules.h"
+#include "RedSquirrelGitStatus.h"
 #include "RedSquirrelProcess.h"
 #include "RedSquirrelReview.h"
 #include "RedSquirrelRules.h"
@@ -619,11 +620,14 @@ namespace redsquirrel
 				names.push_back({ remote + "/" + main, "main branch" });
 			names.push_back({ main, "main branch" });
 		}
+		// One list of the branches answers every candidate; git is asked name by name only when the list cannot be read.
+		std::set<std::string> branchRefs;
+		const bool listed = ReadBranchRefNames(root, branchRefs);
 		for (const auto& [name, why] : names)
 		{
 			if (name == branch || !IsSafeRef(name) || std::any_of(candidates.begin(), candidates.end(), [&name](const BaseCandidate& known) { return known.name == name; }))
 				continue;
-			if (!RefExists(root, name))
+			if (listed ? (branchRefs.count("refs/heads/" + name) == 0 && branchRefs.count("refs/remotes/" + name) == 0) : !RefExists(root, name))
 				continue;
 			const std::string mergeBase = Trimmed(Git(root, { "merge-base", name, headCommit }, ok));
 			if (!ok || mergeBase.empty())

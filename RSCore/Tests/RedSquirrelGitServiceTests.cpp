@@ -14,6 +14,7 @@
 #include "RedSquirrelGitPlace.h"
 #include "RedSquirrelGitService.h"
 #include "RedSquirrelGitStatus.h"
+#include "RedSquirrelPrCheck.h"
 #include "RedSquirrelProcess.h"
 
 using namespace redsquirrel;
@@ -471,4 +472,36 @@ TEST(GitHistoryAge, ShortAgeIsCompactAndEmptyWhenUnknown)
 	EXPECT_EQ(ShortAge(now - 150 * 86400, now), "5 mo ago");
 	EXPECT_EQ(ShortAge(now - 900 * 86400, now), "2 y ago");
 	EXPECT_EQ(ShortAge(now + 100, now), "just now") << "a clock a little ahead never shows a negative age";
+}
+
+// Whether many names exist is one for-each-ref, not one `rev-parse --verify` per name.
+TEST(GitServiceBatch, ManyBranchNameChecksCostOneGitProcess)
+{
+	GitCounter counter;
+	if (!counter.Usable())
+		GTEST_SKIP() << "no sh or git to count";
+	const fs::path repo = MakeRepo("name_checks");
+	LetSettle();
+	GitServiceFor(repo)->Invalidate();
+	counter.Reset();
+	EXPECT_EQ(PreferRemoteBranch(repo, "master"), "origin/master");
+	EXPECT_EQ(PreferRemoteBranch(repo, "nothere"), "nothere");
+	EXPECT_EQ(PreferRemoteBranch(repo, "story/1114-mine"), "story/1114-mine");   // no origin copy
+	EXPECT_EQ(PreferRemoteBranch(repo, "develop"), "develop");
+	EXPECT_LE(counter.Count(), 1) << counter.Commands();
+	EXPECT_EQ(counter.Commands().find("--verify"), std::string::npos) << counter.Commands();
+
+	counter.Reset();
+	const std::vector<BaseCandidate> candidates = FindBaseCandidates(repo, "story/1114-mine");
+	const auto has = [&candidates](const std::string& name)
+	{
+		return std::any_of(candidates.begin(), candidates.end(), [&name](const BaseCandidate& candidate) { return candidate.name == name; });
+	};
+	EXPECT_TRUE(has("origin/master"));
+	EXPECT_FALSE(has("origin/develop"));
+	EXPECT_FALSE(has("develop"));
+	std::size_t verifies = 0;
+	for (const std::string& line : Lines(counter.Commands()))
+		verifies += (line.find("--verify") != std::string::npos ? 1 : 0);
+	EXPECT_LE(verifies, 1u) << counter.Commands();   // the head of the comparison; none per candidate name
 }

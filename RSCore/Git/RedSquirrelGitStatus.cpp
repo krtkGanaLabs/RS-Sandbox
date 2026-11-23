@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <exception>
 #include <limits>
+#include <set>
 #include <sstream>
 #include <string>
 
@@ -145,8 +146,28 @@ namespace redsquirrel
 			return name;
 		const std::string remote = "origin/" + name;
 		const std::vector<std::string> arguments = { "rev-parse", "--verify", "--quiet", remote + "^{commit}" };
-		const auto exists = [&] { return GitAnswer{ Git(root, arguments).ok, std::string() }; };
+		const auto exists = [&]
+		{
+			// One list of the branch names answers every name (the service keeps it until .git changes); git is asked about this
+			// one name only when the list cannot be read.
+			std::set<std::string> names;
+			if (ReadBranchRefNames(root, names))
+				return GitAnswer{ names.count("refs/remotes/" + remote) != 0, std::string() };
+			return GitAnswer{ Git(root, arguments).ok, std::string() };
+		};
 		return ((cache != nullptr ? cache->Answer(arguments, exists) : exists()).ok ? remote : name);
+	}
+
+	bool ReadBranchRefNames(const std::filesystem::path& root, std::set<std::string>& names)
+	{
+		names.clear();
+		const Output listed = Git(root, { "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes" });
+		if (!listed.ok)
+			return false;
+		for (const std::string& line : Lines(listed.text))
+			if (!line.empty())
+				names.insert(line);
+		return true;
 	}
 
 	GitRequest BranchRefsRequest()
