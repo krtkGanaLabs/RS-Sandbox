@@ -129,8 +129,12 @@ namespace redsquirrel
 			while (true)
 			{
 				state->lineQueued.wait(lock, [state] { return (!state->queue.empty() || state->writerStopping); });
-				if (state->discardQueued)
+				if (state->discardQueued && !state->queue.empty())
+				{
+					state->linesWritten += state->queue.size();   // thrown away counts as done, or every later LogFlush waits for ever
 					state->queue.clear();
+					state->lineWritten.notify_all();
+				}
 				if (state->queue.empty())
 				{
 					state->writerExited = true;   // stopping, and everything is written (or dropped)
@@ -255,7 +259,8 @@ namespace redsquirrel
 		if (std::this_thread::get_id() == state.writerId)
 			return;   // a sink waiting for itself
 		const unsigned long long target = state.linesQueued;
-		state.lineWritten.wait(lock, [&state, target] { return (state.linesWritten >= target); });
+		// No writer (shut down, or stuck in a sink and abandoned): nothing more will be written, so there is nothing to wait for.
+		state.lineWritten.wait(lock, [&state, target] { return (state.linesWritten >= target || !state.writerRunning); });
 	}
 
 	void LogShutdown()
@@ -272,6 +277,7 @@ namespace redsquirrel
 			return;
 		state.writerRunning = false;
 		state.writerStopping = true;
+		state.lineWritten.notify_all();   // a LogFlush waiting now must not wait for a writer that stops
 		writer = std::move(state.writer);
 		state.lineQueued.notify_all();
 		// Drain for the given time, then drop what is left; a sink stuck in one call is given the same time again, then abandoned.
@@ -302,6 +308,8 @@ namespace redsquirrel
 		state.writerExited = false;
 		state.writerStopping = false;
 		state.discardQueued = false;
+		state.linesWritten += state.queue.size();   // lines left from the old writer are gone with it
+		state.queue.clear();
 		state.writerRunning = true;
 		state.writer = std::thread(RunWriter, &state);
 		state.writerId = state.writer.get_id();

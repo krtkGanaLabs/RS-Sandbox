@@ -3,6 +3,7 @@
 #include <atomic>
 #include <chrono>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <thread>
 
@@ -62,4 +63,32 @@ TEST(LogWriterSurvival, AThrowingTapThatIsNotAnExceptionStillLetsTheSinkAndTheWr
 	LogFlush();
 	EXPECT_EQ(sinkLines.load(), 2);   // the sink got the line the tap threw on
 	EXPECT_EQ(tapLines.load(), 2);    // and the tap is still called for the next one
+}
+
+// A shutdown that runs out of time throws the rest of the queue away. Those lines must count as done: before, every
+// LogFlush after it (also after LogRestartWriter) waited for lines that would never be written.
+TEST(LogWriterSurvival, LinesThrownAwayAtShutdownDoNotBlockALaterFlush)
+{
+	const RestoreLog restore;
+	SetLogSink([](LogLevel, std::string_view message)
+	{
+		if (message.rfind("slow ", 0) == 0)
+			std::this_thread::sleep_for(std::chrono::milliseconds(20));
+	});
+	for (int line = 0; line < 30; ++line)
+		Log(LogLevel::Info, "slow " + std::to_string(line));
+	LogShutdown(std::chrono::milliseconds(5));
+	bool restarted = false;
+	for (int attempt = 0; attempt < 200 && !restarted; ++attempt)
+	{
+		restarted = LogRestartWriter();
+		if (!restarted)
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+	ASSERT_TRUE(restarted);
+	SetLogSink(nullptr);
+	Log(LogLevel::Info, "after the restart");
+	const auto started = std::chrono::steady_clock::now();
+	LogFlush();
+	EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(2));
 }
