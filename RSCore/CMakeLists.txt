@@ -236,6 +236,10 @@ add_library(RSCore STATIC
     Flow/RedSquirrelFlowXml.cpp
     Flow/RedSquirrelLogicNodes.cpp
     Integration/RedSquirrelIntegrationModel.cpp
+    Integration/RedSquirrelIntegrationSet.cpp
+    Integration/RedSquirrelIntegrationBackend.cpp
+    Integration/RedSquirrelIntegrationSimulator.cpp
+    Integration/RedSquirrelIntegrationRunner.cpp
     Gear/RedSquirrelGearWalk.cpp
     Bench/RedSquirrelBench.cpp
     Nightly/RedSquirrelNightly.cpp
@@ -428,6 +432,7 @@ set_source_files_properties(Eval/RedSquirrelTriageEval.cpp PROPERTIES
 # (tools/package_beta.cmd). The unit tests link the library directly, whatever the option says.
 option(REDSQUIRREL_WITH_APACE_LINK "Link the APACE link (a loopback TCP client for APACE's remote control); never in the IT package" OFF)
 add_library(RedSquirrelApaceLink STATIC
+    Apace/RedSquirrelApaceIntegrationBackend.cpp
     Apace/RedSquirrelApaceLinkClient.cpp
     Apace/RedSquirrelApaceLinkService.cpp
     Apace/RedSquirrelApaceProcessCatalog.cpp
@@ -626,6 +631,8 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelThreadsTests.cpp
         Tests/RedSquirrelGitServiceTests.cpp
         Tests/RedSquirrelIntegrationModelTests.cpp
+        Tests/RedSquirrelIntegrationRunnerTests.cpp
+        Tests/RedSquirrelApaceIntegrationBackendTests.cpp
     )
     # The diff view model is plain C++ in the UI tree; the failure-path tests exercise it here when the UI sources are present.
     set(REDSQUIRREL_DIFF_MODEL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../ui/imgui/RedSquirrel/Chat")
