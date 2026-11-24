@@ -358,6 +358,90 @@ namespace redsquirrel
 			return Token::TextMuted;
 		}
 
+		// "End state", "Axis position ± tolerance", ...: what the Add menu and the list call a kind of expectation.
+		const char* ExpectationKindTitle(ExpectationKind kind)
+		{
+			switch (kind)
+			{
+			case ExpectationKind::EndState: return "End state";
+			case ExpectationKind::AxisPosition: return "Axis position \xC2\xB1 tolerance";
+			case ExpectationKind::DataValue: return "Data value";
+			case ExpectationKind::LogClean: return "Log clean";
+			case ExpectationKind::NodePath: return "Node path";
+			case ExpectationKind::Timing: break;
+			}
+			return "Timing";
+		}
+
+		// A new expectation of a kind, with values that make sense to start from.
+		TestExpectation NewExpectation(ExpectationKind kind)
+		{
+			TestExpectation expectation;
+			expectation.kind = kind;
+			expectation.label = (kind == ExpectationKind::AxisPosition) ? "Axis position" : ExpectationKindTitle(kind);
+			if (kind == ExpectationKind::AxisPosition)
+			{
+				expectation.subject = "X";
+				expectation.expected = "0";
+				expectation.tolerance = "0.002";
+			}
+			else if (kind == ExpectationKind::DataValue)
+				expectation.subject = "Object.field";
+			else if (kind == ExpectationKind::NodePath)
+				expectation.subject = "Process/Step";
+			return expectation;
+		}
+
+		std::string JoinList(const std::vector<std::string>& values)
+		{
+			std::string text;
+			for (const std::string& value : values)
+				text += (text.empty() ? "" : ", ") + value;
+			return text;
+		}
+
+		std::vector<std::string> SplitList(const std::string& text)
+		{
+			std::vector<std::string> values;
+			std::string item;
+			const auto flush = [&values, &item]()
+			{
+				const std::size_t from = item.find_first_not_of(" \t");
+				const std::size_t to = item.find_last_not_of(" \t");
+				if (from != std::string::npos)
+					values.push_back(item.substr(from, to - from + 1));
+				item.clear();
+			};
+			for (const char letter : text)
+			{
+				if (letter == ',')
+					flush();
+				else
+					item += letter;
+			}
+			flush();
+			return values;
+		}
+
+		// A comma separated list in one field: while it is being typed in the text stays as typed (a trailing comma is not lost).
+		bool InputList(const char* id, std::vector<std::string>& values, const char* hint, float width = -1.0f)
+		{
+			struct Typing
+			{
+				std::string text;
+				bool active = false;
+			};
+			static std::map<ImGuiID, Typing> typed;
+			Typing& typing = typed[ImGui::GetID(id)];
+			if (!typing.active)
+				typing.text = JoinList(values);
+			const bool edited = InputString(id, typing.text, hint, width);
+			typing.active = ImGui::IsItemActive();
+			if (edited)
+				values = SplitList(typing.text);
+			return edited;
+		}
+
 		// The badge of a set in Test Sets: green (its last run passed), red, dirty (a test left APACE dirty), not run.
 		Token BadgeTone(const std::string& state)
 		{
@@ -539,6 +623,18 @@ namespace redsquirrel
 			text << stream.rdbuf();
 			suite.source = file.filename().string();
 			return (SuiteFromJson(Json::parse(text.str(), nullptr, false), file.stem().string(), suite) && !suite.tests.empty());
+		}
+
+		// A test as the engine reads it when it has no expectations of its own: its Assert steps, its Setup, its first process Call.
+		TestCaseSpec DerivedSpec(const IntegrationSuite& suite, const IntegrationTest& test)
+		{
+			IntegrationSuite single;
+			single.name = suite.name;
+			single.columns = suite.columns;
+			single.tests = { test };
+			single.tests.front().ownsExpectations = false;
+			const TestSetSpec set = EngineSetFromSuiteJson(SuiteToJson(single), {});
+			return (set.tests.empty() ? TestCaseSpec() : set.tests.front());
 		}
 
 		void SetProperty(FlowNode& node, const std::string& key, const std::string& value)
@@ -1822,8 +1918,11 @@ namespace redsquirrel
 				ImGui::SameLine();
 				FittedText(test->name, crumbRoom - suiteCrumbWidth - ImGui::GetStyle().ItemSpacing.x);
 				const std::string dataLabel = "Data Table · " + std::to_string(suite.rows.size()) + (suite.rows.size() == 1 ? " row" : " rows");
-				const char* tabs[] = { "Canvas", dataLabel.c_str() };
-				SegmentedControl(theme, "##centreTab", tabs, 2, &centreTab, theme.metrics.Scaled(300.0f));
+				// What the engine runs for this test: its own expectations, or the ones read from its Assert steps.
+				const TestCaseSpec caseSpec = test->ownsExpectations ? test->spec : DerivedSpec(suite, *test);
+				const std::string expectationsLabel = "Expectations · " + std::to_string(caseSpec.expectations.size());
+				const char* tabs[] = { "Canvas", dataLabel.c_str(), expectationsLabel.c_str(), "Setup and Teardown" };
+				SegmentedControl(theme, "##centreTab", tabs, 4, &centreTab, (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(700.0f)));
 				// Room for the run card: its usual height, or what it really took last frame when its chips wrap to more
 				// rows (a narrow column, a large scale), so its last line is never cut.
 				const float runBar = (std::max)(theme.metrics.Scaled(132.0f), runBarNeeds);
@@ -1838,8 +1937,12 @@ namespace redsquirrel
 				{
 					if (centreTab == 0)
 						DrawFlowCanvas(theme, *test);
-					else
+					else if (centreTab == 1)
 						DrawDataTable(theme, suite);
+					else if (centreTab == 2)
+						DrawExpectations(theme, suite, *test, caseSpec);
+					else
+						DrawPlans(theme, suite);
 				}
 				ImGui::EndChild();
 				DrawRunBar(theme);
@@ -1903,6 +2006,14 @@ namespace redsquirrel
 			}
 			if (!open)
 				continue;
+			// The fixed Setup block at the top of the set: it runs before every test.
+			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + dot);
+			if (MotionSelectable(("Setup · " + std::to_string(suite.setup.size()) + " steps##setupBlock" + std::to_string(suiteAt)).c_str(), centreTab == 3 && static_cast<int>(suiteAt) == suiteIndex))
+			{
+				suiteIndex = static_cast<int>(suiteAt);
+				testIndex = (std::min)(testIndex, (std::max)(0, static_cast<int>(suite.tests.size()) - 1));
+				centreTab = 3;
+			}
 			for (std::size_t testAt = 0; testAt < suite.tests.size(); ++testAt)
 			{
 				IntegrationTest& test = suite.tests[testAt];
@@ -1930,6 +2041,14 @@ namespace redsquirrel
 					tags += "#" + tag + "  ";
 				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + dot);
 				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", tags.c_str());
+			}
+			// The fixed Teardown block at the bottom: it runs after every test and gives the clean state back.
+			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + dot);
+			if (MotionSelectable(("Teardown · " + std::to_string(suite.teardown.size()) + " steps##teardownBlock" + std::to_string(suiteAt)).c_str(), centreTab == 3 && static_cast<int>(suiteAt) == suiteIndex))
+			{
+				suiteIndex = static_cast<int>(suiteAt);
+				testIndex = (std::min)(testIndex, (std::max)(0, static_cast<int>(suite.tests.size()) - 1));
+				centreTab = 3;
 			}
 			ImGui::TreePop();
 		}
@@ -2154,6 +2273,310 @@ namespace redsquirrel
 		if (ChipButton(theme, ICON_FA_XMARK "  Last row"))
 			suite.rows.pop_back();
 		ImGui::EndDisabled();
+	}
+
+	const TestRunResult* GUI_RedSquirrelTestEditor::ResultFor(const IntegrationSuite& suite, const std::string& testName) const
+	{
+		if (!engineView || engineView->set.name != suite.name)
+			return nullptr;
+		const TestRunResult* first = nullptr;
+		const TestRunResult* failing = nullptr;
+		for (const TestRunResult& result : engineView->run.results)
+		{
+			if (result.testName != testName)
+				continue;
+			if (resultRow >= 0)
+			{
+				if (result.unit.row == resultRow)
+					return &result;
+				continue;
+			}
+			first = (first == nullptr) ? &result : first;
+			if (failing == nullptr && IsFailureState(result.state))
+				failing = &result;
+		}
+		return ((failing != nullptr) ? failing : first);
+	}
+
+	namespace
+	{
+		// "Needs simulation on, X and Y homed": the precondition as one line.
+		std::string PreconditionText(const TestPrecondition& precondition)
+		{
+			std::string text = precondition.simulationOn ? "Needs simulation on" : "Needs nothing about simulation";
+			if (!precondition.homedAxes.empty())
+				text += ", " + JoinList(precondition.homedAxes) + " homed";
+			if (!precondition.config.empty())
+				text += ", config " + precondition.config;
+			return (text + ". A test whose precondition does not hold shows as not run, not as failed.");
+		}
+
+		// The fields of one expectation, for its kind; true when one changed.
+		bool DrawExpectationFields(const RedSquirrelTheme& theme, TestExpectation& expectation)
+		{
+			bool changed = false;
+			const float width = (std::max)(theme.metrics.Scaled(120.0f), ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(8.0f));
+			changed = InputString("##label", expectation.label, "Label (shown in the results)", width) || changed;
+			switch (expectation.kind)
+			{
+			case ExpectationKind::EndState:
+				changed = InputString("##endState", expectation.expected, "Ends in (empty: Done; Error for a negative test)", width) || changed;
+				break;
+			case ExpectationKind::AxisPosition:
+				changed = InputString("##axis", expectation.subject, "Axis", width) || changed;
+				changed = InputString("##position", expectation.expected, "Position (a number, or row.<column>)", width) || changed;
+				changed = InputString("##tolerance", expectation.tolerance, "Tolerance (\xC2\xB1)", width) || changed;
+				changed = InputString("##atStep", expectation.atStep, "At step (empty: at the end of the run)", width) || changed;
+				break;
+			case ExpectationKind::DataValue:
+			{
+				static const char* const operators[] = { "==", "!=", "<", "<=", ">", ">=", "range", "exists", "contains" };
+				int operatorIndex = 0;
+				for (int index = 0; index < static_cast<int>(IM_ARRAYSIZE(operators)); ++index)
+					if (expectation.op == operators[index])
+						operatorIndex = index;
+				changed = InputString("##dataField", expectation.subject, "Object.field", width) || changed;
+				ImGui::SetNextItemWidth(theme.metrics.Scaled(110.0f));
+				if (ImGui::Combo("##operator", &operatorIndex, operators, static_cast<int>(IM_ARRAYSIZE(operators))))
+				{
+					expectation.op = operators[operatorIndex];
+					changed = true;
+				}
+				if (expectation.op == "range")
+				{
+					changed = InputString("##minimum", expectation.minimum, "Minimum (empty: open)", width) || changed;
+					changed = InputString("##maximum", expectation.maximum, "Maximum (empty: open)", width) || changed;
+				}
+				else if (expectation.op != "exists")
+				{
+					changed = InputString("##value", expectation.expected, "Value (or row.<column>)", width) || changed;
+					changed = InputString("##valueTolerance", expectation.tolerance, "Tolerance (numbers only)", width) || changed;
+				}
+				break;
+			}
+			case ExpectationKind::LogClean:
+				changed = ImGui::Checkbox("WARN lines fail too##noWarnings", &expectation.noWarnings) || changed;
+				changed = InputList("##allow", expectation.allow, "Known lines to ignore, separated by commas", width) || changed;
+				break;
+			case ExpectationKind::NodePath:
+				changed = InputString("##nodePath", expectation.subject, "Node path", width) || changed;
+				changed = ImGui::Checkbox("Must be reached (off: must not be reached)##reached", &expectation.reached) || changed;
+				break;
+			case ExpectationKind::Timing:
+				changed = InputString("##timingStep", expectation.subject, "Step (empty: the whole run)", width) || changed;
+				changed = InputString("##timingMax", expectation.maximum, "Limit in ms (empty: the test's budget)", width) || changed;
+				break;
+			}
+			return changed;
+		}
+	}
+
+	void GUI_RedSquirrelTestEditor::DrawExpectations(const RedSquirrelTheme& theme, IntegrationSuite& suite, IntegrationTest& test, const TestCaseSpec& shown)
+	{
+		TestCaseSpec working = shown;
+		bool changed = false;
+		const TestRunResult* result = ResultFor(suite, test.name);
+		if (!test.ownsExpectations)
+			NoteWrapped(theme, icons::Note, "Read from the Assert steps of this test. Change anything here and the list becomes the test's own.");
+		if (result != nullptr)
+		{
+			const Token tone = IsFailureState(result->state) ? Token::Error : (result->state == RunState::Passed ? Token::Success : Token::Warning);
+			ImGui::TextColored(ToVec4(theme.Get(tone)), "Last run: %s%s%s", RunStateName(result->state), result->rowLabel.empty() ? "" : " \xC2\xB7 ", result->rowLabel.c_str());
+			if (!result->detail.empty())
+				TextDisabledWrapped("%s", ResultDetailText(result->detail).c_str());
+		}
+		// ---- Precondition
+		SectionLabel(theme, "Precondition");
+		changed = ImGui::Checkbox("Simulation on##preSimulation", &working.precondition.simulationOn) || changed;
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted("Axes homed first");
+		ImGui::SameLine();
+		changed = InputList("##preAxes", working.precondition.homedAxes, "X, Y") || changed;
+		TextDisabledWrapped("%s", PreconditionText(working.precondition).c_str());
+		// ---- What it runs
+		SectionLabel(theme, "Runs");
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted("APACE process");
+		ImGui::SameLine();
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		{
+			const std::string before = working.target;
+			GUI_RedSquirrelApaceLink::Instance().DrawProcessProperty(theme, working.target);
+			changed = changed || (before != working.target);
+		}
+#else
+		changed = InputString("##target", working.target, "Process name") || changed;
+#endif
+		changed = ImGui::Checkbox("Once for every row of the data table##perRow", &working.perRow) || changed;
+		ImGui::SetNextItemWidth(theme.metrics.Scaled(110.0f));
+		changed = ImGui::InputInt("Budget in ms (0: baseline + 20 %)##budget", &working.budgetMilliseconds, 0, 0) || changed;
+		working.budgetMilliseconds = (std::max)(0, working.budgetMilliseconds);
+		if (test.baselineMilliseconds > 0)
+			TextDisabledWrapped("Baseline %d ms, so the budget is %d ms.", test.baselineMilliseconds, EffectiveBudgetMilliseconds([&] { TestCaseSpec budgeted = working; budgeted.baselineMilliseconds = test.baselineMilliseconds; return budgeted; }()));
+		// ---- Inputs
+		SectionLabel(theme, "Inputs (written before the run, put back after it)");
+		int removeInput = -1;
+		const float inputWidth = (std::max)(theme.metrics.Scaled(50.0f), (ImGui::GetContentRegionAvail().x - theme.metrics.Scaled(60.0f)) / 3.0f);
+		for (std::size_t index = 0; index < working.inputs.size(); ++index)
+		{
+			ImGui::PushID(static_cast<int>(index));
+			changed = InputString("##module", working.inputs[index].module, "Module", inputWidth) || changed;
+			ImGui::SameLine();
+			changed = InputString("##name", working.inputs[index].name, "Parameter", inputWidth) || changed;
+			ImGui::SameLine();
+			changed = InputString("##value", working.inputs[index].value, "Value or row.<column>", inputWidth) || changed;
+			ImGui::SameLine();
+			if (ChipButton(theme, ICON_FA_XMARK "##removeInput"))
+				removeInput = static_cast<int>(index);
+			ImGui::PopID();
+		}
+		if (removeInput >= 0)
+		{
+			working.inputs.erase(working.inputs.begin() + removeInput);
+			changed = true;
+		}
+		if (ChipButton(theme, ICON_FA_PLUS "  Input##addInput"))
+		{
+			working.inputs.push_back({ "Motion", "Target", "row.target" });
+			changed = true;
+		}
+		// ---- Expectations
+		SectionLabel(theme, "Expectations");
+		if (working.expectations.empty())
+			NoteWrapped(theme, icons::Tip, "No expectation yet: the test would pass whatever happens. Add one below.");
+		int removeExpectation = -1;
+		for (std::size_t index = 0; index < working.expectations.size(); ++index)
+		{
+			TestExpectation& expectation = working.expectations[index];
+			ImGui::PushID(static_cast<int>(index));
+			const ExpectationResult* verdict = nullptr;
+			if (result != nullptr)
+				for (const ExpectationResult& each : result->evaluation.results)
+					if (each.index == index)
+						verdict = &each;
+			ImGui::AlignTextToFramePadding();
+			if (verdict != nullptr)
+			{
+				const bool passed = (verdict->verdict == CheckVerdict::Pass);
+				const bool failed = (verdict->verdict == CheckVerdict::Fail);
+				ImGui::TextColored(ToVec4(theme.Get(passed ? Token::Success : failed ? Token::Error : Token::TextMuted)), "%s", passed ? icons::Ok : failed ? icons::Failed : ICON_FA_CIRCLE);
+				ImGui::SameLine();
+			}
+			ImGui::TextColored(ToVec4(theme.Get(Token::Accent)), "%s", ExpectationKindTitle(expectation.kind));
+			ImGui::SameLine();
+			ImGui::TextWrapped("%s", DescribeExpectation(expectation).c_str());
+			ImGui::SameLine();
+			if (ChipButton(theme, ICON_FA_XMARK "##removeExpectation"))
+				removeExpectation = static_cast<int>(index);
+			ImGui::Indent(theme.metrics.Scaled(14.0f));
+			changed = DrawExpectationFields(theme, expectation) || changed;
+			if (verdict != nullptr)
+			{
+				if (verdict->verdict == CheckVerdict::Skipped)
+					TextDisabledWrapped("Skipped: %s", ResultDetailText(verdict->detail).c_str());
+				else
+				{
+					ImGui::TextColored(ToVec4(theme.Get(verdict->verdict == CheckVerdict::Pass ? Token::Success : Token::Error)), "expected %s \xC2\xB7 actual %s",
+						verdict->expected.c_str(), verdict->actual.c_str());
+					if (verdict->verdict == CheckVerdict::Fail && !verdict->detail.empty())
+						TextDisabledWrapped("%s", verdict->detail.c_str());
+				}
+			}
+			ImGui::Unindent(theme.metrics.Scaled(14.0f));
+			ImGui::Spacing();
+			ImGui::PopID();
+		}
+		if (removeExpectation >= 0)
+		{
+			working.expectations.erase(working.expectations.begin() + removeExpectation);
+			changed = true;
+		}
+		if (ChipButton(theme, ICON_FA_PLUS "  Expectation##addExpectation"))
+			ImGui::OpenPopup("##addExpectationMenu");
+		if (ImGui::BeginPopup("##addExpectationMenu"))
+		{
+			for (const ExpectationKind kind : AllExpectationKinds())
+				if (ImGui::MenuItem(ExpectationKindTitle(kind)))
+				{
+					working.expectations.push_back(NewExpectation(kind));
+					changed = true;
+				}
+			ImGui::EndPopup();
+		}
+		if (changed)
+		{
+			test.spec = working;
+			test.ownsExpectations = true;
+		}
+	}
+
+	void GUI_RedSquirrelTestEditor::DrawPlans(const RedSquirrelTheme& theme, IntegrationSuite& suite)
+	{
+		NoteWrapped(theme, icons::Tip, "Setup runs before every test and Teardown after it, so no test depends on another. If Teardown cannot give back a clean state, "
+			"the test is marked left APACE dirty and the next one waits until you decide.");
+		ImGui::Checkbox("Run in a random order (shows tests that depend on each other)##shuffle", &suite.shuffle);
+		const auto drawPlan = [&](const char* title, const char* planId, std::vector<PlanStep>& plan, const std::vector<PlanStep>& defaults)
+		{
+			ImGui::PushID(planId);
+			ImGui::Spacing();
+			SectionTitle(theme, title);
+			int remove = -1;
+			int moveUp = -1;
+			int moveDown = -1;
+			for (std::size_t index = 0; index < plan.size(); ++index)
+			{
+				PlanStep& step = plan[index];
+				ImGui::PushID(static_cast<int>(index));
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextDisabled("%zu", index + 1);
+				ImGui::SameLine();
+				ImGui::TextUnformatted(PlanStepTitle(step.kind).c_str());
+				if (step.kind == PlanStepKind::HomeAxes)
+				{
+					ImGui::SameLine();
+					InputList("##homeAxes", step.axes, "axes (empty: the test's)", theme.metrics.Scaled(150.0f));
+				}
+				ImGui::SameLine();
+				ImGui::BeginDisabled(index == 0);
+				if (ChipButton(theme, ICON_FA_ARROW_UP "##up"))
+					moveUp = static_cast<int>(index);
+				ImGui::EndDisabled();
+				ImGui::SameLine(0.0f, 2.0f);
+				ImGui::BeginDisabled(index + 1 == plan.size());
+				if (ChipButton(theme, ICON_FA_ARROW_DOWN "##down"))
+					moveDown = static_cast<int>(index);
+				ImGui::EndDisabled();
+				ImGui::SameLine(0.0f, 2.0f);
+				if (ChipButton(theme, ICON_FA_XMARK "##remove"))
+					remove = static_cast<int>(index);
+				ImGui::PopID();
+			}
+			if (moveUp > 0)
+				std::swap(plan[static_cast<std::size_t>(moveUp)], plan[static_cast<std::size_t>(moveUp - 1)]);
+			if (moveDown >= 0)
+				std::swap(plan[static_cast<std::size_t>(moveDown)], plan[static_cast<std::size_t>(moveDown + 1)]);
+			if (remove >= 0)
+				plan.erase(plan.begin() + remove);
+			if (ChipButton(theme, ICON_FA_PLUS "  Step##addStep"))
+				ImGui::OpenPopup("##addStepMenu");
+			if (ImGui::BeginPopup("##addStepMenu"))
+			{
+				for (const PlanStepKind kind : AllPlanStepKinds())
+					if (ImGui::MenuItem(PlanStepTitle(kind).c_str()))
+					{
+						PlanStep added;
+						added.kind = kind;
+						plan.push_back(added);
+					}
+				ImGui::EndPopup();
+			}
+			ImGui::SameLine();
+			if (ChipButton(theme, ICON_FA_ROTATE_LEFT "  Default steps##resetPlan"))
+				plan = defaults;
+			ImGui::PopID();
+		};
+		drawPlan("Setup · before every test", "setupPlan", suite.setup, DefaultSetupPlan());
+		drawPlan("Teardown · after every test", "teardownPlan", suite.teardown, DefaultTeardownPlan());
 	}
 
 	void GUI_RedSquirrelTestEditor::DrawInspector(const RedSquirrelTheme& theme, IntegrationTest& test)

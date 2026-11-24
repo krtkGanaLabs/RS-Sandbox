@@ -154,6 +154,12 @@ namespace redsquirrel
 		void PumpRunQueue();
 		void DrawDataTable(const RedSquirrelTheme& theme, IntegrationSuite& suite);
 		void DrawInspector(const RedSquirrelTheme& theme, IntegrationTest& test);
+		// The Expectations tab: the precondition, what the test runs, its inputs and its expectations with expected and actual values.
+		void DrawExpectations(const RedSquirrelTheme& theme, IntegrationSuite& suite, IntegrationTest& test, const TestCaseSpec& shown);
+		// The Setup and Teardown blocks of the set, with the shuffle switch.
+		void DrawPlans(const RedSquirrelTheme& theme, IntegrationSuite& suite);
+		// The newest engine run's result for a test of the shown set (the picked row, else a failing one); null when none.
+		const TestRunResult* ResultFor(const IntegrationSuite& suite, const std::string& testName) const;
 		void DrawRunBar(const RedSquirrelTheme& theme);
 		void DrawRun(const RedSquirrelTheme& theme);
 		void DrawCoverage(const RedSquirrelTheme& theme);
@@ -237,7 +243,8 @@ namespace redsquirrel
 		std::vector<IntegrationVerb> verbs;
 		int page = 0;            // Editor, Run, Coverage, Processes
 		GUI_RedSquirrelTestProcesses processes;   // the APACE process catalog and Draft tests
-		int centreTab = 0;       // Canvas, Data Table
+		int centreTab = 0;       // Canvas, Data Table, Expectations, Setup and Teardown
+		int resultRow = -1;      // the data table row whose result the Expectations tab shows; -1: the first failing one
 		int mode = 0;            // Sim, Real; Link (2) only in a build with the APACE link
 		int suiteIndex = 0;
 		int testIndex = 0;
