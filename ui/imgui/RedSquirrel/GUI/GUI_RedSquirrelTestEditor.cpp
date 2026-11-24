@@ -291,6 +291,18 @@ namespace redsquirrel
 			return Token::TextMuted;
 		}
 
+		// The badge of a set in Test Sets: green (its last run passed), red, dirty (a test left APACE dirty), not run.
+		Token BadgeTone(const std::string& state)
+		{
+			if (state == "green")
+				return Token::Success;
+			if (state == "red")
+				return Token::Error;
+			if (state == "dirty")
+				return Token::Warning;
+			return Token::TextMuted;
+		}
+
 		std::vector<std::string> Strings(const Json& list)
 		{
 			std::vector<std::string> values;
@@ -1626,12 +1638,14 @@ namespace redsquirrel
 	{
 		SectionTitle(theme, "Test Sets");
 #ifdef REDSQUIRREL_WITH_APACE_LINK
-		static const char* const modes[] = { "Sim", "Real", "Link" };   // Link: through the APACE link, only in a build that has it
+		// Link build: "APACE (simulation)" replaces Real (the engine's tests run in APACE's simulation); Link is the process run through the link.
+		static const char* const modes[] = { "Sim", "APACE (simulation)", "Link" };
 		const int modeCount = 3;
 #else
 		static const char* const modes[] = { "Sim", "Real" };
 		const int modeCount = 2;
 #endif
+		SectionLabel(theme, "Run against");
 		if (SegmentedControl(theme, "##simReal", modes, modeCount, &mode, ImGui::GetContentRegionAvail().x))
 			notice.clear();
 		ImGui::Spacing();
@@ -1655,6 +1669,14 @@ namespace redsquirrel
 			const bool open = ImGui::TreeNodeEx(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth);
 			ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize("99").x);
 			ImGui::TextDisabled("%zu", suite.tests.size());
+			// The badge of the set: how its last run ended and when.
+			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + dot);
+			ImGui::TextColored(ToVec4(theme.Get(BadgeTone(suite.lastRunState))), ICON_FA_CIRCLE "  %s", suite.lastRunState.c_str());
+			if (!suite.lastRunAt.empty())
+			{
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "· %s", suite.lastRunAt.c_str());
+			}
 			if (!open)
 				continue;
 			for (std::size_t testAt = 0; testAt < suite.tests.size(); ++testAt)
