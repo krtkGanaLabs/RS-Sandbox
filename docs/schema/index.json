@@ -216,7 +216,7 @@
 		{
 			"file": "prompts.json",
 			"kind": "prompts",
-			"description": "The header and footer prompts of each My PRs packet chain, and the prompts sent or copied lately"
+			"description": "The header and footer prompts of each My PRs packet playbook, and the prompts sent or copied lately"
 		},
 		{
 			"file": "pr-checks.json",
