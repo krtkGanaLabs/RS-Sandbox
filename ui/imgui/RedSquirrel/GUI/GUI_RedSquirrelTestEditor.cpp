@@ -2322,6 +2322,7 @@ namespace redsquirrel
 				{
 					// The run of this row: the Run page shows it (its expectations with expected and actual values, its step log).
 					resultRow = static_cast<int>(row);
+					resultIndexShown = static_cast<std::size_t>(-1);
 					page = 1;
 				}
 				if (ImGui::IsItemHovered())
@@ -2968,10 +2969,16 @@ namespace redsquirrel
 				: static_cast<float>(runQueueAt) / static_cast<float>(runQueue.size());
 			ThinProgress(theme, fraction, "");
 		}
+		DrawDirtyBanner(theme);
 		if (!notice.empty())
 			TextColoredWrapped(ToVec4(theme.Get(noticeWarns ? Token::Warning : Token::TextMuted)), "%s", notice.c_str());
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		else if (mode == 1)
+			NoteWrapped(theme, icons::Note, "APACE (simulation): the expectations are checked against APACE in simulation. Messages this APACE does not have yet are skipped.");
+#else
 		else if (mode == 1)
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_HAND "  Real: runs need the APACE hook (0.10); every motion step would wait for an Approval.");
+#endif
 #ifdef REDSQUIRREL_WITH_APACE_LINK
 		else if (mode == 2)
 			NoteWrapped(theme, icons::Note, "Link: each test runs its APACE process through the link, in simulation only. A refused precondition stops the suite.");
@@ -2992,7 +2999,12 @@ namespace redsquirrel
 	{
 		RunRecord plan;
 		const RunRecord* run = nullptr;
-		if (mode == 1)
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		const bool realPlan = false;   // no Real in the link build: mode 1 runs the engine against APACE
+#else
+		const bool realPlan = (mode == 1);
+#endif
+		if (realPlan)
 		{
 			// Real: the plan of the selected suite with its Approvals; nothing runs until the hook is there.
 			std::vector<std::pair<int, int>> whole;
@@ -3054,6 +3066,14 @@ namespace redsquirrel
 			ImGui::Checkbox("Compare to baseline", &compareBaseline);
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("The timing next to a baseline run (stub numbers until runs are stored)");
+			ImGui::SameLine();
+			ImGui::BeginDisabled(!current.finished);
+			if (ChipButton(theme, ICON_FA_FLAG "  Make this run the baseline##makeBaseline"))
+				MakeRunTheBaseline();
+			ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("Keep this run's time of every test as its baseline: a test without a budget of its own may then take that time plus 20 %%");
+			DrawDirtyBanner(theme);
 		}
 		const float total = ImGui::GetContentRegionAvail().x;
 		const float logWidth = (std::max)(theme.metrics.Scaled(360.0f), total * 0.52f);
@@ -3131,6 +3151,24 @@ namespace redsquirrel
 			}
 			if (visible < run->steps.size())
 				TextDisabledWrapped(ICON_FA_SPINNER "  running...");
+			const bool engineShown = engineView && engineSuite >= 0 && engineSuite < static_cast<int>(suites.size())
+				&& engineView->set.name == suites[static_cast<std::size_t>(engineSuite)].name;
+			if (engineShown)
+			{
+				// The run picked in the results matrix (or the first failing one): its expectations with expected and actual values, and its engine log.
+				const TestRunResult* picked = nullptr;
+				if (resultIndexShown < engineView->run.results.size())
+					picked = &engineView->run.results[resultIndexShown];
+				for (const TestRunResult& each : engineView->run.results)
+					if (picked == nullptr && ((resultRow >= 0 && each.unit.row == resultRow && IsFailureState(each.state)) || (resultRow < 0 && IsFailureState(each.state))))
+						picked = &each;
+				if (picked == nullptr && resultRow >= 0)
+					for (const TestRunResult& each : engineView->run.results)
+						if (picked == nullptr && each.unit.row == resultRow)
+							picked = &each;
+				if (picked != nullptr)
+					DrawEngineRunDetail(theme, *picked);
+			}
 		}
 		ImGui::EndChild();
 		ImGui::SameLine(0.0f, theme.metrics.Scaled(12.0f));
@@ -3176,12 +3214,177 @@ namespace redsquirrel
 				}
 				ImGui::EndTable();
 			}
+			DrawEngineResults(theme);
 			ImGui::Spacing();
 			SectionTitle(theme, compareBaseline && !run->real ? "Timing · per step, against the baseline" : "Timing · per step");
 			DrawTiming(theme, *run);
 		}
 		ImGui::EndChild();
 		ImGui::PopStyleVar();
+	}
+
+	void GUI_RedSquirrelTestEditor::DrawDirtyBanner(const RedSquirrelTheme& theme)
+	{
+		if (!engineView || !engineView->run.blocked || engineView->finished || engine.Running())
+			return;
+		InfoBanner(theme, ChipState::Warn, "Left APACE dirty: the next test waits until you decide");
+		TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", engineView->run.blockedBecause.c_str());
+		for (auto result = engineView->run.results.rbegin(); result != engineView->run.results.rend(); ++result)
+			if (result->state == RunState::LeftDirty)
+			{
+				for (const std::string& item : result->dirtyItems)
+					ImGui::BulletText("%s", item.c_str());
+				break;
+			}
+		if (ChipButton(theme, "Continue##dirtyContinue"))
+			engine.Continue();
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Go on with the next test. Clean APACE up first if you can: the next test starts from what is there.");
+		ImGui::SameLine();
+		if (ChipButton(theme, "Stop##dirtyStop"))
+			engine.Stop();
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("End the run here; the tests after this one do not run");
+	}
+
+	// The results matrix of the newest engine run: a row per test, a column per data table row; a failing row is marked, a click on a cell opens that run.
+	void GUI_RedSquirrelTestEditor::DrawEngineResults(const RedSquirrelTheme& theme)
+	{
+		if (!engineView || engineView->run.results.empty())
+			return;
+		ImGui::Spacing();
+		SectionTitle(theme, "Results · test × row × expectation");
+		TextDisabledWrapped("%s · %s%s", engineView->backendName.empty() ? "engine" : engineView->backendName.c_str(), engineView->finished ? "finished" : "running",
+			engineView->finishedAt.empty() ? "" : (" at " + engineView->finishedAt).c_str());
+		if (engineView->run.shuffled)
+			TextDisabledWrapped("Random order, seed %u (the same seed gives the same order).", engineView->run.seed);
+		if (!engineView->messagesMissing.empty())
+		{
+			std::string missing;
+			for (const std::string& message : engineView->messagesMissing)
+				missing += (missing.empty() ? "" : ", ") + message;
+			TextDisabledWrapped("Needs a newer APACE remote control for: %s. The steps and expectations that use them are skipped.", missing.c_str());
+		}
+		const ResultMatrix matrix = BuildResultMatrix(engineView->set, engineView->run);
+		const int columnCount = static_cast<int>(matrix.rowLabels.size());
+		if (ImGui::BeginTable("##resultMatrix", columnCount + 1, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollX | ImGuiTableFlags_SizingStretchSame))
+		{
+			ImGui::TableSetupColumn("Test", ImGuiTableColumnFlags_WidthStretch);
+			for (std::size_t column = 0; column < matrix.rowLabels.size(); ++column)
+			{
+				const std::string label = (matrix.rowFailed[column] ? std::string(ICON_FA_XMARK "  ") : std::string())
+					+ (matrix.rowLabels[column].empty() ? std::string("run") : matrix.rowLabels[column]);
+				ImGui::TableSetupColumn((label + "##matrixColumn" + std::to_string(column)).c_str(), ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(84.0f));
+			}
+			ImGui::TableHeadersRow();
+			for (std::size_t test = 0; test < matrix.testNames.size(); ++test)
+			{
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(matrix.testNames[test].c_str());
+				for (std::size_t column = 0; column < matrix.rowLabels.size(); ++column)
+				{
+					ImGui::TableNextColumn();
+					const MatrixCell& cell = matrix.cells[test][column];
+					if (!cell.ran)
+					{
+						ImGui::TextDisabled("\xE2\x80\x94");
+						continue;
+					}
+					const bool failure = IsFailureState(cell.state);
+					const Token tone = failure ? Token::Error : (cell.state == RunState::Passed ? Token::Success : Token::Warning);
+					if (failure)
+					{
+						ImVec4 tint = ToVec4(theme.Get(Token::Error));
+						tint.w = 0.22f;
+						ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, ImGui::GetColorU32(tint));
+					}
+					const int total = cell.passed + cell.failed + cell.skipped;
+					std::string text = (cell.state == RunState::Passed) ? std::string(icons::Ok) : failure ? std::string(icons::Failed) : std::string(ICON_FA_CIRCLE);
+					text += "  " + std::to_string(cell.passed) + "/" + std::to_string(total);
+					ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(tone)));
+					if (ImGui::Selectable((text + "##cell" + std::to_string(test) + "_" + std::to_string(column)).c_str(), resultIndexShown == cell.resultIndex))
+					{
+						resultIndexShown = cell.resultIndex;
+						resultRow = engineView->run.results[cell.resultIndex].unit.row;
+					}
+					ImGui::PopStyleColor();
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s: %d passed, %d failed, %d skipped. Click to open this run.", RunStateName(cell.state), cell.passed, cell.failed, cell.skipped);
+				}
+			}
+			ImGui::EndTable();
+		}
+	}
+
+	// One run of one test: how it ended, every expectation with expected and actual, the Setup and Teardown steps and what APACE still held.
+	void GUI_RedSquirrelTestEditor::DrawEngineRunDetail(const RedSquirrelTheme& theme, const TestRunResult& result)
+	{
+		ImGui::Spacing();
+		SectionTitle(theme, ("Run · " + result.testName + (result.rowLabel.empty() ? std::string() : " \xC2\xB7 " + result.rowLabel)).c_str());
+		const Token tone = IsFailureState(result.state) ? Token::Error : (result.state == RunState::Passed ? Token::Success : Token::Warning);
+		ImGui::TextColored(ToVec4(theme.Get(tone)), "%s", RunStateName(result.state));
+		if (!result.detail.empty())
+			TextDisabledWrapped("%s", ResultDetailText(result.detail).c_str());
+		for (const ExpectationResult& each : result.evaluation.results)
+		{
+			ImGui::PushID(static_cast<int>(each.index));
+			const bool passed = (each.verdict == CheckVerdict::Pass);
+			const bool failed = (each.verdict == CheckVerdict::Fail);
+			ImGui::TextColored(ToVec4(theme.Get(passed ? Token::Success : failed ? Token::Error : Token::TextMuted)), "%s", passed ? icons::Ok : failed ? icons::Failed : ICON_FA_CIRCLE);
+			ImGui::SameLine();
+			ImGui::TextWrapped("%s", each.label.empty() ? ExpectationKindName(each.kind) : each.label.c_str());
+			if (each.verdict == CheckVerdict::Skipped)
+				TextDisabledWrapped("skipped: %s", ResultDetailText(each.detail).c_str());
+			else
+			{
+				ImGui::Indent(theme.metrics.Scaled(22.0f));
+				ImGui::TextColored(ToVec4(theme.Get(passed ? Token::TextMuted : Token::Error)), "expected %s \xC2\xB7 actual %s", each.expected.c_str(), each.actual.c_str());
+				if (failed && !each.detail.empty())
+					TextDisabledWrapped("%s", each.detail.c_str());
+				ImGui::Unindent(theme.metrics.Scaled(22.0f));
+			}
+			ImGui::PopID();
+		}
+		for (const StepLogEntry& entry : result.log)
+		{
+			const Token stepTone = (entry.outcome == StepOutcome::Failed) ? Token::Error : (entry.outcome == StepOutcome::Skipped ? Token::TextMuted : Token::TextSecondary);
+			ImGui::TextColored(ToVec4(theme.Get(stepTone)), "%s \xC2\xB7 %s \xC2\xB7 %s%s%s", entry.phase.c_str(), entry.step.c_str(), StepOutcomeName(entry.outcome),
+				entry.detail.empty() ? "" : " \xC2\xB7 ", ResultDetailText(entry.detail).c_str());
+		}
+		if (result.dirtyUnverified)
+			TextDisabledWrapped("A clean state could not be proved: app.dirty needs a newer APACE remote control.");
+		for (const std::string& item : result.dirtyItems)
+			ImGui::BulletText("still changed in APACE: %s", item.c_str());
+	}
+
+	// "Make this run the baseline": the run time of every test of the newest run is kept as its baseline (its budget is that plus 20 % when it has none).
+	void GUI_RedSquirrelTestEditor::MakeRunTheBaseline()
+	{
+		int changedTests = 0;
+		for (const auto& [suiteAt, testAt] : current.tests)
+		{
+			IntegrationTest& test = suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)];
+			int milliseconds = 0;
+			if (engineBound && engineView && suiteAt == engineSuite)
+			{
+				for (const TestRunResult& result : engineView->run.results)
+					if (result.testName == test.name && result.state == RunState::Passed)
+						milliseconds = (std::max)(milliseconds, result.observation.totalMilliseconds);
+			}
+			else
+				for (const RunStep& step : current.steps)
+					if (step.suite == suiteAt && step.test == testAt)
+						milliseconds += step.milliseconds;
+			if (milliseconds > 0)
+			{
+				test.baselineMilliseconds = milliseconds;
+				++changedTests;
+			}
+		}
+		notice = changedTests > 0 ? "The baseline of " + std::to_string(changedTests) + (changedTests == 1 ? " test is" : " tests are") + " now this run's time."
+			: "This run has no time to keep as a baseline (a test must have passed).";
+		noticeWarns = (changedTests == 0);
 	}
 
 	void GUI_RedSquirrelTestEditor::DrawTiming(const RedSquirrelTheme& theme, const RunRecord& run)

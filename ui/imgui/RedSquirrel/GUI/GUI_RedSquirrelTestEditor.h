@@ -160,6 +160,11 @@ namespace redsquirrel
 		void DrawPlans(const RedSquirrelTheme& theme, IntegrationSuite& suite);
 		// The newest engine run's result for a test of the shown set (the picked row, else a failing one); null when none.
 		const TestRunResult* ResultFor(const IntegrationSuite& suite, const std::string& testName) const;
+		// The engine part of the Run page: the "left APACE dirty" banner, the results matrix and the run picked in it.
+		void DrawDirtyBanner(const RedSquirrelTheme& theme);
+		void DrawEngineResults(const RedSquirrelTheme& theme);
+		void DrawEngineRunDetail(const RedSquirrelTheme& theme, const TestRunResult& result);
+		void MakeRunTheBaseline();
 		void DrawRunBar(const RedSquirrelTheme& theme);
 		void DrawRun(const RedSquirrelTheme& theme);
 		void DrawCoverage(const RedSquirrelTheme& theme);
@@ -245,6 +250,7 @@ namespace redsquirrel
 		GUI_RedSquirrelTestProcesses processes;   // the APACE process catalog and Draft tests
 		int centreTab = 0;       // Canvas, Data Table, Expectations, Setup and Teardown
 		int resultRow = -1;      // the data table row whose result the Expectations tab shows; -1: the first failing one
+		std::size_t resultIndexShown = static_cast<std::size_t>(-1);   // the run picked in the results matrix (an index into the run's results)
 		// The Generate menu of the Data Table.
 		std::string generateColumn = "target";
 		std::string generateProblem;
