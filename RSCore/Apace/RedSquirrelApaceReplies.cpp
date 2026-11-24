@@ -336,10 +336,64 @@ namespace redsquirrel
 		for (const std::string_view row : rows)
 		{
 			const std::vector<std::string_view> columns = Split(row, '\t');
-			if (columns.size() >= 2 && !columns[0].empty() && !columns[1].empty())
-				groupOfProcess[std::string(columns[1])] = std::string(columns[0]);
+			if (columns[0].empty())
+				continue;
+			for (std::size_t column = 1; column < columns.size(); ++column)
+				if (const std::string_view group = AfterEquals(columns[column], "group"); !group.empty())
+					groupOfProcess[std::string(columns[0])] = std::string(group);
 		}
 		return true;
+	}
+
+	unsigned long long ApaceLogLastId(std::string_view text)
+	{
+		const std::string_view first = text.substr(0, text.find('\n'));
+		const std::size_t at = first.find("last=");
+		return (at == std::string_view::npos) ? 0 : std::strtoull(std::string(first.substr(at + 5)).c_str(), nullptr, 10);
+	}
+
+	std::string ApaceLogClock(std::string_view time)
+	{
+		// "[2026:11:24 22:14:58.788]": what stands between the space and the dot.
+		const std::size_t space = time.find(' ');
+		const std::size_t dot = time.rfind('.');
+		if (time.empty() || time.front() != '[' || space == std::string_view::npos || dot == std::string_view::npos || dot <= space)
+			return std::string(time);
+		return std::string(time.substr(space + 1, dot - space - 1));
+	}
+
+	bool ParseApaceSelected(std::string_view text, std::string& process)
+	{
+		process.clear();
+		std::vector<std::string_view> rows;
+		std::string_view first;
+		if (!RowsOfOk(text, rows, &first))
+			return false;
+		if (first.size() > 3)
+			process = std::string(OrEmpty(first.substr(3)));
+		return true;
+	}
+
+	std::string ApaceRefusalInWords(const std::string& reason)
+	{
+		if (reason == "no active session")
+			return "nobody is logged in: log in to APACE";
+		if (reason == "simulation-off")
+			return "global simulation is off in APACE (simulation-off)";
+		if (reason == "running" || reason == "execution active")
+			return "a process is running: stop the run first";
+		constexpr std::string_view standstill = "axis not at standstill";
+		if (StartsWith(reason, standstill))
+			return ("an axis is still moving" + (reason.size() > standstill.size() + 2 ? " (" + reason.substr(standstill.size() + 2) + ")" : std::string()) + ": wait until it stands still");
+		constexpr std::string_view saveFailed = "save failed";
+		if (StartsWith(reason, saveFailed))
+			return ("APACE could not save" + (reason.size() > saveFailed.size() + 2 ? " " + reason.substr(saveFailed.size() + 2) : std::string()) + ", so it stays open");
+		return reason;
+	}
+
+	bool ApaceMachineHasAlarm(std::string_view machine)
+	{
+		return (machine == "InitWithAlarm" || machine == "IdleWithAlarm" || machine == "AlarmPaused" || machine == "Abort");
 	}
 
 	bool ParseApaceGraphProblems(std::string_view text, std::vector<std::string>& lines)
@@ -394,7 +448,8 @@ namespace redsquirrel
 			const std::vector<std::string_view> columns = Split(row, '\t');
 			if (columns.size() < 2)
 				continue;
-			problems.push_back({ columns[0] == "deadend" ? std::string("dead end") : std::string(columns[0]), std::string(columns[1]) });
+			// With "other" the second field is the whole problem text, tabs and all.
+			problems.push_back({ columns[0] == "deadend" ? std::string("dead end") : std::string(columns[0]), std::string(row.substr(columns[0].size() + 1)) });
 		}
 		return true;
 	}

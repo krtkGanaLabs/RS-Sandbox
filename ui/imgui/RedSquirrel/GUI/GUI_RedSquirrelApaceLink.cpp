@@ -601,6 +601,11 @@ namespace redsquirrel
 		}
 		state["apace_place_graph"] = !snapshot->graphLinesKnown ? std::string("none") : graph.empty() ? std::string("fine") : graph;
 		state["apace_place_groups"] = std::any_of(snapshot->processes.begin(), snapshot->processes.end(), [](const ApaceProcessRow& row) { return (!row.group.empty()); }) ? "yes" : "no";
+		state["apace_place_login_notice"] = (snapshot->reachable && snapshot->app.known && !snapshot->app.loggedIn) ? "yes" : "no";
+		std::string unsavedAtStart;
+		for (const std::string& module : service->UnsavedAtStart())
+			unsavedAtStart += (unsavedAtStart.empty() ? "" : ",") + module;
+		state["apace_unsaved_at_start"] = unsavedAtStart.empty() ? std::string("none") : unsavedAtStart;
 		state["apace_place_icon"] = std::to_string(PlaceIconState(*snapshot));
 		state["apace_place_note"] = placeNote.empty() ? std::string("none") : placeNote;
 		// The chat's cards only; the APACE place's own cards are counted by apace_place_cards.
@@ -698,7 +703,7 @@ namespace redsquirrel
 		for (const ApaceLogLine& line : card.reportLog)
 		{
 			const Token tone = line.level == "ERROR" ? Token::Error : line.level == "WARN" ? Token::Warning : Token::TextMuted;
-			ImGui::TextColored(ToVec4(theme.Get(tone)), "%s %s", line.time.c_str(), line.level.c_str());
+			ImGui::TextColored(ToVec4(theme.Get(tone)), "%s %s", ApaceLogClock(line.time).c_str(), line.level.c_str());
 			ImGui::SameLine();
 			ImGui::TextUnformatted(line.text.c_str());
 		}
@@ -1290,15 +1295,18 @@ namespace redsquirrel
 		{
 			if (problems.empty())
 				return "fine";
-			std::size_t dangling = 0;
-			for (const ApaceGraphProblem& problem : problems)
-				dangling += (problem.kind == "dangling") ? 1 : 0;
+			// One kind only: named ("3 dangling nodes", "1 dead end", "2 cycles"); several kinds, or "other": "4 graph problems".
+			const std::string& kind = problems.front().kind;
+			const bool oneKind = kind != "other" && std::all_of(problems.begin(), problems.end(), [&kind](const ApaceGraphProblem& problem) { return (problem.kind == kind); });
 			const std::string count = std::to_string(problems.size());
-			if (dangling == problems.size())
-				return (count + (problems.size() == 1 ? " dangling node" : " dangling nodes"));
-			if (dangling == 0)
-				return (count + (problems.size() == 1 ? " dead end" : " dead ends"));
-			return (count + " graph problems");
+			const bool one = problems.size() == 1;
+			if (oneKind && kind == "dangling")
+				return (count + (one ? " dangling node" : " dangling nodes"));
+			if (oneKind && kind == "dead end")
+				return (count + (one ? " dead end" : " dead ends"));
+			if (oneKind && kind == "cycle")
+				return (count + (one ? " cycle" : " cycles"));
+			return (count + (one ? " graph problem" : " graph problems"));
 		}
 	}
 
@@ -1498,7 +1506,7 @@ namespace redsquirrel
 					{
 						std::string list;
 						for (const ApaceGraphProblem& problem : check->second)
-							list += (list.empty() ? "" : "\n") + problem.kind + ": " + problem.node;
+							list += (list.empty() ? "" : "\n") + (problem.kind == "other" ? problem.node : problem.kind + ": " + problem.node);
 						ImGui::SetTooltip("%s", list.c_str());
 					}
 					ImGui::NewLine();
@@ -1614,7 +1622,9 @@ namespace redsquirrel
 				if (!wanted.empty() && LowerText(line.text).find(wanted) == std::string::npos)
 					continue;
 				++shown;
-				ImGui::TextColored(ToVec4(theme.Get(error ? Token::Error : warning ? Token::Warning : Token::TextMuted)), "%s %s", line.time.c_str(), line.level.c_str());
+				ImGui::TextColored(ToVec4(theme.Get(error ? Token::Error : warning ? Token::Warning : Token::TextMuted)), "%s %s", ApaceLogClock(line.time).c_str(), line.level.c_str());
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s", line.time.c_str());
 				ImGui::SameLine();
 				ImGui::TextUnformatted(line.text.c_str());
 			}
@@ -1697,7 +1707,7 @@ namespace redsquirrel
 			if (snapshot->reachable && snapshot->info.known)
 			{
 				Chip(theme, (snapshot->info.machine.empty() ? std::string("state unknown") : snapshot->info.machine) + "##apacePlaceMachine",
-					snapshot->info.machine == "Idle" ? Token::Success : Token::Info);
+					ApaceMachineHasAlarm(snapshot->info.machine) ? Token::Error : (snapshot->info.machine == "Idle" || snapshot->info.machine == "Ready") ? Token::Success : Token::Info);
 				Chip(theme, "user " + (snapshot->info.user.empty() ? std::string("nobody") : snapshot->info.user) + "##apacePlaceUser", snapshot->info.user.empty() ? Token::Warning : Token::TextMuted);
 				Chip(theme, "APACE " + (snapshot->info.version.empty() ? std::string("version unknown") : snapshot->info.version) + "##apacePlaceVersion", Token::TextMuted);
 			}
@@ -1715,6 +1725,16 @@ namespace redsquirrel
 			}
 			ImGui::NewLine();
 			ImGui::EndGroup();
+			// What the person has to do in APACE itself before RedSquirrel can work with it.
+			if (snapshot->reachable && snapshot->app.known && !snapshot->app.loggedIn)
+				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_USER "  Nobody is logged in: log in to APACE.");
+			if (const std::vector<std::string> unsaved = service->UnsavedAtStart(); !unsaved.empty())
+			{
+				std::string names;
+				for (const std::string& module : unsaved)
+					names += (names.empty() ? "" : ", ") + module;
+				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), ICON_FA_FLOPPY_DISK "  APACE had unsaved changes before RedSquirrel started: save them in APACE (%s).", names.c_str());
+			}
 			ImGui::Separator();
 
 			const float footerHeight = ImGui::GetFrameHeightWithSpacing() * 2.6f;

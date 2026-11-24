@@ -72,10 +72,11 @@ expect state place=apace
 # The APACE place: the header says what answers, the processes carry their graph check, the axes and APACE's own log
 # are read only. The run that failed is in the log with its error text.
 expect text "Remote Control: Connected"
-expect state apace_place_machine=Idle
+# A process stands on an error, so the machine state is one with an alarm.
+expect state apace_place_machine=IdleWithAlarm
 expect state apace_place_axes=3
-expect state apace_place_checks=PickAndPlace=3
-expect text "3 graph problems"
+expect state apace_place_checks=PickAndPlace=4
+expect text "4 graph problems"
 expect text "AxisZ"
 expect text "DemoFail: node MoveToPlace: target 480.0 is outside the travel range 0 to 300"
 screenshot "04-place"
@@ -316,15 +317,42 @@ expect state apace_link_ready=yes
 expect state apace_place_groups=yes
 expect text "Definition"
 
-# APACE refuses a close while global simulation is off: its reason is shown, nothing is closed.
+# Nobody logged in: the page says what to do in APACE.
+do "test.apace_simulator_set" switch=login value=0
+expect state apace_place_login_notice=yes
+expect text "Nobody is logged in: log in to APACE."
+do "test.apace_simulator_set" switch=login value=1
+expect state apace_place_login_notice=no
+
+# Close while a process runs: nothing is closed, and the page says to stop the run first.
+do "apace.run" process=SuitePassB
+expect state apace_card_phase_SuitePassB=Running
+click "##apacePlaceClose"
+expect state apace_close=failed
+expect text "SuitePassB is running: stop the run first"
+expect state apace_link_ready=yes
+expect state apace_card_phase_SuitePassB=Done
+
+# Unsaved changes that were there before RedSquirrel's own commands: the person is asked to save them in APACE.
+do "test.apace_simulator_set" switch=dirty value=1
+click "##apaceRefresh"
+expect state apace_unsaved_at_start=ProcessManager
+expect text "APACE had unsaved changes before RedSquirrel started: save them in APACE (ProcessManager)."
+screenshot "09b-unsaved-before-start"
+# With unsaved changes and global simulation off, APACE refuses the close: its reason is shown, nothing is closed.
 do "test.apace_simulator_set" switch=simulation value=0
 expect state apace_link_simulation=off
 click "##apacePlaceClose"
+expect state apace_close=dirty
+click "##apaceCloseDiscard"
 expect state apace_close=failed
-expect text "APACE refuses a close then (simulation-off)"
+expect text "global simulation is off in APACE (simulation-off)"
 expect state apace_link_ready=yes
 do "test.apace_simulator_set" switch=simulation value=1
+do "test.apace_simulator_set" switch=dirty value=0
 expect state apace_link_simulation=on
+click "##apaceRefresh"
+expect state apace_unsaved_at_start=none
 
 # An APACE without the new messages: the parts it cannot give are hidden, not errors. The axes come from axes.list,
 # the graph problems from the older graph.problems, the processes are one list. On Close its own dialog is the

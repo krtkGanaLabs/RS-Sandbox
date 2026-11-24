@@ -73,12 +73,20 @@ namespace redsquirrel
 		void RequestRun(const std::string& process);       // the checked chain; its report is RunReport()
 		void RequestStart();                               // Run APACE and wait until it answers
 		void RequestRestart();                             // the same as RequestClose(true)
-		// Close (or restart) APACE cleanly: APACE is asked what is unsaved, and with nothing unsaved it is closed at once.
-		// Simulation stays as it is: APACE refuses app.close with simulation off, so the link does not switch it back first. Otherwise CloseState() becomes Dirty and waits for AnswerClose.
+		// Close (or restart) APACE cleanly. When the link switched global simulation on itself and nothing else is unsaved,
+		// simulation is switched back off first. Then APACE is asked what is unsaved, and with nothing unsaved it is closed
+		// at once (app.close with simulation on; a plain quit with simulation off, where APACE refuses app.close). Otherwise CloseState() becomes Dirty and waits for AnswerClose.
 		void RequestClose(bool restart);
 		void AnswerClose(bool save);                       // Dirty: close with "save" or with "discard"
 		void CancelClose();                                // Dirty or AnswerInApace: leave APACE open
 		std::shared_ptr<const ApaceCloseState> CloseState() const;   // never null
+		// What APACE named as unsaved when the link connected, before the link sent any command: for the notice
+		// "APACE had unsaved changes before RedSquirrel started: save them in APACE". Empty when there was nothing, when
+		// this APACE cannot be asked, or when not connected. Looked at again on RequestRefresh.
+		std::vector<std::string> UnsavedAtStart() const;
+		// The one connection to APACE. An integration run talks through it too (APACE may accept only one client): its
+		// calls take turns with the link's own, one exchange at a time. Blocking: never from the UI thread.
+		ApaceLinkClient& Client() { return client; }
 		// The APACE page is on screen this frame: as Show(), and the page's parts are read too.
 		void ShowPage();
 		void CheckProcesses(const std::vector<std::string>& names) { client.CheckProcesses(names); }
@@ -113,6 +121,15 @@ namespace redsquirrel
 		void CloseApace(std::string mode, const TaskContext& context);   // "ask", "save" or "discard"; on the task's thread
 		void PublishClose(ApaceCloseState::Phase phase, const std::vector<std::string>& modules = {}, const std::string& message = {});
 		bool WaitUntilGone(std::chrono::milliseconds timeout, const TaskContext& context);
+		void NoteSession(const ApaceLinkSnapshot& snapshot, bool refreshAsked);   // on the task's thread, after every poll
+		// What the link may change in APACE, as it was when the link connected: for putting it back before a close.
+		struct Session
+		{
+			bool known = false;
+			bool simulationWasOn = false;
+		};
+		Session session;                       // on the task's thread only
+		std::vector<std::string> unsavedAtStart;   // under mutex
 		std::shared_ptr<const ApaceCloseState> closeState = std::make_shared<const ApaceCloseState>();
 		bool closeRestart = false;
 		std::atomic<bool> closeCancelled{ false };

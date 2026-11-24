@@ -29,6 +29,8 @@ namespace redsquirrel
 			bool leaveActive = false;    // a finished process keeps its execution active until a reset, and the list says so
 			bool pageVerbs = true;       // off: an APACE without app.info, process.check, log.tail, sim.state, app.dirty, app.close, sim.off
 			bool dirty = false;          // a module with unsaved changes (ProcessManager), as after an edit in APACE
+			bool axisMoving = false;     // an axis is not at standstill: sim.off is refused
+			bool saveFails = false;      // "app.close save" cannot save: APACE says so and stays open
 		};
 
 		struct SimulatedNode
@@ -109,6 +111,10 @@ namespace redsquirrel
 		void AddLog(const char* level, const std::string& text);
 		std::vector<std::string> DirtyModules() const;
 		std::string PageAnswer(const std::vector<std::string>& words);   // the page's messages; empty: not one of them
+		std::string WriteGate() const;   // the refusal of a message that changes something, in APACE's order; empty when it may go
+		bool AnyExecuting() const;       // running, paused or stopped on an error: an execution is active
+		bool dryRun = false;             // the one global bool switch param.get and param.set know: Global DryRun
+		std::string selected = "DemoRun";   // the process open in the editor
 		unsigned long long revision = 0;
 	};
 

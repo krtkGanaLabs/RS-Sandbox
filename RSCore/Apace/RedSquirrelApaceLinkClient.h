@@ -4,6 +4,7 @@
 #include <atomic>
 #include <functional>
 #include <map>
+#include <set>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -138,6 +139,9 @@ namespace redsquirrel
 			bool logSupported = true;
 			std::map<std::string, std::vector<ApaceGraphProblem>> checks;
 			bool checkSupported = true;
+			std::set<std::string> checkAsked;   // asked, and APACE gave an error instead of a check
+			int untilRecheck = 20;
+			std::size_t recheckAt = 0;
 			bool axisStateSupported = true;
 			std::map<std::string, std::string> groups;   // process -> group, from process.groups
 			bool groupsSupported = true;

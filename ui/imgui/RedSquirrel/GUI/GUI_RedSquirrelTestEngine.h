@@ -97,6 +97,7 @@ namespace redsquirrel
 			std::atomic<bool> cancel{ false };
 			std::atomic<std::uint64_t> task{ 0 };
 			int port = 0;
+			class ApaceLinkClient* linkClient = nullptr;   // the APACE link's one connection (only in a build with the link)
 			std::shared_ptr<const EnginePlaybooks> playbooks;
 		};
 		void Launch(const std::shared_ptr<State>& run, const EngineRunView& first, const SetRunResult* resume);

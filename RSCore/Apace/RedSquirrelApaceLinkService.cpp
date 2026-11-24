@@ -1,5 +1,6 @@
 #include "RedSquirrelApaceLinkService.h"
 
+#include <algorithm>
 #include <thread>
 
 #include "RedSquirrelActionLog.h"
@@ -152,6 +153,47 @@ namespace redsquirrel
 		}
 	}
 
+	std::vector<std::string> ApaceLinkService::UnsavedAtStart() const
+	{
+		std::scoped_lock lock(mutex);
+		return unsavedAtStart;
+	}
+
+	// After every poll. When the link has just connected (or Refresh was asked): how simulation stands and what is
+	// unsaved, before the link sends anything. When the connection is gone, the session is over.
+	void ApaceLinkService::NoteSession(const ApaceLinkSnapshot& snapshot, bool refreshAsked)
+	{
+		if (!snapshot.reachable)
+		{
+			if (session.known)
+			{
+				session = Session();
+				std::scoped_lock lock(mutex);
+				unsavedAtStart.clear();
+			}
+			return;
+		}
+		if (snapshot.stalled || !snapshot.app.known || (session.known && !refreshAsked))
+			return;
+		if (!session.known)
+		{
+			session.known = true;
+			session.simulationWasOn = snapshot.app.simulation;
+			ActionRecordAt(ActionKind::Apace, "session", "connected", ActionClock(),
+				std::string("before the link's first command: global simulation is ") + (session.simulationWasOn ? "on" : "off"));
+		}
+		// APACE refuses app.dirty while an execution is active, and an older APACE does not have it: then nothing is said.
+		std::vector<std::string> modules;
+		const ApaceReply dirty = client.Read("app.dirty");
+		if (KindOfApaceReply(dirty) != ApaceReplyKind::Ok || !ParseApaceDirty(dirty.text, modules))
+			modules.clear();
+		// What the link itself left unsaved (McPar after it switched simulation on) is not the person's to save.
+		if (!session.simulationWasOn && snapshot.app.simulation)
+			modules.erase(std::remove(modules.begin(), modules.end(), std::string("McPar")), modules.end());
+		std::scoped_lock lock(mutex);
+		unsavedAtStart = modules;
+	}
+
 	void ApaceLinkService::CloseApace(std::string mode, const TaskContext& context)
 	{
 		const std::chrono::steady_clock::time_point started = ActionClock();
@@ -163,7 +205,13 @@ namespace redsquirrel
 			grace = options.closeGrace;
 		}
 		const std::string what = restart ? "restart APACE" : "close APACE";
+		const auto fail = [this, &what, &started](const std::string& message)
+		{
+			ActionRecordAt(ActionKind::Apace, what, "not closed", started, message);
+			PublishClose(ApaceCloseState::Phase::Failed, {}, message);
+		};
 		bool gone = false;
+		bool plainQuit = false;   // nothing is unsaved and simulation is off: APACE refuses app.close then, a quit closes it
 		if (mode == "ask")
 		{
 			PublishClose(ApaceCloseState::Phase::Asking);
@@ -180,18 +228,36 @@ namespace redsquirrel
 			else
 			{
 				// An execution APACE still holds blocks its closing: one that is over is reset, one that runs is the person's to stop.
-				const std::shared_ptr<const ApaceLinkSnapshot> before = client.Poll();
+				std::shared_ptr<const ApaceLinkSnapshot> before = client.Poll();
 				if (before->app.known && !before->app.running.empty())
 				{
-					PublishClose(ApaceCloseState::Phase::Failed, {}, "A process is still running in APACE (" + before->app.running.front() + "): stop it first");
+					fail(before->app.running.front() + " is running: stop the run first");
 					return;
 				}
 				if (before->app.known && before->app.executionActive)
+				{
 					client.Send("process.resetall");
-				const ApaceReply dirty = client.Read("app.dirty");
+					before = client.Poll();
+				}
+				ApaceReply dirty = client.Read("app.dirty");
 				std::vector<std::string> modules;
 				if (KindOfApaceReply(dirty) == ApaceReplyKind::Ok && ParseApaceDirty(dirty.text, modules))
 				{
+					// Simulation the link switched on itself is switched back off, when that is all that is unsaved: the
+					// saved state then matches again and there is nothing to ask. With other changes it stays on, because
+					// APACE refuses a close with simulation off and the person has a choice to make first.
+					const bool switchedOnByLink = session.known && !session.simulationWasOn && before->app.known && before->app.simulation;
+					const bool onlyMcPar = modules.empty() || (modules.size() == 1 && modules.front() == "McPar");
+					if (switchedOnByLink && onlyMcPar)
+					{
+						const ApaceCommandRecord off = client.Send("sim.off", [](const ApaceLinkSnapshot& after) { return (!after.app.simulation); });
+						if (off.outcome == ApaceCommandOutcome::Refused)
+							ActionRecordAt(ActionKind::Apace, what, "simulation stays on", started, ApaceRefusalInWords(off.detail));
+						before = client.Poll();
+						dirty = client.Read("app.dirty");
+						if (KindOfApaceReply(dirty) != ApaceReplyKind::Ok || !ParseApaceDirty(dirty.text, modules))
+							modules.clear();
+					}
 					if (!modules.empty())
 					{
 						std::string names;
@@ -202,6 +268,12 @@ namespace redsquirrel
 						return;   // the person chooses; AnswerClose comes back here
 					}
 					mode = "discard";   // nothing is unsaved: close without a question
+					plainQuit = before->app.known && !before->app.simulation;
+				}
+				else if (KindOfApaceReply(dirty) == ApaceReplyKind::Refused)
+				{
+					fail("APACE cannot be closed now: " + ApaceRefusalInWords(ApaceReplyReason(dirty)));
+					return;
 				}
 				else
 				{
@@ -228,22 +300,21 @@ namespace redsquirrel
 		if (!gone)
 		{
 			PublishClose(ApaceCloseState::Phase::Closing);
-			const ApaceCommandRecord sent = client.Send("app.close " + mode);
+			const ApaceCommandRecord sent = client.Send(plainQuit ? std::string("quit") : "app.close " + mode);
 			if (sent.outcome == ApaceCommandOutcome::Refused)
 			{
-				// APACE's own reason, in words where it is a known one.
-				PublishClose(ApaceCloseState::Phase::Failed, {}, sent.detail == "simulation-off"
-					? std::string("APACE did not close: global simulation is off, and APACE refuses a close then (simulation-off). Switch simulation on, or close it in APACE.")
-					: "APACE did not close: " + sent.detail);
+				// APACE's own reason, in words: nobody logged in, simulation off, a process running, a save that failed.
+				fail("APACE did not close: " + ApaceRefusalInWords(sent.detail));
 				return;
 			}
 			client.Close();
 			if (!WaitUntilGone(std::chrono::seconds(20), context))
 			{
-				PublishClose(ApaceCloseState::Phase::Failed, {}, "APACE did not end within 20 s after it was asked to close");
+				fail("APACE did not end within 20 s after it was asked to close");
 				return;
 			}
 		}
+		session = Session();   // the session is over
 		ActionRecordAt(ActionKind::Apace, what, "closed", started, mode == "save" ? "unsaved changes saved" : mode == "discard" ? "nothing saved" : "");
 		std::string error;
 		if (restart && !StartAndWait(error, context))
@@ -476,13 +547,21 @@ namespace redsquirrel
 			}
 			else if (hasRequest && request.kind == Request::Kind::Command)
 			{
+				if (ApaceLinkVerbTable().ClassOf(request.text) != "read")
+					NoteSession(*client.Poll(), false);   // before the link's first command
 				client.Send(request.text);
 			}
 			else if (hasRequest && request.kind == Request::Kind::Run)
 			{
 				ApaceRunHooks hooks;
 				hooks.launch = [this, &context](std::string& error) { return StartAndWait(error, context); };
-				hooks.progress = [this](const ApaceRunReport& soFar) { Publish(soFar); };
+				hooks.progress = [this](const ApaceRunReport& soFar)
+				{
+					// After the state was checked and before simulation is switched on: how APACE stood before the link's first command.
+					if (soFar.steps.size() > 2 && soFar.steps[2].state == ApaceRunStep::State::Done)
+						NoteSession(*client.Snapshot(), false);
+					Publish(soFar);
+				};
 				Publish(RunApaceProcess(client, request.text, hooks));
 			}
 			else if (hasRequest && request.kind != Request::Kind::Refresh && request.kind != Request::Kind::Poll)
@@ -490,7 +569,9 @@ namespace redsquirrel
 				std::string error;
 				StartAndWait(error, context);
 			}
-			KeepCatalog(*client.Poll(), hasRequest && request.kind == Request::Kind::Refresh);
+			const std::shared_ptr<const ApaceLinkSnapshot> polled = client.Poll();
+			KeepCatalog(*polled, hasRequest && request.kind == Request::Kind::Refresh);
+			NoteSession(*polled, hasRequest && request.kind == Request::Kind::Refresh);
 			Changed();
 
 			std::unique_lock lock(mutex);

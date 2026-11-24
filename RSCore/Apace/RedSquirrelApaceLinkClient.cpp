@@ -34,14 +34,17 @@ namespace redsquirrel
 		{
 			VerbTable verbs;
 			for (const char* verb : { "ping", "help", "app.state", "process.list", "process.state", "axes.list", "axes.state", "app.info", "process.check", "process.groups",
-				"graph.problems", "log.tail", "sim.state", "app.dirty" })
+				"process.selected", "process.trace", "graph.problems", "log.tail", "sim.state", "app.dirty", "data.get", "param.get" })
 				verbs.verbs[verb] = "read";
-			// Ending the session: closing APACE. Needs only that nothing runs; APACE itself refuses it with simulation off.
+			// Ending the session: putting simulation back as it was found (only before a close or restart, and only when
+			// the link switched it on), and closing APACE. From the link's side these need only that nothing runs;
+			// APACE has its own refusals (no session, simulation off, running, an axis moving).
+			verbs.verbs["sim.off"] = "session";
 			verbs.verbs["app.close"] = "session";
+			verbs.verbs["quit"] = "session";
 			for (const char* verb : { "sim.on", "process.run", "process.continue", "process.step", "process.reset", "process.resetall" })
 				verbs.verbs[verb] = "simulation";
 			verbs.verbs["process.pause"] = "stop";
-			verbs.verbs["quit"] = "config";
 			verbs.axisCommands = { { "Stop", "stop" }, { "Abort", "stop" }, { "Atop", "stop" }, { "PwrOn", "simulation" } };
 			return verbs;
 		}();
@@ -72,7 +75,8 @@ namespace redsquirrel
 		if (verbClass == "read" || verbClass == "stop")
 			return {};
 		if (verbClass == "session")
-			return (!app.known ? std::string("APACE's state is not known") : app.executionActive ? std::string("a process is running") : std::string());
+			return (!app.known ? (line == "quit" ? std::string() : std::string("APACE's state is not known"))   // an APACE without app.state can still be asked to quit
+				: app.executionActive ? std::string("a process is running") : std::string());
 		if (verbClass != "simulation" && verbClass != "config")
 			return "the link does not send this command";
 		if (!app.known)
@@ -282,12 +286,22 @@ namespace redsquirrel
 			if (KindOfApaceReply(reply) == ApaceReplyKind::Unsupported)
 				page.logSupported = false;
 			else if (KindOfApaceReply(reply) == ApaceReplyKind::Ok && ParseApaceLogTail(reply.text, lines))
+			{
+				// Ids restart at 1 when APACE restarts: a newest id below the last one seen is another APACE's log.
+				const unsigned long long newest = ApaceLogLastId(reply.text);
+				if (newest < page.lastLogId)
+				{
+					page.lastLogId = 0;
+					page.apaceLog.clear();
+					lines.clear();   // asked again from the start with the next poll
+				}
 				for (ApaceLogLine& line : lines)
 					if (line.id > page.lastLogId)
 					{
 						page.lastLogId = line.id;
 						page.apaceLog.push_back(std::move(line));
 					}
+			}
 			if (page.apaceLog.size() > kApaceLogKept)
 				page.apaceLog.erase(page.apaceLog.begin(), page.apaceLog.begin() + static_cast<std::ptrdiff_t>(page.apaceLog.size() - kApaceLogKept));
 		}
@@ -297,8 +311,15 @@ namespace redsquirrel
 			{
 				std::lock_guard<std::mutex> lock(state);
 				for (const std::string& name : toCheck)
-					if (next.empty() && page.checks.find(name) == page.checks.end())
+					if (next.empty() && page.checks.find(name) == page.checks.end() && page.checkAsked.count(name) == 0)
 						next = name;
+				// Every process was checked once: now and then one is checked again, in turn, so a graph edited in APACE
+				// shows in its chip.
+				if (next.empty() && !toCheck.empty() && --page.untilRecheck < 0)
+				{
+					page.untilRecheck = 20;
+					next = toCheck[page.recheckAt++ % toCheck.size()];
+				}
 			}
 			if (!next.empty() && CheckApaceLine(next).empty())
 			{
@@ -306,11 +327,10 @@ namespace redsquirrel
 				std::vector<ApaceGraphProblem> problems;
 				if (KindOfApaceReply(reply) == ApaceReplyKind::Unsupported)
 					page.checkSupported = false;
+				else if (KindOfApaceReply(reply) == ApaceReplyKind::Ok && ParseApaceProcessCheck(reply.text, problems))
+					page.checks[next] = std::move(problems);
 				else if (reply.arrived)
-				{
-					ParseApaceProcessCheck(reply.text, problems);
-					page.checks[next] = std::move(problems);   // also for a refusal: asked once, shown as fine
-				}
+					page.checkAsked.insert(next);   // "err no process ...": asked once, and no chip claims it is fine
 			}
 		}
 	}

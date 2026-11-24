@@ -1,6 +1,7 @@
 #include "ApaceSimulator.h"
 
 #include <algorithm>
+#include <cctype>
 #include <ctime>
 #include <sstream>
 
@@ -176,8 +177,8 @@ namespace redsquirrel
 #else
 		localtime_r(&now, &parts);
 #endif
-		char time[16];
-		std::strftime(time, sizeof(time), "%H:%M:%S", &parts);
+		char time[40];   // as APACE writes it: brackets and a space, no tab
+		std::strftime(time, sizeof(time), "[%Y:%m:%d %H:%M:%S.000]", &parts);
 		logLines.push_back({ nextLogId++, time, level, text });
 		if (logLines.size() > 1000)
 			logLines.erase(logLines.begin());
@@ -188,47 +189,87 @@ namespace redsquirrel
 		std::vector<std::string> modules;
 		if (switches.dirty)
 			modules.push_back("ProcessManager");
-		if (simulationSwitchedOn)
-			modules.push_back("McPar");
+		if (simulationSwitchedOn && switches.simulation)
+			modules.push_back("McPar");   // clean again once simulation is off, as the saved state has it
 		return modules;
 	}
 
-	// The messages of the APACE page and of a clean close, in the shapes docs/apace/RemoteControlMessages.md gives.
+	bool ApaceSimulator::AnyExecuting() const
+	{
+		return std::any_of(processes.begin(), processes.end(), [](const SimulatedProcess& process)
+		{
+			return (process.state == "State_Running" || process.state == "State_Paused" || process.state == "State_Error");
+		});
+	}
+
+	// The write gate, in APACE's order: a session, simulation on, nothing executing.
+	std::string ApaceSimulator::WriteGate() const
+	{
+		if (!switches.loggedIn)
+			return "err refused no active session";
+		if (!switches.simulation)
+			return "err refused simulation-off";
+		if (AnyExecuting())
+			return "err refused running";
+		return {};
+	}
+
+	// The confirmed messages of the APACE page, of the integration tests and of a clean close, in the shapes
+	// docs/apace/RemoteControlMessages.md gives.
 	std::string ApaceSimulator::PageAnswer(const std::vector<std::string>& words)
 	{
 		const std::string& verb = words[0];
-		const bool mine = verb == "app.info" || verb == "process.check" || verb == "log.tail" || verb == "sim.state" || verb == "app.dirty"
-			|| verb == "app.close" || verb == "sim.off" || verb == "axes.state" || verb == "process.groups";
-		if (!mine)
+		static const char* const kMine[] = { "app.info", "process.check", "log.tail", "sim.state", "app.dirty", "app.close", "sim.off", "axes.state", "process.groups",
+			"process.selected", "process.select", "process.trace", "data.get", "param.get", "param.set" };
+		if (std::none_of(std::begin(kMine), std::end(kMine), [&verb](const char* mine) { return (verb == mine); }))
 			return {};
 		if (!switches.pageVerbs)
 			return "err unknown verb";
+		const auto anyIn = [this](const char* state) { return std::any_of(processes.begin(), processes.end(), [state](const SimulatedProcess& process) { return (process.state == state); }); };
+		const std::string machine = AnyRunning() ? "Executing" : anyIn("State_Paused") ? "Paused" : anyIn("State_Error") ? "IdleWithAlarm" : "Idle";
 		if (verb == "app.info")
 			return std::string("ok\nversion=simulator 1.0\nuser=") + (switches.loggedIn ? "simulator" : "-") + "\nlicence=" + (switches.licenceValid ? "licensed" : "expired")
-				+ "\nmachine=Idle";
+				+ "\nmachine=" + machine;
 		if (verb == "sim.state")
 			return std::string("ok simulation=") + (switches.simulation ? "on" : "off");
 		if (verb == "axes.state")
-			return "ok\nAxisX\tpower=1\tpos=12.500\thomed=1\tstate=Idle\nAxisY\tpower=1\tpos=0.000\thomed=1\tstate=Idle\nAxisZ\tpower=1\tpos=-3.250\thomed=0\tstate=Idle";
+			return std::string("ok\nAxisX\tsim\tpower=1\tpos=12.500\thomed=1\tstate=InPos\nAxisY\tsim\tpower=1\tpos=0.000\thomed=1\tstate=") + (switches.axisMoving ? "Move +" : "InPos")
+				+ "\nAxisZ\t" + (switches.resourceOnHardware ? "hw\tpower=0\tpos=-\thomed=0\tstate=Offline" : "sim\tpower=1\tpos=-3.250\thomed=0\tstate=InPos");
 		if (verb == "process.groups")
 		{
 			std::string text = "ok";
 			for (const SimulatedProcess& process : processes)
-				text += std::string("\n") + (process.name.rfind("_", 0) == 0 ? "Global" : "Definition") + "\t" + process.name;
+				text += "\n" + process.name + "\t" + StateText(process) + "\t" + (process.name == selected ? "<open>" : "") + "\t"
+					+ (process.name.rfind("_", 0) == 0 ? "group=Global" : "group=Definition");
 			return text;
+		}
+		if (verb == "process.selected")
+			return "ok " + (selected.empty() ? std::string("-") : selected);
+		if (verb == "process.select")
+		{
+			if (words.size() < 2 || Find(words[1]) == nullptr)
+				return "err unknown process";
+			if (const std::string gate = WriteGate(); !gate.empty())
+				return gate;
+			if (!switches.licenceValid)
+				return "err refused licence invalid and demo expired";
+			selected = words[1];
+			return "ok selected";
 		}
 		if (verb == "process.check")
 		{
 			if (words.size() < 2 || Find(words[1]) == nullptr)
-				return "err no such process";
+				return "err no process \"" + (words.size() > 1 ? words[1] : std::string()) + "\"; have: DemoRun, DemoFail";
 			if (words[1] == "PickAndPlace")
-				return "ok PickAndPlace\tproblems=3\ndangling\tMoveToPark\ndangling\tWaitGripper\ndeadend\tCheckVacuum";
+				return "ok PickAndPlace\tproblems=4\ndangling\tMoveToPark\ndeadend\tCheckVacuum\ncycle\tRetryLoop\nother\tnode WaitGripper: the timeout is 0";
 			return "ok " + words[1] + "\tproblems=0";
 		}
 		if (verb == "log.tail")
 		{
-			const unsigned long long after = words.size() > 1 ? std::strtoull(words[1].c_str(), nullptr, 10) : 0;
-			const std::size_t most = words.size() > 2 ? static_cast<std::size_t>(std::atoi(words[2].c_str())) : 100;
+			if (words.size() != 3 || words[1].find_first_not_of("0123456789") != std::string::npos || words[2].find_first_not_of("0123456789") != std::string::npos)
+				return "err need: log.tail <after-id> <max>";
+			const unsigned long long after = std::strtoull(words[1].c_str(), nullptr, 10);
+			const std::size_t most = (std::min)(static_cast<std::size_t>(std::strtoull(words[2].c_str(), nullptr, 10)), static_cast<std::size_t>(1000));
 			std::string text = "ok last=" + std::to_string(nextLogId - 1);
 			std::size_t given = 0;
 			for (const LogEntry& entry : logLines)
@@ -239,8 +280,40 @@ namespace redsquirrel
 				}
 			return text;
 		}
+		if (verb == "process.trace")
+			return "err no trace: the time profiler holds no recording";
+		if (verb == "data.get")
+		{
+			if (words.size() < 3 || (words[1] != "machine" && words[1].rfind("Axis", 0) != 0))
+				return "err unknown object";
+			if (words[1] == "machine")
+				return (words[2] == "state" ? "ok " + machine : words[2] == "substate" ? std::string("ok -") : std::string("err unknown field"));
+			return (words[2] == "pos" || words[2] == "target") ? std::string("ok 0.000") : (words[2] == "state") ? std::string("ok InPos")
+				: (words[2] == "power" || words[2] == "homed" || words[2] == "sim" || words[2] == "connected") ? std::string("ok 1") : std::string("err unknown field");
+		}
+		if (verb == "param.get" || verb == "param.set")
+		{
+			const auto lower = [](std::string text) { std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); }); return text; };
+			if (words.size() < 3 || (lower(words[1]) != "global" && lower(words[1]) != "definition"))
+				return "err unknown module";
+			if (lower(words[1]) != "global" || words[2] != "DryRun")
+				return "err unknown param";
+			if (verb == "param.get")
+				return std::string("ok ") + (dryRun ? "1" : "0");
+			const std::string value = words.size() > 3 ? lower(words[3]) : std::string();
+			const bool on = value == "1" || value == "true" || value == "on";
+			if (!on && value != "0" && value != "false" && value != "off")
+				return "err invalid value not a boolean (0|1|true|false|on|off): " + (words.size() > 3 ? words[3] : std::string());
+			if (const std::string gate = WriteGate(); !gate.empty())
+				return gate;
+			const std::string old = std::string("ok old=") + (dryRun ? "1" : "0");
+			dryRun = on;
+			return old;
+		}
 		if (verb == "app.dirty")
 		{
+			if (AnyExecuting())
+				return "err refused running";
 			const std::vector<std::string> modules = DirtyModules();
 			std::string text = "ok modules=" + std::to_string(modules.size());
 			for (const std::string& module : modules)
@@ -249,8 +322,13 @@ namespace redsquirrel
 		}
 		if (verb == "sim.off")
 		{
-			if (AnyRunning())
-				return "err refused execution active";
+			// Never refused because simulation is off, and homing is not touched.
+			if (!switches.loggedIn)
+				return "err refused no active session";
+			if (AnyExecuting())
+				return "err refused running";
+			if (switches.axisMoving)
+				return "err refused axis not at standstill: AxisY";
 			if (!switches.simulation)
 				return "ok already-off";
 			switches.simulation = false;
@@ -261,10 +339,10 @@ namespace redsquirrel
 		// app.close save | discard
 		if (words.size() < 2 || (words[1] != "save" && words[1] != "discard"))
 			return "err need: app.close save|discard";
-		if (AnyRunning())
-			return "err refused running";
-		if (!switches.simulation)
-			return "err refused simulation-off";
+		if (const std::string gate = WriteGate(); !gate.empty())
+			return gate;
+		if (words[1] == "save" && switches.saveFails && !DirtyModules().empty())
+			return "err save failed: " + DirtyModules().front();   // APACE stays open
 		AddLog("INFO", "closing, unsaved changes " + std::string(words[1] == "save" ? "saved" : "discarded"));
 		exitRequested = true;
 		return "ok closing";
@@ -361,7 +439,9 @@ namespace redsquirrel
 			else if (name == "leaveactive") switches.leaveActive = on;
 			else if (name == "pageverbs") switches.pageVerbs = on;
 			else if (name == "dirty") switches.dirty = on;
-			else return "err simulator.set <simulation|login|licence|hardware|newverbs|slow|stalled|leaveactive|pageverbs|dirty> <0|1>";
+			else if (name == "moving") switches.axisMoving = on;
+			else if (name == "savefails") switches.saveFails = on;
+			else return "err simulator.set <simulation|login|licence|hardware|newverbs|slow|stalled|leaveactive|pageverbs|dirty|moving|savefails> <0|1>";
 			if (quitWaits && DirtyModules().empty())
 				exitRequested = true;   // the person answered the dialog: the quit that waited goes through
 			return "ok " + name + "=" + (on ? "1" : "0");

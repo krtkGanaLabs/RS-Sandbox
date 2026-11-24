@@ -7,9 +7,9 @@
 #include "RedSquirrelIntegrationSimulator.h"
 #include "RedSquirrelUiBackground.h"
 #ifdef REDSQUIRREL_WITH_APACE_LINK
+#include "GUI_RedSquirrelApaceLink.h"
 #include "RedSquirrelApaceIntegrationBackend.h"
 #include "RedSquirrelApaceLinkClient.h"
-#include "RedSquirrelApaceTransport.h"
 #endif
 
 namespace redsquirrel
@@ -205,6 +205,10 @@ namespace redsquirrel
 		first.number = ++started;
 		const std::shared_ptr<State> fresh = std::make_shared<State>();
 		fresh->port = apacePort;
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		// The run talks to APACE through the link's own connection, not a second one: APACE may accept only one client.
+		fresh->linkClient = &GUI_RedSquirrelApaceLink::Instance().Service().Client();
+#endif
 		fresh->playbooks = std::make_shared<const EnginePlaybooks>(playbooks);
 		fresh->over = false;
 		fresh->board.Publish(std::make_shared<const EngineRunView>(first));
@@ -267,17 +271,14 @@ namespace redsquirrel
 				try
 				{
 					std::unique_ptr<IntegrationBackend> backend;
-#ifdef REDSQUIRREL_WITH_APACE_LINK
-					std::unique_ptr<ApaceLinkClient> client;
-#endif
 					if (begin.target == EngineTarget::Simulator)
 						backend = MakeDemoSimulator();
 #ifdef REDSQUIRREL_WITH_APACE_LINK
 					else
 					{
-						// The engine talks to APACE on a connection of its own, in this task: the link service's task keeps its own.
-						client = std::make_unique<ApaceLinkClient>(MakeApaceTcpTransport(run->port));
-						std::unique_ptr<ApaceIntegrationBackend> link = std::make_unique<ApaceIntegrationBackend>(*client);
+						// The engine talks to APACE on the link's connection, in this task: its exchanges take turns with the
+						// link service's own, one at a time.
+						std::unique_ptr<ApaceIntegrationBackend> link = std::make_unique<ApaceIntegrationBackend>(*run->linkClient);
 						for (const BackendFeature feature : AllBackendFeatures())
 							if (!link->Capabilities().Has(feature))
 								view.messagesMissing.push_back(BackendFeatureMessage(feature));
