@@ -14,23 +14,20 @@
 
 namespace redsquirrel
 {
-	namespace
-	{
-		using Json = nlohmann::json;
+	using Json = nlohmann::json;
 
-		std::string LocalTimeText()
-		{
-			const std::time_t now = std::time(nullptr);
-			std::tm local{};
+	std::string LocalTimeText()
+	{
+		const std::time_t now = std::time(nullptr);
+		std::tm local{};
 #ifdef _WIN32
-			localtime_s(&local, &now);
+		localtime_s(&local, &now);
 #else
-			localtime_r(&now, &local);
+		localtime_r(&now, &local);
 #endif
-			char text[16] = {};
-			std::strftime(text, sizeof(text), "%H:%M", &local);
-			return text;
-		}
+		char text[16] = {};
+		std::strftime(text, sizeof(text), "%H:%M", &local);
+		return text;
 	}
 
 	Json PlanStepsToJson(const std::vector<PlanStep>& plan)

@@ -39,6 +39,9 @@ namespace redsquirrel
 		std::string finishedAt;            // local time, "14:32", empty while it runs
 	};
 
+	// The local time as "14:32", for "last run".
+	std::string LocalTimeText();
+
 	// ---- The stored shape of the suite's new parts (UserData/test-suites.json, next to the editor's own keys) ----------
 	nlohmann::json PlanStepsToJson(const std::vector<PlanStep>& plan);
 	std::vector<PlanStep> PlanStepsFromJson(const nlohmann::json& json, const std::vector<PlanStep>& fallback);

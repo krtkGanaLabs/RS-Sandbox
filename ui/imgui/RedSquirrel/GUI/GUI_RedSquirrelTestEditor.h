@@ -99,7 +99,11 @@ namespace redsquirrel
 		void ShowPage(int which) { page = which; }
 		void SetUiCall(UiCall call) { uiCall = std::move(call); }
 		int Page() const { return page; }
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		bool RealMode() const { return false; }   // the link build has no Real: that button is "APACE (simulation)"
+#else
 		bool RealMode() const { return mode == 1; }
+#endif
 #ifdef REDSQUIRREL_WITH_APACE_LINK
 		// Link mode (only in a build with the APACE link): the two sample suites that run APACE processes are added when
 		// missing, the named one is opened and the mode becomes Link. Returns why not, or nothing.
@@ -131,6 +135,7 @@ namespace redsquirrel
 			std::string label;
 			bool real = false;      // a plan for Real: nothing ran
 			bool link = false;      // ran through the APACE link (only in a build with it)
+			bool engineOnly = false; // run by the integration engine against APACE (simulation) alone: no step log of the stub
 			std::vector<RunStep> steps;
 			double startedAt = 0.0;
 			double seconds = 0.0;
@@ -156,6 +161,11 @@ namespace redsquirrel
 		void StartRun(const std::vector<std::pair<int, int>>& tests, const std::string& label);
 		RunRecord Plan(const std::vector<std::pair<int, int>>& tests, const std::string& label, bool real) const;
 		void Tick();
+		// The integration engine (RSCore/Integration) runs the expectations of a set on a task; the page reads what it published.
+		bool StartEngine(const std::vector<std::pair<int, int>>& tests, const std::string& label, EngineTarget target, bool onlyOwned);
+		bool EngineSettled() const;
+		void ApplyEngineVerdicts();
+		void RememberRunBadges();
 #ifdef REDSQUIRREL_WITH_APACE_LINK
 		// A run through the APACE link: one test at a time, a step of the machine per frame, nothing blocks.
 		struct LinkRun
@@ -200,6 +210,11 @@ namespace redsquirrel
 		std::vector<std::pair<int, int>> Affected() const;
 		IntegrationTest* Selected();
 
+		GUI_RedSquirrelTestEngine engine;                      // one engine run at a time, on a task
+		std::shared_ptr<const EngineRunView> engineView;       // the newest run the page shows (read once a frame)
+		std::uint64_t engineShownVersion = 0;
+		bool engineBound = false;                              // the current run has an engine run beside it
+		int engineSuite = -1;                                  // the suite that engine run is of
 		RedSquirrelCoreSession* session = nullptr;
 		std::unique_ptr<GUI_RedSquirrelFlowEditor> testFlow;   // the canvas and runner, in test mode
 		std::string shownFlowKey;                              // which test the canvas holds

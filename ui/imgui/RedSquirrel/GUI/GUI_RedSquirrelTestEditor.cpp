@@ -226,6 +226,73 @@ namespace redsquirrel
 				process.tests.push_back(test);
 			}
 			suites.push_back(process);
+
+			// A set that checks with expectations (the integration engine) on RedSquirrel's own simulator: the last row is beyond the
+			// axis limit, so its process ends in an error and its checks fail, with the actual values shown next to the expected ones.
+			IntegrationSuite expectations;
+			expectations.name = "Axes · expectations";
+			expectations.source = "sample";
+			expectations.columns = { "target", "expected", "tolerance", "maxMs" };
+			DataColumn targetColumn;
+			targetColumn.name = "target";
+			targetColumn.role = ColumnRole::Input;
+			targetColumn.unit = "mm";
+			targetColumn.binds = "Motion/Target";
+			DataColumn expectedColumn;
+			expectedColumn.name = "expected";
+			expectedColumn.role = ColumnRole::Expected;
+			expectedColumn.unit = "mm";
+			expectedColumn.binds = "X at end";
+			DataColumn toleranceColumn;
+			toleranceColumn.name = "tolerance";
+			toleranceColumn.role = ColumnRole::Tolerance;
+			toleranceColumn.binds = "X at end";
+			DataColumn budgetColumn;
+			budgetColumn.name = "maxMs";
+			budgetColumn.role = ColumnRole::Note;
+			budgetColumn.unit = "ms";
+			expectations.columnDefs = { targetColumn, expectedColumn, toleranceColumn, budgetColumn };
+			expectations.rows = { { "0", "0", "0.002", "450" }, { "12.5", "12.5", "0.002", "450" }, { "150", "150", "0.002", "650" },
+				{ "-40", "-40", "0.002", "450" }, { "450", "450", "0.002", "450" } };
+			expectations.rowLabels = { "", "", "", "", "above max" };
+			{
+				IntegrationTest test;
+				test.name = "MoveX reaches its target";
+				test.tags = { "motion", "expectations" };
+				test.nodes = { Node("Setup", "Home X · Sim", "", { { "Mode", "Sim" }, { "Requires homed", "yes" } }),
+					Node("Call", "Run MoveX to row.target", "X", { { "Verb", "MoveAbs" }, { "Axis", "X" }, { "Target", "row.target mm" } }),
+					Node("WaitEvent", "X · Done · timeout 3 s", "X", { { "Event", "Done" }, { "Timeout", "3 s" } }),
+					Node("Teardown", "Clear errors") };
+				test.verbs = { "MoveAbs" };
+				test.handlers = { "Axis::MoveAbs" };
+				test.files = { "Axis.cpp" };
+				test.ownsExpectations = true;
+				test.spec.target = "MoveX";
+				test.spec.precondition.homedAxes = { "X" };
+				TestExpectation endState;
+				endState.kind = ExpectationKind::EndState;
+				endState.label = "Ends Done";
+				TestExpectation position;
+				position.kind = ExpectationKind::AxisPosition;
+				position.label = "X at end";
+				position.subject = "X";
+				TestExpectation result;
+				result.kind = ExpectationKind::DataValue;
+				result.label = "Move result";
+				result.subject = "Move.result";
+				result.op = "==";
+				result.expected = "ok";
+				TestExpectation logClean;
+				logClean.kind = ExpectationKind::LogClean;
+				logClean.label = "No errors in the log";
+				TestExpectation timing;
+				timing.kind = ExpectationKind::Timing;
+				timing.label = "Within the time";
+				timing.maximum = "row.maxMs";
+				test.spec.expectations = { endState, position, result, logClean, timing };
+				expectations.tests.push_back(test);
+			}
+			suites.push_back(expectations);
 			return suites;
 		}
 
@@ -1329,8 +1396,10 @@ namespace redsquirrel
 	{
 		if (!loaded)
 			Load();
+#ifndef REDSQUIRREL_WITH_APACE_LINK
 		if (mode == 1)
 			return "Real runs need a person at the machine: switch to Sim";
+#endif
 		if (suites.empty() || suiteIndex >= static_cast<int>(suites.size()))
 			return "There is no suite to run";
 		if (hasRun && !current.finished)
@@ -1345,15 +1414,45 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelTestEditor::StartRun(const std::vector<std::pair<int, int>>& tests, const std::string& label)
 	{
+#ifndef REDSQUIRREL_WITH_APACE_LINK
 		if (mode == 1)
 		{
 			notice = "Real runs need the APACE hook (0.10). Nothing ran; Run shows the plan with an Approval before each motion.";
 			noticeWarns = true;
 			return;
 		}
+#endif
 		if (tests.empty() || (hasRun && !current.finished))
 			return;
+		engineBound = false;
+		engineSuite = -1;
 #ifdef REDSQUIRREL_WITH_APACE_LINK
+		if (mode == 1)
+		{
+			// APACE (simulation): the engine runs the whole set against APACE, on a task; messages APACE does not have yet are skipped with a note.
+			current = RunRecord();
+			current.engineOnly = true;
+			current.label = label;
+			current.tests = tests;
+			current.number = ++runs;
+			current.startedAt = ImGui::GetTime();
+			hasRun = true;
+			runQueue.clear();
+			runQueueAt = 0;
+			queueStarted = false;
+			if (!StartEngine(tests, label, EngineTarget::Apace, false))
+			{
+				hasRun = false;
+				return;
+			}
+			engineBound = true;
+			for (const auto& [suiteAt, testAt] : tests)
+				if (suiteAt == engineSuite)
+					suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)].status = "running";
+			notice = "APACE (simulation) run #" + std::to_string(current.number) + " · " + label + ": the expectations are checked against APACE, in simulation only.";
+			noticeWarns = false;
+			return;
+		}
 		if (mode == 2)
 		{
 			current = RunRecord();
@@ -1390,6 +1489,122 @@ namespace redsquirrel
 			suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)].status = "running";
 		notice = "Sim run #" + std::to_string(current.number) + " · " + label + ": run through the playbook runner with the machine steps stubbed; no machine is touched.";
 		noticeWarns = false;
+		// A test with expectations of its own is also run by the engine on RedSquirrel's simulator: its verdict replaces the stub's.
+		engineBound = StartEngine(tests, label, EngineTarget::Simulator, true);
+	}
+
+	bool GUI_RedSquirrelTestEditor::StartEngine(const std::vector<std::pair<int, int>>& tests, const std::string& label, EngineTarget target, bool onlyOwned)
+	{
+		if (tests.empty() || engine.Running())
+			return false;
+		const int suiteAt = tests.front().first;
+		const IntegrationSuite& suite = suites[static_cast<std::size_t>(suiteAt)];
+		std::set<std::string> names;
+		for (const auto& [testSuite, testAt] : tests)
+			if (testSuite == suiteAt && (!onlyOwned || suite.tests[static_cast<std::size_t>(testAt)].ownsExpectations))
+				names.insert(suite.tests[static_cast<std::size_t>(testAt)].name);
+		if (names.empty())
+			return false;
+		int port = 0;
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		port = GUI_RedSquirrelApaceLink::Instance().Port();
+#endif
+		std::string problem;
+		if (!engine.Start(SuiteToJson(suite), names, target, port, label, names.size() == suite.tests.size(), problem))
+		{
+			notice = problem;
+			noticeWarns = true;
+			return false;
+		}
+		engineSuite = suiteAt;
+		return true;
+	}
+
+	// The engine has nothing left to do for this run: it is over, and no test is waiting for a person to decide on "left APACE dirty".
+	bool GUI_RedSquirrelTestEditor::EngineSettled() const
+	{
+		if (engine.Running())
+			return false;
+		const std::shared_ptr<const EngineRunView> view = engine.View();
+		return (!view || !view->run.blocked || view->finished);
+	}
+
+	namespace
+	{
+		// The badge of a set after an engine run.
+		std::string BadgeOfRun(const EngineRunView& view)
+		{
+			bool dirty = false;
+			bool failed = false;
+			bool allPassed = !view.run.results.empty();
+			for (const TestRunResult& result : view.run.results)
+			{
+				dirty = dirty || (result.state == RunState::LeftDirty);
+				failed = failed || IsFailureState(result.state);
+				allPassed = allPassed && (result.state == RunState::Passed);
+			}
+			return (dirty ? "dirty" : failed ? "red" : allPassed ? "green" : "not run");
+		}
+	}
+
+	// The tests that have an engine verdict take it over from the stub run; a run against APACE has no other verdict.
+	void GUI_RedSquirrelTestEditor::ApplyEngineVerdicts()
+	{
+		const std::shared_ptr<const EngineRunView> view = engine.View();
+		if (!engineBound || !view || engineSuite < 0 || engineSuite >= static_cast<int>(suites.size()))
+			return;
+		for (const auto& [suiteAt, testAt] : current.tests)
+		{
+			if (suiteAt != engineSuite)
+				continue;
+			IntegrationTest& test = suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)];
+			if (!current.engineOnly && !test.ownsExpectations)
+				continue;
+			bool seen = false;
+			bool failed = false;
+			bool clean = true;
+			for (const TestRunResult& result : view->run.results)
+				if (result.testName == test.name)
+				{
+					seen = true;
+					failed = failed || IsFailureState(result.state);
+					clean = clean && (result.state == RunState::Passed);
+				}
+			test.status = !seen ? "not run" : failed ? "fail" : clean ? "pass" : "not run";
+		}
+	}
+
+	// The badge and the time of the last run of every set the run touched, kept for the next start.
+	void GUI_RedSquirrelTestEditor::RememberRunBadges()
+	{
+		const std::shared_ptr<const EngineRunView> view = engine.View();
+		std::set<int> touched;
+		for (const auto& [suiteAt, testAt] : current.tests)
+			touched.insert(suiteAt);
+		for (const int suiteAt : touched)
+		{
+			IntegrationSuite& suite = suites[static_cast<std::size_t>(suiteAt)];
+			if (engineBound && view && suiteAt == engineSuite && view->wholeSet)
+				suite.lastRunState = BadgeOfRun(*view);
+			else
+			{
+				bool failed = false;
+				bool passed = false;
+				for (const auto& [testSuite, testAt] : current.tests)
+					if (testSuite == suiteAt)
+					{
+						const std::string& status = suite.tests[static_cast<std::size_t>(testAt)].status;
+						failed = failed || (status == "fail");
+						passed = passed || (status == "pass");
+					}
+				suite.lastRunState = failed ? "red" : passed ? "green" : "not run";
+				if (engineBound && view && suiteAt == engineSuite && BadgeOfRun(*view) == "dirty")
+					suite.lastRunState = "dirty";
+			}
+			suite.lastRunAt = LocalTimeText();
+			UserDataStore::Instance().SetAt("test-suites", { "repositories", ToUtf8(root), "lastRuns", suite.name },
+				Json{ { "state", suite.lastRunState }, { "at", suite.lastRunAt } });
+		}
 	}
 
 	void GUI_RedSquirrelTestEditor::Tick()
@@ -1413,8 +1628,10 @@ namespace redsquirrel
 			if (runQueueAt < runQueue.size())
 				return;
 		}
-		else if (ImGui::GetTime() - current.startedAt < 1.6)   // no canvas: the stub run ticks through its steps over a moment
+		else if (!current.engineOnly && ImGui::GetTime() - current.startedAt < 1.6)   // no canvas: the stub run ticks through its steps over a moment
 			return;
+		if (engineBound && !EngineSettled())
+			return;   // the engine is still checking the expectations, or a person has to decide on "left APACE dirty"
 		current.finished = true;
 		int total = 0;
 		for (const RunStep& step : current.steps)
@@ -1427,6 +1644,7 @@ namespace redsquirrel
 				failed = failed || (step.suite == suiteAt && step.test == testAt && step.result == "fail");
 			suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)].status = failed ? "fail" : "pass";
 		}
+		ApplyEngineVerdicts();
 #ifdef REDSQUIRREL_WITH_APACE_LINK
 		// A link run that stopped at a precondition leaves the tests after it untouched: they did not run.
 		for (const auto& [suiteAt, testAt] : current.tests)
@@ -1436,6 +1654,7 @@ namespace redsquirrel
 				suites[static_cast<std::size_t>(suiteAt)].tests[static_cast<std::size_t>(testAt)].status = "not run";
 		}
 #endif
+		RememberRunBadges();
 	}
 
 	void GUI_RedSquirrelTestEditor::DraftFromTemplate(const IntegrationVerb& verb)
@@ -1490,6 +1709,11 @@ namespace redsquirrel
 	{
 		if (!loaded)
 			Load();
+		if (engine.Version() != engineShownVersion)
+		{
+			engineShownVersion = engine.Version();
+			engineView = engine.View();
+		}
 		Tick();
 		Keep();
 		static const char* const pages[] = { "Editor", "Run", "Coverage", "Processes" };
