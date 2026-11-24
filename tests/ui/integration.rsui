@@ -1,5 +1,6 @@
 # Tests › Integration on stub data: the Editor (Test Sets, the test as a flow, the Inspector, the Data Table, the run bar),
-# a simulated Sim run, Real refused, the Run page and Coverage. Nothing touches a machine.
+# a simulated Sim run, Real refused, the Run page and Coverage; then a set with expectations (an expectation fails and shows its actual value,
+# teardown restores, one data row fails) and Show as playbook. Nothing touches a machine.
 #   RedSquirrelApp.exe --script tests\ui\integration.rsui --shots out\ui-shots-integration
 # maker: focus
 # fixture: golden
@@ -73,4 +74,55 @@ screenshot "06-coverage"
 click "Editor"
 expect item "MoveRel · from template"
 screenshot "07-drafted"
+
+# A set that checks with expectations (the integration engine, on RedSquirrel's own simulator). The suite is the last one of the list: scroll to it.
+click "Editor"
+hover "Valve open and close"
+scroll down
+click "MoveX reaches its target"
+click "Expectations · 5"
+expect text "Precondition"
+expect text "Axis X at end"
+click "Run selected"
+wait 3
+# Its last data row is beyond the axis limit: the process ends in an error, the checks fail and show the value they found.
+expect text "Last run: failed"
+expect text "above max"
+expect text "actual"
+expect text "red"
+screenshot "08-expectations"
+
+# The Run page: the results matrix with the failing row marked, and the run of that row with its Setup and Teardown steps (teardown restores).
+click "Run"
+expect text "Results · test × row × expectation"
+expect text "Run · MoveX reaches its target"
+expect text "teardown"
+expect text "Check that APACE has no unsaved changes"
+expect no text "left APACE dirty"
+click "Make this run the baseline"
+click "##cell0_4"
+expect text "above max"
+screenshot "09-engine-results"
+
+# The Data Table: a failing row is highlighted, a click on its number opens that row's run.
+click "Editor"
+click "Data Table · 5 rows"
+expect item "Generate"
+click "##openRow"
+expect text "Run · MoveX reaches its target"
+screenshot "10-row-run"
+
+# Setup and Teardown are fixed blocks of the set.
+click "Editor"
+click "Setup and Teardown"
+expect text "Setup · before every test"
+expect text "Teardown · after every test"
+screenshot "11-setup-teardown"
+
+# Show as playbook: the set opens as a playbook in Playbooks.
+click "Show as playbook"
+wait 2
+expect text "Axes · expectations"
+screenshot "12-show-as-playbook"
+click "Tests"
 click "Static"
