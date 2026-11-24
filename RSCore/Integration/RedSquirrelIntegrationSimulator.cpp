@@ -229,6 +229,8 @@ namespace redsquirrel
 							problem = "parameter " + step.targetParam + " is not a number";
 					}
 				}
+				if (problem.empty() && step.hasLimits && (target < step.minimum || target > step.maximum))
+					problem = "target " + FormatNumber(target) + " is outside the limits " + FormatNumber(step.minimum) + " to " + FormatNumber(step.maximum);
 				if (problem.empty())
 					axis->second.position = target;
 			}

@@ -678,6 +678,8 @@ namespace redsquirrel
 			json["targetKind"] = "playbook";
 		if (test.budgetMilliseconds > 0)
 			json["budgetMs"] = test.budgetMilliseconds;
+		if (!test.perRow)
+			json["perRow"] = false;
 		if (test.baselineMilliseconds > 0)
 			json["baselineMs"] = test.baselineMilliseconds;
 		return json;
@@ -720,6 +722,7 @@ namespace redsquirrel
 			test.tags = StringList(testJson.value("tags", Json::array()));
 		test.budgetMilliseconds = IntegerOf(testJson, "budgetMs");
 		test.baselineMilliseconds = IntegerOf(testJson, "baselineMs");
+		test.perRow = testJson.is_object() ? testJson.value("perRow", true) : true;
 		if (testJson.is_object() && testJson.contains("expectations") && testJson["expectations"].is_array())
 		{
 			test.target = StringOf(testJson, "target");

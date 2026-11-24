@@ -42,6 +42,7 @@ namespace redsquirrel
 	{
 		RunUnit unit;
 		std::string testName;
+		std::string rowLabel;                  // the data table row it ran for; empty for a plain run
 		RunState state = RunState::Passed;
 		std::string detail;                    // why it did not run, or what went wrong
 		CaseEvaluation evaluation;

@@ -20,6 +20,9 @@ namespace redsquirrel
 		std::string name;
 		std::string axis;                 // empty: no motion
 		std::string targetParam;          // "Module/Name": the axis goes to this parameter's value; empty: target
+		bool hasLimits = false;           // the target must lie between minimum and maximum, else the step ends in an error
+		double minimum = 0.0;
+		double maximum = 0.0;
 		double target = 0.0;
 		int milliseconds = 10;
 		std::vector<std::pair<std::string, std::string>> data;   // "object.field" -> value, set when the step ends

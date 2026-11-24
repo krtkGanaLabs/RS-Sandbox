@@ -240,6 +240,8 @@ add_library(RSCore STATIC
     Integration/RedSquirrelIntegrationBackend.cpp
     Integration/RedSquirrelIntegrationSimulator.cpp
     Integration/RedSquirrelIntegrationRunner.cpp
+    Integration/RedSquirrelIntegrationTable.cpp
+    Integration/RedSquirrelIntegrationResults.cpp
     Gear/RedSquirrelGearWalk.cpp
     Bench/RedSquirrelBench.cpp
     Nightly/RedSquirrelNightly.cpp
@@ -632,6 +634,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelGitServiceTests.cpp
         Tests/RedSquirrelIntegrationModelTests.cpp
         Tests/RedSquirrelIntegrationRunnerTests.cpp
+        Tests/RedSquirrelIntegrationTableTests.cpp
         Tests/RedSquirrelApaceIntegrationBackendTests.cpp
     )
     # The diff view model is plain C++ in the UI tree; the failure-path tests exercise it here when the UI sources are present.

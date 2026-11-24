@@ -249,9 +249,9 @@ namespace redsquirrel
 			return {};
 		}
 
-		RowValues RowOfUnit(const TestSetSpec&, const RunUnit&)
+		RowValues RowOfUnit(const TestSetSpec& set, const RunUnit& unit)
 		{
-			return {};
+			return ((unit.row >= 0) ? set.table.Row(static_cast<std::size_t>(unit.row)) : RowValues());
 		}
 
 		RunState StateOfEvaluation(const CaseEvaluation& evaluation)
@@ -300,9 +300,19 @@ namespace redsquirrel
 			result.detail = "the set has no such test";
 			return result;
 		}
-		const TestCaseSpec& test = set.tests[unit.test];
+		if (unit.row >= 0 && static_cast<std::size_t>(unit.row) >= set.table.rows.size())
+		{
+			result.testName = set.tests[unit.test].name;
+			result.state = RunState::SetupFailed;
+			result.detail = "the data table has no such row";
+			return result;
+		}
+		// With a row, the test as it runs for that row: its bound columns become inputs and expected values.
+		const TestCaseSpec test = (unit.row >= 0) ? ApplyRowToTest(set.tests[unit.test], set.table) : set.tests[unit.test];
 		const RowValues row = RowOfUnit(set, unit);
 		result.testName = test.name;
+		if (unit.row >= 0)
+			result.rowLabel = set.table.RowLabel(static_cast<std::size_t>(unit.row));
 		RunContext context{ set, test, row, backend, {}, result };
 
 		// Setup, then the precondition, the inputs and the run; whatever happens, the Teardown follows.

@@ -66,7 +66,13 @@ namespace redsquirrel
 	{
 		std::vector<RunUnit> units;
 		for (std::size_t test = 0; test < set.tests.size(); ++test)
-			units.push_back({ test, -1 });
+		{
+			if (set.tests[test].perRow && !set.table.rows.empty())
+				for (std::size_t row = 0; row < set.table.rows.size(); ++row)
+					units.push_back({ test, static_cast<int>(row) });
+			else
+				units.push_back({ test, -1 });
+		}
 		return units;
 	}
 

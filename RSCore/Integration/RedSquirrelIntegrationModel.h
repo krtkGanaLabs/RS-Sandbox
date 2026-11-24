@@ -78,6 +78,7 @@ namespace redsquirrel
 		std::vector<TestInput> inputs;
 		std::vector<TestExpectation> expectations;
 		int budgetMilliseconds = 0;         // maximum run time; 0: from the baseline
+		bool perRow = true;                 // runs once for every row of the set's data table; false: once
 		int baselineMilliseconds = 0;       // the last baseline's run time, 0: none yet
 	};
 

@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "RedSquirrelIntegrationModel.h"
+#include "RedSquirrelIntegrationTable.h"
 
 namespace redsquirrel
 {
@@ -35,18 +36,19 @@ namespace redsquirrel
 		std::vector<PlanStep> setup = DefaultSetupPlan();
 		std::vector<PlanStep> teardown = DefaultTeardownPlan();
 		std::vector<TestCaseSpec> tests;
+		DataTable table;                // one run of every test (that is data-driven) per row; no rows: one run
 		bool shuffle = false;           // run in a random order, to show hidden dependencies
 		unsigned shuffleSeed = 0;       // 0: the run picks 1; the seed used is in the result, so a run can be repeated
 	};
 
-	// One run of one test: a test, and later (data-driven tests) one row of its data table (-1: no row).
+	// One run of one test: a test and, for a data-driven test, one row of the set's data table (-1: no row).
 	struct RunUnit
 	{
 		std::size_t test = 0;
 		int row = -1;
 	};
 
-	// The units of a set in the order of the set.
+	// The units of a set in the order of the set: a test once, or once per row of the data table (test by test, row by row).
 	std::vector<RunUnit> BuildRunUnits(const TestSetSpec& set);
 	// The same units in a random order that depends only on the seed (a Mersenne twister and a plain swap loop, so every
 	// platform gives the same order).
