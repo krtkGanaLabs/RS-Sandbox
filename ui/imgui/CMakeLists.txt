@@ -200,6 +200,7 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelCodeOverlays.cpp
     RedSquirrel/GUI/GUI_RedSquirrelMainWindowActions.cpp
     RedSquirrel/GUI/GUI_RedSquirrelTestEditor.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelTestEngine.cpp
     RedSquirrel/GUI/GUI_RedSquirrelPrChecks.cpp
     RedSquirrel/GUI/GUI_RedSquirrelPrStudio.cpp
     RedSquirrel/GUI/GUI_RedSquirrelTestProcesses.cpp

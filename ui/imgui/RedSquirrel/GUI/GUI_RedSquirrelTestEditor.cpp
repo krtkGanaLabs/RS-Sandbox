@@ -320,6 +320,14 @@ namespace redsquirrel
 				test.handlers = Strings(item.value("handlers", Json::array()));
 				test.files = Strings(item.value("files", Json::array()));
 				test.failsInSample = item.value("failsInSample", false);
+				if (item.contains("baselineMs") && item["baselineMs"].is_number_integer())
+					test.baselineMilliseconds = item["baselineMs"].get<int>();
+				if (item.contains("expectations") && item["expectations"].is_array())
+				{
+					// The engine's own shape: the test's expectations, precondition, target and inputs are kept as the engine reads them.
+					test.ownsExpectations = true;
+					test.spec = TestCaseFromJson(item);
+				}
 				if (item.contains("nodes") && item["nodes"].is_array())
 				{
 					for (const Json& node : item["nodes"])
@@ -350,9 +358,21 @@ namespace redsquirrel
 				}
 				suite.tests.push_back(test);
 			}
+			suite.setup = PlanStepsFromJson(json.value("setup", Json()), DefaultSetupPlan());
+			suite.teardown = PlanStepsFromJson(json.value("teardown", Json()), DefaultTeardownPlan());
+			suite.shuffle = json.value("shuffle", false);
 			if (json.contains("dataTable") && json["dataTable"].is_object())
 			{
-				suite.columns = Strings(json["dataTable"].value("columns", Json::array()));
+				// A column is a plain name (the stored shape), or an object with a name (a test set file of the engine).
+				for (const Json& column : json["dataTable"].value("columns", Json::array()))
+				{
+					if (column.is_string())
+						suite.columns.push_back(column.get<std::string>());
+					else if (column.is_object() && column.contains("name") && column["name"].is_string())
+						suite.columns.push_back(column["name"].get<std::string>());
+				}
+				suite.columnDefs = ColumnDefsFromJson(json["dataTable"].value("columnDefs", json["dataTable"].value("columns", Json::array())));
+				suite.rowLabels = Strings(json["dataTable"].value("rowLabels", Json::array()));
 				for (const Json& row : json["dataTable"].value("rows", Json::array()))
 				{
 					std::vector<std::string> cells;
@@ -362,6 +382,25 @@ namespace redsquirrel
 				}
 			}
 			return true;
+		}
+
+		// The suite's columns with their roles: the stored role of a name, an input for a column that has none.
+		std::vector<DataColumn> ColumnDefsOf(const IntegrationSuite& suite)
+		{
+			std::vector<DataColumn> defs;
+			for (const std::string& name : suite.columns)
+			{
+				const auto stored = std::find_if(suite.columnDefs.begin(), suite.columnDefs.end(), [&name](const DataColumn& column) { return (column.name == name); });
+				if (stored != suite.columnDefs.end())
+					defs.push_back(*stored);
+				else
+				{
+					DataColumn plain;
+					plain.name = name;
+					defs.push_back(plain);
+				}
+			}
+			return defs;
 		}
 
 		Json SuiteToJson(const IntegrationSuite& suite)
@@ -381,11 +420,37 @@ namespace redsquirrel
 					nodes.push_back({ { "kind", node.kind }, { "text", node.text }, { "axis", node.axis }, { "underAnd", node.underAnd },
 						{ "properties", properties }, { "steps", steps } });
 				}
-				tests.push_back({ { "name", test.name }, { "tags", test.tags }, { "nodes", nodes }, { "verbs", test.verbs }, { "handlers", test.handlers },
-					{ "files", test.files }, { "failsInSample", test.failsInSample } });
+				Json testJson = { { "name", test.name }, { "tags", test.tags }, { "nodes", nodes }, { "verbs", test.verbs }, { "handlers", test.handlers },
+					{ "files", test.files }, { "failsInSample", test.failsInSample } };
+				if (test.ownsExpectations)
+				{
+					// The engine's keys of the test (target, precondition, inputs, expectations, budget) beside the nodes.
+					TestCaseSpec spec = test.spec;
+					spec.name = test.name;
+					spec.tags = test.tags;
+					spec.baselineMilliseconds = test.baselineMilliseconds;
+					const Json caseJson = TestCaseToJson(spec);
+					for (auto key = caseJson.begin(); key != caseJson.end(); ++key)
+						if (key.key() != "name" && key.key() != "tags")
+							testJson[key.key()] = key.value();
+				}
+				else if (test.baselineMilliseconds > 0)
+					testJson["baselineMs"] = test.baselineMilliseconds;
+				tests.push_back(testJson);
 			}
-			return { { "name", suite.name }, { "source", suite.source }, { "tests", tests },
-				{ "dataTable", { { "columns", suite.columns }, { "rows", suite.rows } } } };
+			Json table = { { "columns", suite.columns }, { "rows", suite.rows }, { "columnDefs", ColumnDefsToJson(ColumnDefsOf(suite)) } };
+			if (std::any_of(suite.rowLabels.begin(), suite.rowLabels.end(), [](const std::string& label) { return !label.empty(); }))
+			{
+				Json labels = Json::array();
+				for (std::size_t row = 0; row < suite.rows.size(); ++row)
+					labels.push_back(row < suite.rowLabels.size() ? suite.rowLabels[row] : std::string());
+				table["rowLabels"] = labels;
+			}
+			Json suiteJson = { { "name", suite.name }, { "source", suite.source }, { "tests", tests }, { "dataTable", table },
+				{ "setup", PlanStepsToJson(suite.setup) }, { "teardown", PlanStepsToJson(suite.teardown) } };
+			if (suite.shuffle)
+				suiteJson["shuffle"] = true;
+			return suiteJson;
 		}
 
 		bool ReadSuite(const std::filesystem::path& file, IntegrationSuite& suite)
@@ -1132,6 +1197,15 @@ namespace redsquirrel
 					suites.push_back(std::move(kept));
 				edited = true;
 			}
+		// The badge of each set: how its last run ended and when (UserData/test-suites.json, lastRuns).
+		const Json lastRuns = UserDataStore::Instance().At("test-suites", { "repositories", ToUtf8(root), "lastRuns" });
+		if (lastRuns.is_object())
+			for (IntegrationSuite& suite : suites)
+				if (lastRuns.contains(suite.name) && lastRuns[suite.name].is_object())
+				{
+					suite.lastRunState = lastRuns[suite.name].value("state", std::string("not run"));
+					suite.lastRunAt = lastRuns[suite.name].value("at", std::string());
+				}
 		keptAt = -10.0;
 		shownFlowKey.clear();
 		suiteIndex = 0;

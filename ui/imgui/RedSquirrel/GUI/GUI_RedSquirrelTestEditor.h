@@ -12,6 +12,7 @@
 #include "nlohmann/json.hpp"
 
 #include "GUI_RedSquirrelFlowEditor.h"
+#include "GUI_RedSquirrelTestEngine.h"
 #include "GUI_RedSquirrelTestProcesses.h"
 #include "RedSquirrelTheme.h"
 
@@ -45,6 +46,12 @@ namespace redsquirrel
 		std::vector<std::string> handlers;     // the code those verbs reach
 		std::vector<std::string> files;        // the source files of those handlers, for "affected by this change"
 		bool failsInSample = false;            // the stub run fails its last Assert
+		// The integration engine's view of the test. A test saved before the engine has none: its Assert steps are read as expectations
+		// whenever it runs (ownsExpectations false). The first edit of its expectations, precondition, target or inputs makes the list
+		// the test's own (true), and the engine runs `spec` from then on; the Assert steps stay on the canvas but no longer count.
+		bool ownsExpectations = false;
+		TestCaseSpec spec;                     // name and tags stay in the test itself
+		int baselineMilliseconds = 0;          // "Make this run the baseline": the run time the next budget is worked out from
 	};
 
 	struct IntegrationSuite
@@ -54,6 +61,13 @@ namespace redsquirrel
 		std::vector<IntegrationTest> tests;
 		std::vector<std::string> columns;               // the data table: one run per row
 		std::vector<std::vector<std::string>> rows;
+		std::vector<DataColumn> columnDefs;             // the columns' roles (input, expected, tolerance, note), by name; a column without one is an input
+		std::vector<std::string> rowLabels;             // optional name of a row ("edge: above max"), in the order of the rows
+		std::vector<PlanStep> setup = DefaultSetupPlan();       // the fixed Setup block of the set
+		std::vector<PlanStep> teardown = DefaultTeardownPlan(); // the fixed Teardown block of the set
+		bool shuffle = false;                           // run in a random order, to show hidden dependencies
+		std::string lastRunState = "not run";           // green, red, dirty, not run: the badge in Test Sets
+		std::string lastRunAt;                          // local time of that run
 	};
 
 	// A verb of the remote-control hook and the handler it reaches; motion verbs need an Approval in Real.
