@@ -938,12 +938,122 @@ namespace redsquirrel
 	}
 })rs";
 
+		const char* const kTestSetSchema = R"rs({
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "rs-schema/test-set.schema.json",
+	"x-rs-version": 1,
+	"title": "RedSquirrel integration test set",
+	"description": "One test set as the engine reads and writes it (format rs-testset/1): a Setup and a Teardown plan, tests with a precondition, inputs, expectations and a budget, and a data table whose rows run each data-driven test once. Every number is text, so a cell can stand in for it: \"row.<column>\" is the cell of that column in the row being run. A test set saved by the editor before this format (UserData/test-suites.json, a suite with tests made of nodes) is not this shape; it is read, not validated, and written back in this one.",
+	"type": "object",
+	"required": ["$schema", "format", "name", "tests"],
+	"additionalProperties": false,
+	"properties": {
+		"$schema": { "const": "rs-schema/test-set.schema.json" },
+		"format": { "const": "rs-testset/1" },
+		"name": { "type": "string", "minLength": 1 },
+		"setup": { "type": "array", "items": { "$ref": "#/$defs/planStep" }, "description": "Runs before every test and row; the default plan when missing." },
+		"teardown": { "type": "array", "items": { "$ref": "#/$defs/planStep" }, "description": "Runs after every test and row, whatever happened; the default plan when missing." },
+		"shuffle": { "type": "boolean", "description": "Run the tests and rows in a random order that depends only on shuffleSeed." },
+		"shuffleSeed": { "type": "integer", "minimum": 0 },
+		"tests": { "type": "array", "items": { "$ref": "#/$defs/test" } },
+		"dataTable": { "$ref": "#/$defs/dataTable" }
+	},
+	"$defs": {
+		"planStep": {
+			"type": "object",
+			"required": ["step"],
+			"additionalProperties": false,
+			"properties": {
+				"step": { "enum": ["remember-state", "sim-on", "reset-all", "home-axes", "restore-params", "restore-sim-and-selection", "dirty-check"] },
+				"axes": { "type": "array", "items": { "type": "string" }, "description": "home-axes: the axes to home." }
+			}
+		},
+		"test": {
+			"type": "object",
+			"required": ["name", "target", "expectations"],
+			"additionalProperties": false,
+			"properties": {
+				"name": { "type": "string", "minLength": 1 },
+				"tags": { "type": "array", "items": { "type": "string" } },
+				"targetKind": { "enum": ["process", "playbook"], "description": "Default process. A playbook may be named only when it is Verified." },
+				"target": { "type": "string", "description": "The APACE process, or the playbook's name." },
+				"precondition": { "$ref": "#/$defs/precondition" },
+				"inputs": { "type": "array", "items": { "$ref": "#/$defs/input" } },
+				"expectations": { "type": "array", "items": { "$ref": "#/$defs/expectation" }, "description": "Empty means: the process ends Done." },
+				"budgetMs": { "type": "integer", "minimum": 1, "description": "The most the run may take; missing: the baseline plus 20 %." },
+				"baselineMs": { "type": "integer", "minimum": 1 },
+				"perRow": { "type": "boolean", "description": "Default true: once per data table row." }
+			}
+		},
+		"precondition": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"simulationOn": { "type": "boolean" },
+				"homedAxes": { "type": "array", "items": { "type": "string" } },
+				"config": { "type": "string" },
+				"user": { "type": "string" }
+			}
+		},
+		"input": {
+			"type": "object",
+			"required": ["module", "name", "value"],
+			"additionalProperties": false,
+			"properties": {
+				"module": { "type": "string" },
+				"name": { "type": "string" },
+				"value": { "type": "string", "description": "A value, or row.<column>." }
+			}
+		},
+		"expectation": {
+			"type": "object",
+			"required": ["kind"],
+			"additionalProperties": false,
+			"properties": {
+				"kind": { "enum": ["end-state", "axis-position", "data-value", "log-clean", "node-path", "timing"] },
+				"label": { "type": "string" },
+				"subject": { "type": "string", "description": "axis-position: the axis; data-value: object.field; node-path: the node path; timing: a step, empty for the whole run." },
+				"atStep": { "type": "string", "description": "axis-position: a named step; empty for the end of the run." },
+				"op": { "enum": ["==", "!=", "<", "<=", ">", ">=", "contains", "range", "exists"], "description": "data-value only; default ==." },
+				"expected": { "type": "string", "description": "end-state: Done or Error; the value for the others." },
+				"tolerance": { "type": "string", "description": "Inclusive: exactly the tolerance away still passes." },
+				"minimum": { "type": "string" },
+				"maximum": { "type": "string", "description": "timing: the limit in ms; empty: the test's budget." },
+				"noWarnings": { "type": "boolean", "description": "log-clean: WARN lines fail too." },
+				"allow": { "type": "array", "items": { "type": "string" }, "description": "log-clean: lines containing one of these texts are known and ignored." },
+				"reached": { "type": "boolean", "description": "node-path: false when the node must not be reached." }
+			}
+		},
+		"dataTable": {
+			"type": "object",
+			"required": ["columns", "rows"],
+			"additionalProperties": false,
+			"properties": {
+				"columns": { "type": "array", "items": { "$ref": "#/$defs/column" } },
+				"rows": { "type": "array", "items": { "type": "array", "items": { "type": "string" } }, "description": "One text per column." },
+				"rowLabels": { "type": "array", "items": { "type": "string" } }
+			}
+		},
+		"column": {
+			"type": "object",
+			"required": ["name"],
+			"additionalProperties": false,
+			"properties": {
+				"name": { "type": "string", "minLength": 1 },
+				"role": { "enum": ["input", "expected", "tolerance", "note"] },
+				"unit": { "type": "string" },
+				"binds": { "type": "string", "description": "Input: Module/Name of the parameter it writes; Expected and Tolerance: the label of the expectation it feeds." }
+			}
+		}
+	}
+})rs";
+
 		struct Embedded { const char* kind; const char* text; };
 		const Embedded kEmbedded[] = {
 			{ "settings", kSettingsSchema }, { "sessions", kSessionsSchema }, { "prompts", kPromptsSchema }, { "pr-checks", kPrChecksSchema },
 			{ "walkthrough", kWalkthroughSchema }, { "wiki", kWikiSchema }, { "guideme", kGuideMeSchema }, { "test-suite", kTestSuiteSchema }, { "static-report", kStaticReportSchema },
 			{ "packet", kPacketSchema }, { "report-index", kReportIndexSchema }, { "rules", kRulesSchema }, { "pr-checklist", kPrChecklistSchema }, { "baseline", kBaselineSchema }, { "replay", kReplaySchema }, { "flow", kFlowXsd },
-			{ "flow-presets", kFlowPresetsSchema }, { "flow-feedback", kFlowFeedbackSchema },
+			{ "flow-presets", kFlowPresetsSchema }, { "flow-feedback", kFlowFeedbackSchema }, { "test-set", kTestSetSchema },
 		};
 
 		std::string ReadText(const std::filesystem::path& file)
@@ -1039,6 +1149,8 @@ namespace redsquirrel
 				{ "Flows/*.xml", "<repository>/.redsquirrel/flows/*.xml" } },
 			{ "test-steps", "test-steps.schema.json", "Every step kind of a TestBench suite and its fields; which kinds run only inside an approved suite",
 				{ "UserData/test-suites.json", "<repository>/.redsquirrel/tests/*.json" } },
+			{ "test-set", "test-set.schema.json", "One integration test set: setup and teardown plans, tests with preconditions, inputs and expectations, and a data table of rows",
+				{ "<repository>/.redsquirrel/tests/*.testset.json", "Tests > Integration, export and import of a test set" } },
 		};
 		return kinds;
 	}

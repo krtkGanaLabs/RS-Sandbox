@@ -200,6 +200,16 @@
 				"UserData/test-suites.json",
 				"<repository>/.redsquirrel/tests/*.json"
 			]
+		},
+		{
+			"name": "test-set",
+			"file": "test-set.schema.json",
+			"id": "rs-schema/test-set.schema.json",
+			"description": "One integration test set: setup and teardown plans, tests with preconditions, inputs and expectations, and a data table of rows",
+			"usedBy": [
+				"<repository>/.redsquirrel/tests/*.testset.json",
+				"Tests > Integration, export and import of a test set"
+			]
 		}
 	],
 	"userData": [
