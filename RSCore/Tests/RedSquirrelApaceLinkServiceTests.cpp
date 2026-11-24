@@ -107,6 +107,104 @@ TEST(RedSquirrelApaceLinkService, AStartThatCannotHappenSaysWhyAndTheChainStopsA
 
 // The offline build holds no socket code: the system's socket headers are included in one file of the link library,
 // and whatever else in RSCore or the app includes one of the link's headers does so only inside REDSQUIRREL_WITH_APACE_LINK.
+// Closing APACE: the simulator's exit is the program ending, so the transport goes down with it.
+namespace
+{
+	bool ClosePhaseBecomes(ServiceFixture& fixture, ApaceCloseState::Phase phase)
+	{
+		return fixture.Eventually([&]
+		{
+			if (fixture.simulator.ExitRequested())
+				fixture.down = true;
+			return (fixture.service.CloseState()->phase == phase);
+		});
+	}
+}
+
+TEST(RedSquirrelApaceLinkService, CloseWithNothingUnsavedClosesAtOnce)
+{
+	ServiceFixture fixture;
+	fixture.service.RequestClose(false);
+	EXPECT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Closed));
+	EXPECT_TRUE(fixture.simulator.ExitRequested());
+}
+
+TEST(RedSquirrelApaceLinkService, CloseWithUnsavedChangesWaitsForThePersonsChoice)
+{
+	ServiceFixture fixture;
+	fixture.simulator.Answer("simulator.set dirty 1");
+	fixture.service.RequestClose(false);
+	ASSERT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Dirty));
+	EXPECT_EQ(fixture.service.CloseState()->modules, std::vector<std::string>({ "ProcessManager" }));
+	EXPECT_FALSE(fixture.simulator.ExitRequested());   // nothing is closed before the choice
+	fixture.service.AnswerClose(false);
+	EXPECT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Closed));
+}
+
+TEST(RedSquirrelApaceLinkService, SimulationTheLinkSwitchedOnIsPutBackBeforeClosing)
+{
+	ServiceFixture fixture;
+	fixture.simulator.Answer("simulator.set simulation 0");
+	fixture.service.RequestRun("DemoRun");
+	ASSERT_TRUE(fixture.Eventually([&] { return fixture.service.RunReport()->started; }));
+	EXPECT_TRUE(fixture.simulator.Look().switches.simulation);
+	fixture.simulator.Advance(10s);   // the process is over
+	fixture.service.RequestClose(false);
+	EXPECT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Closed));   // no question: McPar is as it was found
+	EXPECT_FALSE(fixture.simulator.Look().switches.simulation);
+}
+
+TEST(RedSquirrelApaceLinkService, AnApaceThatCannotBeAskedIsWaitedForWithoutAnError)
+{
+	ServiceFixture fixture;
+	ApaceLinkService::Options options;
+	options.pollEvery = 10ms;
+	options.lookTimeout = 150ms;
+	options.closeGrace = 100ms;
+	fixture.service.Configure(options);
+	fixture.simulator.Answer("simulator.set pageverbs 0");
+	fixture.simulator.Answer("simulator.set dirty 1");
+	fixture.service.RequestClose(false);
+	ASSERT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::AnswerInApace));
+	EXPECT_EQ(fixture.service.CloseState()->message, "APACE is asking about unsaved changes: answer it in APACE");
+	fixture.simulator.Answer("simulator.set dirty 0");   // the person answered APACE's dialog
+	EXPECT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Closed));
+}
+
+TEST(RedSquirrelApaceLinkService, ThePagesPartsAreReadOnlyWhileThePageShows)
+{
+	ServiceFixture fixture;
+	ASSERT_TRUE(fixture.Eventually([&] { return fixture.service.Snapshot()->reachable; }));
+	EXPECT_FALSE(fixture.service.Snapshot()->info.known);
+	fixture.service.CheckProcesses({ "DemoRun", "PickAndPlace" });
+	ASSERT_TRUE(fixture.Eventually([&]
+	{
+		fixture.service.ShowPage();
+		const std::shared_ptr<const ApaceLinkSnapshot> snapshot = fixture.service.Snapshot();
+		return (snapshot->info.known && snapshot->axes.size() == 3 && snapshot->checks.size() == 2);
+	}));
+	const std::shared_ptr<const ApaceLinkSnapshot> snapshot = fixture.service.Snapshot();
+	EXPECT_EQ(snapshot->info.machine, "Idle");
+	EXPECT_EQ(snapshot->axes[2].homed, "no");
+	EXPECT_TRUE(snapshot->checks.at("DemoRun").empty());
+	ASSERT_EQ(snapshot->checks.at("PickAndPlace").size(), 3u);
+	EXPECT_EQ(snapshot->checks.at("PickAndPlace")[2].kind, "dead end");
+}
+
+TEST(RedSquirrelApaceLinkService, AnOlderApaceHidesThePagesPartsInsteadOfFailing)
+{
+	ServiceFixture fixture;
+	fixture.simulator.Answer("simulator.set pageverbs 0");
+	fixture.service.CheckProcesses({ "DemoRun" });
+	ASSERT_TRUE(fixture.Eventually([&]
+	{
+		fixture.service.ShowPage();
+		const std::shared_ptr<const ApaceLinkSnapshot> snapshot = fixture.service.Snapshot();
+		return (snapshot->reachable && !snapshot->infoSupported && !snapshot->logSupported && !snapshot->checkSupported);
+	}));
+	EXPECT_EQ(fixture.service.Snapshot()->axes.size(), 3u);   // axes.list is an old message: still there
+}
+
 TEST(RedSquirrelApaceLink, SocketCodeStaysInsideTheLinkLibraryAndBehindTheBuildOption)
 {
 	namespace fs = std::filesystem;

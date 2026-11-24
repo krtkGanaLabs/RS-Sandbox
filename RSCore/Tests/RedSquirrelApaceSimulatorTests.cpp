@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "ApaceSimulator.h"
+#include "RedSquirrelApaceReplies.h"
 #include "RedSquirrelApaceTransport.h"
 
 using namespace redsquirrel;
@@ -149,4 +150,49 @@ TEST(RedSquirrelApaceSimulator, TheServerAnswersOverTcpAndMovesTimeItself)
 	}
 	EXPECT_NE(list.find("DemoRun\tState_Done"), std::string::npos) << list;
 	EXPECT_GE(simulator.Look().requests.size(), 3u);
+}
+
+TEST(RedSquirrelApaceSimulator, ThePagesMessagesAnswerInTheirShapes)
+{
+	ApaceSimulator simulator(1s);
+	ApaceAppInfo info;
+	ASSERT_TRUE(ParseApaceAppInfo(simulator.Answer("app.info"), info));
+	EXPECT_EQ(info.version, "simulator 1.0");
+	EXPECT_EQ(info.user, "simulator");
+	bool simulation = false;
+	ASSERT_TRUE(ParseApaceSimState(simulator.Answer("sim.state"), simulation));
+	EXPECT_TRUE(simulation);
+	simulator.Answer("process.run DemoFail");
+	simulator.Advance(10s);
+	std::vector<ApaceLogLine> lines;
+	ASSERT_TRUE(ParseApaceLogTail(simulator.Answer("log.tail 0 50"), lines));
+	ASSERT_FALSE(lines.empty());
+	EXPECT_EQ(lines.back().level, "ERROR");
+	EXPECT_NE(lines.back().text.find("outside the travel range"), std::string::npos);
+	std::vector<ApaceLogLine> later;
+	ASSERT_TRUE(ParseApaceLogTail(simulator.Answer("log.tail " + std::to_string(lines.back().id) + " 50"), later));
+	EXPECT_TRUE(later.empty());   // only what came after the id
+	std::vector<std::string> modules;
+	ASSERT_TRUE(ParseApaceDirty(simulator.Answer("app.dirty"), modules));
+	EXPECT_TRUE(modules.empty());
+	std::vector<ApaceProcessRow> rows;
+	ASSERT_TRUE(ParseApaceProcessList(simulator.Answer("process.list"), rows));
+	EXPECT_EQ(rows.front().group, "Definition");
+	EXPECT_TRUE(rows.front().open);
+	EXPECT_FALSE(rows[1].open);
+}
+
+TEST(RedSquirrelApaceSimulator, SwitchingSimulationOnLeavesMcParUnsavedUntilItIsPutBack)
+{
+	ApaceSimulator simulator(1s);
+	simulator.Answer("simulator.set simulation 0");
+	EXPECT_EQ(simulator.Answer("sim.on").rfind("ok sim.on", 0), 0u);
+	EXPECT_EQ(simulator.Answer("app.dirty"), "ok modules=1\nMcPar");
+	EXPECT_EQ(simulator.Answer("quit"), "ok");
+	EXPECT_FALSE(simulator.ExitRequested());   // its dialog is open
+	EXPECT_EQ(simulator.Answer("sim.off"), "ok sim.off");
+	EXPECT_EQ(simulator.Answer("app.dirty"), "ok modules=0");
+	EXPECT_EQ(simulator.Answer("app.close discard"), "ok closing");
+	EXPECT_TRUE(simulator.ExitRequested());
+	EXPECT_EQ(ApaceSimulator(1s).Answer("simulator.set pageverbs 0"), "ok pageverbs=0");
 }

@@ -1,6 +1,7 @@
 #include "ApaceSimulator.h"
 
 #include <algorithm>
+#include <ctime>
 #include <sstream>
 
 #include "RedSquirrelApaceTransport.h"
@@ -111,6 +112,7 @@ namespace redsquirrel
 	void ApaceSimulator::Start(SimulatedProcess& process)
 	{
 		Reset(process);
+		AddLog("INFO", "process " + process.name + " started");
 		process.state = "State_Running";
 		process.current = 0;
 		process.nodes.front().state = "State_Running";
@@ -126,13 +128,16 @@ namespace redsquirrel
 		{
 			node.state = "State_Error";
 			node.error = failText;
+			AddLog("ERROR", process.name + ": node " + node.name + ": " + failText);
 			process.state = "State_Error";   // stays on the node: paused with an error
 			return;
 		}
 		node.state = "State_Done";
 		node.error.clear();
+		AddLog("INFO", process.name + ": node " + node.name + " done");
 		if (process.current + 1 == static_cast<int>(process.nodes.size()))
 		{
+			AddLog("INFO", "process " + process.name + " finished");
 			process.state = "State_Done";
 			process.leftActive = switches.leaveActive;
 			return;
@@ -160,6 +165,98 @@ namespace redsquirrel
 		}
 		if (changed)
 			++revision;
+	}
+
+	void ApaceSimulator::AddLog(const char* level, const std::string& text)
+	{
+		const std::time_t now = std::time(nullptr);
+		std::tm parts{};
+#ifdef _WIN32
+		localtime_s(&parts, &now);
+#else
+		localtime_r(&now, &parts);
+#endif
+		char time[16];
+		std::strftime(time, sizeof(time), "%H:%M:%S", &parts);
+		logLines.push_back({ nextLogId++, time, level, text });
+		if (logLines.size() > 1000)
+			logLines.erase(logLines.begin());
+	}
+
+	std::vector<std::string> ApaceSimulator::DirtyModules() const
+	{
+		std::vector<std::string> modules;
+		if (switches.dirty)
+			modules.push_back("ProcessManager");
+		if (simulationSwitchedOn)
+			modules.push_back("McPar");
+		return modules;
+	}
+
+	// The messages of the APACE page and of a clean close, in the shapes docs/apace/RemoteControlMessages.md gives.
+	std::string ApaceSimulator::PageAnswer(const std::vector<std::string>& words)
+	{
+		const std::string& verb = words[0];
+		const bool mine = verb == "app.info" || verb == "process.check" || verb == "log.tail" || verb == "sim.state" || verb == "app.dirty"
+			|| verb == "app.close" || verb == "sim.off";
+		if (!mine)
+			return {};
+		if (!switches.pageVerbs)
+			return "err unknown verb";
+		if (verb == "app.info")
+			return std::string("ok\nversion=simulator 1.0\nuser=") + (switches.loggedIn ? "simulator" : "-") + "\nlicence=" + (switches.licenceValid ? "licensed" : "expired")
+				+ "\nmachine=Idle";
+		if (verb == "sim.state")
+			return std::string("ok simulation=") + (switches.simulation ? "on" : "off");
+		if (verb == "process.check")
+		{
+			if (words.size() < 2 || Find(words[1]) == nullptr)
+				return "err no such process";
+			if (words[1] == "PickAndPlace")
+				return "ok PickAndPlace\tproblems=3\ndangling\tMoveToPark\ndangling\tWaitGripper\ndeadend\tCheckVacuum";
+			return "ok " + words[1] + "\tproblems=0";
+		}
+		if (verb == "log.tail")
+		{
+			const unsigned long long after = words.size() > 1 ? std::strtoull(words[1].c_str(), nullptr, 10) : 0;
+			const std::size_t most = words.size() > 2 ? static_cast<std::size_t>(std::atoi(words[2].c_str())) : 100;
+			std::string text = "ok last=" + std::to_string(nextLogId - 1);
+			std::size_t given = 0;
+			for (const LogEntry& entry : logLines)
+				if (entry.id > after && given < most)
+				{
+					text += "\n" + std::to_string(entry.id) + "\t" + entry.time + "\t" + entry.level + "\t" + entry.text;
+					++given;
+				}
+			return text;
+		}
+		if (verb == "app.dirty")
+		{
+			const std::vector<std::string> modules = DirtyModules();
+			std::string text = "ok modules=" + std::to_string(modules.size());
+			for (const std::string& module : modules)
+				text += "\n" + module;
+			return text;
+		}
+		if (verb == "sim.off")
+		{
+			if (AnyRunning())
+				return "err refused execution active";
+			if (!switches.simulation)
+				return "ok already-off";
+			switches.simulation = false;
+			simulationSwitchedOn = false;
+			AddLog("INFO", "global simulation switched off");
+			return "ok sim.off";
+		}
+		// app.close save | discard
+		if (words.size() < 2 || (words[1] != "save" && words[1] != "discard"))
+			return "err need: app.close save|discard";
+		if (AnyRunning())
+			return "err refused running";
+		AddLog("INFO", "closing, unsaved changes " + std::string(words[1] == "save" ? "saved" : "discarded"));
+		exitRequested = true;
+		return "ok closing";
 	}
 
 	std::string ApaceSimulator::AppState() const
@@ -192,7 +289,8 @@ namespace redsquirrel
 	{
 		std::string text;   // like APACE: rows only, no "ok" line
 		for (const SimulatedProcess& process : processes)
-			text += (text.empty() ? "" : "\n") + process.name + "\t" + StateText(process) + (process.name == "DemoRun" ? "\t<open>" : "");
+			text += (text.empty() ? "" : "\n") + process.name + "\t" + StateText(process) + (process.name == "DemoRun" ? "\t<open>" : "\t")
+				+ (process.name.rfind("_", 0) == 0 ? "\tgroup=Global" : "\tgroup=Definition");
 		// Like APACE: a note after the rows while an execution that is over is still held.
 		std::string held;
 		for (const SimulatedProcess& process : processes)
@@ -251,7 +349,11 @@ namespace redsquirrel
 			else if (name == "slow") switches.answerSlowly = on;
 			else if (name == "stalled") switches.stalled = on;
 			else if (name == "leaveactive") switches.leaveActive = on;
-			else return "err simulator.set <simulation|login|licence|hardware|newverbs|slow|stalled|leaveactive> <0|1>";
+			else if (name == "pageverbs") switches.pageVerbs = on;
+			else if (name == "dirty") switches.dirty = on;
+			else return "err simulator.set <simulation|login|licence|hardware|newverbs|slow|stalled|leaveactive|pageverbs|dirty> <0|1>";
+			if (quitWaits && DirtyModules().empty())
+				exitRequested = true;   // the person answered the dialog: the quit that waited goes through
 			return "ok " + name + "=" + (on ? "1" : "0");
 		}
 		if (switches.stalled)
@@ -262,14 +364,22 @@ namespace redsquirrel
 			return ProcessList();
 		if (verb == "app.state")
 			return AppState();
+		if (const std::string page = PageAnswer(words); !page.empty())
+			return page;
 		if (verb == "axes.list")
-			return "ok\nAxisX\tsim\tpower=1\nAxisY\tsim\tpower=1\nAxisZ\t" + std::string(switches.resourceOnHardware ? "hw" : "sim") + "\tpower=1";
+			return "ok\nAxisX\tsim\tpower=1\tpos=12.500\thomed=1\tstate=Idle\nAxisY\tsim\tpower=1\tpos=0.000\thomed=1\tstate=Idle\nAxisZ\t"
+				+ std::string(switches.resourceOnHardware ? "hw" : "sim") + "\tpower=1\tpos=-3.250\thomed=0\tstate=Idle";
 		if (verb == "axes.cmd")
 			return (words.size() >= 3 && (words[2] == "Stop" || words[2] == "Abort" || words[2] == "Atop" || words[2] == "PwrOn" || words[2] == "PwrOff")) ? "ok" : "err unknown axis command";
 		if (verb == "quit")
 		{
 			if (AnyRunning() || !switches.loggedIn)
 				return "ok";   // like APACE: accepted, then silently not done
+			if (!DirtyModules().empty())
+			{
+				quitWaits = true;   // like APACE: its Unsaved Changes dialog is open and waits for a click
+				return "ok";
+			}
 			exitRequested = true;
 			return "ok";
 		}
@@ -282,6 +392,8 @@ namespace redsquirrel
 			if (switches.simulation)
 				return "ok already-on";
 			switches.simulation = true;
+			simulationSwitchedOn = true;
+			AddLog("WARN", "global simulation switched on; homing is invalidated on AxisX, AxisY, AxisZ");
 			return "ok sim.on\nsimulation=on\nwas=off\nhomingInvalidated=AxisX,AxisY,AxisZ\nnote=homing is invalidated on those axes; home them again before moving\nresourceFlags=unchanged\nsaved=no";
 		}
 		if (verb == "process.resetall")

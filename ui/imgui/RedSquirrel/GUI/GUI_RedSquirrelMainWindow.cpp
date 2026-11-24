@@ -777,6 +777,8 @@ namespace redsquirrel
 #ifdef REDSQUIRREL_WITH_APACE_LINK
 			// APACE's state at a glance, only in a build with the link; a click opens Settings > Run APACE.
 			GUI_RedSquirrelApaceLink::Instance().SetOpenSection([this] { settings.OpenAt(GUI_RedSquirrelSettings::kRunApaceSection); });
+			GUI_RedSquirrelApaceLink::Instance().SetOpenPlace([this] { ShowPlace(9); });
+			GUI_RedSquirrelApaceLink::Instance().SetOpenReports([this] { ShowPlace(6); testsPlace.SetTab(2); });
 			GUI_RedSquirrelApaceLink::Instance().DrawStatusChip(current);
 			ImGui::SameLine();
 #endif
@@ -1275,6 +1277,14 @@ namespace redsquirrel
 			const PlaceColours placeScope(placeTheme);
 			JobsDraw(placeTheme);
 		}
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		if (standalone && frontPanel == 9 && !homeActive)
+		{
+			// The APACE place (only in a build with the APACE link): over the work area right of the rail, like Jobs.
+			const ScopedUiArea uiArea("APACE");
+			GUI_RedSquirrelApaceLink::Instance().DrawPlace(current);
+		}
+#endif
 		if (focusPlace >= 0)
 		{
 			if (!standalone)
@@ -2051,6 +2061,10 @@ namespace redsquirrel
 				{ ICON_FA_DIAGRAM_PROJECT, "Playbooks", Place::Flows, "Playbooks: the editor, the library and runs", true },
 				{ ICON_FA_BRAIN, "Memory", Place::Memory, "Memory: notes, chats and cards kept", true },
 				{ ICON_FA_GEAR, "Settings", Place::Settings, "Settings", true },
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+				// Only in a build with the APACE link: drawn above Settings, with APACE's own picture.
+				{ ICON_FA_GEARS, "APACE", Place::Settings, "APACE: processes, runs in simulation, axes and log", true },
+#endif
 			};
 			if (atHome)
 				active = 0;
@@ -2060,6 +2074,10 @@ namespace redsquirrel
 				active = 7;
 			else if (frontPanel == 8)
 				active = 6;
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+			else if (frontPanel == 9)
+				active = 10;
+#endif
 			else if (frontPanel == 7)
 				active = 4;
 			else if (frontPanel == 6)
@@ -2075,7 +2093,12 @@ namespace redsquirrel
 			const float itemHeight = current.metrics.Scaled(54.0f);
 			const float inset = current.metrics.Scaled(8.0f);
 			const float labelSize = RoleSize(current, TextRole::Caption) - 1.0f;   // the caption, a hair smaller to sit under a rail icon
-			for (int index = 0; index < 10; ++index)
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+			static const int kRailOrder[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 9 };   // APACE sits above the foot
+#else
+			static const int kRailOrder[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+#endif
+			for (const int index : kRailOrder)
 			{
 				const Item& item = items[index];
 				if (!item.shown)
@@ -2118,12 +2141,17 @@ namespace redsquirrel
 				const ImU32 ink = ToU32(index == active ? accent : current.Get(hovered ? Token::Text : Token::TextSecondary));
 				const ImVec2 iconSize = ImGui::CalcTextSize(item.icon);
 				const float iconY = at.y + itemHeight * 0.30f - iconSize.y * 0.5f;
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+				const float pictureSize = current.metrics.Scaled(22.0f);
+				if (index != 10 || !GUI_RedSquirrelApaceLink::Instance().DrawPlaceIcon(drawList,
+					ImVec2(at.x + (width - pictureSize) * 0.5f, at.y + itemHeight * 0.30f - pictureSize * 0.5f), pictureSize))
+#endif
 				DrawLoggedText(drawList, ImVec2(at.x + (width - iconSize.x) * 0.5f, iconY), ink, item.icon);
 				const ImVec2 nameSize = ImGui::GetFont()->CalcTextSizeA(labelSize, FLT_MAX, 0.0f, item.name);
 				DrawLoggedText(drawList, ImGui::GetFont(), labelSize, ImVec2(at.x + (width - nameSize.x) * 0.5f, at.y + itemHeight * 0.66f - nameSize.y * 0.5f), ToU32(index == active ? current.Get(Token::Text) : current.Get(Token::TextMuted)), item.name);
 				if (pressed)
 				{
-					static const char* const placeIds[] = { "home", "ask", "code", "pr", "git", "tests", "jobs", "flows", "memory", "settings" };
+					static const char* const placeIds[] = { "home", "ask", "code", "pr", "git", "tests", "jobs", "flows", "memory", "settings", "apace" };
 					RunUiAction("place.open", { { "place", placeIds[index] } });   // the same path as the tool
 				}
 			}

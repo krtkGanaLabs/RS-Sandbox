@@ -4,6 +4,7 @@
 // Everything here exists only in a build with REDSQUIRREL_WITH_APACE_LINK; the offline build compiles none of it.
 #ifdef REDSQUIRREL_WITH_APACE_LINK
 
+#include <deque>
 #include <map>
 #include <memory>
 #include <string>
@@ -30,8 +31,18 @@ namespace redsquirrel
 
 		// The card under "run <process>" in Ask: steps, live node states, Run, Pause, Reset all.
 		void DrawRunCard(const RedSquirrelTheme& theme, const std::string& asked, std::size_t index);
-		// The APACE page: connection, axes, processes and nodes, command log.
+		// Settings > Run APACE: only the setup of the link (program, workspace, Start, Close, Restart).
 		void DrawPage(const RedSquirrelTheme& theme);
+		// The APACE place of the rail: header with the state, the processes with their graph checks, the APACE command
+		// bar with the run cards, the axes, APACE's log, and Close and Restart.
+		void DrawPlace(const RedSquirrelTheme& theme);
+		// The rail's picture for the place, by state: connected and in simulation, a process running, or an error.
+		// False when the picture could not be drawn (the rail then shows a glyph).
+		bool DrawPlaceIcon(ImDrawList* drawList, ImVec2 topLeft, float size) const;
+		void SetOpenPlace(std::function<void()> open) { openPlace = std::move(open); }
+		void SetOpenReports(std::function<void()> open) { openReports = std::move(open); }
+		// One line typed into the APACE command bar: run <process>, home, axes, errors, reset.
+		void PlaceCommand(const std::string& line);
 		// The small window that connects to APACE: asks (from the Start button), shows the squirrel reaching APACE while
 		// it starts and answers, a short happy moment when connected, then closes by itself. Drawn once per frame.
 		void DrawConnectWindow(const RedSquirrelTheme& theme);
@@ -97,7 +108,56 @@ namespace redsquirrel
 			std::shared_ptr<const ApaceRunReport> reportBefore;   // the chain report that was there when Run was pressed: not this run's
 			bool finished = false;         // its run is over: the node states are frozen as they ended
 			bool confirmAbort = false;     // Abort was pressed: the card asks before it sends it
+			bool queued = false;           // Run was pressed while another card's process runs: it waits its turn
+			std::string queuedBehind;      // the process it waits for
+			bool stopped = false;          // Stop or Abort ended this run
+			double startedAt = 0.0;        // when Run started it (ImGui time)
+			double endedAt = 0.0;          // when it was over; 0 while it runs
+			bool showReport = false;       // the body shows the run report instead of the nodes
+			std::vector<ApaceLogLine> reportLog;   // the last lines of APACE's log when the run ended in an error
+			std::string note;              // why Run did not start anything ("APACE is busy with X")
+			int phase = 0;                 // CardPhase as last drawn, for the scripts
+			int drawnFrame = -1;
+			double overSince = 0.0;        // when its process was first seen over while the card was not drawn
 		};
+		// The one state a card is in. Each has its label and its own buttons.
+		enum class CardPhase { Ready, Queued, Checking, Running, Paused, Done, Failed, Stopped };
+		static const char* CardPhaseName(CardPhase phase);
+		// The APACE place.
+		static constexpr std::size_t kPlaceCardBase = 1000000;   // the place's own cards; the chat's cards count from 0
+		std::vector<std::pair<std::size_t, std::string>> placeCards;   // the cards the place shows: index and what was asked
+		std::size_t placeCardsMade = 0;
+		bool drawingPlace = false;
+		int drawingPlaceFrame = -1;        // the frame the place was last drawn in: its small windows go in front of it
+		std::function<void()> openPlace;
+		std::function<void()> openReports;
+		char placeCommand[256] = {};
+		char placeSearch[96] = {};
+		char placeLogSearch[96] = {};
+		bool logInfo = true;
+		bool logWarn = true;
+		bool logError = true;
+		bool logStickToEnd = true;
+		std::size_t logShownCount = 0;
+		std::string placeNote;
+		std::vector<std::string> homeChoices;      // several homing processes: the person picks
+		std::size_t placeCheckAsked = 0;           // how many names the graph checks were last asked for
+		bool placeShownOnce = false;
+		void OpenCardFor(const std::string& process, bool start);
+		void StartHome();
+		int PlaceIconState(const ApaceLinkSnapshot& snapshot) const;   // 0 default, 1 simulation, 2 run, 3 error
+		void DrawPlaceProcesses(const RedSquirrelTheme& theme, const ApaceLinkSnapshot& snapshot);
+		void DrawPlaceSide(const RedSquirrelTheme& theme, const ApaceLinkSnapshot& snapshot);
+		// Where a clean close or restart stands, with Save / Discard / Cancel when APACE has unsaved changes.
+		void DrawCloseState(const RedSquirrelTheme& theme);
+		std::deque<std::size_t> runQueue;  // the cards that wait for the running one, in the order Run was pressed
+		int cardsUpdatedFrame = -1;
+		void StartOrQueue(std::size_t index, const std::string& process);
+		void StartCard(std::size_t index, const std::string& process);
+		void EndRunAsStopped(CardState& card);
+		void FinishCard(CardState& card, const std::string& process, const ApaceLinkSnapshot& snapshot, bool failed);
+		void UpdateCards();                // once a frame: ends the runs of cards that are not on screen, starts the next queued one
+		void DrawCardReport(const RedSquirrelTheme& theme, const CardState& card, const std::string& process, float height) const;
 		std::map<std::size_t, CardState> cards;
 		std::size_t liveCard = 0;
 		bool hasLiveCard = false;

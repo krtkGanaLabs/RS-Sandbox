@@ -17,6 +17,26 @@
 
 namespace redsquirrel
 {
+	// Closing or restarting APACE without leaving its "Unsaved Changes" dialog behind: where that stands.
+	struct ApaceCloseState
+	{
+		enum class Phase
+		{
+			None,            // nothing asked
+			Asking,          // putting back what the link changed, asking APACE what is unsaved
+			Dirty,           // APACE has unsaved changes: the person chooses Save, Discard or Cancel
+			Closing,         // app.close sent, waiting for APACE to end
+			AnswerInApace,   // this APACE cannot be asked: its own dialog may be open, the person answers it there
+			Closed,
+			Failed,
+		};
+		Phase phase = Phase::None;
+		bool restart = false;
+		std::vector<std::string> modules;   // Dirty: what APACE names as unsaved
+		std::string message;                // Failed and AnswerInApace: what to tell the person
+	};
+	const char* ApaceClosePhaseName(ApaceCloseState::Phase phase);   // none, asking, dirty, closing, answer, closed, failed
+
 	// What the app holds of the APACE link. The UI thread only asks (Show, Watch, Request...) and reads snapshots;
 	// nothing here blocks it. All talking to APACE happens in ONE task of the task hub (key "apace.link"): it takes the
 	// requests in order, polls the state in between while a card or the page shows, and ends when nobody looks any
@@ -32,6 +52,7 @@ namespace redsquirrel
 			std::chrono::milliseconds readyTimeout{ 20000 };      // how long a started APACE may take to answer
 			std::chrono::milliseconds pollEvery{ 300 };
 			std::chrono::milliseconds lookTimeout{ 2000 };        // without a Show for this long, polling ends
+			std::chrono::milliseconds closeGrace{ 8000 };         // how long an APACE asked to quit may take before "answer it in APACE" shows
 			std::filesystem::path catalogFile;                    // where the last process lists are kept; empty: not kept
 		};
 
@@ -51,7 +72,16 @@ namespace redsquirrel
 		void RequestCommand(const std::string& line);
 		void RequestRun(const std::string& process);       // the checked chain; its report is RunReport()
 		void RequestStart();                               // Run APACE and wait until it answers
-		void RequestRestart();                             // quit, wait until it is gone, start again
+		void RequestRestart();                             // the same as RequestClose(true)
+		// Close (or restart) APACE cleanly: what the link changed is put back, APACE is asked what is unsaved, and with
+		// nothing unsaved it is closed at once. Otherwise CloseState() becomes Dirty and waits for AnswerClose.
+		void RequestClose(bool restart);
+		void AnswerClose(bool save);                       // Dirty: close with "save" or with "discard"
+		void CancelClose();                                // Dirty or AnswerInApace: leave APACE open
+		std::shared_ptr<const ApaceCloseState> CloseState() const;   // never null
+		// The APACE page is on screen this frame: as Show(), and the page's parts are read too.
+		void ShowPage();
+		void CheckProcesses(const std::vector<std::string>& names) { client.CheckProcesses(names); }
 		void RequestRefresh();                             // fetch the process names again now
 		void RequestPoll();                                // read the state once (the status chip's glance)
 		void SetCatalogFile(const std::filesystem::path& file);
@@ -71,7 +101,7 @@ namespace redsquirrel
 	private:
 		struct Request
 		{
-			enum class Kind { Command, Run, Start, Restart, Refresh, Poll };
+			enum class Kind { Command, Run, Start, Restart, Refresh, Poll, Close };
 			Kind kind = Kind::Command;
 			std::string text;
 		};
@@ -80,6 +110,22 @@ namespace redsquirrel
 		void EnsureTask();
 		void Work(TaskContext& context);
 		bool StartAndWait(std::string& error, const TaskContext& context);
+		void CloseApace(std::string mode, const TaskContext& context);   // "ask", "save" or "discard"; on the task's thread
+		void PublishClose(ApaceCloseState::Phase phase, const std::vector<std::string>& modules = {}, const std::string& message = {});
+		bool WaitUntilGone(std::chrono::milliseconds timeout, const TaskContext& context);
+		void RememberSession(const ApaceLinkSnapshot& snapshot);
+		void RestoreSession();
+		// What the link may change in APACE, as it was before the link's first command of this session.
+		struct Remembered
+		{
+			bool known = false;
+			bool simulationWasOn = false;
+		};
+		Remembered remembered;                 // on the task's thread only
+		std::shared_ptr<const ApaceCloseState> closeState = std::make_shared<const ApaceCloseState>();
+		bool closeRestart = false;
+		std::atomic<bool> closeCancelled{ false };
+		std::chrono::steady_clock::time_point pageShown{};
 		void Publish(const ApaceRunReport& report);
 		void Changed();
 		void KeepCatalog(const ApaceLinkSnapshot& snapshot, bool refreshAsked);   // on the task's thread
