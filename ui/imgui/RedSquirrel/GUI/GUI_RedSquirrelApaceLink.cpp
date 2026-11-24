@@ -100,6 +100,11 @@ namespace redsquirrel
 
 	namespace
 	{
+		bool Mentions(const std::string& line, const std::string& name);   // defined with the APACE place, below
+	}
+
+	namespace
+	{
 		// What the status chip says: 0 not connected, 1 simulator, 2 simulation, 3 not in simulation.
 		int StatusOf(const ApaceLinkSnapshot& snapshot)
 		{
@@ -586,6 +591,16 @@ namespace redsquirrel
 			if (!problems.empty())
 				checks += (checks.empty() ? "" : ",") + name + "=" + std::to_string(problems.size());
 		state["apace_place_checks"] = !snapshot->checkSupported ? std::string("unsupported") : snapshot->checks.empty() ? std::string("none") : checks.empty() ? std::string("fine") : checks;
+		// Without process.check: per process, how many lines of graph.problems name it.
+		std::string graph;
+		for (const ApaceProcessRow& row : snapshot->processes)
+		{
+			const auto named = std::count_if(snapshot->graphLines.begin(), snapshot->graphLines.end(), [&row](const std::string& line) { return Mentions(line, row.name); });
+			if (named > 0)
+				graph += (graph.empty() ? "" : ",") + row.name + "=" + std::to_string(named);
+		}
+		state["apace_place_graph"] = !snapshot->graphLinesKnown ? std::string("none") : graph.empty() ? std::string("fine") : graph;
+		state["apace_place_groups"] = std::any_of(snapshot->processes.begin(), snapshot->processes.end(), [](const ApaceProcessRow& row) { return (!row.group.empty()); }) ? "yes" : "no";
 		state["apace_place_icon"] = std::to_string(PlaceIconState(*snapshot));
 		state["apace_place_note"] = placeNote.empty() ? std::string("none") : placeNote;
 		// The chat's cards only; the APACE place's own cards are counted by apace_place_cards.
@@ -1256,6 +1271,20 @@ namespace redsquirrel
 
 		constexpr const char* kNeedsNewer = "needs a newer APACE remote control";
 
+		// True when a free-text line of graph.problems names the process: the name with no letter, digit or underscore after it.
+		bool Mentions(const std::string& line, const std::string& name)
+		{
+			for (std::size_t at = line.find(name); at != std::string::npos; at = line.find(name, at + 1))
+			{
+				const std::size_t after = at + name.size();
+				const bool wordEnds = after >= line.size() || !(std::isalnum(static_cast<unsigned char>(line[after])) || line[after] == '_');
+				const bool wordStarts = at == 0 || !(std::isalnum(static_cast<unsigned char>(line[at - 1])) || line[at - 1] == '_');
+				if (wordEnds && wordStarts)
+					return true;
+			}
+			return false;
+		}
+
 		// "fine", or what the graph check found: "3 dangling nodes", "1 dead end", "3 graph problems".
 		std::string CheckLabel(const std::vector<ApaceGraphProblem>& problems)
 		{
@@ -1474,10 +1503,50 @@ namespace redsquirrel
 					}
 					ImGui::NewLine();
 				}
+				else if (!snapshot.checkSupported && snapshot.graphLinesKnown)
+				{
+					// Until APACE has process.check: the lines of graph.problems that name this process.
+					std::string list;
+					std::size_t count = 0;
+					for (const std::string& line : snapshot.graphLines)
+						if (Mentions(line, row.name))
+						{
+							list += (list.empty() ? "" : "\n") + line;
+							++count;
+						}
+					if (count > 0 || snapshot.graphLines.empty())
+					{
+						ImGui::SameLine();
+						Chip(theme, (count > 0 ? std::to_string(count) + (count == 1 ? " graph problem" : " graph problems") : std::string("fine")) + "##apaceRowCheck",
+							count > 0 ? Token::Warning : Token::Success);
+						if (count > 0 && ImGui::IsItemHovered())
+							ImGui::SetTooltip("%s", list.c_str());
+						ImGui::NewLine();
+					}
+				}
 				ImGui::PopID();
 			}
 		}
-		if (snapshot.reachable && !snapshot.checkSupported)
+		if (snapshot.reachable && !snapshot.checkSupported && snapshot.graphLinesKnown)
+		{
+			// What graph.problems says without naming a process listed here.
+			std::string other;
+			std::size_t count = 0;
+			for (const std::string& line : snapshot.graphLines)
+				if (std::none_of(rows.begin(), rows.end(), [&line](const ApaceProcessRow& row) { return Mentions(line, row.name); }))
+				{
+					other += (other.empty() ? "" : "\n") + line;
+					++count;
+				}
+			if (count > 0)
+			{
+				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%d more graph problem(s), hover to read", static_cast<int>(count));
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s", other.c_str());
+			}
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Graph problems as APACE's graph.problems gives them; a check per process %s.", kNeedsNewer);
+		}
+		else if (snapshot.reachable && !snapshot.checkSupported)
 			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Graph checks: %s", kNeedsNewer);
 		ImGui::EndChild();
 	}

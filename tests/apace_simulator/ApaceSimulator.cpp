@@ -198,7 +198,7 @@ namespace redsquirrel
 	{
 		const std::string& verb = words[0];
 		const bool mine = verb == "app.info" || verb == "process.check" || verb == "log.tail" || verb == "sim.state" || verb == "app.dirty"
-			|| verb == "app.close" || verb == "sim.off";
+			|| verb == "app.close" || verb == "sim.off" || verb == "axes.state" || verb == "process.groups";
 		if (!mine)
 			return {};
 		if (!switches.pageVerbs)
@@ -208,6 +208,15 @@ namespace redsquirrel
 				+ "\nmachine=Idle";
 		if (verb == "sim.state")
 			return std::string("ok simulation=") + (switches.simulation ? "on" : "off");
+		if (verb == "axes.state")
+			return "ok\nAxisX\tpower=1\tpos=12.500\thomed=1\tstate=Idle\nAxisY\tpower=1\tpos=0.000\thomed=1\tstate=Idle\nAxisZ\tpower=1\tpos=-3.250\thomed=0\tstate=Idle";
+		if (verb == "process.groups")
+		{
+			std::string text = "ok";
+			for (const SimulatedProcess& process : processes)
+				text += std::string("\n") + (process.name.rfind("_", 0) == 0 ? "Global" : "Definition") + "\t" + process.name;
+			return text;
+		}
 		if (verb == "process.check")
 		{
 			if (words.size() < 2 || Find(words[1]) == nullptr)
@@ -254,6 +263,8 @@ namespace redsquirrel
 			return "err need: app.close save|discard";
 		if (AnyRunning())
 			return "err refused running";
+		if (!switches.simulation)
+			return "err refused simulation-off";
 		AddLog("INFO", "closing, unsaved changes " + std::string(words[1] == "save" ? "saved" : "discarded"));
 		exitRequested = true;
 		return "ok closing";
@@ -289,8 +300,7 @@ namespace redsquirrel
 	{
 		std::string text;   // like APACE: rows only, no "ok" line
 		for (const SimulatedProcess& process : processes)
-			text += (text.empty() ? "" : "\n") + process.name + "\t" + StateText(process) + (process.name == "DemoRun" ? "\t<open>" : "\t")
-				+ (process.name.rfind("_", 0) == 0 ? "\tgroup=Global" : "\tgroup=Definition");
+			text += (text.empty() ? "" : "\n") + process.name + "\t" + StateText(process) + (process.name == "DemoRun" ? "\t<open>" : "");
 		// Like APACE: a note after the rows while an execution that is over is still held.
 		std::string held;
 		for (const SimulatedProcess& process : processes)
@@ -366,9 +376,12 @@ namespace redsquirrel
 			return AppState();
 		if (const std::string page = PageAnswer(words); !page.empty())
 			return page;
-		if (verb == "axes.list")
-			return "ok\nAxisX\tsim\tpower=1\tpos=12.500\thomed=1\tstate=Idle\nAxisY\tsim\tpower=1\tpos=0.000\thomed=1\tstate=Idle\nAxisZ\t"
-				+ std::string(switches.resourceOnHardware ? "hw" : "sim") + "\tpower=1\tpos=-3.250\thomed=0\tstate=Idle";
+		if (verb == "axes.list")   // as APACE has it: name, type, sim|hw, state, encoder position, target position
+			return "AxisX\tLinear\tsim\tIdle\t12.500\t12.500\nAxisY\tLinear\tsim\tIdle\t0.000\t0.000\nAxisZ\tLinear\t"
+				+ std::string(switches.resourceOnHardware ? "hw" : "sim") + "\tIdle\t-3.250\t-3.250";
+		if (verb == "graph.problems")   // an older message: free text, one line per problem, for all graphs together
+			return "PickAndPlace: node MoveToPark has no connection at its output\nPickAndPlace: node WaitGripper has no connection at its output\n"
+				"PickAndPlace: node CheckVacuum is a dead end";
 		if (verb == "axes.cmd")
 			return (words.size() >= 3 && (words[2] == "Stop" || words[2] == "Abort" || words[2] == "Atop" || words[2] == "PwrOn" || words[2] == "PwrOff")) ? "ok" : "err unknown axis command";
 		if (verb == "quit")

@@ -33,10 +33,10 @@ namespace redsquirrel
 		static const VerbTable table = []
 		{
 			VerbTable verbs;
-			for (const char* verb : { "ping", "help", "app.state", "process.list", "process.state", "axes.list", "app.info", "process.check", "log.tail", "sim.state", "app.dirty" })
+			for (const char* verb : { "ping", "help", "app.state", "process.list", "process.state", "axes.list", "axes.state", "app.info", "process.check", "process.groups",
+				"graph.problems", "log.tail", "sim.state", "app.dirty" })
 				verbs.verbs[verb] = "read";
-			// Ending the session: putting simulation back as it was found, and closing APACE. Needs only that nothing runs.
-			verbs.verbs["sim.off"] = "session";
+			// Ending the session: closing APACE. Needs only that nothing runs; APACE itself refuses it with simulation off.
 			verbs.verbs["app.close"] = "session";
 			for (const char* verb : { "sim.on", "process.run", "process.continue", "process.step", "process.reset", "process.resetall" })
 				verbs.verbs[verb] = "simulation";
@@ -173,6 +173,11 @@ namespace redsquirrel
 			snapshot->logSupported = page.logSupported;
 			snapshot->checks = page.checks;
 			snapshot->checkSupported = page.checkSupported;
+			snapshot->graphLines = page.graphLines;
+			snapshot->graphLinesKnown = page.graphLinesKnown;
+			for (ApaceProcessRow& row : snapshot->processes)
+				if (const auto group = page.groups.find(row.name); group != page.groups.end())
+					row.group = group->second;
 		}
 		if (!snapshot->reachable)
 			page.reachable = false;   // the next connection may be another APACE: everything is asked again
@@ -230,11 +235,45 @@ namespace redsquirrel
 		}
 		if (--page.untilAxes < 0)
 		{
+			// axes.state when this APACE has it (power, position, homed, state), else the older axes.list.
 			page.untilAxes = 3;
-			const ApaceReply reply = transport->Exchange("axes.list", timing.reply);
 			std::vector<ApaceAxisRow> axes;
-			if (KindOfApaceReply(reply) == ApaceReplyKind::Ok && ParseApaceAxes(reply.text, axes))
-				page.axes = std::move(axes);
+			if (page.axisStateSupported)
+			{
+				const ApaceReply reply = transport->Exchange("axes.state", timing.reply);
+				if (KindOfApaceReply(reply) == ApaceReplyKind::Unsupported)
+					page.axisStateSupported = false;
+				else if (KindOfApaceReply(reply) == ApaceReplyKind::Ok && ParseApaceAxisState(reply.text, axes))
+					page.axes = std::move(axes);
+			}
+			if (!page.axisStateSupported)
+			{
+				const ApaceReply reply = transport->Exchange("axes.list", timing.reply);
+				if (reply.arrived && !ApaceReplySaysStalled(reply) && ParseApaceAxisList(reply.text, axes))
+					page.axes = std::move(axes);
+			}
+		}
+		if (page.groupsSupported && --page.untilGroups < 0)
+		{
+			page.untilGroups = 30;
+			const ApaceReply reply = transport->Exchange("process.groups", timing.reply);
+			std::map<std::string, std::string> groups;
+			if (KindOfApaceReply(reply) == ApaceReplyKind::Unsupported)
+				page.groupsSupported = false;   // one list, without groups
+			else if (KindOfApaceReply(reply) == ApaceReplyKind::Ok && ParseApaceProcessGroups(reply.text, groups))
+				page.groups = std::move(groups);
+		}
+		if (!page.checkSupported && --page.untilGraph < 0)
+		{
+			// Until process.check exists: the older graph.problems, free text for all graphs together.
+			page.untilGraph = 30;
+			const ApaceReply reply = transport->Exchange("graph.problems", timing.reply);
+			std::vector<std::string> lines;
+			if (reply.arrived && !ApaceReplySaysStalled(reply) && KindOfApaceReply(reply) != ApaceReplyKind::Unsupported && ParseApaceGraphProblems(reply.text, lines))
+			{
+				page.graphLines = std::move(lines);
+				page.graphLinesKnown = true;
+			}
 		}
 		if (page.logSupported)
 		{

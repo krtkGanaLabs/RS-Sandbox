@@ -55,6 +55,9 @@ namespace redsquirrel
 		bool logSupported = true;
 		std::map<std::string, std::vector<ApaceGraphProblem>> checks;   // per process checked so far; empty list: fine
 		bool checkSupported = true;
+		// Without process.check: what the older graph.problems says, as free-text lines for all graphs together.
+		std::vector<std::string> graphLines;
+		bool graphLinesKnown = false;
 	};
 
 	// The verbs the link sends and their classes, as a verb table: "read", "simulation", "stop", "config".
@@ -135,6 +138,13 @@ namespace redsquirrel
 			bool logSupported = true;
 			std::map<std::string, std::vector<ApaceGraphProblem>> checks;
 			bool checkSupported = true;
+			bool axisStateSupported = true;
+			std::map<std::string, std::string> groups;   // process -> group, from process.groups
+			bool groupsSupported = true;
+			int untilGroups = 0;
+			std::vector<std::string> graphLines;
+			bool graphLinesKnown = false;
+			int untilGraph = 0;
 		};
 		PageData page;
 		void ReadPageLocked();

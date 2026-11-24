@@ -177,9 +177,28 @@ TEST(RedSquirrelApaceSimulator, ThePagesMessagesAnswerInTheirShapes)
 	EXPECT_TRUE(modules.empty());
 	std::vector<ApaceProcessRow> rows;
 	ASSERT_TRUE(ParseApaceProcessList(simulator.Answer("process.list"), rows));
-	EXPECT_EQ(rows.front().group, "Definition");
 	EXPECT_TRUE(rows.front().open);
 	EXPECT_FALSE(rows[1].open);
+	std::map<std::string, std::string> groups;
+	ASSERT_TRUE(ParseApaceProcessGroups(simulator.Answer("process.groups"), groups));
+	EXPECT_EQ(groups.at("DemoRun"), "Definition");
+	EXPECT_EQ(groups.at("_Homing"), "Global");
+	// Axes: axes.state carries power, position, homed and state; axes.list is as APACE has it today.
+	std::vector<ApaceAxisRow> axes;
+	ASSERT_TRUE(ParseApaceAxisState(simulator.Answer("axes.state"), axes));
+	ASSERT_EQ(axes.size(), 3u);
+	EXPECT_EQ(axes[2].homed, "no");
+	EXPECT_EQ(axes[0].position, "12.500");
+	ASSERT_TRUE(ParseApaceAxisList(simulator.Answer("axes.list"), axes));
+	ASSERT_EQ(axes.size(), 3u);
+	EXPECT_EQ(axes[0].type, "Linear");
+	EXPECT_EQ(axes[0].mode, "sim");
+	EXPECT_EQ(axes[0].state, "Idle");
+	EXPECT_EQ(axes[0].position, "12.500");
+	EXPECT_TRUE(axes[0].homed.empty());   // the list does not say
+	std::vector<std::string> problems;
+	ASSERT_TRUE(ParseApaceGraphProblems(simulator.Answer("graph.problems"), problems));
+	EXPECT_EQ(problems.size(), 3u);
 }
 
 TEST(RedSquirrelApaceSimulator, SwitchingSimulationOnLeavesMcParUnsavedUntilItIsPutBack)
@@ -192,6 +211,9 @@ TEST(RedSquirrelApaceSimulator, SwitchingSimulationOnLeavesMcParUnsavedUntilItIs
 	EXPECT_FALSE(simulator.ExitRequested());   // its dialog is open
 	EXPECT_EQ(simulator.Answer("sim.off"), "ok sim.off");
 	EXPECT_EQ(simulator.Answer("app.dirty"), "ok modules=0");
+	EXPECT_EQ(simulator.Answer("app.close discard"), "err refused simulation-off");   // like APACE: no close with simulation off
+	EXPECT_FALSE(simulator.ExitRequested());
+	simulator.Answer("simulator.set simulation 1");
 	EXPECT_EQ(simulator.Answer("app.close discard"), "ok closing");
 	EXPECT_TRUE(simulator.ExitRequested());
 	EXPECT_EQ(ApaceSimulator(1s).Answer("simulator.set pageverbs 0"), "ok pageverbs=0");

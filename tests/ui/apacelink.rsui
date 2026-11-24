@@ -312,12 +312,30 @@ click "##apaceCloseDiscard"
 expect state apace_close=closed
 expect state apace_link_ready=yes
 
-# An APACE without the new messages: the parts it cannot give are hidden, not errors, and on Close its own dialog is
-# the person's to answer; RedSquirrel waits and reports no error.
+# With the messages there, the processes come grouped (process.groups) and the axes from axes.state.
+expect state apace_place_groups=yes
+expect text "Definition"
+
+# APACE refuses a close while global simulation is off: its reason is shown, nothing is closed.
+do "test.apace_simulator_set" switch=simulation value=0
+expect state apace_link_simulation=off
+click "##apacePlaceClose"
+expect state apace_close=failed
+expect text "APACE refuses a close then (simulation-off)"
+expect state apace_link_ready=yes
+do "test.apace_simulator_set" switch=simulation value=1
+expect state apace_link_simulation=on
+
+# An APACE without the new messages: the parts it cannot give are hidden, not errors. The axes come from axes.list,
+# the graph problems from the older graph.problems, the processes are one list. On Close its own dialog is the
+# person's to answer; RedSquirrel waits and reports no error.
 do "test.apace_simulator_set" switch=pageverbs value=0
 expect state apace_place_machine=unsupported
 expect state apace_place_log=unsupported
 expect text "needs a newer APACE remote control"
+expect state apace_place_checks=unsupported
+expect state apace_place_graph=PickAndPlace=3
+expect state apace_place_axes=3
 screenshot "10-older-apace"
 do "test.apace_simulator_set" switch=dirty value=1
 click "##apacePlaceClose"

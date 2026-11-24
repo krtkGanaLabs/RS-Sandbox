@@ -152,26 +152,6 @@ namespace redsquirrel
 		}
 	}
 
-	void ApaceLinkService::RememberSession(const ApaceLinkSnapshot& snapshot)
-	{
-		if (remembered.known || !snapshot.reachable || !snapshot.app.known)
-			return;
-		remembered.known = true;
-		remembered.simulationWasOn = snapshot.app.simulation;
-		ActionRecordAt(ActionKind::Apace, "session", "remembered", ActionClock(),
-			std::string("before the link's first command: global simulation was ") + (remembered.simulationWasOn ? "on" : "off"));
-	}
-
-	// Puts back what the link changed: global simulation off again when the link was the one that switched it on.
-	void ApaceLinkService::RestoreSession()
-	{
-		if (!remembered.known || remembered.simulationWasOn)
-			return;
-		const std::shared_ptr<const ApaceLinkSnapshot> now = client.Poll();
-		if (now->reachable && now->app.known && now->app.simulation)
-			client.Send("sim.off", [](const ApaceLinkSnapshot& after) { return (!after.app.simulation); });   // in the action log through the client
-	}
-
 	void ApaceLinkService::CloseApace(std::string mode, const TaskContext& context)
 	{
 		const std::chrono::steady_clock::time_point started = ActionClock();
@@ -208,7 +188,6 @@ namespace redsquirrel
 				}
 				if (before->app.known && before->app.executionActive)
 					client.Send("process.resetall");
-				RestoreSession();
 				const ApaceReply dirty = client.Read("app.dirty");
 				std::vector<std::string> modules;
 				if (KindOfApaceReply(dirty) == ApaceReplyKind::Ok && ParseApaceDirty(dirty.text, modules))
@@ -252,7 +231,10 @@ namespace redsquirrel
 			const ApaceCommandRecord sent = client.Send("app.close " + mode);
 			if (sent.outcome == ApaceCommandOutcome::Refused)
 			{
-				PublishClose(ApaceCloseState::Phase::Failed, {}, "APACE did not close: " + sent.detail);
+				// APACE's own reason, in words where it is a known one.
+				PublishClose(ApaceCloseState::Phase::Failed, {}, sent.detail == "simulation-off"
+					? std::string("APACE did not close: global simulation is off, and APACE refuses a close then (simulation-off). Switch simulation on, or close it in APACE.")
+					: "APACE did not close: " + sent.detail);
 				return;
 			}
 			client.Close();
@@ -262,7 +244,6 @@ namespace redsquirrel
 				return;
 			}
 		}
-		remembered = Remembered();   // the session is over
 		ActionRecordAt(ActionKind::Apace, what, "closed", started, mode == "save" ? "unsaved changes saved" : mode == "discard" ? "nothing saved" : "");
 		std::string error;
 		if (restart && !StartAndWait(error, context))
@@ -495,21 +476,13 @@ namespace redsquirrel
 			}
 			else if (hasRequest && request.kind == Request::Kind::Command)
 			{
-				if (ApaceLinkVerbTable().ClassOf(request.text) != "read")
-					RememberSession(*client.Poll());   // before the link's first command: what it may change
 				client.Send(request.text);
 			}
 			else if (hasRequest && request.kind == Request::Kind::Run)
 			{
 				ApaceRunHooks hooks;
 				hooks.launch = [this, &context](std::string& error) { return StartAndWait(error, context); };
-				hooks.progress = [this](const ApaceRunReport& soFar)
-				{
-					// After the state was checked and before simulation is switched on: what the link is about to change.
-					if (soFar.steps.size() > 2 && soFar.steps[2].state == ApaceRunStep::State::Done)
-						RememberSession(*client.Snapshot());
-					Publish(soFar);
-				};
+				hooks.progress = [this](const ApaceRunReport& soFar) { Publish(soFar); };
 				Publish(RunApaceProcess(client, request.text, hooks));
 			}
 			else if (hasRequest && request.kind != Request::Kind::Refresh && request.kind != Request::Kind::Poll)

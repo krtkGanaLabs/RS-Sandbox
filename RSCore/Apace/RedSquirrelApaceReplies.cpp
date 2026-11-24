@@ -212,10 +212,7 @@ namespace redsquirrel
 			row.active = HasFlag(row.flags, "active");
 			row.paused = HasFlag(row.flags, "paused");
 			row.errors = Number(ValueOf(columns[1], "err"));
-			row.open = (columns.size() > 2 && !columns[2].empty() && !StartsWith(columns[2], "group="));
-			for (std::size_t column = 2; column < columns.size(); ++column)
-				if (StartsWith(columns[column], "group="))
-					row.group = std::string(columns[column].substr(6));
+			row.open = (columns.size() > 2 && !columns[2].empty());
 			rows.push_back(std::move(row));
 		}
 		return true;
@@ -306,7 +303,60 @@ namespace redsquirrel
 		return true;
 	}
 
-	bool ParseApaceAxes(std::string_view text, std::vector<ApaceAxisRow>& axes)
+	// "<name>" TAB "<type>" TAB "sim|hw" TAB "<state>" TAB "<encoderPos>" TAB "<targetPos>"; a first line "ok" is skipped.
+	bool ParseApaceAxisList(std::string_view text, std::vector<ApaceAxisRow>& axes)
+	{
+		axes.clear();
+		if (StartsWith(text, "err"))
+			return false;
+		for (std::string_view line : Split(text, '\n'))
+		{
+			line = WithoutCarriageReturn(line);
+			const std::vector<std::string_view> columns = Split(line, '\t');
+			if (columns.size() < 3 || columns[0].empty() || (columns[2] != "sim" && columns[2] != "hw"))
+				continue;   // "ok", "(none)" or a line of another shape
+			ApaceAxisRow axis;
+			axis.name = std::string(columns[0]);
+			axis.type = std::string(columns[1]);
+			axis.mode = std::string(columns[2]);
+			if (columns.size() > 3) axis.state = std::string(columns[3]);
+			if (columns.size() > 4) axis.position = std::string(columns[4]);
+			if (columns.size() > 5) axis.target = std::string(columns[5]);
+			axes.push_back(axis);
+		}
+		return true;
+	}
+
+	bool ParseApaceProcessGroups(std::string_view text, std::map<std::string, std::string>& groupOfProcess)
+	{
+		groupOfProcess.clear();
+		std::vector<std::string_view> rows;
+		if (!RowsOfOk(text, rows))
+			return false;
+		for (const std::string_view row : rows)
+		{
+			const std::vector<std::string_view> columns = Split(row, '\t');
+			if (columns.size() >= 2 && !columns[0].empty() && !columns[1].empty())
+				groupOfProcess[std::string(columns[1])] = std::string(columns[0]);
+		}
+		return true;
+	}
+
+	bool ParseApaceGraphProblems(std::string_view text, std::vector<std::string>& lines)
+	{
+		lines.clear();
+		if (StartsWith(text, "err"))
+			return false;
+		for (std::string_view line : Split(text, '\n'))
+		{
+			line = WithoutCarriageReturn(line);
+			if (!line.empty() && line != "(none)" && line != "ok" && !StartsWith(line, "ok "))
+				lines.emplace_back(line);
+		}
+		return true;
+	}
+
+	bool ParseApaceAxisState(std::string_view text, std::vector<ApaceAxisRow>& axes)
 	{
 		axes.clear();
 		std::vector<std::string_view> rows;

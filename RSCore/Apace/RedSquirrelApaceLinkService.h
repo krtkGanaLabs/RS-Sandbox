@@ -73,8 +73,8 @@ namespace redsquirrel
 		void RequestRun(const std::string& process);       // the checked chain; its report is RunReport()
 		void RequestStart();                               // Run APACE and wait until it answers
 		void RequestRestart();                             // the same as RequestClose(true)
-		// Close (or restart) APACE cleanly: what the link changed is put back, APACE is asked what is unsaved, and with
-		// nothing unsaved it is closed at once. Otherwise CloseState() becomes Dirty and waits for AnswerClose.
+		// Close (or restart) APACE cleanly: APACE is asked what is unsaved, and with nothing unsaved it is closed at once.
+		// Simulation stays as it is: APACE refuses app.close with simulation off, so the link does not switch it back first. Otherwise CloseState() becomes Dirty and waits for AnswerClose.
 		void RequestClose(bool restart);
 		void AnswerClose(bool save);                       // Dirty: close with "save" or with "discard"
 		void CancelClose();                                // Dirty or AnswerInApace: leave APACE open
@@ -113,15 +113,6 @@ namespace redsquirrel
 		void CloseApace(std::string mode, const TaskContext& context);   // "ask", "save" or "discard"; on the task's thread
 		void PublishClose(ApaceCloseState::Phase phase, const std::vector<std::string>& modules = {}, const std::string& message = {});
 		bool WaitUntilGone(std::chrono::milliseconds timeout, const TaskContext& context);
-		void RememberSession(const ApaceLinkSnapshot& snapshot);
-		void RestoreSession();
-		// What the link may change in APACE, as it was before the link's first command of this session.
-		struct Remembered
-		{
-			bool known = false;
-			bool simulationWasOn = false;
-		};
-		Remembered remembered;                 // on the task's thread only
 		std::shared_ptr<const ApaceCloseState> closeState = std::make_shared<const ApaceCloseState>();
 		bool closeRestart = false;
 		std::atomic<bool> closeCancelled{ false };
