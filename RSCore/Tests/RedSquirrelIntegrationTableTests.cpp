@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <limits>
 
 #include "RedSquirrelIntegrationResults.h"
 #include "RedSquirrelIntegrationSimulator.h"
@@ -89,7 +90,7 @@ TEST(IntegrationTable, ABadRangeGivesNothingAndSaysWhy)
 	EXPECT_NE(problem.find("away"), std::string::npos);
 	EXPECT_TRUE(GenerateRangeValues(0.0, 1.0e9, 1.0, problem, 100).empty());
 	EXPECT_NE(problem.find("the most is 100"), std::string::npos);
-	EXPECT_TRUE(GenerateRangeValues(0.0, 1.0 / 0.0, 1.0, problem).empty());
+	EXPECT_TRUE(GenerateRangeValues(0.0, std::numeric_limits<double>::infinity(), 1.0, problem).empty());
 }
 
 TEST(IntegrationTable, EdgeValuesAreTheLimitsZeroAndJustOutside)
