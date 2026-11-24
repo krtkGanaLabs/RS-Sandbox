@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -53,7 +54,7 @@ namespace redsquirrel
 		bool paused = false;
 		int errors = 0;
 		bool open = false;
-		std::string group;     // "Global", "Definition"; empty when APACE does not say
+		std::string group;     // "Global", "Definition": from process.groups, empty when APACE does not have it
 	};
 
 	// app.info: what the APACE page shows in its header. known is false when this APACE does not have the message.
@@ -63,15 +64,18 @@ namespace redsquirrel
 		std::string version;
 		std::string user;
 		std::string licence;
-		std::string machine;   // "Powerup", "Init", "Idle"
+		std::string machine;   // Powerup, Init, InitWithAlarm, Idle, IdleWithAlarm, Setup, Ready, Executing, Stopping, Checking, Pausing, Paused, AlarmPaused, Abort
 	};
 
-	// One row of axes.list: the name, then "sim" or "hw", then key=value fields. A field APACE does not send stays empty.
+	// One axis, from axes.state when APACE has it (power, position, homed, state), else from axes.list (type, sim or
+	// hw, state, encoder and target position). A field the message does not carry stays empty.
 	struct ApaceAxisRow
 	{
 		std::string name;
-		std::string mode;       // "sim" or "hw"
-		std::string position;   // as APACE writes it
+		std::string type;       // axes.list only
+		std::string mode;       // "sim" or "hw"; axes.list only
+		std::string target;     // the target position; axes.list only
+		std::string position;   // as APACE writes it (axes.list: the encoder position)
 		std::string homed;      // "yes", "no" or empty
 		std::string state;
 		std::string power;      // "on", "off" or empty
@@ -80,7 +84,7 @@ namespace redsquirrel
 	// process.check: one problem of a process graph.
 	struct ApaceGraphProblem
 	{
-		std::string kind;   // "dead end", "dangling"
+		std::string kind;   // "dead end", "dangling", "cycle", "other" (then node holds the whole problem text)
 		std::string node;
 	};
 
@@ -88,7 +92,7 @@ namespace redsquirrel
 	struct ApaceLogLine
 	{
 		unsigned long long id = 0;
-		std::string time;
+		std::string time;    // as APACE writes it: "[2026:11:24 22:14:58.788]"
 		std::string level;   // INFO, WARN, ERROR
 		std::string text;
 	};
@@ -126,7 +130,22 @@ namespace redsquirrel
 	// The shapes of the page's messages (see docs/apace/RemoteControlMessages.md). Each returns false for a reply
 	// that is not "ok ...".
 	bool ParseApaceAppInfo(std::string_view text, ApaceAppInfo& info);
-	bool ParseApaceAxes(std::string_view text, std::vector<ApaceAxisRow>& rows);
+	bool ParseApaceAxisState(std::string_view text, std::vector<ApaceAxisRow>& rows);   // axes.state
+	bool ParseApaceAxisList(std::string_view text, std::vector<ApaceAxisRow>& rows);    // axes.list, as APACE has it today
+	// process.groups: one row per process, "<name>" TAB "<state text>" TAB "<open>" or empty TAB "group=Global|Definition".
+	bool ParseApaceProcessGroups(std::string_view text, std::map<std::string, std::string>& groupOfProcess);
+	// log.tail's first line "ok last=<newest id>": the id, 0 when it is not there. Ids restart at 1 when APACE restarts.
+	unsigned long long ApaceLogLastId(std::string_view text);
+	// The clock time of a log line for a narrow column: "22:14:58" of "[2026:11:24 22:14:58.788]"; anything else as it is.
+	std::string ApaceLogClock(std::string_view time);
+	// process.selected: "ok <name>", or "ok -" for none.
+	bool ParseApaceSelected(std::string_view text, std::string& process);
+	// A reason APACE gives for refusing (ApaceReplyReason), as words for a person. Known: "no active session",
+	// "simulation-off", "running", "axis not at standstill: <axes>", "save failed: <module>". Any other reason as it is.
+	std::string ApaceRefusalInWords(const std::string& reason);
+	bool ApaceMachineHasAlarm(std::string_view machine);   // InitWithAlarm, IdleWithAlarm, AlarmPaused, Abort
+	// graph.problems: free-text lines, one per problem; no line when the graphs are fine.
+	bool ParseApaceGraphProblems(std::string_view text, std::vector<std::string>& lines);
 	bool ParseApaceProcessCheck(std::string_view text, std::vector<ApaceGraphProblem>& problems);
 	bool ParseApaceLogTail(std::string_view text, std::vector<ApaceLogLine>& lines);
 	bool ParseApaceSimState(std::string_view text, bool& simulation);

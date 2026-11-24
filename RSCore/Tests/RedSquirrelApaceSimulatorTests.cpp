@@ -169,6 +169,37 @@ TEST(RedSquirrelApaceSimulator, ThePagesMessagesAnswerInTheirShapes)
 	ASSERT_FALSE(lines.empty());
 	EXPECT_EQ(lines.back().level, "ERROR");
 	EXPECT_NE(lines.back().text.find("outside the travel range"), std::string::npos);
+	EXPECT_EQ(lines.back().time.front(), '[');   // as APACE writes it: "[2026:11:24 22:14:58.788]"
+	EXPECT_EQ(ApaceLogClock("[2026:11:24 22:14:58.788]"), "22:14:58");
+	EXPECT_EQ(ApaceLogLastId(simulator.Answer("log.tail 0 1")), lines.back().id);
+	EXPECT_EQ(simulator.Answer("log.tail x"), "err need: log.tail <after-id> <max>");
+	// While an execution is active (here: stopped on an error) APACE refuses app.dirty.
+	EXPECT_EQ(simulator.Answer("app.dirty"), "err refused running");
+	EXPECT_EQ(simulator.Answer("process.resetall").rfind("ok", 0), 0u);
+	std::string selected;
+	ASSERT_TRUE(ParseApaceSelected(simulator.Answer("process.selected"), selected));
+	EXPECT_EQ(selected, "DemoRun");
+	EXPECT_EQ(simulator.Answer("process.check Nothing").rfind("err no process \"Nothing\"; have: ", 0), 0u);
+	std::vector<ApaceGraphProblem> found;
+	ASSERT_TRUE(ParseApaceProcessCheck(simulator.Answer("process.check PickAndPlace"), found));
+	ASSERT_EQ(found.size(), 4u);
+	EXPECT_EQ(found[2].kind, "cycle");
+	// The refusals of the messages that change something, in APACE's order, and their words for a person.
+	simulator.Answer("simulator.set moving 1");
+	EXPECT_EQ(simulator.Answer("sim.off"), "err refused axis not at standstill: AxisY");
+	EXPECT_EQ(ApaceRefusalInWords("axis not at standstill: AxisY"), "an axis is still moving (AxisY): wait until it stands still");
+	simulator.Answer("simulator.set moving 0");
+	simulator.Answer("simulator.set login 0");
+	EXPECT_EQ(simulator.Answer("app.close discard"), "err refused no active session");
+	EXPECT_EQ(simulator.Answer("sim.off"), "err refused no active session");
+	EXPECT_EQ(ApaceRefusalInWords("no active session"), "nobody is logged in: log in to APACE");
+	EXPECT_EQ(ApaceRefusalInWords("running"), "a process is running: stop the run first");
+	simulator.Answer("simulator.set login 1");
+	EXPECT_EQ(simulator.Answer("param.get Global DryRun"), "ok 0");
+	EXPECT_EQ(simulator.Answer("param.set global DryRun on"), "ok old=0");
+	EXPECT_EQ(simulator.Answer("param.set Global DryRun maybe"), "err invalid value not a boolean (0|1|true|false|on|off): maybe");
+	EXPECT_EQ(simulator.Answer("data.get machine state"), "ok Idle");
+	EXPECT_EQ(simulator.Answer("process.trace"), "err no trace: the time profiler holds no recording");
 	std::vector<ApaceLogLine> later;
 	ASSERT_TRUE(ParseApaceLogTail(simulator.Answer("log.tail " + std::to_string(lines.back().id) + " 50"), later));
 	EXPECT_TRUE(later.empty());   // only what came after the id
@@ -177,9 +208,28 @@ TEST(RedSquirrelApaceSimulator, ThePagesMessagesAnswerInTheirShapes)
 	EXPECT_TRUE(modules.empty());
 	std::vector<ApaceProcessRow> rows;
 	ASSERT_TRUE(ParseApaceProcessList(simulator.Answer("process.list"), rows));
-	EXPECT_EQ(rows.front().group, "Definition");
 	EXPECT_TRUE(rows.front().open);
 	EXPECT_FALSE(rows[1].open);
+	std::map<std::string, std::string> groups;
+	ASSERT_TRUE(ParseApaceProcessGroups(simulator.Answer("process.groups"), groups));
+	EXPECT_EQ(groups.at("DemoRun"), "Definition");
+	EXPECT_EQ(groups.at("_Homing"), "Global");
+	// Axes: axes.state carries power, position, homed and state; axes.list is as APACE has it today.
+	std::vector<ApaceAxisRow> axes;
+	ASSERT_TRUE(ParseApaceAxisState(simulator.Answer("axes.state"), axes));
+	ASSERT_EQ(axes.size(), 3u);
+	EXPECT_EQ(axes[2].homed, "no");
+	EXPECT_EQ(axes[0].position, "12.500");
+	ASSERT_TRUE(ParseApaceAxisList(simulator.Answer("axes.list"), axes));
+	ASSERT_EQ(axes.size(), 3u);
+	EXPECT_EQ(axes[0].type, "Linear");
+	EXPECT_EQ(axes[0].mode, "sim");
+	EXPECT_EQ(axes[0].state, "Idle");
+	EXPECT_EQ(axes[0].position, "12.500");
+	EXPECT_TRUE(axes[0].homed.empty());   // the list does not say
+	std::vector<std::string> problems;
+	ASSERT_TRUE(ParseApaceGraphProblems(simulator.Answer("graph.problems"), problems));
+	EXPECT_EQ(problems.size(), 3u);
 }
 
 TEST(RedSquirrelApaceSimulator, SwitchingSimulationOnLeavesMcParUnsavedUntilItIsPutBack)
@@ -192,6 +242,9 @@ TEST(RedSquirrelApaceSimulator, SwitchingSimulationOnLeavesMcParUnsavedUntilItIs
 	EXPECT_FALSE(simulator.ExitRequested());   // its dialog is open
 	EXPECT_EQ(simulator.Answer("sim.off"), "ok sim.off");
 	EXPECT_EQ(simulator.Answer("app.dirty"), "ok modules=0");
+	EXPECT_EQ(simulator.Answer("app.close discard"), "err refused simulation-off");   // like APACE: no close with simulation off
+	EXPECT_FALSE(simulator.ExitRequested());
+	simulator.Answer("simulator.set simulation 1");
 	EXPECT_EQ(simulator.Answer("app.close discard"), "ok closing");
 	EXPECT_TRUE(simulator.ExitRequested());
 	EXPECT_EQ(ApaceSimulator(1s).Answer("simulator.set pageverbs 0"), "ok pageverbs=0");
