@@ -339,24 +339,49 @@ click "##apaceRefresh"
 expect state apace_unsaved_at_start=ProcessManager
 expect text "APACE had unsaved changes before RedSquirrel started: save them in APACE (ProcessManager)."
 screenshot "09b-unsaved-before-start"
-# With unsaved changes and global simulation off, APACE refuses the close: its reason is shown, nothing is closed.
-do "test.apace_simulator_set" switch=simulation value=0
-expect state apace_link_simulation=off
-click "##apacePlaceClose"
-expect state apace_close=dirty
-click "##apaceCloseDiscard"
-expect state apace_close=failed
-expect text "global simulation is off in APACE (simulation-off)"
-expect state apace_link_ready=yes
-do "test.apace_simulator_set" switch=simulation value=1
 do "test.apace_simulator_set" switch=dirty value=0
-expect state apace_link_simulation=on
 click "##apaceRefresh"
 expect state apace_unsaved_at_start=none
 
+# Simulation RedSquirrel switched on itself is switched back at Close: sim.off, then app.close discard, with no
+# question and no dialog. A fresh connection first, so that simulation is off before RedSquirrel's first command.
+click "##apacePlaceClose"
+expect state apace_close=closed
+expect state apace_link_ready=no
+click "##apacePlaceConnect"
+click "##apaceConnectYes"
+expect state apace_link_ready=yes
+do "test.apace_simulator_set" switch=simulation value=0
+expect state apace_link_simulation=off
+do "apace.run" process=SuitePassB
+expect state apace_link_simulation=on
+expect state apace_card_phase_SuitePassB=Running
+expect state apace_card_phase_SuitePassB=Done
+click "##apacePlaceClose"
+expect state apace_close=closed
+expect state apace_link_ready=no
+expect text "sim.off"
+expect text "app.close discard"
+screenshot "09c-simulation-put-back"
+
+# With something unsaved: Save closes APACE, again without its own dialog.
+click "##apacePlaceConnect"
+click "##apaceConnectYes"
+expect state apace_link_ready=yes
+do "test.apace_simulator_set" switch=dirty value=1
+click "##apacePlaceClose"
+expect state apace_close=dirty
+expect text "APACE has unsaved changes: ProcessManager"
+click "##apaceCloseSave"
+expect state apace_close=closed
+expect state apace_link_ready=no
+expect text "app.close save"
+click "##apacePlaceConnect"
+click "##apaceConnectYes"
+expect state apace_link_ready=yes
+
 # An APACE without the new messages: the parts it cannot give are hidden, not errors. The axes come from axes.list,
-# the graph problems from the older graph.problems, the processes are one list. On Close its own dialog is the
-# person's to answer; RedSquirrel waits and reports no error.
+# the graph problems from the older graph.problems, the processes are one list. 
 do "test.apace_simulator_set" switch=pageverbs value=0
 expect state apace_place_machine=unsupported
 expect state apace_place_log=unsupported
@@ -365,10 +390,26 @@ expect state apace_place_checks=unsupported
 expect state apace_place_graph=PickAndPlace=3
 expect state apace_place_axes=3
 screenshot "10-older-apace"
-do "test.apace_simulator_set" switch=dirty value=1
+# It has no close message either: RedSquirrel does not fall back to APACE's own close (which can open the Unsaved
+# Changes dialog); the person closes it there, and RedSquirrel waits without an error.
+click "##apacePlaceClose"
+expect state apace_close=answer
+expect text "close it in APACE"
+click "##apaceCloseCancel"
+expect state apace_close=none
+expect state apace_link_ready=yes
+
+# An APACE that has the close message but still refuses it with simulation off (an older one): the same wait, no error.
+do "test.apace_simulator_set" switch=pageverbs value=1
+do "test.apace_simulator_set" switch=closegate value=1
+do "test.apace_simulator_set" switch=simulation value=0
+expect state apace_link_simulation=off
 click "##apacePlaceClose"
 expect state apace_close=answer
 expect text "APACE is asking about unsaved changes: answer it in APACE"
-do "test.apace_simulator_set" switch=dirty value=0
+click "##apaceCloseCancel"
+expect state apace_close=none
+do "test.apace_simulator_set" switch=closegate value=0
+click "##apacePlaceClose"
 expect state apace_close=closed
 expect state apace_link_ready=no

@@ -238,14 +238,13 @@ TEST(RedSquirrelApaceSimulator, SwitchingSimulationOnLeavesMcParUnsavedUntilItIs
 	simulator.Answer("simulator.set simulation 0");
 	EXPECT_EQ(simulator.Answer("sim.on").rfind("ok sim.on", 0), 0u);
 	EXPECT_EQ(simulator.Answer("app.dirty"), "ok modules=1\nMcPar");
-	EXPECT_EQ(simulator.Answer("quit"), "ok");
-	EXPECT_FALSE(simulator.ExitRequested());   // its dialog is open
 	EXPECT_EQ(simulator.Answer("sim.off"), "ok sim.off");
 	EXPECT_EQ(simulator.Answer("app.dirty"), "ok modules=0");
-	EXPECT_EQ(simulator.Answer("app.close discard"), "err refused simulation-off");   // like APACE: no close with simulation off
+	simulator.Answer("simulator.set closegate 1");
+	EXPECT_EQ(simulator.Answer("app.close discard"), "err refused simulation-off");   // an older APACE: no close with simulation off
 	EXPECT_FALSE(simulator.ExitRequested());
-	simulator.Answer("simulator.set simulation 1");
-	EXPECT_EQ(simulator.Answer("app.close discard"), "ok closing");
+	simulator.Answer("simulator.set closegate 0");
+	EXPECT_EQ(simulator.Answer("app.close discard"), "ok closing");   // allowed with simulation off
 	EXPECT_TRUE(simulator.ExitRequested());
 	EXPECT_EQ(ApaceSimulator(1s).Answer("simulator.set pageverbs 0"), "ok pageverbs=0");
 }

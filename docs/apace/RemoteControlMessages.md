@@ -14,13 +14,15 @@ answers in exactly these shapes.
 - `axes.list` and `process.list` keep their existing replies.
 
 ## The write gate
-For `process.select`, `param.set` and `app.close`, in this order:
+For `process.select` and `param.set`, in this order:
 
 | Refusal | RedSquirrel says |
 |---|---|
 | `err refused no active session` | nobody is logged in: log in to APACE |
 | `err refused simulation-off` | global simulation is off in APACE (simulation-off) |
 | `err refused running` | a process is running: stop the run first |
+
+`app.close` is allowed while simulation is off: only `no active session` and `running` refuse it.
 
 ## Read only
 
@@ -44,22 +46,26 @@ For `process.select`, `param.set` and `app.close`, in this order:
 
 | Message | Reply / effect | What RedSquirrel does |
 |---|---|---|
-| `sim.off` | `ok sim.off` or `ok already-off`. Errors: `err refused no active session`, `err refused running`, `err refused axis not at standstill: <axes>`, `err SetGlobalSimulation failed`. Never refused because simulation is off; does not touch homing | sent only at Close or Restart, only when RedSquirrel switched simulation on itself, and only when nothing else than McPar is unsaved. A refusal is written to the action log and the close goes on with simulation on |
-| `app.close save` | saves only what is unsaved, then closes without any dialog: `ok closing`. If saving fails: `err save failed: <module>`, and APACE stays open. The write gate applies | after the person chose Save |
-| `app.close discard` | closes without saving and without a dialog: `ok closing`. The write gate applies | after the person chose Discard, and at once when nothing is unsaved and simulation is on |
-| `quit` (existing) | closes; with unsaved changes APACE shows its own dialog | when nothing is unsaved and simulation is off (APACE refuses `app.close` then), and for an APACE without `app.dirty` |
+| `sim.off` | `ok sim.off` or `ok already-off`. Errors: `err refused no active session`, `err refused running`, `err refused axis not at standstill: <axes>`, `err SetGlobalSimulation failed`. Never refused because simulation is off; does not touch homing | sent only at Close or Restart, and only when RedSquirrel switched simulation on itself. A refusal stops the close: "an axis is still moving (<axes>): wait until it stands still" |
+| `app.close save` | saves only what is unsaved, then closes without any dialog: `ok closing`. If saving fails: `err save failed: <module>`, and APACE stays open. Refused with `no active session` or `running` | after the person chose Save |
+| `app.close discard` | closes without saving and without a dialog: `ok closing`. Same refusals | after the person chose Discard, and at once when nothing is unsaved |
 | `param.set <module> <name> <value>` | `ok old=0\|1`. Value: `0 1 true false on off`. Errors: `err unknown module`, `err unknown param`, `err invalid value not a boolean (0\|1\|true\|false\|on\|off): <value>`, the write gate. The module counts as unsaved until the old value is set back | not sent by the link |
 | `process.select <name>` | `ok selected`; `err unknown process`; the write gate; `err refused licence invalid and demo expired`. It switches the operator's editor to that process | not sent by the link |
 
 ## Close and Restart, step by step
-1. A process is running: nothing is sent, "<process> is running: stop the run first".
-2. An execution that is over but still held is reset (`process.resetall`).
-3. `app.dirty`. If RedSquirrel switched simulation on itself and at most McPar is unsaved: `sim.off`, then `app.dirty` again.
-4. Nothing unsaved: `app.close discard` with simulation on, `quit` with simulation off.
-5. Something unsaved: RedSquirrel names the modules and offers Save, Discard and Cancel; then `app.close save` or
-   `app.close discard`. A refusal is shown in the words of the tables above and nothing is closed.
-6. An APACE without `app.dirty`: `quit`; if APACE does not end, "APACE is asking about unsaved changes: answer it in
-   APACE", and RedSquirrel waits without an error.
+1. A process is running: nothing is sent, "<process> is running: stop the run first". An execution that is over but
+   still held is reset (`process.resetall`).
+2. If RedSquirrel switched simulation on itself: `sim.off`. If APACE refuses it (an axis still moving, nobody logged
+   in), the reason is shown and the close stops there.
+3. `app.dirty`. Nothing unsaved: `app.close discard`. Something unsaved: RedSquirrel names the modules and offers Save,
+   Discard and Cancel, then sends `app.close save` or `app.close discard`. A refusal is shown in words and nothing
+   is closed.
+4. RedSquirrel never sends APACE's plain `quit`: APACE's normal close can show its Unsaved Changes dialog, also for
+   graph problems.
+5. An older APACE that still refuses `app.close` with `simulation-off`: "APACE is asking about unsaved changes: answer
+   it in APACE"; RedSquirrel waits for APACE to end and reports no error.
+6. An APACE without `app.dirty` and `app.close`: "This APACE cannot be closed from RedSquirrel (it needs a newer APACE
+   remote control): close it in APACE"; the same wait, no error.
 
 ## Unsaved before RedSquirrel's first command
 A fresh workspace is unsaved (ProcessManager and McPar) until the first save in APACE. When `app.dirty` names modules

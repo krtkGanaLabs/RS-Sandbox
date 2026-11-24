@@ -38,10 +38,10 @@ namespace redsquirrel
 				verbs.verbs[verb] = "read";
 			// Ending the session: putting simulation back as it was found (only before a close or restart, and only when
 			// the link switched it on), and closing APACE. From the link's side these need only that nothing runs;
-			// APACE has its own refusals (no session, simulation off, running, an axis moving).
+			// APACE has its own refusals (no session, running, an axis moving). The link does not send "quit": APACE's
+			// normal close can show its Unsaved Changes dialog.
 			verbs.verbs["sim.off"] = "session";
 			verbs.verbs["app.close"] = "session";
-			verbs.verbs["quit"] = "session";
 			for (const char* verb : { "sim.on", "process.run", "process.continue", "process.step", "process.reset", "process.resetall" })
 				verbs.verbs[verb] = "simulation";
 			verbs.verbs["process.pause"] = "stop";
@@ -75,8 +75,7 @@ namespace redsquirrel
 		if (verbClass == "read" || verbClass == "stop")
 			return {};
 		if (verbClass == "session")
-			return (!app.known ? (line == "quit" ? std::string() : std::string("APACE's state is not known"))   // an APACE without app.state can still be asked to quit
-				: app.executionActive ? std::string("a process is running") : std::string());
+			return (!app.known ? std::string("APACE's state is not known") : app.executionActive ? std::string("a process is running") : std::string());
 		if (verbClass != "simulation" && verbClass != "config")
 			return "the link does not send this command";
 		if (!app.known)
@@ -359,6 +358,8 @@ namespace redsquirrel
 	void ApaceLinkClient::Record(const ApaceCommandRecord& record)
 	{
 		// Everything the link asks APACE to do is in the action log; reads are not.
+		if (ApaceLinkVerbTable().ClassOf(record.sent) != "read")
+			++commandsSent;
 		if (ApaceLinkVerbTable().ClassOf(record.sent) != "read")
 			ActionRecordAt(ActionKind::Apace, record.sent, ApaceCommandOutcomeName(record.outcome), ActionClock(), record.detail);
 		std::lock_guard<std::mutex> lock(state);

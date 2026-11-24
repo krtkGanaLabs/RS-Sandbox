@@ -385,6 +385,8 @@ namespace redsquirrel
 		constexpr std::string_view standstill = "axis not at standstill";
 		if (StartsWith(reason, standstill))
 			return ("an axis is still moving" + (reason.size() > standstill.size() + 2 ? " (" + reason.substr(standstill.size() + 2) + ")" : std::string()) + ": wait until it stands still");
+		if (reason == "SetGlobalSimulation failed")
+			return "APACE could not switch global simulation off";
 		constexpr std::string_view saveFailed = "save failed";
 		if (StartsWith(reason, saveFailed))
 			return ("APACE could not save" + (reason.size() > saveFailed.size() + 2 ? " " + reason.substr(saveFailed.size() + 2) : std::string()) + ", so it stays open");

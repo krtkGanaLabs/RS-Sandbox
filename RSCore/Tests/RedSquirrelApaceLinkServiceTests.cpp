@@ -141,7 +141,18 @@ TEST(RedSquirrelApaceLinkService, CloseWithUnsavedChangesWaitsForThePersonsChoic
 	EXPECT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Closed));
 }
 
-TEST(RedSquirrelApaceLinkService, SimulationTheLinkSwitchedOnIsPutBackBeforeClosing)
+namespace
+{
+	// Where a request stands among those the simulator received; -1 when it was never sent.
+	int RequestAt(const ServiceFixture& fixture, const std::string& line)
+	{
+		const std::vector<std::string> requests = fixture.simulator.Look().requests;
+		const auto found = std::find(requests.begin(), requests.end(), line);
+		return (found == requests.end() ? -1 : static_cast<int>(found - requests.begin()));
+	}
+}
+
+TEST(RedSquirrelApaceLinkService, SimulationTheLinkSwitchedOnIsSwitchedOffAndThenApaceIsClosedWithoutAQuestion)
 {
 	ServiceFixture fixture;
 	fixture.simulator.Answer("simulator.set simulation 0");
@@ -150,13 +161,12 @@ TEST(RedSquirrelApaceLinkService, SimulationTheLinkSwitchedOnIsPutBackBeforeClos
 	EXPECT_TRUE(fixture.simulator.Look().switches.simulation);
 	fixture.simulator.Advance(10s);   // the process is over
 	fixture.service.RequestClose(false);
-	// Only McPar is unsaved, and only because the link switched simulation on: it is switched back, nothing is asked,
-	// and APACE (which refuses app.close with simulation off) is closed with a plain quit.
 	EXPECT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Closed));
 	EXPECT_FALSE(fixture.simulator.Look().switches.simulation);
-	const std::vector<std::string> requests = fixture.simulator.Look().requests;
-	EXPECT_NE(std::find(requests.begin(), requests.end(), "sim.off"), requests.end());
-	EXPECT_EQ(std::find(requests.begin(), requests.end(), "app.close discard"), requests.end());
+	// sim.off, then what is unsaved, then the close: in that order, and never APACE's plain quit.
+	EXPECT_GE(RequestAt(fixture, "sim.off"), 0);
+	EXPECT_LT(RequestAt(fixture, "sim.off"), RequestAt(fixture, "app.close discard"));
+	EXPECT_EQ(RequestAt(fixture, "quit"), -1);
 }
 
 TEST(RedSquirrelApaceLinkService, SimulationThatWasOnBeforeIsNeverSwitchedOff)
@@ -167,30 +177,56 @@ TEST(RedSquirrelApaceLinkService, SimulationThatWasOnBeforeIsNeverSwitchedOff)
 	fixture.simulator.Advance(10s);
 	fixture.service.RequestClose(false);
 	EXPECT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Closed));
-	const std::vector<std::string> requests = fixture.simulator.Look().requests;
-	EXPECT_EQ(std::find(requests.begin(), requests.end(), "sim.off"), requests.end());
-	EXPECT_NE(std::find(requests.begin(), requests.end(), "app.close discard"), requests.end());
+	EXPECT_EQ(RequestAt(fixture, "sim.off"), -1);
+	EXPECT_GE(RequestAt(fixture, "app.close discard"), 0);
+	EXPECT_EQ(RequestAt(fixture, "quit"), -1);
+}
+
+TEST(RedSquirrelApaceLinkService, SimulationIsSwitchedOffAlsoWhenMoreIsUnsavedAndSaveClosesWithSimulationOff)
+{
+	ServiceFixture fixture;
+	fixture.simulator.Answer("simulator.set simulation 0");
+	fixture.simulator.Answer("simulator.set dirty 1");
+	fixture.service.RequestRun("DemoRun");
+	ASSERT_TRUE(fixture.Eventually([&] { return fixture.service.RunReport()->started; }));
+	fixture.simulator.Advance(10s);
+	fixture.service.RequestClose(false);
+	ASSERT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Dirty));
+	EXPECT_FALSE(fixture.simulator.Look().switches.simulation);   // switched back although ProcessManager is unsaved too
+	EXPECT_EQ(fixture.service.CloseState()->modules, std::vector<std::string>({ "ProcessManager" }));   // McPar is clean again
+	fixture.service.AnswerClose(true);
+	EXPECT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Closed));
+	EXPECT_GE(RequestAt(fixture, "app.close save"), 0);
+}
+
+TEST(RedSquirrelApaceLinkService, AnAxisStillMovingStopsTheCloseBeforeAnythingElseIsAsked)
+{
+	ServiceFixture fixture;
+	fixture.simulator.Answer("simulator.set simulation 0");
+	fixture.service.RequestRun("DemoRun");
+	ASSERT_TRUE(fixture.Eventually([&] { return fixture.service.RunReport()->started; }));
+	fixture.simulator.Advance(10s);
+	fixture.simulator.Answer("simulator.set moving 1");
+	fixture.service.RequestClose(false);
+	ASSERT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Failed));
+	EXPECT_NE(fixture.service.CloseState()->message.find("an axis is still moving (AxisY)"), std::string::npos);
+	EXPECT_EQ(RequestAt(fixture, "app.close discard"), -1);
+	EXPECT_FALSE(fixture.simulator.ExitRequested());
+	EXPECT_TRUE(fixture.simulator.Look().switches.simulation);
 }
 
 TEST(RedSquirrelApaceLinkService, ACloseApaceRefusesIsShownWithItsReasonInWords)
 {
 	ServiceFixture fixture;
 	fixture.simulator.Answer("simulator.set dirty 1");
-	fixture.simulator.Answer("simulator.set simulation 0");
-	fixture.service.RequestClose(false);
-	ASSERT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Dirty));
-	fixture.service.AnswerClose(false);
-	ASSERT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Failed));
-	EXPECT_NE(fixture.service.CloseState()->message.find("global simulation is off in APACE (simulation-off)"), std::string::npos);
-	EXPECT_FALSE(fixture.simulator.ExitRequested());
 	// A save that fails: APACE stays open and says which module.
-	fixture.simulator.Answer("simulator.set simulation 1");
 	fixture.simulator.Answer("simulator.set savefails 1");
 	fixture.service.RequestClose(false);
 	ASSERT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Dirty));
 	fixture.service.AnswerClose(true);
 	ASSERT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Failed));
 	EXPECT_NE(fixture.service.CloseState()->message.find("APACE could not save ProcessManager, so it stays open"), std::string::npos);
+	EXPECT_FALSE(fixture.simulator.ExitRequested());
 	// Nobody logged in.
 	fixture.simulator.Answer("simulator.set savefails 0");
 	fixture.simulator.Answer("simulator.set login 0");
@@ -199,6 +235,19 @@ TEST(RedSquirrelApaceLinkService, ACloseApaceRefusesIsShownWithItsReasonInWords)
 	fixture.service.AnswerClose(false);
 	ASSERT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Failed));
 	EXPECT_NE(fixture.service.CloseState()->message.find("log in to APACE"), std::string::npos);
+}
+
+TEST(RedSquirrelApaceLinkService, AnOlderApaceThatRefusesTheCloseWithSimulationOffIsWaitedForWithoutAnError)
+{
+	ServiceFixture fixture;
+	fixture.simulator.Answer("simulator.set closegate 1");
+	fixture.simulator.Answer("simulator.set simulation 0");
+	fixture.service.RequestClose(false);
+	ASSERT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::AnswerInApace));
+	EXPECT_EQ(fixture.service.CloseState()->message, "APACE is asking about unsaved changes: answer it in APACE");
+	EXPECT_EQ(RequestAt(fixture, "quit"), -1);
+	fixture.down = true;   // the person closed APACE there
+	EXPECT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Closed));
 }
 
 TEST(RedSquirrelApaceLinkService, CloseWhileAProcessRunsSaysToStopTheRunFirst)
@@ -234,21 +283,18 @@ TEST(RedSquirrelApaceLinkService, ApacesLogIsReadWithItsBracketedTime)
 	EXPECT_EQ(ApaceLogClock(fixture.service.Snapshot()->apaceLog.front().time).size(), 8u);   // "22:14:58" of the bracketed time
 }
 
-TEST(RedSquirrelApaceLinkService, AnApaceThatCannotBeAskedIsWaitedForWithoutAnError)
+TEST(RedSquirrelApaceLinkService, AnApaceWithoutTheCloseMessagesIsLeftToThePersonAndNeverAskedToQuit)
 {
 	ServiceFixture fixture;
-	ApaceLinkService::Options options;
-	options.pollEvery = 10ms;
-	options.lookTimeout = 150ms;
-	options.closeGrace = 100ms;
-	fixture.service.Configure(options);
 	fixture.simulator.Answer("simulator.set pageverbs 0");
 	fixture.simulator.Answer("simulator.set dirty 1");
 	fixture.service.RequestClose(false);
 	ASSERT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::AnswerInApace));
-	EXPECT_EQ(fixture.service.CloseState()->message, "APACE is asking about unsaved changes: answer it in APACE");
-	fixture.simulator.Answer("simulator.set dirty 0");   // the person answered APACE's dialog
-	EXPECT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::Closed));
+	EXPECT_NE(fixture.service.CloseState()->message.find("close it in APACE"), std::string::npos);
+	EXPECT_EQ(RequestAt(fixture, "quit"), -1);   // its own close could open the Unsaved Changes dialog
+	fixture.service.CancelClose();
+	EXPECT_TRUE(ClosePhaseBecomes(fixture, ApaceCloseState::Phase::None));
+	EXPECT_FALSE(fixture.simulator.ExitRequested());
 }
 
 TEST(RedSquirrelApaceLinkService, ThePagesPartsAreReadOnlyWhileThePageShows)

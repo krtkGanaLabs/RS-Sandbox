@@ -575,6 +575,7 @@ namespace redsquirrel
 			if (!card.wanted.empty())
 				state["apace_card_phase_" + card.wanted] = CardPhaseName(static_cast<CardPhase>(card.phase));
 		state["apace_queue"] = std::to_string(runQueue.size());
+		state["apace_integration_run"] = IntegrationRunGoes() ? "yes" : "no";
 		// The APACE place and a clean close.
 		const std::shared_ptr<const ApaceCloseState> close = service->CloseState();
 		state["apace_close"] = ApaceClosePhaseName(close->phase);
@@ -946,6 +947,13 @@ namespace redsquirrel
 		else if (card.showReport && card.finished)
 		{
 			DrawCardReport(theme, card, process, listHeight);
+		}
+		else if (IntegrationRunGoes() && card.nodes.nodes.empty())
+		{
+			// The link's one connection is busy with an integration run, which watches its own process.
+			ImGui::BeginChild("##apaceCardBusy", ImVec2(0.0f, listHeight), ImGuiChildFlags_Borders);
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), ICON_FA_FLASK "  Integration run in progress: the nodes of this process show when it is over.");
+			ImGui::EndChild();
 		}
 		else
 		{

@@ -339,8 +339,13 @@ namespace redsquirrel
 		// app.close save | discard
 		if (words.size() < 2 || (words[1] != "save" && words[1] != "discard"))
 			return "err need: app.close save|discard";
-		if (const std::string gate = WriteGate(); !gate.empty())
-			return gate;
+		// A close is allowed while simulation is off: only a missing session and an active execution refuse it.
+		if (!switches.loggedIn)
+			return "err refused no active session";
+		if (switches.closeGate && !switches.simulation)
+			return "err refused simulation-off";   // as an older APACE answers
+		if (AnyExecuting())
+			return "err refused running";
 		if (words[1] == "save" && switches.saveFails && !DirtyModules().empty())
 			return "err save failed: " + DirtyModules().front();   // APACE stays open
 		AddLog("INFO", "closing, unsaved changes " + std::string(words[1] == "save" ? "saved" : "discarded"));
@@ -441,7 +446,8 @@ namespace redsquirrel
 			else if (name == "dirty") switches.dirty = on;
 			else if (name == "moving") switches.axisMoving = on;
 			else if (name == "savefails") switches.saveFails = on;
-			else return "err simulator.set <simulation|login|licence|hardware|newverbs|slow|stalled|leaveactive|pageverbs|dirty|moving|savefails> <0|1>";
+			else if (name == "closegate") switches.closeGate = on;
+			else return "err simulator.set <simulation|login|licence|hardware|newverbs|slow|stalled|leaveactive|pageverbs|dirty|moving|savefails|closegate> <0|1>";
 			if (quitWaits && DirtyModules().empty())
 				exitRequested = true;   // the person answered the dialog: the quit that waited goes through
 			return "ok " + name + "=" + (on ? "1" : "0");

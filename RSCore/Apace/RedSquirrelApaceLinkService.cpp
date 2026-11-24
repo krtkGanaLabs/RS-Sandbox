@@ -173,12 +173,19 @@ namespace redsquirrel
 			}
 			return;
 		}
-		if (snapshot.stalled || !snapshot.app.known || (session.known && !refreshAsked))
+		if (snapshot.stalled || !snapshot.app.known)
+			return;
+		// Until the first command goes out (the link's, or an integration run's on the same connection), simulation is
+		// as the person left it: that is the state a close puts back.
+		if (session.known && client.CommandsSent() == session.commandsAtStart)
+			session.simulationWasOn = snapshot.app.simulation;
+		if (session.known && !refreshAsked)
 			return;
 		if (!session.known)
 		{
 			session.known = true;
 			session.simulationWasOn = snapshot.app.simulation;
+			session.commandsAtStart = client.CommandsSent();
 			ActionRecordAt(ActionKind::Apace, "session", "connected", ActionClock(),
 				std::string("before the link's first command: global simulation is ") + (session.simulationWasOn ? "on" : "off"));
 		}
@@ -198,11 +205,9 @@ namespace redsquirrel
 	{
 		const std::chrono::steady_clock::time_point started = ActionClock();
 		bool restart = false;
-		std::chrono::milliseconds grace{ 8000 };
 		{
 			std::scoped_lock lock(mutex);
 			restart = closeRestart;
-			grace = options.closeGrace;
 		}
 		const std::string what = restart ? "restart APACE" : "close APACE";
 		const auto fail = [this, &what, &started](const std::string& message)
@@ -210,8 +215,18 @@ namespace redsquirrel
 			ActionRecordAt(ActionKind::Apace, what, "not closed", started, message);
 			PublishClose(ApaceCloseState::Phase::Failed, {}, message);
 		};
+		// APACE stays open and the person ends it there: said once, then waited for without an error.
+		const auto waitForThePerson = [this, &what, &started, &context](const std::string& message)
+		{
+			PublishClose(ApaceCloseState::Phase::AnswerInApace, {}, message);
+			ActionRecordAt(ActionKind::Apace, what, "waiting", started, message);
+			client.Close();
+			const bool gone = WaitUntilGone(std::chrono::minutes(30), context);
+			if (!gone && !closeCancelled.load())
+				PublishClose(ApaceCloseState::Phase::None);
+			return gone;
+		};
 		bool gone = false;
-		bool plainQuit = false;   // nothing is unsaved and simulation is off: APACE refuses app.close then, a quit closes it
 		if (mode == "ask")
 		{
 			PublishClose(ApaceCloseState::Phase::Asking);
@@ -227,7 +242,7 @@ namespace redsquirrel
 			}
 			else
 			{
-				// An execution APACE still holds blocks its closing: one that is over is reset, one that runs is the person's to stop.
+				// 1. A run is active: the person stops it first. An execution that is over but still held is reset.
 				std::shared_ptr<const ApaceLinkSnapshot> before = client.Poll();
 				if (before->app.known && !before->app.running.empty())
 				{
@@ -239,25 +254,22 @@ namespace redsquirrel
 					client.Send("process.resetall");
 					before = client.Poll();
 				}
-				ApaceReply dirty = client.Read("app.dirty");
+				// 2. Simulation the link switched on itself is switched back off. An APACE that does not have sim.off is
+				// closed with simulation as it is; any other refusal (an axis still moving, nobody logged in) stops here.
+				if (session.known && !session.simulationWasOn && before->app.known && before->app.simulation)
+				{
+					const ApaceCommandRecord off = client.Send("sim.off", [](const ApaceLinkSnapshot& after) { return (!after.app.simulation); });
+					if (off.outcome == ApaceCommandOutcome::Refused && off.detail != kApaceUnsupportedText)
+					{
+						fail("APACE cannot be closed now: " + ApaceRefusalInWords(off.detail));
+						return;
+					}
+				}
+				// 3. What is unsaved. Nothing: close without a question. Something: the person chooses.
+				const ApaceReply dirty = client.Read("app.dirty");
 				std::vector<std::string> modules;
 				if (KindOfApaceReply(dirty) == ApaceReplyKind::Ok && ParseApaceDirty(dirty.text, modules))
 				{
-					// Simulation the link switched on itself is switched back off, when that is all that is unsaved: the
-					// saved state then matches again and there is nothing to ask. With other changes it stays on, because
-					// APACE refuses a close with simulation off and the person has a choice to make first.
-					const bool switchedOnByLink = session.known && !session.simulationWasOn && before->app.known && before->app.simulation;
-					const bool onlyMcPar = modules.empty() || (modules.size() == 1 && modules.front() == "McPar");
-					if (switchedOnByLink && onlyMcPar)
-					{
-						const ApaceCommandRecord off = client.Send("sim.off", [](const ApaceLinkSnapshot& after) { return (!after.app.simulation); });
-						if (off.outcome == ApaceCommandOutcome::Refused)
-							ActionRecordAt(ActionKind::Apace, what, "simulation stays on", started, ApaceRefusalInWords(off.detail));
-						before = client.Poll();
-						dirty = client.Read("app.dirty");
-						if (KindOfApaceReply(dirty) != ApaceReplyKind::Ok || !ParseApaceDirty(dirty.text, modules))
-							modules.clear();
-					}
 					if (!modules.empty())
 					{
 						std::string names;
@@ -265,10 +277,9 @@ namespace redsquirrel
 							names += (names.empty() ? "" : ", ") + module;
 						ActionRecordAt(ActionKind::Apace, what, "unsaved changes", started, names);
 						PublishClose(ApaceCloseState::Phase::Dirty, modules);
-						return;   // the person chooses; AnswerClose comes back here
+						return;   // AnswerClose comes back here with "save" or "discard"
 					}
-					mode = "discard";   // nothing is unsaved: close without a question
-					plainQuit = before->app.known && !before->app.simulation;
+					mode = "discard";
 				}
 				else if (KindOfApaceReply(dirty) == ApaceReplyKind::Refused)
 				{
@@ -277,41 +288,39 @@ namespace redsquirrel
 				}
 				else
 				{
-					// An APACE without these messages: asked to quit as before. If its own dialog holds it, the person
-					// answers there; this waits for the program to end and reports no error.
-					client.Send("quit");
-					client.Close();
-					gone = WaitUntilGone(grace, context);
+					// An APACE that cannot be asked what is unsaved has no close message either. Its own close can show
+					// the Unsaved Changes dialog, so the link does not trigger it.
+					gone = waitForThePerson("This APACE cannot be closed from RedSquirrel (it needs a newer APACE remote control): close it in APACE");
 					if (!gone)
-					{
-						PublishClose(ApaceCloseState::Phase::AnswerInApace, {}, "APACE is asking about unsaved changes: answer it in APACE");
-						ActionRecordAt(ActionKind::Apace, what, "waiting", started, "APACE cannot be asked what is unsaved; waiting for it to end");
-						gone = WaitUntilGone(std::chrono::minutes(30), context);
-						if (!gone)
-						{
-							if (!closeCancelled.load())
-								PublishClose(ApaceCloseState::Phase::None);
-							return;
-						}
-					}
+						return;
 				}
 			}
 		}
 		if (!gone)
 		{
 			PublishClose(ApaceCloseState::Phase::Closing);
-			const ApaceCommandRecord sent = client.Send(plainQuit ? std::string("quit") : "app.close " + mode);
-			if (sent.outcome == ApaceCommandOutcome::Refused)
+			const ApaceCommandRecord sent = client.Send("app.close " + mode);
+			if (sent.outcome == ApaceCommandOutcome::Refused && sent.detail == "simulation-off")
 			{
-				// APACE's own reason, in words: nobody logged in, simulation off, a process running, a save that failed.
+				// An older APACE still refuses a close with simulation off: the person closes it there; no error.
+				gone = waitForThePerson("APACE is asking about unsaved changes: answer it in APACE");
+				if (!gone)
+					return;
+			}
+			else if (sent.outcome == ApaceCommandOutcome::Refused)
+			{
+				// APACE's own reason, in words: nobody logged in, a process running, a save that failed.
 				fail("APACE did not close: " + ApaceRefusalInWords(sent.detail));
 				return;
 			}
-			client.Close();
-			if (!WaitUntilGone(std::chrono::seconds(20), context))
+			else
 			{
-				fail("APACE did not end within 20 s after it was asked to close");
-				return;
+				client.Close();
+				if (!WaitUntilGone(std::chrono::seconds(20), context))
+				{
+					fail("APACE did not end within 20 s after it was asked to close");
+					return;
+				}
 			}
 		}
 		session = Session();   // the session is over

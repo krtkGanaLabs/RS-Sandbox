@@ -102,6 +102,9 @@ namespace redsquirrel
 		void CheckProcesses(const std::vector<std::string>& names);   // whose graphs to check, one per Poll
 		// One read message, sent as it is and answered as APACE answers. Anything that is not a read is not sent.
 		ApaceReply Read(const std::string& line);
+		// How many commands (everything that is not a read) went through Send so far, whoever asked: the link's task or
+		// an integration run on the same connection.
+		unsigned long long CommandsSent() const { return commandsSent.load(); }
 		static constexpr std::size_t kApaceLogKept = 400;
 		bool Ping();
 		// Reads the state and publishes a new snapshot.
@@ -125,6 +128,7 @@ namespace redsquirrel
 		std::string watchedProcess;
 		std::vector<std::string> toCheck;      // under state
 		std::atomic<bool> pageShown{ false };
+		std::atomic<unsigned long long> commandsSent{ 0 };
 		// Under connection: what the page's reads gave, carried from poll to poll.
 		struct PageData
 		{

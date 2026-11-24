@@ -31,6 +31,7 @@ namespace redsquirrel
 			bool dirty = false;          // a module with unsaved changes (ProcessManager), as after an edit in APACE
 			bool axisMoving = false;     // an axis is not at standstill: sim.off is refused
 			bool saveFails = false;      // "app.close save" cannot save: APACE says so and stays open
+			bool closeGate = false;      // an older APACE: app.close is refused while global simulation is off
 		};
 
 		struct SimulatedNode

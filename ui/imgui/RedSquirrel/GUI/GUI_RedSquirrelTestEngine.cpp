@@ -271,6 +271,13 @@ namespace redsquirrel
 				try
 				{
 					std::unique_ptr<IntegrationBackend> backend;
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+					struct LinkRunMark
+					{
+						bool on = false;
+						~LinkRunMark() { if (on) GUI_RedSquirrelApaceLink::IntegrationRunEnded(); }
+					} linkRunMark;
+#endif
 					if (begin.target == EngineTarget::Simulator)
 						backend = MakeDemoSimulator();
 #ifdef REDSQUIRREL_WITH_APACE_LINK
@@ -279,6 +286,8 @@ namespace redsquirrel
 						// The engine talks to APACE on the link's connection, in this task: its exchanges take turns with the
 						// link service's own, one at a time.
 						std::unique_ptr<ApaceIntegrationBackend> link = std::make_unique<ApaceIntegrationBackend>(*run->linkClient);
+						GUI_RedSquirrelApaceLink::IntegrationRunStarted();   // the run cards say so while it goes
+						linkRunMark.on = true;
 						for (const BackendFeature feature : AllBackendFeatures())
 							if (!link->Capabilities().Has(feature))
 								view.messagesMissing.push_back(BackendFeatureMessage(feature));

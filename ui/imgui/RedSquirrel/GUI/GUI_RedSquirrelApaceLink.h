@@ -77,9 +77,15 @@ namespace redsquirrel
 		// For the click scripts: the failed step last shown on the canvas, spaces as underscores.
 		void NoteRevealedStep(std::string step) { for (char& letter : step) if (letter == ' ') letter = '_'; lastRevealedStep = step; }
 		int Port() const { return linkPort.load(); }
+		// An integration run talks to APACE on the link's connection and watches its own process meanwhile, so a run
+		// card gets no node rows: the card says so instead of looking empty. Called from the run's task.
+		static void IntegrationRunStarted() { ++integrationRuns; }
+		static void IntegrationRunEnded() { --integrationRuns; }
+		static bool IntegrationRunGoes() { return (integrationRuns.load() > 0); }
 
 	private:
 		GUI_RedSquirrelApaceLink();
+		static inline std::atomic<int> integrationRuns{ 0 };
 		void StopService();
 		enum class ConnectPhase { Hidden, Ask, Connecting, Connected, Failed };
 		void OpenConnect(ConnectPhase phase);

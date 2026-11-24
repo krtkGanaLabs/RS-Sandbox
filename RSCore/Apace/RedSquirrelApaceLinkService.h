@@ -52,7 +52,6 @@ namespace redsquirrel
 			std::chrono::milliseconds readyTimeout{ 20000 };      // how long a started APACE may take to answer
 			std::chrono::milliseconds pollEvery{ 300 };
 			std::chrono::milliseconds lookTimeout{ 2000 };        // without a Show for this long, polling ends
-			std::chrono::milliseconds closeGrace{ 8000 };         // how long an APACE asked to quit may take before "answer it in APACE" shows
 			std::filesystem::path catalogFile;                    // where the last process lists are kept; empty: not kept
 		};
 
@@ -73,9 +72,10 @@ namespace redsquirrel
 		void RequestRun(const std::string& process);       // the checked chain; its report is RunReport()
 		void RequestStart();                               // Run APACE and wait until it answers
 		void RequestRestart();                             // the same as RequestClose(true)
-		// Close (or restart) APACE cleanly. When the link switched global simulation on itself and nothing else is unsaved,
-		// simulation is switched back off first. Then APACE is asked what is unsaved, and with nothing unsaved it is closed
-		// at once (app.close with simulation on; a plain quit with simulation off, where APACE refuses app.close). Otherwise CloseState() becomes Dirty and waits for AnswerClose.
+		// Close (or restart) APACE cleanly, in this order: a running process stops it ("stop the run first"); simulation
+		// the link switched on itself is switched back off (an axis still moving stops it); APACE is asked what is
+		// unsaved; with nothing unsaved it is closed at once (app.close discard), else CloseState() becomes Dirty and
+		// waits for AnswerClose. The link never sends APACE's plain quit, which can open its Unsaved Changes dialog. Otherwise CloseState() becomes Dirty and waits for AnswerClose.
 		void RequestClose(bool restart);
 		void AnswerClose(bool save);                       // Dirty: close with "save" or with "discard"
 		void CancelClose();                                // Dirty or AnswerInApace: leave APACE open
@@ -127,6 +127,7 @@ namespace redsquirrel
 		{
 			bool known = false;
 			bool simulationWasOn = false;
+			unsigned long long commandsAtStart = 0;   // the client's count when the link connected: until it moves, nothing was sent
 		};
 		Session session;                       // on the task's thread only
 		std::vector<std::string> unsavedAtStart;   // under mutex
