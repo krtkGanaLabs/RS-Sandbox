@@ -315,6 +315,32 @@ namespace redsquirrel
 			result.rowLabel = set.table.RowLabel(static_cast<std::size_t>(unit.row));
 		RunContext context{ set, test, row, backend, {}, result };
 
+		// A playbook as the target must be Verified, in the version that exists now. Checked before anything is touched.
+		if (test.targetKind == TestTargetKind::Playbook)
+		{
+			result.playbook = test.target;
+			result.playbookVersion = options.playbookVersion ? options.playbookVersion(test.target) : std::string();
+			if (result.playbookVersion.empty())
+			{
+				result.state = RunState::NotRunPrecondition;
+				result.detail = "the playbook " + test.target + " does not exist";
+				return result;
+			}
+			const VerifiedStatus status = (options.verified != nullptr) ? options.verified->Status(test.target, result.playbookVersion) : VerifiedStatus();
+			if (!status.verified)
+			{
+				result.state = RunState::NotRunPrecondition;
+				result.detail = "the playbook " + test.target + " is not Verified" + (status.reason.empty() ? std::string() : " (" + status.reason + ")");
+				return result;
+			}
+			if (!options.runPlaybook)
+			{
+				result.state = RunState::NotRunUnavailable;
+				result.detail = "there is no playbook runner here";
+				return result;
+			}
+		}
+
 		// Setup, then the precondition, the inputs and the run; whatever happens, the Teardown follows.
 		bool going = true;
 		for (const PlanStep& step : set.setup)
@@ -372,15 +398,11 @@ namespace redsquirrel
 				if (!read.ok)
 					Note(context, "inputs", "Read back " + name, StepOutcome::Skipped, read.detail + ", so the value was not proved");
 			}
-		if (going && test.targetKind == TestTargetKind::Playbook)
-		{
-			going = false;
-			result.state = RunState::NotRunUnavailable;
-			result.detail = "a playbook as the target is run by the playbook runner, not by this one";
-		}
 		if (going)
 		{
-			const BackendReply run = backend.RunProcess(test.target, options.processTimeoutMilliseconds, options.cancel, result.observation);
+			const BackendReply run = (test.targetKind == TestTargetKind::Playbook)
+				? options.runPlaybook(test.target, row, options.processTimeoutMilliseconds, result.observation)
+				: backend.RunProcess(test.target, options.processTimeoutMilliseconds, options.cancel, result.observation);
 			Note(context, "run", "Run " + test.target, run.ok ? StepOutcome::Done : StepOutcome::Failed, run.detail);
 			result.evaluation = EvaluateCase(test, result.observation, row);
 			result.state = StateOfEvaluation(result.evaluation);

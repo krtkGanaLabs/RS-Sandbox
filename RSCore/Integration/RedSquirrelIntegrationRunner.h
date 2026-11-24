@@ -7,6 +7,7 @@
 
 #include "RedSquirrelIntegrationBackend.h"
 #include "RedSquirrelIntegrationSet.h"
+#include "RedSquirrelIntegrationVerified.h"
 
 namespace redsquirrel
 {
@@ -43,6 +44,8 @@ namespace redsquirrel
 		RunUnit unit;
 		std::string testName;
 		std::string rowLabel;                  // the data table row it ran for; empty for a plain run
+		std::string playbook;                  // the playbook a step of this test used, and its version, so a changed playbook
+		std::string playbookVersion;           // explains a changed result
 		RunState state = RunState::Passed;
 		std::string detail;                    // why it did not run, or what went wrong
 		CaseEvaluation evaluation;
@@ -73,6 +76,12 @@ namespace redsquirrel
 		const std::atomic<bool>* cancel = nullptr;
 		int processTimeoutMilliseconds = 600000;
 		std::function<void(const TestRunResult&)> onResult;   // after every test, from the running thread
+		// A test whose target is a playbook runs only when that playbook is Verified in its current version, and then through
+		// runPlaybook (the flow runner of the page, which fills the observation like a backend does). Without these a playbook
+		// target is not run: nothing is touched.
+		const VerifiedPlaybooks* verified = nullptr;
+		std::function<std::string(const std::string& playbook)> playbookVersion;   // the current version, "" when there is no such playbook
+		std::function<BackendReply(const std::string& playbook, const RowValues& row, int timeoutMilliseconds, TestObservation& observation)> runPlaybook;
 	};
 
 	// Runs the set. A test that leaves APACE dirty stops the run (blocked); the person decides, and a call with resumeFrom
