@@ -235,6 +235,7 @@ add_library(RSCore STATIC
     Flow/RedSquirrelFlowRun.cpp
     Flow/RedSquirrelFlowXml.cpp
     Flow/RedSquirrelLogicNodes.cpp
+    Integration/RedSquirrelIntegrationModel.cpp
     Gear/RedSquirrelGearWalk.cpp
     Bench/RedSquirrelBench.cpp
     Nightly/RedSquirrelNightly.cpp
@@ -320,6 +321,7 @@ target_include_directories(RSCore PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Review"
     "${CMAKE_CURRENT_SOURCE_DIR}/Analysis"
     "${CMAKE_CURRENT_SOURCE_DIR}/Flow/Nodes"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Integration"
 )
 target_include_directories(RSCore SYSTEM PUBLIC "${REDSQUIRREL_THIRD_PARTY}")   # nlohmann/json.hpp
 target_link_libraries(RSCore PUBLIC ${REDSQUIRREL_SQLITE} RedSquirrelTreeSitter RedSquirrelTinyXml)
@@ -623,6 +625,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelFailurePathTests.cpp
         Tests/RedSquirrelThreadsTests.cpp
         Tests/RedSquirrelGitServiceTests.cpp
+        Tests/RedSquirrelIntegrationModelTests.cpp
     )
     # The diff view model is plain C++ in the UI tree; the failure-path tests exercise it here when the UI sources are present.
     set(REDSQUIRREL_DIFF_MODEL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../ui/imgui/RedSquirrel/Chat")
