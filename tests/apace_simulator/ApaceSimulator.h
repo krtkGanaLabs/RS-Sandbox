@@ -27,6 +27,8 @@ namespace redsquirrel
 			bool answerSlowly = false;   // the listener waits before each answer
 			bool stalled = false;        // answers like an APACE whose window is held by a dialog: "err pump stalled ..."
 			bool leaveActive = false;    // a finished process keeps its execution active until a reset, and the list says so
+			bool pageVerbs = true;       // off: an APACE without app.info, process.check, log.tail, sim.state, app.dirty, app.close, sim.off
+			bool dirty = false;          // a module with unsaved changes (ProcessManager), as after an edit in APACE
 		};
 
 		struct SimulatedNode
@@ -93,6 +95,20 @@ namespace redsquirrel
 		std::vector<SimulatedProcess> processes;
 		std::vector<std::string> requests;
 		bool exitRequested = false;
+		bool simulationSwitchedOn = false;   // sim.on changed it: McPar counts as unsaved until sim.off puts it back
+		bool quitWaits = false;              // quit arrived with unsaved changes: "the dialog is open" until they are gone
+		struct LogEntry
+		{
+			unsigned long long id = 0;
+			std::string time;
+			std::string level;
+			std::string text;
+		};
+		std::vector<LogEntry> logLines;
+		unsigned long long nextLogId = 1;
+		void AddLog(const char* level, const std::string& text);
+		std::vector<std::string> DirtyModules() const;
+		std::string PageAnswer(const std::vector<std::string>& words);   // the page's messages; empty: not one of them
 		unsigned long long revision = 0;
 	};
 

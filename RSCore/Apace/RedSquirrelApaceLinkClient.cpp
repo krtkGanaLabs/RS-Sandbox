@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <thread>
 
+#include "RedSquirrelActionLog.h"
 #include "RedSquirrelLog.h"
 
 namespace redsquirrel
@@ -32,8 +33,11 @@ namespace redsquirrel
 		static const VerbTable table = []
 		{
 			VerbTable verbs;
-			for (const char* verb : { "ping", "help", "app.state", "process.list", "process.state", "axes.list" })
+			for (const char* verb : { "ping", "help", "app.state", "process.list", "process.state", "axes.list", "app.info", "process.check", "log.tail", "sim.state", "app.dirty" })
 				verbs.verbs[verb] = "read";
+			// Ending the session: putting simulation back as it was found, and closing APACE. Needs only that nothing runs.
+			verbs.verbs["sim.off"] = "session";
+			verbs.verbs["app.close"] = "session";
 			for (const char* verb : { "sim.on", "process.run", "process.continue", "process.step", "process.reset", "process.resetall" })
 				verbs.verbs[verb] = "simulation";
 			verbs.verbs["process.pause"] = "stop";
@@ -67,6 +71,8 @@ namespace redsquirrel
 		const std::string verbClass = ApaceLinkVerbTable().ClassOf(line);
 		if (verbClass == "read" || verbClass == "stop")
 			return {};
+		if (verbClass == "session")
+			return (!app.known ? std::string("APACE's state is not known") : app.executionActive ? std::string("a process is running") : std::string());
 		if (verbClass != "simulation" && verbClass != "config")
 			return "the link does not send this command";
 		if (!app.known)
@@ -159,12 +165,112 @@ namespace redsquirrel
 					ParseApaceProcessState(detail.text, snapshot->watched, &unexpected);
 				NoteUnexpected("process.state", unexpected);
 			}
+			ReadPageLocked();
+			snapshot->info = page.info;
+			snapshot->infoSupported = page.infoSupported;
+			snapshot->axes = page.axes;
+			snapshot->apaceLog = page.apaceLog;
+			snapshot->logSupported = page.logSupported;
+			snapshot->checks = page.checks;
+			snapshot->checkSupported = page.checkSupported;
 		}
+		if (!snapshot->reachable)
+			page.reachable = false;   // the next connection may be another APACE: everything is asked again
 		std::lock_guard<std::mutex> lock(state);
 		snapshot->log = log;
 		snapshot->revision = ++revision;
 		published = snapshot;
 		return published;
+	}
+
+	void ApaceLinkClient::ShowPage(bool shown)
+	{
+		pageShown = shown;
+	}
+
+	void ApaceLinkClient::CheckProcesses(const std::vector<std::string>& names)
+	{
+		std::lock_guard<std::mutex> lock(state);
+		toCheck = names;
+	}
+
+	ApaceReply ApaceLinkClient::Read(const std::string& line)
+	{
+		std::lock_guard<std::mutex> lock(connection);
+		if (!CheckApaceLine(line).empty() || ApaceLinkVerbTable().ClassOf(line) != "read")
+		{
+			ApaceReply refused;
+			refused.error = "the link does not send this as a read";
+			return refused;
+		}
+		return transport->Exchange(line, timing.reply);
+	}
+
+	// The page's reads. A lost reply keeps what was there; "unknown verb" switches that part off until the next connection.
+	void ApaceLinkClient::ReadPageLocked()
+	{
+		if (!page.reachable)
+		{
+			page = PageData();
+			page.reachable = true;
+		}
+		if (!pageShown.load())
+			return;
+		if (page.infoSupported && --page.untilInfo < 0)
+		{
+			page.untilInfo = 15;
+			const ApaceReply reply = transport->Exchange("app.info", timing.reply);
+			if (KindOfApaceReply(reply) == ApaceReplyKind::Unsupported)
+				page.infoSupported = false;
+			else if (KindOfApaceReply(reply) == ApaceReplyKind::Ok)
+				ParseApaceAppInfo(reply.text, page.info);
+		}
+		if (--page.untilAxes < 0)
+		{
+			page.untilAxes = 3;
+			const ApaceReply reply = transport->Exchange("axes.list", timing.reply);
+			std::vector<ApaceAxisRow> axes;
+			if (KindOfApaceReply(reply) == ApaceReplyKind::Ok && ParseApaceAxes(reply.text, axes))
+				page.axes = std::move(axes);
+		}
+		if (page.logSupported)
+		{
+			const ApaceReply reply = transport->Exchange("log.tail " + std::to_string(page.lastLogId) + " 200", timing.reply);
+			std::vector<ApaceLogLine> lines;
+			if (KindOfApaceReply(reply) == ApaceReplyKind::Unsupported)
+				page.logSupported = false;
+			else if (KindOfApaceReply(reply) == ApaceReplyKind::Ok && ParseApaceLogTail(reply.text, lines))
+				for (ApaceLogLine& line : lines)
+					if (line.id > page.lastLogId)
+					{
+						page.lastLogId = line.id;
+						page.apaceLog.push_back(std::move(line));
+					}
+			if (page.apaceLog.size() > kApaceLogKept)
+				page.apaceLog.erase(page.apaceLog.begin(), page.apaceLog.begin() + static_cast<std::ptrdiff_t>(page.apaceLog.size() - kApaceLogKept));
+		}
+		if (page.checkSupported)
+		{
+			std::string next;
+			{
+				std::lock_guard<std::mutex> lock(state);
+				for (const std::string& name : toCheck)
+					if (next.empty() && page.checks.find(name) == page.checks.end())
+						next = name;
+			}
+			if (!next.empty() && CheckApaceLine(next).empty())
+			{
+				const ApaceReply reply = transport->Exchange("process.check " + next, timing.reply);
+				std::vector<ApaceGraphProblem> problems;
+				if (KindOfApaceReply(reply) == ApaceReplyKind::Unsupported)
+					page.checkSupported = false;
+				else if (reply.arrived)
+				{
+					ParseApaceProcessCheck(reply.text, problems);
+					page.checks[next] = std::move(problems);   // also for a refusal: asked once, shown as fine
+				}
+			}
+		}
 	}
 
 	void ApaceLinkClient::NoteUnexpected(const std::string& verb, const std::vector<std::string>& lines)
@@ -190,6 +296,9 @@ namespace redsquirrel
 
 	void ApaceLinkClient::Record(const ApaceCommandRecord& record)
 	{
+		// Everything the link asks APACE to do is in the action log; reads are not.
+		if (ApaceLinkVerbTable().ClassOf(record.sent) != "read")
+			ActionRecordAt(ActionKind::Apace, record.sent, ApaceCommandOutcomeName(record.outcome), ActionClock(), record.detail);
 		std::lock_guard<std::mutex> lock(state);
 		log.push_back(record);
 		if (log.size() > kLogKept)
@@ -205,7 +314,7 @@ namespace redsquirrel
 
 		// The checks run on a state read now, not on what a card last showed.
 		const std::string verbClass = ApaceLinkVerbTable().ClassOf(line);
-		const std::shared_ptr<const ApaceLinkSnapshot> before = (verbClass == "simulation" || verbClass == "config") ? PollLocked() : Snapshot();
+		const std::shared_ptr<const ApaceLinkSnapshot> before = (verbClass == "simulation" || verbClass == "config" || verbClass == "session") ? PollLocked() : Snapshot();
 		record.detail = ApaceLinkRefusal(line, before->app);
 		if (!record.detail.empty())
 		{

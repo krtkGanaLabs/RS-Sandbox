@@ -212,7 +212,10 @@ namespace redsquirrel
 			row.active = HasFlag(row.flags, "active");
 			row.paused = HasFlag(row.flags, "paused");
 			row.errors = Number(ValueOf(columns[1], "err"));
-			row.open = (columns.size() > 2 && !columns[2].empty());
+			row.open = (columns.size() > 2 && !columns[2].empty() && !StartsWith(columns[2], "group="));
+			for (std::size_t column = 2; column < columns.size(); ++column)
+				if (StartsWith(columns[column], "group="))
+					row.group = std::string(columns[column].substr(6));
 			rows.push_back(std::move(row));
 		}
 		return true;
@@ -257,6 +260,135 @@ namespace redsquirrel
 			detail.nodes.push_back(std::move(node));
 		}
 		detail.known = true;
+		return true;
+	}
+
+	namespace
+	{
+		// The lines after the first of a reply that starts "ok"; nothing for any other reply.
+		bool RowsOfOk(std::string_view text, std::vector<std::string_view>& rows, std::string_view* first = nullptr)
+		{
+			rows.clear();
+			if (!StartsWith(text, "ok"))
+				return false;
+			const std::vector<std::string_view> lines = Split(text, '\n');
+			if (first != nullptr)
+				*first = WithoutCarriageReturn(lines.front());
+			for (std::size_t index = 1; index < lines.size(); ++index)
+			{
+				const std::string_view line = WithoutCarriageReturn(lines[index]);
+				if (!line.empty())
+					rows.push_back(line);
+			}
+			return true;
+		}
+
+		std::string_view AfterEquals(std::string_view field, std::string_view key)
+		{
+			return (StartsWith(field, key) && field.size() > key.size() && field[key.size()] == '=') ? field.substr(key.size() + 1) : std::string_view();
+		}
+	}
+
+	bool ParseApaceAppInfo(std::string_view text, ApaceAppInfo& info)
+	{
+		info = ApaceAppInfo();
+		std::vector<std::string_view> rows;
+		if (!RowsOfOk(text, rows))
+			return false;
+		for (const std::string_view row : rows)
+		{
+			if (const std::string_view value = AfterEquals(row, "version"); !value.empty()) info.version = std::string(OrEmpty(value));
+			else if (const std::string_view user = AfterEquals(row, "user"); !user.empty()) info.user = std::string(OrEmpty(user));
+			else if (const std::string_view licence = AfterEquals(row, "licence"); !licence.empty()) info.licence = std::string(licence);
+			else if (const std::string_view machine = AfterEquals(row, "machine"); !machine.empty()) info.machine = std::string(machine);
+		}
+		info.known = true;
+		return true;
+	}
+
+	bool ParseApaceAxes(std::string_view text, std::vector<ApaceAxisRow>& axes)
+	{
+		axes.clear();
+		std::vector<std::string_view> rows;
+		if (!RowsOfOk(text, rows))
+			return false;
+		for (const std::string_view row : rows)
+		{
+			const std::vector<std::string_view> columns = Split(row, '\t');
+			if (columns[0].empty() || row == "(none)")
+				continue;
+			ApaceAxisRow axis;
+			axis.name = std::string(columns[0]);
+			for (std::size_t column = 1; column < columns.size(); ++column)
+			{
+				const std::string_view field = columns[column];
+				if (field == "sim" || field == "hw") axis.mode = std::string(field);
+				else if (const std::string_view position = AfterEquals(field, "pos"); !position.empty()) axis.position = std::string(position);
+				else if (const std::string_view homed = AfterEquals(field, "homed"); !homed.empty()) axis.homed = Truthy(homed) ? "yes" : "no";
+				else if (const std::string_view state = AfterEquals(field, "state"); !state.empty()) axis.state = std::string(state);
+				else if (const std::string_view power = AfterEquals(field, "power"); !power.empty()) axis.power = Truthy(power) ? "on" : "off";
+			}
+			axes.push_back(axis);
+		}
+		return true;
+	}
+
+	bool ParseApaceProcessCheck(std::string_view text, std::vector<ApaceGraphProblem>& problems)
+	{
+		problems.clear();
+		std::vector<std::string_view> rows;
+		if (!RowsOfOk(text, rows))
+			return false;
+		for (const std::string_view row : rows)
+		{
+			const std::vector<std::string_view> columns = Split(row, '\t');
+			if (columns.size() < 2)
+				continue;
+			problems.push_back({ columns[0] == "deadend" ? std::string("dead end") : std::string(columns[0]), std::string(columns[1]) });
+		}
+		return true;
+	}
+
+	bool ParseApaceLogTail(std::string_view text, std::vector<ApaceLogLine>& lines)
+	{
+		lines.clear();
+		std::vector<std::string_view> rows;
+		if (!RowsOfOk(text, rows))
+			return false;
+		for (const std::string_view row : rows)
+		{
+			const std::vector<std::string_view> columns = Split(row, '\t');
+			if (columns.size() < 4)
+				continue;
+			ApaceLogLine line;
+			line.id = std::strtoull(std::string(columns[0]).c_str(), nullptr, 10);
+			line.time = std::string(columns[1]);
+			line.level = std::string(columns[2]);
+			line.text = std::string(row.substr(columns[0].size() + columns[1].size() + columns[2].size() + 3));
+			lines.push_back(line);
+		}
+		return true;
+	}
+
+	bool ParseApaceSimState(std::string_view text, bool& simulation)
+	{
+		std::vector<std::string_view> rows;
+		std::string_view first;
+		if (!RowsOfOk(text, rows, &first))
+			return false;
+		simulation = (first.find("simulation=on") != std::string_view::npos);
+		return (first.find("simulation=") != std::string_view::npos);
+	}
+
+	bool ParseApaceDirty(std::string_view text, std::vector<std::string>& modules)
+	{
+		modules.clear();
+		std::vector<std::string_view> rows;
+		if (!RowsOfOk(text, rows))
+			return false;
+		for (const std::string_view row : rows)
+			if (row != "-" && row != "(none)")
+				modules.emplace_back(row);
 		return true;
 	}
 

@@ -1,7 +1,9 @@
 #pragma once
 
 #include <chrono>
+#include <atomic>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -44,6 +46,15 @@ namespace redsquirrel
 		ApaceProcessDetail watched;           // the nodes of the process a card or the page shows
 		std::vector<ApaceCommandRecord> log;  // the last commands, oldest first
 		unsigned long long revision = 0;
+		// What the APACE page adds, read only while the page shows. A part whose message this APACE does not have is
+		// marked not supported and hidden by the page ("needs a newer APACE remote control"); it is no error.
+		ApaceAppInfo info;                    // info.known false: app.info is not there
+		bool infoSupported = true;
+		std::vector<ApaceAxisRow> axes;
+		std::vector<ApaceLogLine> apaceLog;   // the last lines of APACE's log, oldest first
+		bool logSupported = true;
+		std::map<std::string, std::vector<ApaceGraphProblem>> checks;   // per process checked so far; empty list: fine
+		bool checkSupported = true;
 	};
 
 	// The verbs the link sends and their classes, as a verb table: "read", "simulation", "stop", "config".
@@ -82,6 +93,12 @@ namespace redsquirrel
 
 		std::shared_ptr<const ApaceLinkSnapshot> Snapshot() const;
 		void Watch(const std::string& process);   // whose nodes Poll reads; "" for none
+		// The APACE page is on screen: Poll also reads app.info, axes.list, the log's new lines and one graph check.
+		void ShowPage(bool shown);
+		void CheckProcesses(const std::vector<std::string>& names);   // whose graphs to check, one per Poll
+		// One read message, sent as it is and answered as APACE answers. Anything that is not a read is not sent.
+		ApaceReply Read(const std::string& line);
+		static constexpr std::size_t kApaceLogKept = 400;
 		bool Ping();
 		// Reads the state and publishes a new snapshot.
 		std::shared_ptr<const ApaceLinkSnapshot> Poll();
@@ -102,6 +119,25 @@ namespace redsquirrel
 		std::unique_ptr<ApaceTransport> transport;
 		Timing timing;
 		std::string watchedProcess;
+		std::vector<std::string> toCheck;      // under state
+		std::atomic<bool> pageShown{ false };
+		// Under connection: what the page's reads gave, carried from poll to poll.
+		struct PageData
+		{
+			bool reachable = false;
+			ApaceAppInfo info;
+			bool infoSupported = true;
+			int untilInfo = 0;
+			std::vector<ApaceAxisRow> axes;
+			int untilAxes = 0;
+			std::vector<ApaceLogLine> apaceLog;
+			unsigned long long lastLogId = 0;
+			bool logSupported = true;
+			std::map<std::string, std::vector<ApaceGraphProblem>> checks;
+			bool checkSupported = true;
+		};
+		PageData page;
+		void ReadPageLocked();
 		std::vector<ApaceCommandRecord> log;
 		std::shared_ptr<const ApaceLinkSnapshot> published;
 		unsigned long long revision = 0;

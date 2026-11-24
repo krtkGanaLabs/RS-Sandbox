@@ -53,6 +53,44 @@ namespace redsquirrel
 		bool paused = false;
 		int errors = 0;
 		bool open = false;
+		std::string group;     // "Global", "Definition"; empty when APACE does not say
+	};
+
+	// app.info: what the APACE page shows in its header. known is false when this APACE does not have the message.
+	struct ApaceAppInfo
+	{
+		bool known = false;
+		std::string version;
+		std::string user;
+		std::string licence;
+		std::string machine;   // "Powerup", "Init", "Idle"
+	};
+
+	// One row of axes.list: the name, then "sim" or "hw", then key=value fields. A field APACE does not send stays empty.
+	struct ApaceAxisRow
+	{
+		std::string name;
+		std::string mode;       // "sim" or "hw"
+		std::string position;   // as APACE writes it
+		std::string homed;      // "yes", "no" or empty
+		std::string state;
+		std::string power;      // "on", "off" or empty
+	};
+
+	// process.check: one problem of a process graph.
+	struct ApaceGraphProblem
+	{
+		std::string kind;   // "dead end", "dangling"
+		std::string node;
+	};
+
+	// log.tail: one line of APACE's log.
+	struct ApaceLogLine
+	{
+		unsigned long long id = 0;
+		std::string time;
+		std::string level;   // INFO, WARN, ERROR
+		std::string text;
 	};
 
 	struct ApaceNodeRow
@@ -84,6 +122,15 @@ namespace redsquirrel
 	bool ParseApaceProcessList(std::string_view text, std::vector<ApaceProcessRow>& rows, std::vector<std::string>* unexpected = nullptr,
 		std::vector<std::string>* stillActive = nullptr);
 	bool ParseApaceProcessState(std::string_view text, ApaceProcessDetail& detail, std::vector<std::string>* unexpected = nullptr);
+
+	// The shapes of the page's messages (see docs/apace/RemoteControlMessages.md). Each returns false for a reply
+	// that is not "ok ...".
+	bool ParseApaceAppInfo(std::string_view text, ApaceAppInfo& info);
+	bool ParseApaceAxes(std::string_view text, std::vector<ApaceAxisRow>& rows);
+	bool ParseApaceProcessCheck(std::string_view text, std::vector<ApaceGraphProblem>& problems);
+	bool ParseApaceLogTail(std::string_view text, std::vector<ApaceLogLine>& lines);
+	bool ParseApaceSimState(std::string_view text, bool& simulation);
+	bool ParseApaceDirty(std::string_view text, std::vector<std::string>& modules);
 
 	// "State_Running" -> "Running"; anything else as it is.
 	std::string ApaceStateLabel(std::string_view state);

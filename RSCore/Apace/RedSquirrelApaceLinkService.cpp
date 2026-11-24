@@ -2,6 +2,8 @@
 
 #include <thread>
 
+#include "RedSquirrelActionLog.h"
+
 namespace redsquirrel
 {
 	ApaceLinkService::ApaceLinkService(TaskHub& hubToUse, ApaceRunner& runnerToUse, std::unique_ptr<ApaceTransport> transport,
@@ -66,7 +68,209 @@ namespace redsquirrel
 
 	void ApaceLinkService::RequestRestart()
 	{
-		Enqueue({ Request::Kind::Restart, {} });
+		RequestClose(true);
+	}
+
+	const char* ApaceClosePhaseName(ApaceCloseState::Phase phase)
+	{
+		switch (phase)
+		{
+		case ApaceCloseState::Phase::Asking: return "asking";
+		case ApaceCloseState::Phase::Dirty: return "dirty";
+		case ApaceCloseState::Phase::Closing: return "closing";
+		case ApaceCloseState::Phase::AnswerInApace: return "answer";
+		case ApaceCloseState::Phase::Closed: return "closed";
+		case ApaceCloseState::Phase::Failed: return "failed";
+		case ApaceCloseState::Phase::None: break;
+		}
+		return "none";
+	}
+
+	void ApaceLinkService::RequestClose(bool restart)
+	{
+		{
+			std::scoped_lock lock(mutex);
+			closeRestart = restart;
+		}
+		closeCancelled = false;
+		Enqueue({ Request::Kind::Close, "ask" });
+	}
+
+	void ApaceLinkService::AnswerClose(bool save)
+	{
+		closeCancelled = false;
+		Enqueue({ Request::Kind::Close, save ? "save" : "discard" });
+	}
+
+	void ApaceLinkService::CancelClose()
+	{
+		closeCancelled = true;
+		PublishClose(ApaceCloseState::Phase::None);
+		wake.notify_all();
+	}
+
+	std::shared_ptr<const ApaceCloseState> ApaceLinkService::CloseState() const
+	{
+		std::scoped_lock lock(mutex);
+		return closeState;
+	}
+
+	void ApaceLinkService::ShowPage()
+	{
+		{
+			std::scoped_lock lock(mutex);
+			pageShown = std::chrono::steady_clock::now();
+		}
+		Show();
+	}
+
+	void ApaceLinkService::PublishClose(ApaceCloseState::Phase phase, const std::vector<std::string>& modules, const std::string& message)
+	{
+		{
+			std::scoped_lock lock(mutex);
+			auto next = std::make_shared<ApaceCloseState>();
+			next->phase = phase;
+			next->restart = closeRestart;
+			next->modules = modules;
+			next->message = message;
+			closeState = next;
+		}
+		Changed();
+	}
+
+	// True once APACE is gone: the program this app started has ended, or, for an APACE started elsewhere, nothing answers.
+	bool ApaceLinkService::WaitUntilGone(std::chrono::milliseconds timeout, const TaskContext& context)
+	{
+		const auto until = std::chrono::steady_clock::now() + timeout;
+		for (;;)
+		{
+			if (!runner.Active() && !client.Ping())
+				return true;
+			if (context.Cancelled() || closing.load() || closeCancelled.load() || std::chrono::steady_clock::now() >= until)
+				return false;
+			std::this_thread::sleep_for(std::chrono::milliseconds(250));
+		}
+	}
+
+	void ApaceLinkService::RememberSession(const ApaceLinkSnapshot& snapshot)
+	{
+		if (remembered.known || !snapshot.reachable || !snapshot.app.known)
+			return;
+		remembered.known = true;
+		remembered.simulationWasOn = snapshot.app.simulation;
+		ActionRecordAt(ActionKind::Apace, "session", "remembered", ActionClock(),
+			std::string("before the link's first command: global simulation was ") + (remembered.simulationWasOn ? "on" : "off"));
+	}
+
+	// Puts back what the link changed: global simulation off again when the link was the one that switched it on.
+	void ApaceLinkService::RestoreSession()
+	{
+		if (!remembered.known || remembered.simulationWasOn)
+			return;
+		const std::shared_ptr<const ApaceLinkSnapshot> now = client.Poll();
+		if (now->reachable && now->app.known && now->app.simulation)
+			client.Send("sim.off", [](const ApaceLinkSnapshot& after) { return (!after.app.simulation); });   // in the action log through the client
+	}
+
+	void ApaceLinkService::CloseApace(std::string mode, const TaskContext& context)
+	{
+		const std::chrono::steady_clock::time_point started = ActionClock();
+		bool restart = false;
+		std::chrono::milliseconds grace{ 8000 };
+		{
+			std::scoped_lock lock(mutex);
+			restart = closeRestart;
+			grace = options.closeGrace;
+		}
+		const std::string what = restart ? "restart APACE" : "close APACE";
+		bool gone = false;
+		if (mode == "ask")
+		{
+			PublishClose(ApaceCloseState::Phase::Asking);
+			if (!client.Ping())
+			{
+				// Nothing answers: a program this app started is ended as before; there is nothing to ask.
+				if (runner.Active())
+				{
+					runner.Stop();
+					runner.WaitUntilDone(std::chrono::seconds(10));
+				}
+				gone = true;
+			}
+			else
+			{
+				// An execution APACE still holds blocks its closing: one that is over is reset, one that runs is the person's to stop.
+				const std::shared_ptr<const ApaceLinkSnapshot> before = client.Poll();
+				if (before->app.known && !before->app.running.empty())
+				{
+					PublishClose(ApaceCloseState::Phase::Failed, {}, "A process is still running in APACE (" + before->app.running.front() + "): stop it first");
+					return;
+				}
+				if (before->app.known && before->app.executionActive)
+					client.Send("process.resetall");
+				RestoreSession();
+				const ApaceReply dirty = client.Read("app.dirty");
+				std::vector<std::string> modules;
+				if (KindOfApaceReply(dirty) == ApaceReplyKind::Ok && ParseApaceDirty(dirty.text, modules))
+				{
+					if (!modules.empty())
+					{
+						std::string names;
+						for (const std::string& module : modules)
+							names += (names.empty() ? "" : ", ") + module;
+						ActionRecordAt(ActionKind::Apace, what, "unsaved changes", started, names);
+						PublishClose(ApaceCloseState::Phase::Dirty, modules);
+						return;   // the person chooses; AnswerClose comes back here
+					}
+					mode = "discard";   // nothing is unsaved: close without a question
+				}
+				else
+				{
+					// An APACE without these messages: asked to quit as before. If its own dialog holds it, the person
+					// answers there; this waits for the program to end and reports no error.
+					client.Send("quit");
+					client.Close();
+					gone = WaitUntilGone(grace, context);
+					if (!gone)
+					{
+						PublishClose(ApaceCloseState::Phase::AnswerInApace, {}, "APACE is asking about unsaved changes: answer it in APACE");
+						ActionRecordAt(ActionKind::Apace, what, "waiting", started, "APACE cannot be asked what is unsaved; waiting for it to end");
+						gone = WaitUntilGone(std::chrono::minutes(30), context);
+						if (!gone)
+						{
+							if (!closeCancelled.load())
+								PublishClose(ApaceCloseState::Phase::None);
+							return;
+						}
+					}
+				}
+			}
+		}
+		if (!gone)
+		{
+			PublishClose(ApaceCloseState::Phase::Closing);
+			const ApaceCommandRecord sent = client.Send("app.close " + mode);
+			if (sent.outcome == ApaceCommandOutcome::Refused)
+			{
+				PublishClose(ApaceCloseState::Phase::Failed, {}, "APACE did not close: " + sent.detail);
+				return;
+			}
+			client.Close();
+			if (!WaitUntilGone(std::chrono::seconds(20), context))
+			{
+				PublishClose(ApaceCloseState::Phase::Failed, {}, "APACE did not end within 20 s after it was asked to close");
+				return;
+			}
+		}
+		remembered = Remembered();   // the session is over
+		ActionRecordAt(ActionKind::Apace, what, "closed", started, mode == "save" ? "unsaved changes saved" : mode == "discard" ? "nothing saved" : "");
+		std::string error;
+		if (restart && !StartAndWait(error, context))
+		{
+			PublishClose(ApaceCloseState::Phase::Failed, {}, error);
+			return;
+		}
+		PublishClose(ApaceCloseState::Phase::Closed);
 	}
 
 	void ApaceLinkService::RequestRefresh()
@@ -281,32 +485,36 @@ namespace redsquirrel
 			if (!hasRequest && !looking)
 				return;   // nobody looks and nothing is asked: the task ends; the next Show or request starts a new one
 
-			if (hasRequest && request.kind == Request::Kind::Command)
 			{
+				std::scoped_lock lock(mutex);
+				client.ShowPage((std::chrono::steady_clock::now() - pageShown) < options.lookTimeout);
+			}
+			if (hasRequest && request.kind == Request::Kind::Close)
+			{
+				CloseApace(request.text, context);
+			}
+			else if (hasRequest && request.kind == Request::Kind::Command)
+			{
+				if (ApaceLinkVerbTable().ClassOf(request.text) != "read")
+					RememberSession(*client.Poll());   // before the link's first command: what it may change
 				client.Send(request.text);
 			}
 			else if (hasRequest && request.kind == Request::Kind::Run)
 			{
 				ApaceRunHooks hooks;
 				hooks.launch = [this, &context](std::string& error) { return StartAndWait(error, context); };
-				hooks.progress = [this](const ApaceRunReport& soFar) { Publish(soFar); };
+				hooks.progress = [this](const ApaceRunReport& soFar)
+				{
+					// After the state was checked and before simulation is switched on: what the link is about to change.
+					if (soFar.steps.size() > 2 && soFar.steps[2].state == ApaceRunStep::State::Done)
+						RememberSession(*client.Snapshot());
+					Publish(soFar);
+				};
 				Publish(RunApaceProcess(client, request.text, hooks));
 			}
 			else if (hasRequest && request.kind != Request::Kind::Refresh && request.kind != Request::Kind::Poll)
 			{
 				std::string error;
-				if (request.kind == Request::Kind::Restart && client.Ping())
-				{
-					client.Send("quit");   // never saves: what is unsaved in APACE is lost, as the page says
-					client.Close();
-					for (int waited = 0; waited < 40 && runner.Active() && !context.Cancelled(); ++waited)
-						std::this_thread::sleep_for(std::chrono::milliseconds(250));
-					if (runner.Active())
-					{
-						runner.Stop();
-						runner.WaitUntilDone(std::chrono::seconds(10));
-					}
-				}
 				StartAndWait(error, context);
 			}
 			KeepCatalog(*client.Poll(), hasRequest && request.kind == Request::Kind::Refresh);
