@@ -29,10 +29,13 @@ expect state apace_process_DemoRun=Running
 expect state apace_link_simulation=on
 screenshot "02-running"
 
-# A second run while it runs is refused before anything is sent.
-click "##apaceCardRun"
-expect text "DemoRun is already running"
-expect state apace_process_DemoRun=Done
+# The card has one state at a time, with the buttons that belong to it: while it runs, Pause, Stop and Abort; no Run.
+expect state apace_card_phase_DemoRun=Running
+expect item "##apaceCardPause"
+expect item "##apaceCardStop"
+expect state apace_card_phase_DemoRun=Done
+expect text "5 of 5 nodes done"
+expect text "Run again"
 screenshot "03-done"
 
 # Two run cards in one chat: each keeps its own run. While the second card's process runs, the first card's rows stay
@@ -61,22 +64,43 @@ expect text "APACE workspace folder"
 # Run APACE gave the program its port and asked for remote control, in its own environment only: it listens there.
 expect text "Running, remote control listening on port 18793"
 expect state apace_link_connect=hidden
-expect text "Close does not save."
-click "DemoFail##apaceProcess"
-click "##apacePageRun"
-expect state apace_process_DemoFail=Error
-expect text "target 480.0 is outside the travel range 0 to 300"
-screenshot "04-failed"
+expect text "Close and Restart ask APACE what is unsaved first."
+# Settings keeps only the setup; the rest is on the APACE place.
+click "##apaceOpenPlace"
+expect state place=apace
 
-# Reset all: everything idle again.
-click "##apacePageReset"
+# The APACE place: the header says what answers, the processes carry their graph check, the axes and APACE's own log
+# are read only. The run that failed is in the log with its error text.
+expect text "Remote Control: Connected"
+expect state apace_place_machine=Idle
+expect state apace_place_axes=3
+expect state apace_place_checks=PickAndPlace=3
+expect text "3 graph problems"
+expect text "AxisZ"
+expect text "DemoFail: node MoveToPlace: target 480.0 is outside the travel range 0 to 300"
+screenshot "04-place"
+
+# The command bar: reset, then run the process that fails; its card shows the failure and a run report.
+do "apace.command" text=reset
 expect state apace_process_DemoFail=Idle
 expect state apace_process_DemoRun=Idle
+do "apace.command" text="run DemoFail"
+expect state apace_place_cards=1
+click "##apaceCardRun"
+expect state apace_process_DemoFail=Error
+expect state apace_card_phase_DemoFail=Failed
+expect text "ended at MoveToPlace"
+click "##apaceCardReport"
+expect text "DemoFail: failed after"
+expect text "MoveToPlace (NodeAxisMove): target 480.0 is outside the travel range 0 to 300"
+screenshot "04b-run-report"
+do "apace.command" text=reset
+expect state apace_process_DemoFail=Idle
 
-# One resource on hardware: nothing starts.
+# One resource on hardware: nothing starts, and the card says why.
 do "test.apace_simulator_set" switch=hardware value=1
 expect state apace_link_on_hardware=1
-click "##apacePageRun"
+click "##apaceCardRun"
 expect text "1 resource(s) on hardware (AxisZ)"
 expect state apace_process_DemoFail=Idle
 screenshot "05-refused"
@@ -190,17 +214,63 @@ expect state apace_link_still_active=none
 expect state apace_card_first_nodes=Done,Done,Done,Done,Done
 do "test.apace_simulator_set" switch=leaveactive value=0
 
-# Stop and Abort from the running card: Stop goes at once, Abort asks first inside the card. Both pause the process.
+# Stop from the running card goes at once and ends the run as Stopped; Run again starts it anew.
 click "Ask"
 do "apace.run" process=DemoRun
 click "##apaceCardStop"
 expect state apace_card_last_stop=stop
+expect state apace_card_phase_DemoRun=Stopped
+# Abort asks first, inside the card.
+do "apace.run" process=DemoRun
+expect state apace_card_phase_DemoRun=Running
 click "##apaceCardAbort"
 expect text "Abort every axis now?"
 screenshot "07c-abort-confirm"
 click "##apaceCardAbortYes"
 expect state apace_card_last_stop=abort
 expect no text "Abort every axis now?"
+expect state apace_card_phase_DemoRun=Stopped
+
+# Pause, Step and Continue: paused, the card offers Continue and Step; continued, the run goes on to its end.
+do "apace.run" process=DemoRun
+expect state apace_card_phase_DemoRun=Running
+click "##apaceCardPause"
+expect state apace_card_phase_DemoRun=Paused
+expect item "##apaceCardContinue"
+click "##apaceCardStep"
+expect state apace_link_last_result=confirmed
+click "##apaceCardContinue"
+expect state apace_card_phase_DemoRun=Running
+expect state apace_card_phase_DemoRun=Done
+
+# Busy and queue, on the APACE place: a second Run while the first run goes waits its turn and says for what, then
+# runs by itself. Two runs one after another, and Run again on a finished card.
+do "place.open" place=apace
+do "apace.command" text="run SuitePassB"
+do "apace.command" text="run SuitePassA"
+do "apace.run" process=SuitePassB
+do "apace.run" process=SuitePassA
+expect state apace_card_phase_SuitePassA=Queued
+expect state apace_queue=1
+expect text "waits for SuitePassB"
+screenshot "07d-queued"
+expect state apace_card_phase_SuitePassB=Done
+expect state apace_card_phase_SuitePassA=Running
+expect state apace_queue=0
+expect state apace_card_phase_SuitePassA=Done
+do "apace.run" process=SuitePassA
+expect state apace_card_phase_SuitePassA=Running
+expect state apace_card_phase_SuitePassA=Done
+
+# Home: the homing process is found by its name and run; "errors" narrows APACE's log.
+do "apace.command" text=home
+expect state apace_card_phase__Homing=Running
+expect state apace_card_phase__Homing=Done
+do "apace.command" text=errors
+expect text "APACE's log shows errors only."
+do "apace.command" text=nonsense
+expect text "Not an APACE command. Try: run <process>, home, axes, errors, reset."
+screenshot "07e-place-cards"
 
 # Connect from the page: Close ends the simulator, Start asks in the small window, Connect starts it again and the window
 # closes by itself once APACE answers.
@@ -214,3 +284,45 @@ screenshot "08-connect-ask"
 click "##apaceConnectYes"
 expect state apace_link_ready=yes
 expect state apace_link_connect=hidden
+
+# A clean close from the APACE place. Nothing is unsaved: APACE closes at once, with no question and no dialog.
+do "place.open" place=apace
+click "##apacePlaceClose"
+expect state apace_close=closed
+expect state apace_link_ready=no
+click "##apacePlaceConnect"
+click "##apaceConnectYes"
+expect state apace_link_ready=yes
+expect state apace_link_connect=hidden
+
+# Unsaved changes in APACE: RedSquirrel names the modules and asks Save, Discard or Cancel; APACE's own dialog never opens.
+do "test.apace_simulator_set" switch=dirty value=1
+click "##apacePlaceClose"
+expect state apace_close=dirty
+expect state apace_close_modules=ProcessManager
+expect text "APACE has unsaved changes: ProcessManager"
+screenshot "09-unsaved-changes"
+click "##apaceCloseCancel"
+expect state apace_close=none
+expect state apace_link_ready=yes
+# Restart with Discard: closed without the dialog and started again.
+click "##apacePlaceRestart"
+expect state apace_close=dirty
+click "##apaceCloseDiscard"
+expect state apace_close=closed
+expect state apace_link_ready=yes
+
+# An APACE without the new messages: the parts it cannot give are hidden, not errors, and on Close its own dialog is
+# the person's to answer; RedSquirrel waits and reports no error.
+do "test.apace_simulator_set" switch=pageverbs value=0
+expect state apace_place_machine=unsupported
+expect state apace_place_log=unsupported
+expect text "needs a newer APACE remote control"
+screenshot "10-older-apace"
+do "test.apace_simulator_set" switch=dirty value=1
+click "##apacePlaceClose"
+expect state apace_close=answer
+expect text "APACE is asking about unsaved changes: answer it in APACE"
+do "test.apace_simulator_set" switch=dirty value=0
+expect state apace_close=closed
+expect state apace_link_ready=no

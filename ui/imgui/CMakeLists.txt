@@ -141,6 +141,13 @@ redsquirrel_embed("${REDSQUIRREL_ASSETS}/Fonts/FontAwesome7-Solid-900.otf" RedSq
 redsquirrel_embed("${REDSQUIRREL_ASSETS}/Images/RedSquirrelBadge32.png" RedSquirrelBadge32)
 redsquirrel_embed("${REDSQUIRREL_ASSETS}/Images/RedSquirrelBadge64.png" RedSquirrelBadge64)
 redsquirrel_embed("${REDSQUIRREL_ASSETS}/Images/RedSquirrelBadge128.png" RedSquirrelBadge128)
+# The APACE place's pictures: compiled in only with the APACE link, so the IT package never carries them.
+if(REDSQUIRREL_WITH_APACE_LINK)
+    redsquirrel_embed("${REDSQUIRREL_ASSETS}/Apace/A_Default.png" ApaceIconDefault)
+    redsquirrel_embed("${REDSQUIRREL_ASSETS}/Apace/A_Simulation.png" ApaceIconSimulation)
+    redsquirrel_embed("${REDSQUIRREL_ASSETS}/Apace/A_Run.png" ApaceIconRun)
+    redsquirrel_embed("${REDSQUIRREL_ASSETS}/Apace/A_Error.png" ApaceIconError)
+endif()
 add_custom_target(RedSquirrelEmbeddedAssets DEPENDS ${REDSQUIRREL_EMBEDDED_HEADERS})
 
 # --- RSCore -----------------------------------------------------------------

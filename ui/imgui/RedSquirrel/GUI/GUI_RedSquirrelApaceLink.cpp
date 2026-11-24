@@ -6,10 +6,16 @@
 #include <filesystem>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <ctime>
 
+#include "ApaceIconDefault.h"
+#include "ApaceIconError.h"
+#include "ApaceIconRun.h"
+#include "ApaceIconSimulation.h"
 #include "GUI_RedSquirrelIcons.h"
+#include "GUI_RedSquirrelPictureFile.h"
 #include "GUI_RedSquirrelSquirrel.h"
 #include "GUI_RedSquirrelThemeRuntime.h"
 #include "IconsFontAwesome7.h"
@@ -265,6 +271,8 @@ namespace redsquirrel
 		if (ImGui::Begin("##apaceSuggestions", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
 			| ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoNav))
 		{
+			if (drawingPlaceFrame == ImGui::GetFrameCount())
+				ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());   // over the APACE place, which keeps itself in front
 			ImGui::TextDisabled("APACE: %s", CatalogLabel(*catalog).c_str());
 			for (const std::string& name : matches)
 				if (MotionSelectable((name + "##apaceSuggest").c_str()))
@@ -367,6 +375,149 @@ namespace redsquirrel
 		card.finished = false;
 		card.hasReport = false;   // the report of an earlier run of this card is not this run's
 		card.reportBefore = service->RunReport();
+		card.queued = false;
+		card.stopped = false;
+		card.startedAt = ImGui::GetTime();
+		card.endedAt = 0.0;
+		card.overSince = 0.0;
+		card.showReport = false;
+		card.reportLog.clear();
+		card.note.clear();
+	}
+
+	const char* GUI_RedSquirrelApaceLink::CardPhaseName(CardPhase phase)
+	{
+		static const char* const kNames[] = { "Ready", "Queued", "Checking", "Running", "Paused", "Done", "Failed", "Stopped" };
+		return kNames[static_cast<int>(phase)];
+	}
+
+	void GUI_RedSquirrelApaceLink::StartCard(std::size_t index, const std::string& process)
+	{
+		if (!service->Snapshot()->reachable)
+			OpenConnect(ConnectPhase::Connecting);   // pressing Run was the question: show APACE being reached
+		MarkRunCard(index);
+		service->Watch(process);
+		Ask([process](ApaceLinkService& link) { link.RequestRun(process); });
+	}
+
+	// Run on a card. While another card's run is not over this one waits its turn, and says for what; it is never a
+	// button that silently does nothing.
+	void GUI_RedSquirrelApaceLink::StartOrQueue(std::size_t index, const std::string& process)
+	{
+		CardState& card = cards[index];
+		card.note.clear();
+		for (const auto& [otherIndex, other] : cards)
+			if (otherIndex != index && other.awaitingEnd)
+			{
+				card.queued = true;
+				card.queuedBehind = other.wanted;
+				if (std::find(runQueue.begin(), runQueue.end(), index) == runQueue.end())
+					runQueue.push_back(index);
+				return;
+			}
+		// A process that no card here started runs in APACE: starting another would be refused there, so say it.
+		for (const std::string& name : service->Snapshot()->app.running)
+			if (!SameName(name, process))
+			{
+				card.note = "APACE is busy with " + name + ": wait for it, or stop it in APACE";
+				return;
+			}
+		if (card.stopped)
+			service->RequestCommand("process.reset " + process);   // Stop left it paused in APACE: Run again starts from a clean process
+		StartCard(index, process);
+	}
+
+	void GUI_RedSquirrelApaceLink::EndRunAsStopped(CardState& card)
+	{
+		card.stopped = true;
+		card.awaitingEnd = false;
+		card.finished = true;
+		card.confirmAbort = false;
+		card.endedAt = ImGui::GetTime();
+		// The person stopped the run: what waited behind it is not started by itself.
+		for (const std::size_t waiting : runQueue)
+		{
+			cards[waiting].queued = false;
+			cards[waiting].note = "Not started: " + card.wanted + " was stopped";
+		}
+		runQueue.clear();
+	}
+
+	// The run of a card is over: its states are frozen as they ended. If APACE still holds the execution (it blocks
+	// closing APACE and editing graphs), the link resets it, as it started it.
+	void GUI_RedSquirrelApaceLink::FinishCard(CardState& card, const std::string& process, const ApaceLinkSnapshot& snapshot, bool failed)
+	{
+		card.awaitingEnd = false;
+		card.finished = true;
+		card.endedAt = ImGui::GetTime();
+		if (failed)
+		{
+			const std::size_t kept = (std::min)(snapshot.apaceLog.size(), static_cast<std::size_t>(20));
+			card.reportLog.assign(snapshot.apaceLog.end() - static_cast<std::ptrdiff_t>(kept), snapshot.apaceLog.end());
+		}
+		if (std::find(snapshot.stillActive.begin(), snapshot.stillActive.end(), process) != snapshot.stillActive.end())
+		{
+			service->RequestCommand("process.reset " + process);
+			lastAutoReset = process;
+		}
+	}
+
+	void GUI_RedSquirrelApaceLink::UpdateCards()
+	{
+		const int frame = ImGui::GetFrameCount();
+		if (frame == cardsUpdatedFrame)
+			return;
+		cardsUpdatedFrame = frame;
+		const std::shared_ptr<const ApaceLinkSnapshot> snapshot = service->Snapshot();
+		const double now = ImGui::GetTime();
+		bool anyRuns = false;
+		for (auto& [index, card] : cards)
+		{
+			if (!card.awaitingEnd)
+				continue;
+			if (card.drawnFrame < frame - 1)
+			{
+				// Not on screen: its run still has to end, or everything queued behind it would wait for ever.
+				service->Show();
+				const std::shared_ptr<const ApaceRunReport> shared = service->RunReport();
+				if (hasRunCard && runCard == index && shared != card.reportBefore && !shared->asked.empty() && SameName(shared->asked, card.wanted))
+				{
+					card.report = *shared;
+					card.hasReport = true;
+				}
+				const std::string process = (card.hasReport && !card.report.process.empty()) ? card.report.process : card.wanted;
+				if (card.hasReport && !card.report.started && !card.report.failure.empty())
+				{
+					card.awaitingEnd = false;
+					card.endedAt = now;
+				}
+				else if (card.hasReport && card.report.started)
+					for (const ApaceProcessRow& row : snapshot->processes)
+						if (row.name == process && ApaceStateIsOver(row.state))
+						{
+							if (card.overSince <= 0.0)
+								card.overSince = now;
+							else if (now - card.overSince > 0.5)
+							{
+								card.nodes.state = row.state;
+								FinishCard(card, process, *snapshot, row.state == "State_Error");
+							}
+						}
+			}
+			anyRuns = anyRuns || card.awaitingEnd;
+		}
+		if (anyRuns || runQueue.empty())
+			return;
+		const std::size_t next = runQueue.front();
+		runQueue.pop_front();
+		CardState& card = cards[next];
+		card.queued = false;
+		if (card.wanted.empty())
+			return;
+		// What the run before left active (a process that ended in an error) would make APACE refuse the next start.
+		if (snapshot->app.executionActive && snapshot->app.running.empty())
+			service->RequestCommand("process.resetall");
+		StartCard(next, card.wanted);
 	}
 
 	void GUI_RedSquirrelApaceLink::RunProcess(const std::string& process)
@@ -374,8 +525,8 @@ namespace redsquirrel
 		for (auto card = cards.rbegin(); card != cards.rend(); ++card)
 			if (SameName(card->second.wanted, process))
 			{
-				MarkRunCard(card->first);
-				break;
+				StartOrQueue(card->first, process);   // the card's own Run: it may have to wait for another card's run
+				return;
 			}
 		service->Watch(process);
 		Ask([process](ApaceLinkService& link) { link.RequestRun(process); });
@@ -414,7 +565,31 @@ namespace redsquirrel
 		state["apace_property_process"] = lastProcessProperty.empty() ? std::string("none") : lastProcessProperty;
 		static const char* const kStatusNames[] = { "not_connected", "simulator", "simulation", "not_in_simulation" };
 		state["apace_status_chip"] = kStatusNames[StatusOf(*snapshot)];
-		state["apace_card_count"] = std::to_string(cards.size());
+		// Each card's one state by its process (the newest card of a process wins), and what waits.
+		for (const auto& [index, card] : cards)
+			if (!card.wanted.empty())
+				state["apace_card_phase_" + card.wanted] = CardPhaseName(static_cast<CardPhase>(card.phase));
+		state["apace_queue"] = std::to_string(runQueue.size());
+		// The APACE place and a clean close.
+		const std::shared_ptr<const ApaceCloseState> close = service->CloseState();
+		state["apace_close"] = ApaceClosePhaseName(close->phase);
+		std::string unsaved;
+		for (const std::string& module : close->modules)
+			unsaved += (unsaved.empty() ? "" : ",") + module;
+		state["apace_close_modules"] = unsaved.empty() ? std::string("none") : unsaved;
+		state["apace_place_cards"] = std::to_string(placeCards.size());
+		state["apace_place_axes"] = std::to_string(snapshot->axes.size());
+		state["apace_place_log"] = snapshot->logSupported ? std::to_string(snapshot->apaceLog.size()) : std::string("unsupported");
+		state["apace_place_machine"] = snapshot->info.known ? snapshot->info.machine : snapshot->infoSupported ? std::string("none") : std::string("unsupported");
+		std::string checks;
+		for (const auto& [name, problems] : snapshot->checks)
+			if (!problems.empty())
+				checks += (checks.empty() ? "" : ",") + name + "=" + std::to_string(problems.size());
+		state["apace_place_checks"] = !snapshot->checkSupported ? std::string("unsupported") : snapshot->checks.empty() ? std::string("none") : checks.empty() ? std::string("fine") : checks;
+		state["apace_place_icon"] = std::to_string(PlaceIconState(*snapshot));
+		state["apace_place_note"] = placeNote.empty() ? std::string("none") : placeNote;
+		// The chat's cards only; the APACE place's own cards are counted by apace_place_cards.
+		state["apace_card_count"] = std::to_string(std::count_if(cards.begin(), cards.end(), [](const auto& card) { return (card.first < kPlaceCardBase); }));
 		std::string firstNodes;
 		if (!cards.empty())
 			for (const ApaceNodeRow& node : cards.begin()->second.nodes.nodes)
@@ -484,8 +659,40 @@ namespace redsquirrel
 		ImGui::EndChild();
 	}
 
+	// The run report of a finished card, in the place of its node list: how it ended, how long it took, and for a
+	// run that failed the last lines of APACE's log.
+	void GUI_RedSquirrelApaceLink::DrawCardReport(const RedSquirrelTheme& theme, const CardState& card, const std::string& process, float height) const
+	{
+		ImGui::BeginChild("##apaceCardReportBody", ImVec2(0.0f, height), ImGuiChildFlags_Borders);
+		std::size_t done = 0;
+		const ApaceNodeRow* failedNode = nullptr;
+		for (const ApaceNodeRow& node : card.nodes.nodes)
+		{
+			done += (node.state == "State_Done") ? 1 : 0;
+			if (node.state == "State_Error")
+				failedNode = &node;
+		}
+		const char* result = card.stopped ? "stopped" : card.nodes.state == "State_Error" ? "failed" : "done";
+		ImGui::Text("%s: %s after %.1f s, %d of %d steps", process.c_str(), result, card.endedAt - card.startedAt, static_cast<int>(done),
+			static_cast<int>(card.nodes.nodes.size()));
+		if (failedNode != nullptr)
+			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s (%s): %s", failedNode->name.c_str(), failedNode->type.c_str(),
+				failedNode->error.empty() ? "no error text" : failedNode->error.c_str());
+		if (failedNode != nullptr && card.reportLog.empty())
+			ImGui::TextDisabled("The lines of APACE's log need a newer APACE remote control.");
+		for (const ApaceLogLine& line : card.reportLog)
+		{
+			const Token tone = line.level == "ERROR" ? Token::Error : line.level == "WARN" ? Token::Warning : Token::TextMuted;
+			ImGui::TextColored(ToVec4(theme.Get(tone)), "%s %s", line.time.c_str(), line.level.c_str());
+			ImGui::SameLine();
+			ImGui::TextUnformatted(line.text.c_str());
+		}
+		ImGui::EndChild();
+	}
+
 	bool GUI_RedSquirrelApaceLink::DrawStatusChip(const RedSquirrelTheme& theme)
 	{
+		UpdateCards();   // the chip is drawn every frame: queued runs go on while no card is on screen
 		// A glance every few seconds keeps the chip right while no card or page keeps the state polled.
 		const double now = ImGui::GetTime();
 		if (now - lastGlance > 5.0)
@@ -543,9 +750,14 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelApaceLink::DrawRunCard(const RedSquirrelTheme& theme, const std::string& asked, std::size_t index)
 	{
-		service->Show();
-		const std::shared_ptr<const ApaceLinkSnapshot> snapshot = service->Snapshot();
+		UpdateCards();
 		CardState& card = cards[index];
+		card.drawnFrame = ImGui::GetFrameCount();
+		if (card.awaitingEnd)
+			service->ShowPage();   // while its run goes APACE's log is read too, for the run report
+		else
+			service->Show();
+		const std::shared_ptr<const ApaceLinkSnapshot> snapshot = service->Snapshot();
 		std::string& picked = card.picked;
 		const std::string wanted = picked.empty() ? asked : picked;
 		card.wanted = wanted;
@@ -576,23 +788,50 @@ namespace redsquirrel
 		// This card's own run: when its process is over and the card shows that end, the states are frozen. If APACE
 		// still holds the execution (it blocks closing APACE and editing graphs), the link resets it, as it started it.
 		if (card.awaitingEnd && mine && !report->started && !report->failure.empty())
+		{
 			card.awaitingEnd = false;   // the chain stopped before the start
+			card.endedAt = ImGui::GetTime();
+		}
 		if (card.awaitingEnd && mine && report->started)
 			for (const ApaceProcessRow& row : snapshot->processes)
-				if (row.name == process && ApaceStateIsOver(row.state) && card.nodes.state == row.state)
+				if (row.name == process && ApaceStateIsOver(row.state) && (card.nodes.state == row.state || !live))
 				{
-					card.awaitingEnd = false;
-					card.finished = true;
-					if (std::find(snapshot->stillActive.begin(), snapshot->stillActive.end(), process) != snapshot->stillActive.end())
-					{
-						service->RequestCommand("process.reset " + process);
-						lastAutoReset = process;
-					}
+					if (!live)
+						card.nodes.state = row.state;   // another card is the live one: this one ends with the rows it has
+					FinishCard(card, process, *snapshot, row.state == "State_Error");
+					break;
 				}
+
+		// One state per card, with its label and the buttons that belong to it.
+		const ApaceProcessRow* ownRow = nullptr;
+		for (const ApaceProcessRow& listed : snapshot->processes)
+			if (listed.name == process)
+				ownRow = &listed;
+		const bool chainRuns = card.awaitingEnd && !(mine && (report->started || !report->failure.empty()));
+		const bool pausedNow = ownRow != nullptr && (ownRow->state == "State_Paused" || (ownRow->active && ownRow->paused && ownRow->state != "State_Running"));
+		CardPhase phase = CardPhase::Ready;
+		if (card.queued) phase = CardPhase::Queued;
+		else if (chainRuns) phase = CardPhase::Checking;
+		else if (card.awaitingEnd) phase = pausedNow ? CardPhase::Paused : CardPhase::Running;
+		else if (card.stopped) phase = CardPhase::Stopped;
+		else if (card.finished) phase = (card.nodes.state == "State_Error") ? CardPhase::Failed : CardPhase::Done;
+		else if (mine && !report->failure.empty()) phase = CardPhase::Failed;
+		card.phase = static_cast<int>(phase);
 
 		ImGui::PushID(static_cast<int>(index));
 		BeginCard(theme);
 		ImGui::Text(ICON_FA_PLAY "  Run %s in APACE", process.empty() ? "a process" : process.c_str());
+		if (!drawingPlace && openPlace)
+		{
+			// The same card on the APACE place, with the processes, the axes and APACE's log around it.
+			ImGui::SameLine();
+			if (ChipButton(theme, "Open in APACE##apaceCardOpenPlace"))
+			{
+				if (std::none_of(placeCards.begin(), placeCards.end(), [index](const auto& shown) { return (shown.first == index); }))
+					placeCards.emplace_back(index, asked);
+				openPlace();
+			}
+		}
 		DrawStateChips(theme, *snapshot);
 
 		// The five steps, always five rows.
@@ -608,6 +847,37 @@ namespace redsquirrel
 				ImGui::SameLine();
 				ImGui::TextDisabled("%s", report->steps[step].detail.c_str());
 			}
+		}
+
+		// One line for where the run is: the state, the node it is at, how many are done, and the time since Run.
+		{
+			static const Token kTones[] = { Token::TextMuted, Token::Info, Token::Info, Token::Warning, Token::Warning, Token::Success, Token::Error, Token::Warning };
+			Chip(theme, std::string(CardPhaseName(phase)) + "##apaceCardPhase", kTones[static_cast<int>(phase)]);
+			const std::size_t total = card.nodes.nodes.size();
+			std::size_t done = 0;
+			std::string current;
+			for (const ApaceNodeRow& node : card.nodes.nodes)
+			{
+				done += (node.state == "State_Done") ? 1 : 0;
+				if (current.empty() && node.state != "State_Done" && node.state != "State_Idle")
+					current = node.name;
+			}
+			const double seconds = (card.endedAt > 0.0 ? card.endedAt : ImGui::GetTime()) - card.startedAt;
+			char timeText[32] = {};
+			if (card.endedAt > 0.0)
+				std::snprintf(timeText, sizeof(timeText), "%.1f s", seconds);
+			else
+				std::snprintf(timeText, sizeof(timeText), "%02d:%02d", static_cast<int>(seconds) / 60, static_cast<int>(seconds) % 60);
+			std::string progress;
+			if (phase == CardPhase::Queued)
+				progress = "waits for " + card.queuedBehind;
+			else if (phase == CardPhase::Checking)
+				progress = "checking APACE before the start";
+			else if ((phase == CardPhase::Running || phase == CardPhase::Paused) && total > 0)
+				progress = "node " + std::to_string((std::min)(done + 1, total)) + " of " + std::to_string(total) + (current.empty() ? "" : " \xC2\xB7 " + current) + " \xC2\xB7 " + timeText;
+			else if (card.finished && total > 0)
+				progress = std::to_string(done) + " of " + std::to_string(total) + " nodes done" + (current.empty() ? "" : " \xC2\xB7 ended at " + current) + " \xC2\xB7 " + timeText;
+			ImGui::TextDisabled("%s", progress.empty() ? " " : progress.c_str());
 		}
 
 		// Several processes fit, or none was named: pick one. Otherwise the nodes of the process, live.
@@ -653,49 +923,79 @@ namespace redsquirrel
 				service->Watch(picked);
 			}
 		}
+		else if (card.showReport && card.finished)
+		{
+			DrawCardReport(theme, card, process, listHeight);
+		}
 		else
 		{
 			DrawNodeList(theme, card.nodes, listHeight);
 		}
 		EndSteadyHeight(listHeight);
 
-		const bool busy = service->Busy() && mine && !report->started && report->failure.empty();
-		ImGui::BeginDisabled(process.empty() || busy);
-		// While APACE's window is held the same button is the retry.
-		if (MotionButton(snapshot->stalled ? ICON_FA_ROTATE "  Retry##apaceCardRun" : ICON_FA_PLAY "  Run##apaceCardRun"))
+		const bool over = phase == CardPhase::Ready || phase == CardPhase::Done || phase == CardPhase::Failed || phase == CardPhase::Stopped;
+		if (over)
 		{
-			if (!snapshot->reachable)
-				OpenConnect(ConnectPhase::Connecting);   // pressing Run was the question: show APACE being reached
-			MarkRunCard(index);
-			service->Watch(process);
-			Ask([process](ApaceLinkService& link) { link.RequestRun(process); });
+			ImGui::BeginDisabled(process.empty());
+			// While APACE's window is held the same button is the retry.
+			const char* runLabel = snapshot->stalled ? ICON_FA_ROTATE "  Retry##apaceCardRun" : phase == CardPhase::Ready ? ICON_FA_PLAY "  Run##apaceCardRun"
+				: ICON_FA_PLAY "  Run again##apaceCardRun";
+			if (MotionButton(runLabel))
+				StartOrQueue(index, process);
+			ImGui::EndDisabled();
+			ImGui::SameLine();
+			ImGui::BeginDisabled(!snapshot->reachable);
+			if (MotionButton(ICON_FA_ROTATE_LEFT "  Reset all##apaceCardReset"))
+				service->RequestCommand("process.resetall");
+			ImGui::EndDisabled();
+			if (card.finished)
+			{
+				ImGui::SameLine();
+				if (MotionButton(card.showReport ? "Nodes##apaceCardReport" : "Report##apaceCardReport"))
+					card.showReport = !card.showReport;
+			}
+			card.confirmAbort = false;
 		}
-		ImGui::EndDisabled();
-		ImGui::SameLine();
-		ImGui::BeginDisabled(process.empty() || !snapshot->reachable);
-		if (MotionButton(ICON_FA_PAUSE "  Pause##apaceCardPause"))
-			service->RequestCommand("process.pause " + process);
-		if (card.awaitingEnd)
+		else if (phase == CardPhase::Queued)
 		{
-			// Only on the card whose process runs. Stop goes at once; Abort asks first, inside the card.
+			if (MotionButton("Don't wait##apaceCardUnqueue"))
+			{
+				card.queued = false;
+				runQueue.erase(std::remove(runQueue.begin(), runQueue.end(), index), runQueue.end());
+			}
+		}
+		else if (phase == CardPhase::Checking)
+		{
+			ImGui::BeginDisabled();
+			MotionButton(ICON_FA_PLAY "  Run##apaceCardRun");   // the line above says why: APACE is being checked
+			ImGui::EndDisabled();
+		}
+		else
+		{
+			if (phase == CardPhase::Running)
+			{
+				if (MotionButton(ICON_FA_PAUSE "  Pause##apaceCardPause"))
+					service->RequestCommand("process.pause " + process);
+			}
+			else
+			{
+				if (MotionButton(ICON_FA_PLAY "  Continue##apaceCardContinue"))
+					service->RequestCommand("process.continue " + process);
+				ImGui::SameLine();
+				if (MotionButton(ICON_FA_FORWARD_STEP "  Step##apaceCardStep"))
+					service->RequestCommand("process.step " + process);
+			}
+			// Stop goes at once; Abort asks first, inside the card.
 			ImGui::SameLine();
 			if (MotionButton(ICON_FA_STOP "  Stop##apaceCardStop"))
 			{
-				card.confirmAbort = false;
 				StopFromCard(process, false, *snapshot);
+				EndRunAsStopped(card);
 			}
 			ImGui::SameLine();
 			if (MotionButton("Abort##apaceCardAbort"))
 				card.confirmAbort = true;
 		}
-		else
-		{
-			card.confirmAbort = false;
-		}
-		ImGui::SameLine();
-		if (MotionButton(ICON_FA_ROTATE_LEFT "  Reset all##apaceCardReset"))
-			service->RequestCommand("process.resetall");
-		ImGui::EndDisabled();
 		ImGui::SameLine();
 		if (card.confirmAbort)
 		{
@@ -703,8 +1003,8 @@ namespace redsquirrel
 			ImGui::SameLine();
 			if (MotionButton("Abort##apaceCardAbortYes"))
 			{
-				card.confirmAbort = false;
 				StopFromCard(process, true, *snapshot);
+				EndRunAsStopped(card);
 			}
 			ImGui::SameLine();
 			if (MotionButton("Keep running##apaceCardAbortNo"))
@@ -727,8 +1027,8 @@ namespace redsquirrel
 			ImGui::TextDisabled(snapshot->reachable ? "state polled" : "waiting for APACE");
 		}
 
-		// One reserved line for why it stopped, so the card keeps its height.
-		const std::string failure = snapshot->stalled ? std::string(kApaceStalledText) : mine ? report->failure : std::string();
+		// One reserved line for why it stopped or did not start, so the card keeps its height.
+		const std::string failure = snapshot->stalled ? std::string(kApaceStalledText) : !card.note.empty() ? card.note : mine ? report->failure : std::string();
 		TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", failure.empty() ? " " : failure.c_str());
 		EndCard(theme);
 		ImGui::PopID();
@@ -783,6 +1083,8 @@ namespace redsquirrel
 		if (ImGui::Begin("Connect to APACE##apaceConnect", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings
 			| ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollbar))
 		{
+			if (drawingPlaceFrame == ImGui::GetFrameCount())
+				ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());   // the APACE place keeps itself in front: this window goes over it
 			// The picture: the squirrel on the left, APACE on the right, and what travels between them.
 			ImDrawList* drawList = ImGui::GetWindowDrawList();
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -873,11 +1175,8 @@ namespace redsquirrel
 		ImGui::TextUnformatted("APACE link");
 		DrawStateChips(theme, *snapshot);
 
-		const float height = theme.metrics.Scaled(330.0f);
-		const float third = ImGui::GetContentRegionAvail().x / 3.0f - theme.metrics.Scaled(6.0f);
-
-		// Left: connection and axes.
-		ImGui::BeginChild("##apaceLeft", ImVec2(third, height), ImGuiChildFlags_Borders);
+		// The setup of the link only; the processes, the axes and the logs are on the APACE place.
+		ImGui::BeginChild("##apaceLeft", ImVec2(0.0f, theme.metrics.Scaled(190.0f)), ImGuiChildFlags_Borders);
 		ImGui::TextUnformatted("Connection");
 		ApaceRunner::ProgramChoice choice;
 		{
@@ -894,98 +1193,378 @@ namespace redsquirrel
 		ImGui::SameLine();
 		ImGui::BeginDisabled(!snapshot->reachable);
 		if (MotionButton(ICON_FA_POWER_OFF "  Close##apaceClose"))
-			service->RequestCommand("quit");
+			service->RequestClose(false);
 		ImGui::SameLine();
 		if (MotionButton(ICON_FA_ROTATE "  Restart##apaceRestart"))
-			ImGui::OpenPopup("Restart APACE?##apaceRestartAsk");
+			Ask([](ApaceLinkService& link) { link.RequestClose(true); });
 		ImGui::EndDisabled();
-		if (ImGui::BeginPopupModal("Restart APACE?##apaceRestartAsk", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+		if (openPlace)
 		{
-			if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
-				ImGui::CloseCurrentPopup();   // Esc cancels, but never while a text input or drag is active
-			ImGui::TextUnformatted("APACE is closed without saving and started again.\nWhat is not saved in APACE is lost.");
-			if (MotionButton("Restart##apaceRestartYes"))
-			{
-				Ask([](ApaceLinkService& link) { link.RequestRestart(); });
-				ImGui::CloseCurrentPopup();
-			}
 			ImGui::SameLine();
-			ImGui::PushStyleColor(ImGuiCol_Button, ToVec4(theme.Get(Token::Accent)));   // the safe choice is the default: Enter cancels
-			if (MotionButton("Cancel##apaceRestartNo"))
-				ImGui::CloseCurrentPopup();
-			ImGui::PopStyleColor();
-			ImGui::SetItemDefaultFocus();
-			ImGui::EndPopup();
+			if (MotionButton("Open the APACE page##apaceOpenPlace"))
+				openPlace();
 		}
-		TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "Close does not save.");
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "Close and Restart ask APACE what is unsaved first.");
+		DrawCloseState(theme);
 		const std::string startProblem = service->LastStartProblem();
 		if (!startProblem.empty())
 			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", startProblem.c_str());
-
-		ImGui::Separator();
-		ImGui::Text("Axes (%d)", snapshot->app.axes);
-		for (const std::string& axis : snapshot->app.axisNames)
-			ImGui::BulletText("%s", axis.c_str());
-		ImGui::BeginDisabled(!snapshot->reachable || snapshot->app.axisNames.empty());
-		if (MotionButton(ICON_FA_BOLT "  Power all on##apaceAxesOn"))
-			for (const std::string& axis : snapshot->app.axisNames)
-				service->RequestCommand("axes.cmd " + axis + " PwrOn");
-		ImGui::SameLine();
-		if (MotionButton(ICON_FA_STOP "  Stop all axes##apaceAxesStop"))
-			for (const std::string& axis : snapshot->app.axisNames)
-				service->RequestCommand("axes.cmd " + axis + " Stop");
-		ImGui::EndDisabled();
 		ImGui::EndChild();
+		DrawConnectWindow(theme);
+	}
 
-		// Middle: processes and the nodes of the selected one.
-		ImGui::SameLine();
-		ImGui::BeginChild("##apaceMiddle", ImVec2(third, height), ImGuiChildFlags_Borders);
-		ImGui::TextUnformatted("Processes");
-		// The names are fetched when the link connects and on Refresh; without a connection the kept list is offered.
+	// ---- The APACE place ----
+
+	namespace
+	{
+		// One texture per picture, made on first use; null when it could not be read.
+		ImTextureData* PlacePicture(int which)
+		{
+			static ImTextureData* textures[4] = {};
+			static bool tried[4] = {};
+			if (tried[which])
+				return textures[which];
+			tried[which] = true;
+			static const unsigned char* const kBytes[4] = { ApaceIconDefault, ApaceIconSimulation, ApaceIconRun, ApaceIconError };
+			static const unsigned int kSizes[4] = { ApaceIconDefaultSize, ApaceIconSimulationSize, ApaceIconRunSize, ApaceIconErrorSize };
+			std::vector<unsigned char> rgba;
+			int width = 0;
+			int height = 0;
+			if (!ReadPictureBytes(kBytes[which], kSizes[which], 512, rgba, width, height))
+				return nullptr;
+			ImTextureData* texture = IM_NEW(ImTextureData)();
+			texture->Create(ImTextureFormat_RGBA32, width, height);
+			std::copy(rgba.begin(), rgba.end(), texture->Pixels);
+			texture->UseColors = true;
+			ImGui::RegisterUserTexture(texture);
+			textures[which] = texture;
+			return texture;
+		}
+
+		std::string LowerText(std::string text)
+		{
+			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+			return text;
+		}
+
+		std::string Trimmed(const std::string& text)
+		{
+			const std::size_t first = text.find_first_not_of(" \t");
+			const std::size_t last = text.find_last_not_of(" \t");
+			return (first == std::string::npos) ? std::string() : text.substr(first, last - first + 1);
+		}
+
+		constexpr const char* kNeedsNewer = "needs a newer APACE remote control";
+
+		// "fine", or what the graph check found: "3 dangling nodes", "1 dead end", "3 graph problems".
+		std::string CheckLabel(const std::vector<ApaceGraphProblem>& problems)
+		{
+			if (problems.empty())
+				return "fine";
+			std::size_t dangling = 0;
+			for (const ApaceGraphProblem& problem : problems)
+				dangling += (problem.kind == "dangling") ? 1 : 0;
+			const std::string count = std::to_string(problems.size());
+			if (dangling == problems.size())
+				return (count + (problems.size() == 1 ? " dangling node" : " dangling nodes"));
+			if (dangling == 0)
+				return (count + (problems.size() == 1 ? " dead end" : " dead ends"));
+			return (count + " graph problems");
+		}
+	}
+
+	int GUI_RedSquirrelApaceLink::PlaceIconState(const ApaceLinkSnapshot& snapshot) const
+	{
+		if (!snapshot.reachable || snapshot.stalled)
+			return 3;
+		bool runs = !snapshot.app.running.empty();
+		for (const auto& [index, card] : cards)
+			runs = runs || card.awaitingEnd;
+		if (runs)
+			return 2;
+		if (hasRunCard)
+			if (const auto last = cards.find(runCard); last != cards.end() && static_cast<CardPhase>(last->second.phase) == CardPhase::Failed)
+				return 3;   // the last run failed
+		return (snapshot.app.known && snapshot.app.simulation) ? 1 : 0;
+	}
+
+	bool GUI_RedSquirrelApaceLink::DrawPlaceIcon(ImDrawList* drawList, ImVec2 topLeft, float size) const
+	{
+		ImTextureData* texture = PlacePicture(0);   // the rail always shows the APACE mark itself
+		if (texture == nullptr)
+			return false;
+		const ImVec2 min(std::floor(topLeft.x), std::floor(topLeft.y));
+		drawList->AddImage(texture->GetTexRef(), min, ImVec2(min.x + size, min.y + size));
+		return true;
+	}
+
+	void GUI_RedSquirrelApaceLink::OpenCardFor(const std::string& process, bool start)
+	{
+		const std::size_t index = kPlaceCardBase + placeCardsMade++;
+		placeCards.emplace_back(index, process);
+		cards[index].wanted = process;
+		homeChoices.clear();
+		if (start)
+			StartOrQueue(index, process);
+	}
+
+	// Home: the homing process, found by its name. One is run at once; of several the person picks.
+	void GUI_RedSquirrelApaceLink::StartHome()
+	{
+		std::vector<std::string> homing;
+		for (const std::string& name : service->Catalog()->names)
+			if (LowerText(name).find("homing") != std::string::npos)
+				homing.push_back(name);
+		homeChoices.clear();
+		if (homing.empty())
+			placeNote = "APACE lists no process with Homing in its name.";
+		else if (homing.size() == 1)
+		{
+			OpenCardFor(homing.front(), true);
+			placeNote = "Home: " + homing.front();
+		}
+		else
+		{
+			homeChoices = homing;
+			placeNote = "Several homing processes: pick one.";
+		}
+	}
+
+	void GUI_RedSquirrelApaceLink::PlaceCommand(const std::string& line)
+	{
+		const std::string text = Trimmed(line);
+		const std::string lower = LowerText(text);
+		const std::size_t space = lower.find(' ');
+		const std::string verb = lower.substr(0, space);
+		const std::string rest = (space == std::string::npos) ? std::string() : Trimmed(text.substr(space + 1));
+		homeChoices.clear();
+		if (text.empty())
+			return;
+		if ((verb == "run" || verb == "start" || verb == "simulate") && !rest.empty())
+		{
+			OpenCardFor(rest, false);
+			placeNote = "Card for " + rest + ": press Run on it.";
+		}
+		else if (verb == "home")
+			StartHome();
+		else if (verb == "axes")
+		{
+			service->RequestPoll();
+			placeNote = "Axes: " + std::to_string(service->Snapshot()->axes.size()) + " listed, on the right.";
+		}
+		else if (verb == "errors")
+		{
+			logInfo = false;
+			logWarn = false;
+			logError = true;
+			placeNote = "APACE's log shows errors only.";
+		}
+		else if (verb == "reset")
+		{
+			service->RequestCommand("process.resetall");
+			placeNote = "Asked APACE to reset all processes.";
+		}
+		else
+			placeNote = "Not an APACE command. Try: run <process>, home, axes, errors, reset.";
+	}
+
+	void GUI_RedSquirrelApaceLink::DrawCloseState(const RedSquirrelTheme& theme)
+	{
+		const std::shared_ptr<const ApaceCloseState> close = service->CloseState();
+		const char* what = close->restart ? "restart" : "close";
+		switch (close->phase)
+		{
+		case ApaceCloseState::Phase::Asking:
+			ImGui::TextDisabled("Asking APACE what is unsaved...");
+			break;
+		case ApaceCloseState::Phase::Closing:
+			ImGui::TextDisabled("Closing APACE...");
+			break;
+		case ApaceCloseState::Phase::Dirty:
+		{
+			std::string names;
+			for (const std::string& module : close->modules)
+				names += (names.empty() ? "" : ", ") + module;
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "APACE has unsaved changes: %s", names.c_str());
+			if (MotionButton((std::string("Save and ") + what + "##apaceCloseSave").c_str()))
+				service->AnswerClose(true);
+			ImGui::SameLine();
+			if (MotionButton((std::string("Discard and ") + what + "##apaceCloseDiscard").c_str()))
+				service->AnswerClose(false);
+			ImGui::SameLine();
+			if (MotionButton("Cancel##apaceCloseCancel"))
+				service->CancelClose();
+			break;
+		}
+		case ApaceCloseState::Phase::AnswerInApace:
+			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", close->message.c_str());
+			if (MotionButton("Stop waiting##apaceCloseCancel"))
+				service->CancelClose();
+			break;
+		case ApaceCloseState::Phase::Failed:
+			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", close->message.c_str());
+			break;
+		case ApaceCloseState::Phase::Closed:
+		case ApaceCloseState::Phase::None:
+			break;
+		}
+	}
+
+	// Left column: the processes, grouped as APACE groups them, each with Run and what its graph check found.
+	void GUI_RedSquirrelApaceLink::DrawPlaceProcesses(const RedSquirrelTheme& theme, const ApaceLinkSnapshot& snapshot)
+	{
+		SectionTitle(theme, "Processes");
 		ImGui::SameLine();
 		if (ChipButton(theme, ICON_FA_ROTATE "  Refresh##apaceRefresh"))
 			Ask([](ApaceLinkService& link) { link.RequestRefresh(); });
-		ImGui::TextDisabled("%s", CatalogLabel(*service->Catalog()).c_str());
-		if (DrawProcessList(theme, snapshot->processes, selectedOnPage, theme.metrics.Scaled(90.0f)))
+		const std::shared_ptr<const ApaceProcessCatalog> catalog = service->Catalog();
+		ImGui::TextDisabled("%s", CatalogLabel(*catalog).c_str());
+		ImGui::SetNextItemWidth(-1.0f);
+		ImGui::InputTextWithHint("##apaceProcSearch", "search a process", placeSearch, sizeof(placeSearch));
+		const std::string wanted = LowerText(placeSearch);
+		// The rows as APACE lists them now; without a connection the names kept from the last one, without a state.
+		std::vector<ApaceProcessRow> rows = snapshot.processes;
+		if (rows.empty())
+			for (const std::string& name : catalog->names)
+			{
+				ApaceProcessRow kept;
+				kept.name = name;
+				rows.push_back(kept);
+			}
+		std::vector<std::string> groups;
+		for (const ApaceProcessRow& row : rows)
+			if (std::find(groups.begin(), groups.end(), row.group) == groups.end())
+				groups.push_back(row.group);
+		std::sort(groups.begin(), groups.end(), [](const std::string& left, const std::string& right)
 		{
-			service->Watch(selectedOnPage);
-			hasLiveCard = false;   // the page looks at another process now: the cards keep what they showed
+			return ((left == "Global") != (right == "Global")) ? (left == "Global") : (left < right);   // Global first, as in APACE
+		});
+		ImGui::BeginChild("##apacePlaceProcessRows", ImVec2(0.0f, 0.0f));
+		if (rows.empty())
+			ImGui::TextDisabled("No process listed. Connect once to fill the list.");
+		for (const std::string& group : groups)
+		{
+			if (groups.size() > 1 || !group.empty())
+				ImGui::TextDisabled("%s", group.empty() ? "Other" : group.c_str());
+			for (const ApaceProcessRow& row : rows)
+			{
+				if (row.group != group || (!wanted.empty() && LowerText(row.name).find(wanted) == std::string::npos))
+					continue;
+				ImGui::PushID(row.name.c_str());
+				if (ChipButton(theme, ICON_FA_PLAY "##apaceRowRun"))
+					OpenCardFor(row.name, true);
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Run %s in simulation", row.name.c_str());
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(row.state.empty() ? Token::TextMuted : StateTone(row.state))), ICON_FA_CIRCLE);
+				if (ImGui::IsItemHovered() && !row.state.empty())
+					ImGui::SetTooltip("%s", ApaceStateLabel(row.state).c_str());
+				ImGui::SameLine();
+				ImGui::TextUnformatted(row.name.c_str());
+				if (const auto check = snapshot.checks.find(row.name); snapshot.checkSupported && check != snapshot.checks.end())
+				{
+					ImGui::SameLine();
+					Chip(theme, CheckLabel(check->second) + "##apaceRowCheck", check->second.empty() ? Token::Success : Token::Warning);
+					if (!check->second.empty() && ImGui::IsItemHovered())
+					{
+						std::string list;
+						for (const ApaceGraphProblem& problem : check->second)
+							list += (list.empty() ? "" : "\n") + problem.kind + ": " + problem.node;
+						ImGui::SetTooltip("%s", list.c_str());
+					}
+					ImGui::NewLine();
+				}
+				ImGui::PopID();
+			}
 		}
-		const std::string process = selectedOnPage;
-		ImGui::BeginDisabled(process.empty());
-		if (MotionButton("Run##apacePageRun"))
-			Ask([process](ApaceLinkService& link) { link.RequestRun(process); });
-		ImGui::SameLine();
-		if (MotionButton("Pause##apacePagePause"))
-			service->RequestCommand("process.pause " + process);
-		ImGui::SameLine();
-		if (MotionButton("Continue##apacePageContinue"))
-			service->RequestCommand("process.continue " + process);
-		ImGui::SameLine();
-		if (MotionButton("Step##apacePageStep"))
-			service->RequestCommand("process.step " + process);
-		ImGui::EndDisabled();
-		ImGui::SameLine();
-		ImGui::BeginDisabled(!snapshot->reachable);
-		if (MotionButton("Reset all##apacePageReset"))
-			service->RequestCommand("process.resetall");
-		ImGui::EndDisabled();
-		const std::shared_ptr<const ApaceRunReport> report = service->RunReport();
-		TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", report->failure.empty() ? " " : report->failure.c_str());
-		ImGui::Text("Nodes of %s", process.empty() ? "(pick a process)" : process.c_str());
-		DrawNodeList(theme, snapshot->watched.name == process ? snapshot->watched : ApaceProcessDetail(), theme.metrics.Scaled(120.0f));
+		if (snapshot.reachable && !snapshot.checkSupported)
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Graph checks: %s", kNeedsNewer);
 		ImGui::EndChild();
+	}
 
-		// Right: what was sent and how it ended.
-		ImGui::SameLine();
-		ImGui::BeginChild("##apaceRight", ImVec2(0.0f, height), ImGuiChildFlags_Borders);
-		ImGui::TextUnformatted("Command log");
+	// Right column: the axes, APACE's own log, and what RedSquirrel sent. All read only.
+	void GUI_RedSquirrelApaceLink::DrawPlaceSide(const RedSquirrelTheme& theme, const ApaceLinkSnapshot& snapshot)
+	{
+		SectionTitle(theme, "Axes");
+		if (snapshot.axes.empty())
+			ImGui::TextDisabled("%s", snapshot.reachable ? "APACE lists no axis." : "Not connected.");
+		else if (ImGui::BeginTable("##apacePlaceAxes", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH))
+		{
+			ImGui::TableSetupColumn("Axis", ImGuiTableColumnFlags_WidthStretch);
+			ImGui::TableSetupColumn("Position", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(80.0f));
+			ImGui::TableSetupColumn("Homed", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(56.0f));
+			ImGui::TableSetupColumn("State", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(80.0f));
+			ImGui::TableHeadersRow();
+			for (const ApaceAxisRow& axis : snapshot.axes)
+			{
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(axis.name.c_str());
+				if (axis.mode == "hw")
+				{
+					ImGui::SameLine();
+					ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "on hardware");
+				}
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(axis.position.empty() ? "-" : axis.position.c_str());
+				ImGui::TableNextColumn();
+				ImGui::TextColored(ToVec4(theme.Get(axis.homed == "yes" ? Token::Success : axis.homed == "no" ? Token::Warning : Token::TextMuted)), "%s",
+					axis.homed.empty() ? "-" : axis.homed.c_str());
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(axis.state.empty() ? "-" : axis.state.c_str());
+			}
+			ImGui::EndTable();
+		}
+		ImGui::Spacing();
+		SectionTitle(theme, "APACE log");
+		const float sentHeight = theme.metrics.Scaled(110.0f);
+		if (!snapshot.logSupported)
+		{
+			TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "The log %s.", kNeedsNewer);
+		}
+		else
+		{
+			ImGui::Checkbox("INFO##apaceLogInfo", &logInfo);
+			ImGui::SameLine();
+			ImGui::Checkbox("WARN##apaceLogWarn", &logWarn);
+			ImGui::SameLine();
+			ImGui::Checkbox("ERROR##apaceLogError", &logError);
+			ImGui::SameLine();
+			ImGui::SetNextItemWidth(-1.0f);
+			ImGui::InputTextWithHint("##apaceLogSearch", "search the log", placeLogSearch, sizeof(placeLogSearch));
+			const std::string wanted = LowerText(placeLogSearch);
+			const float logHeight = (std::max)(theme.metrics.Scaled(90.0f), ImGui::GetContentRegionAvail().y - sentHeight - ImGui::GetFrameHeightWithSpacing() * 2.0f);
+			ImGui::BeginChild("##apacePlaceLog", ImVec2(0.0f, logHeight), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
+			std::size_t shown = 0;
+			for (const ApaceLogLine& line : snapshot.apaceLog)
+			{
+				const bool error = line.level == "ERROR";
+				const bool warning = line.level == "WARN";
+				if ((error && !logError) || (warning && !logWarn) || (!error && !warning && !logInfo))
+					continue;
+				if (!wanted.empty() && LowerText(line.text).find(wanted) == std::string::npos)
+					continue;
+				++shown;
+				ImGui::TextColored(ToVec4(theme.Get(error ? Token::Error : warning ? Token::Warning : Token::TextMuted)), "%s %s", line.time.c_str(), line.level.c_str());
+				ImGui::SameLine();
+				ImGui::TextUnformatted(line.text.c_str());
+			}
+			if (shown == 0)
+				ImGui::TextDisabled("%s", snapshot.apaceLog.empty() ? "No line yet." : "No line fits the filters.");
+			if (shown != logShownCount && logStickToEnd)
+				ImGui::SetScrollHereY(1.0f);
+			logShownCount = shown;
+			logStickToEnd = (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 2.0f);
+			ImGui::EndChild();
+		}
+		SectionTitle(theme, "Sent by RedSquirrel");
+		ImGui::BeginChild("##apacePlaceSent", ImVec2(0.0f, 0.0f));
 		if (ImGui::BeginTable("##apaceLogTable", 3, ImGuiTableFlags_RowBg))
 		{
 			ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(62.0f));
 			ImGui::TableSetupColumn("Sent", ImGuiTableColumnFlags_WidthStretch);
 			ImGui::TableSetupColumn("Result", ImGuiTableColumnFlags_WidthStretch);
-			for (auto record = snapshot->log.rbegin(); record != snapshot->log.rend(); ++record)
+			for (auto record = snapshot.log.rbegin(); record != snapshot.log.rend(); ++record)
 			{
 				ImGui::TableNextRow();
 				ImGui::TableNextColumn();
@@ -999,6 +1578,157 @@ namespace redsquirrel
 			ImGui::EndTable();
 		}
 		ImGui::EndChild();
+	}
+
+	void GUI_RedSquirrelApaceLink::DrawPlace(const RedSquirrelTheme& theme)
+	{
+		UpdateCards();
+		service->ShowPage();
+		drawingPlaceFrame = ImGui::GetFrameCount();
+		const std::shared_ptr<const ApaceLinkSnapshot> snapshot = service->Snapshot();
+		const std::shared_ptr<const ApaceProcessCatalog> catalog = service->Catalog();
+		if (placeCheckAsked != catalog->names.size())
+		{
+			service->CheckProcesses(catalog->names);   // one graph check per poll, each process once per connection
+			placeCheckAsked = catalog->names.size();
+		}
+		placeShownOnce = true;
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(viewport->WorkPos, ImGuiCond_Always);
+		ImGui::SetNextWindowSize(viewport->WorkSize, ImGuiCond_Always);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(theme.metrics.Scaled(20.0f), theme.metrics.Scaled(12.0f)));
+		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse
+			| ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
+		const bool shownNow = ImGui::Begin("APACE###RedSquirrel/Apace", nullptr, flags);
+		ImGui::PopStyleVar();
+		ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+		if (!shownNow)
+		{
+			ImGui::End();
+			return;
+		}
+		{
+			const StyleScope style(theme);
+			// Header: the picture by state, the connection, then the machine state, the user, simulation and the version.
+			const float pictureSize = theme.metrics.Scaled(40.0f);
+			if (ImTextureData* picture = PlacePicture(PlaceIconState(*snapshot)); picture != nullptr)
+				ImGui::Image(picture->GetTexRef(), ImVec2(pictureSize, pictureSize));
+			else
+				ImGui::Dummy(ImVec2(pictureSize, pictureSize));
+			ImGui::SameLine();
+			ImGui::BeginGroup();
+			ImGui::TextUnformatted("APACE");
+			const std::string connection = std::string("Remote Control: ") + (snapshot->reachable ? (snapshot->stalled ? "Not responding" : "Connected") : "Not connected")
+				+ " \xC2\xB7 port " + std::to_string(linkPort.load());
+			ImGui::TextColored(ToVec4(theme.Get(snapshot->reachable && !snapshot->stalled ? Token::TextSecondary : Token::Warning)), "%s", connection.c_str());
+			ImGui::EndGroup();
+			ImGui::SameLine(0.0f, theme.metrics.Scaled(24.0f));
+			ImGui::BeginGroup();
+			DrawStateChips(theme, *snapshot);
+			if (snapshot->reachable && snapshot->info.known)
+			{
+				Chip(theme, (snapshot->info.machine.empty() ? std::string("state unknown") : snapshot->info.machine) + "##apacePlaceMachine",
+					snapshot->info.machine == "Idle" ? Token::Success : Token::Info);
+				Chip(theme, "user " + (snapshot->info.user.empty() ? std::string("nobody") : snapshot->info.user) + "##apacePlaceUser", snapshot->info.user.empty() ? Token::Warning : Token::TextMuted);
+				Chip(theme, "APACE " + (snapshot->info.version.empty() ? std::string("version unknown") : snapshot->info.version) + "##apacePlaceVersion", Token::TextMuted);
+			}
+			else if (snapshot->reachable && !snapshot->infoSupported)
+			{
+				Chip(theme, std::string("machine state, user and version: ") + kNeedsNewer + "##apacePlaceOld", Token::TextMuted);
+			}
+			if (snapshot->reachable && snapshot->app.known)
+			{
+				// The global simulation switch. The link switches it on; off again only when it puts APACE back before a close.
+				if (snapshot->app.simulation)
+					Chip(theme, "global simulation on##apacePlaceSim", Token::Success);
+				else if (ChipButton(theme, "Switch global simulation on##apacePlaceSimOn"))
+					service->RequestCommand("sim.on");
+			}
+			ImGui::NewLine();
+			ImGui::EndGroup();
+			ImGui::Separator();
+
+			const float footerHeight = ImGui::GetFrameHeightWithSpacing() * 2.6f;
+			const float bodyHeight = (std::max)(theme.metrics.Scaled(200.0f), ImGui::GetContentRegionAvail().y - footerHeight);
+			const float total = ImGui::GetContentRegionAvail().x;
+			const float leftWidth = (std::max)(theme.metrics.Scaled(260.0f), total * 0.24f);
+			const float rightWidth = (std::max)(theme.metrics.Scaled(330.0f), total * 0.30f);
+			ImGui::BeginChild("##apacePlaceLeft", ImVec2(leftWidth, bodyHeight), ImGuiChildFlags_Borders);
+			DrawPlaceProcesses(theme, *snapshot);
+			ImGui::EndChild();
+
+			// Middle: the APACE command bar, a small Ask that only knows APACE, and the run cards under it.
+			ImGui::SameLine();
+			ImGui::BeginChild("##apacePlaceMiddle", ImVec2((std::max)(theme.metrics.Scaled(300.0f), total - leftWidth - rightWidth - theme.metrics.Scaled(16.0f)), bodyHeight), ImGuiChildFlags_Borders);
+			SectionTitle(theme, "APACE command");
+			const float homeWidth = theme.metrics.Scaled(96.0f);
+			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - homeWidth - ImGui::GetStyle().ItemSpacing.x);
+			bool submitted = ImGui::InputTextWithHint("##apaceCommand", "run <process>, home, axes, errors, reset", placeCommand, sizeof(placeCommand), ImGuiInputTextFlags_EnterReturnsTrue);
+			const bool commandActive = ImGui::IsItemActive();
+			if (submitted)
+				ImGui::SetKeyboardFocusHere(-1);   // the bar keeps the cursor for the next command
+			submitted = DrawRunSuggestions(theme, placeCommand, sizeof(placeCommand), commandActive, submitted) || submitted;   // the same names as in Ask
+			ImGui::SameLine();
+			if (MotionButton(ICON_FA_HOUSE "  Home##apacePlaceHome", ImVec2(homeWidth, 0.0f)))
+				StartHome();
+			if (submitted)
+			{
+				PlaceCommand(placeCommand);
+				placeCommand[0] = '\0';
+			}
+			ImGui::TextDisabled("%s", placeNote.empty() ? " " : placeNote.c_str());
+			for (const std::string& name : homeChoices)
+			{
+				if (MotionButton((name + "##apaceHomeChoice").c_str()))
+				{
+					OpenCardFor(name, true);
+					placeNote = "Home: " + name;
+					break;
+				}
+				ImGui::SameLine();
+			}
+			if (!homeChoices.empty())
+				ImGui::NewLine();
+			ImGui::BeginChild("##apacePlaceCards", ImVec2(0.0f, 0.0f));
+			if (placeCards.empty())
+				TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "Type run and a process name, or press the Run button of a process on the left. Every run is in simulation only.");
+			drawingPlace = true;
+			for (auto shown = placeCards.rbegin(); shown != placeCards.rend(); ++shown)
+				DrawRunCard(theme, shown->second, shown->first);   // newest first
+			drawingPlace = false;
+			ImGui::EndChild();
+			ImGui::EndChild();
+
+			ImGui::SameLine();
+			ImGui::BeginChild("##apacePlaceRight", ImVec2(0.0f, bodyHeight), ImGuiChildFlags_Borders);
+			DrawPlaceSide(theme, *snapshot);
+			ImGui::EndChild();
+
+			// Footer: restart and close, both asking APACE what is unsaved first, and the past run reports.
+			ImGui::BeginDisabled(!snapshot->reachable && !runner->Active());
+			if (MotionButton(ICON_FA_ROTATE "  Restart APACE##apacePlaceRestart"))
+				Ask([](ApaceLinkService& link) { link.RequestClose(true); });
+			ImGui::SameLine();
+			if (MotionButton(ICON_FA_POWER_OFF "  Close APACE##apacePlaceClose"))
+				service->RequestClose(false);
+			ImGui::EndDisabled();
+			ImGui::SameLine();
+			ImGui::BeginDisabled(snapshot->reachable);
+			if (MotionButton(ICON_FA_PLAY "  Connect##apacePlaceConnect"))
+				OpenConnect(ConnectPhase::Ask);
+			ImGui::EndDisabled();
+			if (openReports)
+			{
+				ImGui::SameLine();
+				if (MotionButton(ICON_FA_FILE_LINES "  Reports##apacePlaceReports"))
+					openReports();
+			}
+			ImGui::SameLine();
+			ImGui::BeginGroup();
+			DrawCloseState(theme);
+			ImGui::EndGroup();
+		}
+		ImGui::End();
 		DrawConnectWindow(theme);
 	}
 }

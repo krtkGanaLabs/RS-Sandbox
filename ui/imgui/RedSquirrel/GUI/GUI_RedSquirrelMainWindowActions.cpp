@@ -41,7 +41,11 @@ namespace redsquirrel
 		};
 		constexpr std::array<PlaceName, 10> kPlaces = { { { "home", 4 }, { "ask", -1 }, { "code", 0 }, { "pr", 1 }, { "git", 7 }, { "tests", 6 }, { "jobs", 8 }, { "flows", 5 },
 			{ "memory", 2 }, { "settings", -2 } } };
-		const std::vector<std::string> kPlaceChoices = { "home", "ask", "code", "pr", "git", "tests", "jobs", "flows", "memory", "settings" };
+		const std::vector<std::string> kPlaceChoices = { "home", "ask", "code", "pr", "git", "tests", "jobs", "flows", "memory", "settings",
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+			"apace",   // only in a build with the APACE link
+#endif
+		};
 		const std::vector<std::string> kSectionChoices = { "atlas", "walkthrough", "code", "survey", "wiki" };
 		// Settings pages by name; the number is the page the Settings window keeps.
 		constexpr std::array<std::pair<const char*, int>, 12> kSettingsPages = { { { "models", 0 }, { "connections", 1 }, { "local_model", 2 }, { "changes", 3 },
@@ -84,6 +88,10 @@ namespace redsquirrel
 			return "flows";
 		if (frontPanel == 6)
 			return "tests";
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		if (frontPanel == 9)
+			return "apace";
+#endif
 		if (frontPanel == 8)
 			return "jobs";
 		if (frontPanel == 7)
@@ -108,6 +116,13 @@ namespace redsquirrel
 			settings.Open();
 			return true;
 		}
+#ifdef REDSQUIRREL_WITH_APACE_LINK
+		if (name == "apace")
+		{
+			ShowPlace(9);
+			return true;
+		}
+#endif
 		for (const PlaceName& place : kPlaces)
 			if (name == place.name && place.place >= 0)
 			{
@@ -1713,6 +1728,15 @@ namespace redsquirrel
 				const std::string process = Text(arguments, "process");
 				GUI_RedSquirrelApaceLink::Instance().RunProcess(process);
 				return done("Asked APACE to run " + process + "; the card and the APACE page show how it goes");
+			} });
+		// The APACE place's command bar as an action: "run <process>" opens a card, "home" runs the homing process, "axes",
+		// "errors" and "reset". An action of a person (Approve): "home" and "reset" act on APACE.
+		hub.Register({ "apace.command", "APACE command", "One line for the APACE place's command bar: run <process> (opens its card), home, axes, errors or reset. Simulation only.",
+			{ argument("text", "text", true) }, UiActionClass::Approve, {},
+			[done](const Json& arguments)
+			{
+				GUI_RedSquirrelApaceLink::Instance().PlaceCommand(Text(arguments, "text"));
+				return done("APACE command: " + Text(arguments, "text"));
 			} });
 		// Test only (a running script): the stand-in APACE ("SIMULATOR, not APACE") becomes the APACE program, headless, on the port the
 		// script names, and the link talks to that port. Nothing else can be set this way.

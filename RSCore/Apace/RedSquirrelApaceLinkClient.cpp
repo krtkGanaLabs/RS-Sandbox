@@ -221,7 +221,10 @@ namespace redsquirrel
 			page.untilInfo = 15;
 			const ApaceReply reply = transport->Exchange("app.info", timing.reply);
 			if (KindOfApaceReply(reply) == ApaceReplyKind::Unsupported)
+			{
 				page.infoSupported = false;
+				page.info = ApaceAppInfo();
+			}
 			else if (KindOfApaceReply(reply) == ApaceReplyKind::Ok)
 				ParseApaceAppInfo(reply.text, page.info);
 		}
