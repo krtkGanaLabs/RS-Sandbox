@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -9,6 +10,7 @@
 #include "RedSquirrelIntegrationJson.h"
 #include "RedSquirrelIntegrationResults.h"
 #include "RedSquirrelIntegrationRunner.h"
+#include "RedSquirrelIntegrationVerified.h"
 #include "RedSquirrelSnapshot.h"
 #include "RedSquirrelTaskHub.h"
 #include "nlohmann/json.hpp"
@@ -58,6 +60,14 @@ namespace redsquirrel
 	// The text of a result that did not run or was skipped, ready to show; the detail itself when it is something else.
 	std::string ResultDetailText(const std::string& detail);
 
+	// What a test step "Run playbook X" may use: the Verified record and the current version of every playbook the page knows.
+	// A step whose playbook is not Verified in its current version does not run (RunTestUnit checks).
+	struct EnginePlaybooks
+	{
+		VerifiedPlaybooks verified;
+		std::map<std::string, std::string> versions;   // playbook name -> its current version
+	};
+
 	// RedSquirrel's own simulator with the machine the sample suites use (axes X, Y, Z; the process MoveX; the parameter Motion/Target).
 	std::unique_ptr<IntegrationBackend> MakeDemoSimulator();
 
@@ -69,7 +79,7 @@ namespace redsquirrel
 		GUI_RedSquirrelTestEngine();
 		// False with the problem when nothing could be started (a run is on, no test, no APACE link in this build).
 		bool Start(const nlohmann::json& suiteJson, const std::set<std::string>& onlyTests, EngineTarget target, int apacePort, const std::string& label,
-			bool wholeSet, std::string& problem);
+			bool wholeSet, const EnginePlaybooks& playbooks, std::string& problem);
 		// After "left APACE dirty": the person chose Continue (the run goes on with the next test) or Stop (it ends here).
 		void Continue();
 		void Stop();
@@ -87,6 +97,7 @@ namespace redsquirrel
 			std::atomic<bool> cancel{ false };
 			std::atomic<std::uint64_t> task{ 0 };
 			int port = 0;
+			std::shared_ptr<const EnginePlaybooks> playbooks;
 		};
 		void Launch(const std::shared_ptr<State>& run, const EngineRunView& first, const SetRunResult* resume);
 

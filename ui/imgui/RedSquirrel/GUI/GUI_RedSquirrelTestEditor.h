@@ -13,6 +13,7 @@
 
 #include "GUI_RedSquirrelFlowEditor.h"
 #include "GUI_RedSquirrelTestEngine.h"
+#include "RedSquirrelIntegrationVerified.h"
 #include "GUI_RedSquirrelTestProcesses.h"
 #include "RedSquirrelTheme.h"
 
@@ -88,6 +89,8 @@ namespace redsquirrel
 		void SetRepository(const std::filesystem::path& folder);
 		void SetBranch(const std::string& name, std::function<std::vector<std::string>()> files);
 		void SetOpenTestBench(std::function<void()> open) { openTestBench = std::move(open); }
+		// Show as playbook: the generated playbook of a set opens in the Playbooks editor by its name.
+		void SetOpenPlaybook(std::function<void(const std::string&)> open) { openPlaybook = std::move(open); }
 		// The session the test flows are saved in (as draft flows) and run with; without one the canvas stays empty.
 		void SetSession(RedSquirrelCoreSession* sessionToUse);
 		GUI_RedSquirrelFlowEditor* FlowCanvas() { return testFlow.get(); }   // the canvas in test mode, for the flow.* ui actions
@@ -165,6 +168,15 @@ namespace redsquirrel
 		void DrawEngineResults(const RedSquirrelTheme& theme);
 		void DrawEngineRunDetail(const RedSquirrelTheme& theme, const TestRunResult& result);
 		void MakeRunTheBaseline();
+		// Show as playbook, Verified, and reading the playbook back when it is saved in the Playbooks editor.
+		void ShowAsPlaybook(IntegrationSuite& suite);
+		void PollPlaybookReadBack(double now);
+		void ReadPlaybookBack(const std::string& suiteName, const std::string& mainText, const std::string& setupText, const std::string& teardownText);
+		void DrawPlaybookBar(const RedSquirrelTheme& theme, IntegrationSuite& suite);
+		void RecordPlaybookRun(const IntegrationSuite& suite, const EngineRunView& view);
+		void RefreshPlaybookVersions();
+		void SaveVerified();
+		EnginePlaybooks PlaybooksForRun() const;
 		void DrawRunBar(const RedSquirrelTheme& theme);
 		void DrawRun(const RedSquirrelTheme& theme);
 		void DrawCoverage(const RedSquirrelTheme& theme);
@@ -226,6 +238,26 @@ namespace redsquirrel
 		std::uint64_t engineShownVersion = 0;
 		bool engineBound = false;                              // the current run has an engine run beside it
 		int engineSuite = -1;                                  // the suite that engine run is of
+		// The generated playbook of a set that is shown in Playbooks: its files and the text last written or read, to see a save there.
+		struct ShownPlaybook
+		{
+			std::string main;
+			std::string setup;
+			std::string teardown;
+			std::filesystem::path mainFile;
+			std::filesystem::path setupFile;
+			std::filesystem::path teardownFile;
+			std::string mainText;
+			std::string setupText;
+			std::string teardownText;
+		};
+		std::map<std::string, ShownPlaybook> shownPlaybooks;   // by the set's name
+		bool playbookPollBusy = false;
+		double playbookPolledAt = -10.0;
+		VerifiedPlaybooks verified;                            // green runs and approvals, kept in UserData/test-suites.json
+		std::map<std::string, std::string> playbookVersions;   // playbook name -> current version, for the Verified check
+		bool playbookVersionsAsked = false;
+		std::function<void(const std::string&)> openPlaybook;
 		RedSquirrelCoreSession* session = nullptr;
 		std::unique_ptr<GUI_RedSquirrelFlowEditor> testFlow;   // the canvas and runner, in test mode
 		std::string shownFlowKey;                              // which test the canvas holds

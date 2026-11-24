@@ -178,7 +178,7 @@ namespace redsquirrel
 	}
 
 	bool GUI_RedSquirrelTestEngine::Start(const Json& suiteJson, const std::set<std::string>& onlyTests, EngineTarget target, int apacePort, const std::string& label,
-		bool wholeSet, std::string& problem)
+		bool wholeSet, const EnginePlaybooks& playbooks, std::string& problem)
 	{
 		if (Running())
 		{
@@ -205,6 +205,7 @@ namespace redsquirrel
 		first.number = ++started;
 		const std::shared_ptr<State> fresh = std::make_shared<State>();
 		fresh->port = apacePort;
+		fresh->playbooks = std::make_shared<const EnginePlaybooks>(playbooks);
 		fresh->over = false;
 		fresh->board.Publish(std::make_shared<const EngineRunView>(first));
 		state = fresh;
@@ -289,6 +290,18 @@ namespace redsquirrel
 					RunOptions runOptions;
 					runOptions.cancel = cancelFlag;
 					runOptions.processTimeoutMilliseconds = 60000;
+					// A playbook target runs only when it is Verified in its current version; the page's flow runner is not wired to it yet,
+					// so a Verified one is reported by the engine as not run rather than run.
+					const std::shared_ptr<const EnginePlaybooks> playbooks = run->playbooks;
+					if (playbooks)
+					{
+						runOptions.verified = &playbooks->verified;
+						runOptions.playbookVersion = [playbooks](const std::string& name)
+						{
+							const auto found = playbooks->versions.find(name);
+							return (found == playbooks->versions.end() ? std::string() : found->second);
+						};
+					}
 					// Every test as it ends: published, so the page fills in while the set runs.
 					EngineRunView partial = view;
 					if (resumeFrom)

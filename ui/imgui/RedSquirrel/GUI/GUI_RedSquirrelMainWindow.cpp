@@ -235,6 +235,7 @@ namespace redsquirrel
 		navigator.SetGoHome([this] { ShowPlace(4); });
 		testsPlace.SetOpenFile([this](const std::string& relPath, int line) { ShowPlace(0); atlas.OpenFile(relPath, line); });
 		testsPlace.SetOpenTestBench([this] { showTests = true; });
+		testsPlace.SetOpenPlaybook([this](const std::string& name) { ShowPlace(5); flowEditor.OpenFlow(name); });
 		// The Code place's Survey sums up the Tests place's newest whole-repository run and sends you there.
 		atlas.SetReportsFolder([this] { return testsPlace.ReportsFolder(); });
 		reviewPanel.SetReportsFolder([this] { return testsPlace.ReportsFolder(); });

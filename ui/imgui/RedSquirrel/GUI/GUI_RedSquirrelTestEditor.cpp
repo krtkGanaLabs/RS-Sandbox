@@ -21,6 +21,8 @@
 #include "RedSquirrelBenchNodes.h"   // kTestBenchNotInBuild
 #include "RedSquirrelCoreSession.h"
 #include "RedSquirrelFlowRun.h"
+#include "RedSquirrelFlowXml.h"
+#include "RedSquirrelIntegrationPlaybook.h"
 #include "RedSquirrelPaths.h"
 #include "RedSquirrelUiBackground.h"
 #include "RedSquirrelUserData.h"
@@ -659,6 +661,36 @@ namespace redsquirrel
 			single.tests.front().ownsExpectations = false;
 			const TestSetSpec set = EngineSetFromSuiteJson(SuiteToJson(single), {});
 			return (set.tests.empty() ? TestCaseSpec() : set.tests.front());
+		}
+
+		// A set read back from its playbook goes into the suite: the plans, the data table and every test's engine part. A test the playbook
+		// does not have any more is gone from the suite; a new one gets the default Setup and Teardown steps.
+		void MergePlaybookSet(IntegrationSuite& suite, const TestSetSpec& set)
+		{
+			suite.setup = set.setup;
+			suite.teardown = set.teardown;
+			suite.shuffle = set.shuffle;
+			ApplyTable(suite, set.table);
+			std::vector<IntegrationTest> merged;
+			for (const TestCaseSpec& spec : set.tests)
+			{
+				const auto existing = std::find_if(suite.tests.begin(), suite.tests.end(), [&spec](const IntegrationTest& test) { return (test.name == spec.name); });
+				IntegrationTest test;
+				if (existing != suite.tests.end())
+					test = *existing;
+				else
+				{
+					test.name = spec.name;
+					test.tags = spec.tags;
+					test.nodes = { Node("Setup", "Sim"), Node("Teardown", "Clear errors") };
+				}
+				test.ownsExpectations = true;
+				test.spec = spec;
+				if (spec.baselineMilliseconds > 0)
+					test.baselineMilliseconds = spec.baselineMilliseconds;
+				merged.push_back(test);
+			}
+			suite.tests = std::move(merged);
 		}
 
 		void SetProperty(FlowNode& node, const std::string& key, const std::string& value)
@@ -1396,6 +1428,9 @@ namespace redsquirrel
 					suites.push_back(std::move(kept));
 				edited = true;
 			}
+		const Json savedVerified = UserDataStore::Instance().At("test-suites", { "verified" });
+		if (savedVerified.is_object())
+			verified = VerifiedPlaybooks::FromJson(savedVerified);
 		// The badge of each set: how its last run ended and when (UserData/test-suites.json, lastRuns).
 		const Json lastRuns = UserDataStore::Instance().At("test-suites", { "repositories", ToUtf8(root), "lastRuns" });
 		if (lastRuns.is_object())
@@ -1630,7 +1665,7 @@ namespace redsquirrel
 		port = GUI_RedSquirrelApaceLink::Instance().Port();
 #endif
 		std::string problem;
-		if (!engine.Start(SuiteToJson(suite), names, target, port, label, names.size() == suite.tests.size(), problem))
+		if (!engine.Start(SuiteToJson(suite), names, target, port, label, names.size() == suite.tests.size(), PlaybooksForRun(), problem))
 		{
 			notice = problem;
 			noticeWarns = true;
@@ -1722,6 +1757,8 @@ namespace redsquirrel
 					suite.lastRunState = "dirty";
 			}
 			suite.lastRunAt = LocalTimeText();
+			if (engineBound && view && view->finished && view->wholeSet && suiteAt == engineSuite)
+				RecordPlaybookRun(suite, *view);
 			UserDataStore::Instance().SetAt("test-suites", { "repositories", ToUtf8(root), "lastRuns", suite.name },
 				Json{ { "state", suite.lastRunState }, { "at", suite.lastRunAt } });
 		}
@@ -1836,6 +1873,7 @@ namespace redsquirrel
 		}
 		Tick();
 		Keep();
+		PollPlaybookReadBack(ImGui::GetTime());
 		static const char* const pages[] = { "Editor", "Run", "Coverage", "Processes" };
 		int pickedPage = page;
 		const float rowWidth = ImGui::GetContentRegionAvail().x;
@@ -1947,6 +1985,7 @@ namespace redsquirrel
 				const std::string expectationsLabel = "Expectations · " + std::to_string(caseSpec.expectations.size());
 				const char* tabs[] = { "Canvas", dataLabel.c_str(), expectationsLabel.c_str(), "Setup and Teardown" };
 				SegmentedControl(theme, "##centreTab", tabs, 4, &centreTab, (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(700.0f)));
+				DrawPlaybookBar(theme, suite);
 				// Room for the run card: its usual height, or what it really took last frame when its chips wrap to more
 				// rows (a narrow column, a large scale), so its last line is never cut.
 				const float runBar = (std::max)(theme.metrics.Scaled(132.0f), runBarNeeds);
@@ -2543,18 +2582,66 @@ namespace redsquirrel
 		TextDisabledWrapped("%s", PreconditionText(working.precondition).c_str());
 		// ---- What it runs
 		SectionLabel(theme, "Runs");
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextUnformatted("APACE process");
-		ImGui::SameLine();
-#ifdef REDSQUIRREL_WITH_APACE_LINK
+		if (ImGui::RadioButton("APACE process##targetProcess", working.targetKind == TestTargetKind::Process))
 		{
+			working.targetKind = TestTargetKind::Process;
+			changed = true;
+		}
+		ImGui::SameLine();
+		if (ImGui::RadioButton("Run playbook##targetPlaybook", working.targetKind == TestTargetKind::Playbook))
+		{
+			working.targetKind = TestTargetKind::Playbook;
+			changed = true;
+			if (!playbookVersionsAsked)
+				RefreshPlaybookVersions();
+		}
+		if (working.targetKind == TestTargetKind::Playbook)
+		{
+			// Only a Verified playbook can be a step: 3 green runs in simulation in a row and a person's approval, of this version.
+			int notVerified = 0;
+			if (ImGui::BeginCombo("##playbookTarget", working.target.empty() ? "Pick a Verified playbook" : working.target.c_str()))
+			{
+				for (const auto& [name, version] : playbookVersions)
+				{
+					if (!verified.IsVerified(name, version))
+					{
+						++notVerified;
+						continue;
+					}
+					if (ImGui::Selectable(name.c_str(), name == working.target))
+					{
+						working.target = name;
+						changed = true;
+					}
+				}
+				ImGui::EndCombo();
+			}
+			else
+				for (const auto& [name, version] : playbookVersions)
+					notVerified += verified.IsVerified(name, version) ? 0 : 1;
+			if (notVerified > 0)
+				TextDisabledWrapped("%d more playbooks are not Verified yet: they need 3 green runs in a row in simulation and a person's approval.", notVerified);
+			if (!working.target.empty())
+			{
+				const auto version = playbookVersions.find(working.target);
+				const VerifiedStatus status = verified.Status(working.target, version == playbookVersions.end() ? std::string() : version->second);
+				if (!status.verified)
+					TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s is not Verified (%s): this test will not run it.", working.target.c_str(), status.reason.c_str());
+			}
+		}
+		else
+		{
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted("Process");
+			ImGui::SameLine();
+#ifdef REDSQUIRREL_WITH_APACE_LINK
 			const std::string before = working.target;
 			GUI_RedSquirrelApaceLink::Instance().DrawProcessProperty(theme, working.target);
 			changed = changed || (before != working.target);
-		}
 #else
-		changed = InputString("##target", working.target, "Process name") || changed;
+			changed = InputString("##target", working.target, "Process name") || changed;
 #endif
+		}
 		changed = ImGui::Checkbox("Once for every row of the data table##perRow", &working.perRow) || changed;
 		ImGui::SetNextItemWidth(theme.metrics.Scaled(110.0f));
 		changed = ImGui::InputInt("Budget in ms (0: baseline + 20 %)##budget", &working.budgetMilliseconds, 0, 0) || changed;
@@ -3221,6 +3308,266 @@ namespace redsquirrel
 		}
 		ImGui::EndChild();
 		ImGui::PopStyleVar();
+	}
+
+	EnginePlaybooks GUI_RedSquirrelTestEditor::PlaybooksForRun() const
+	{
+		EnginePlaybooks playbooks;
+		playbooks.verified = verified;
+		playbooks.versions = playbookVersions;
+		return playbooks;
+	}
+
+	void GUI_RedSquirrelTestEditor::SaveVerified()
+	{
+		UserDataStore::Instance().SetAt("test-suites", { "verified" }, verified.ToJson());
+	}
+
+	// The current version of every playbook of yours and the team's, read off the UI thread: what "Run playbook" may offer is decided by it.
+	void GUI_RedSquirrelTestEditor::RefreshPlaybookVersions()
+	{
+		if (session == nullptr || !session->IsOpen())
+			return;
+		playbookVersionsAsked = true;
+		std::vector<std::pair<std::string, std::filesystem::path>> entries;
+		for (const FlowEntry& entry : session->Flows())
+			if (entry.origin != FlowOrigin::BuiltIn && !entry.file.empty())
+				entries.push_back({ entry.name, entry.file });
+		const FlowRegistry* registry = &session->FlowFiles().Registry();
+		UiBackground::Instance().Post([this, entries = std::move(entries), registry]()
+		{
+			std::map<std::string, std::string> versions;
+			for (const auto& [name, file] : entries)
+			{
+				std::ifstream stream(file, std::ios::binary);
+				std::ostringstream text;
+				text << stream.rdbuf();
+				const LoadedFlow loaded = FlowFromXml(*registry, text.str());
+				if (loaded.flow)
+					versions[name] = PlaybookVersionOf(FlowToXml(*loaded.flow));
+			}
+			UiBackground::Instance().ToUi([this, versions = std::move(versions)]()
+			{
+				for (const auto& [name, version] : versions)
+					playbookVersions[name] = version;
+			});
+		});
+	}
+
+	// "Show as playbook": the set as playbooks of yours (the set, its Setup and its Teardown), written off the UI thread, then opened in Playbooks.
+	void GUI_RedSquirrelTestEditor::ShowAsPlaybook(IntegrationSuite& suite)
+	{
+		if (session == nullptr || !session->IsOpen())
+		{
+			notice = "Open a repository first: the playbook is kept with your playbooks.";
+			noticeWarns = true;
+			return;
+		}
+		const TestSetSpec set = EngineSetFromSuiteJson(SuiteToJson(suite), {});
+		TestSetPlaybook built = BuildPlaybook(session->FlowFiles().Registry(), set);
+		if (!built.main)
+		{
+			notice = built.notes.empty() ? std::string("The test set could not be shown as a playbook.") : built.notes.front();
+			noticeWarns = true;
+			return;
+		}
+		ShownPlaybook shown;
+		shown.main = built.main->name;
+		std::vector<FlowLibrary::SavePlan> plans;
+		const auto plan = [&](FlowGraph* graph, std::string& name, std::filesystem::path& file, std::string& text)
+		{
+			if (graph == nullptr)
+				return true;
+			graph->section = "Tests";
+			FlowLibrary::SavePlan made = session->FlowFiles().PlanSave(*graph, FlowOrigin::Personal);
+			if (!made.problem.empty())
+			{
+				notice = made.problem;
+				noticeWarns = true;
+				return false;
+			}
+			name = graph->name;
+			file = made.file;
+			text = made.xml;
+			plans.push_back(std::move(made));
+			return true;
+		};
+		if (!plan(built.main.get(), shown.main, shown.mainFile, shown.mainText) || !plan(built.setup.get(), shown.setup, shown.setupFile, shown.setupText)
+			|| !plan(built.teardown.get(), shown.teardown, shown.teardownFile, shown.teardownText))
+			return;
+		playbookVersions[shown.main] = PlaybookVersionOf(FlowToXml(*built.main));
+		shownPlaybooks[suite.name] = shown;
+		const std::string mainName = shown.main;
+		UiBackground::Instance().Post([this, plans = std::move(plans), mainName]()
+		{
+			std::string problem;
+			for (const FlowLibrary::SavePlan& each : plans)
+			{
+				const std::string written = FlowLibrary::WriteSave(each);
+				if (problem.empty())
+					problem = written;
+			}
+			UiBackground::Instance().ToUi([this, problem, mainName]()
+			{
+				notice = problem.empty() ? "The playbook \"" + mainName + "\" is open in Playbooks. Save it there and the test set follows." : problem;
+				noticeWarns = !problem.empty();
+				if (problem.empty() && openPlaybook)
+					openPlaybook(mainName);
+			});
+		});
+	}
+
+	// The playbooks of the sets shown in Playbooks are looked at once in a while (off the UI thread); a file that changed is read back into its set.
+	void GUI_RedSquirrelTestEditor::PollPlaybookReadBack(double now)
+	{
+		if (shownPlaybooks.empty() || playbookPollBusy || now - playbookPolledAt < 1.5)
+			return;
+		playbookPolledAt = now;
+		playbookPollBusy = true;
+		std::vector<std::pair<std::string, ShownPlaybook>> items(shownPlaybooks.begin(), shownPlaybooks.end());
+		UiBackground::Instance().Post([this, items = std::move(items)]()
+		{
+			const auto read = [](const std::filesystem::path& file)
+			{
+				if (file.empty())
+					return std::string();
+				std::ifstream stream(file, std::ios::binary);
+				std::ostringstream text;
+				text << stream.rdbuf();
+				return text.str();
+			};
+			struct Read
+			{
+				std::string suite;
+				std::string mainText;
+				std::string setupText;
+				std::string teardownText;
+			};
+			std::vector<Read> reads;
+			for (const auto& [suiteName, shown] : items)
+				reads.push_back({ suiteName, read(shown.mainFile), read(shown.setupFile), read(shown.teardownFile) });
+			UiBackground::Instance().ToUi([this, reads = std::move(reads)]()
+			{
+				playbookPollBusy = false;
+				for (const Read& each : reads)
+					ReadPlaybookBack(each.suite, each.mainText, each.setupText, each.teardownText);
+			});
+		});
+	}
+
+	void GUI_RedSquirrelTestEditor::ReadPlaybookBack(const std::string& suiteName, const std::string& mainText, const std::string& setupText, const std::string& teardownText)
+	{
+		const auto shownAt = shownPlaybooks.find(suiteName);
+		if (shownAt == shownPlaybooks.end() || mainText.empty() || session == nullptr || !session->IsOpen())
+			return;
+		ShownPlaybook& shown = shownAt->second;
+		if (mainText == shown.mainText && setupText == shown.setupText && teardownText == shown.teardownText)
+			return;
+		shown.mainText = mainText;
+		shown.setupText = setupText;
+		shown.teardownText = teardownText;
+		const auto suiteAt = std::find_if(suites.begin(), suites.end(), [&suiteName](const IntegrationSuite& suite) { return (suite.name == suiteName); });
+		if (suiteAt == suites.end())
+			return;
+		const FlowRegistry& registry = session->FlowFiles().Registry();
+		LoadedFlow main = FlowFromXml(registry, mainText);
+		if (!main.flow)
+		{
+			notice = "The playbook could not be read back; the test set is as it was.";
+			noticeWarns = true;
+			return;
+		}
+		LoadedFlow setup;
+		LoadedFlow teardown;
+		if (!setupText.empty())
+			setup = FlowFromXml(registry, setupText);
+		if (!teardownText.empty())
+			teardown = FlowFromXml(registry, teardownText);
+		std::vector<std::string> notes;
+		const TestSetSpec set = ReadPlaybook(*main.flow, setup.flow.get(), teardown.flow.get(), &notes);
+		if (set.tests.empty())
+		{
+			notice = notes.empty() ? std::string("The playbook has no test set in it; the test set is as it was.") : notes.front();
+			noticeWarns = true;
+			return;
+		}
+		MergePlaybookSet(*suiteAt, set);
+		playbookVersions[shown.main] = PlaybookVersionOf(FlowToXml(*main.flow));
+		notice = "Read the playbook back into the test set: " + std::to_string(set.tests.size()) + (set.tests.size() == 1 ? " test" : " tests") + ".";
+		noticeWarns = false;
+	}
+
+	// Every whole-set run in simulation that ended green or not counts toward the Verified rule of the set's playbook.
+	void GUI_RedSquirrelTestEditor::RecordPlaybookRun(const IntegrationSuite& suite, const EngineRunView& view)
+	{
+		if (session == nullptr || !session->IsOpen() || view.stopped || view.run.results.empty())
+			return;
+		const TestSetPlaybook built = BuildPlaybook(session->FlowFiles().Registry(), view.set);
+		if (!built.main)
+			return;
+		const std::string name = PlaybookName(view.set);
+		const std::string version = PlaybookVersionOf(FlowToXml(*built.main));
+		bool green = true;
+		for (const TestRunResult& result : view.run.results)
+			green = green && (result.state == RunState::Passed);
+		PlaybookRun run;
+		run.version = version;
+		run.green = green;
+		run.simulation = true;
+		run.at = LocalTimeText();
+		verified.RecordRun(name, run);
+		playbookVersions[name] = version;
+		SaveVerified();
+		(void)suite;
+	}
+
+	// Show as playbook, the Verified badge of the set's playbook and Approve.
+	void GUI_RedSquirrelTestEditor::DrawPlaybookBar(const RedSquirrelTheme& theme, IntegrationSuite& suite)
+	{
+		if (ChipButton(theme, ICON_FA_DIAGRAM_PROJECT "  Show as playbook##showAsPlaybook"))
+			ShowAsPlaybook(suite);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("The test set as a playbook of your own (Setup, one loop over the rows, Teardown). Save it in Playbooks and the set follows.");
+		const auto shownAt = shownPlaybooks.find(suite.name);
+		if (shownAt == shownPlaybooks.end())
+			return;
+		ImGui::SameLine();
+		const std::string& name = shownAt->second.main;
+		const auto version = playbookVersions.find(name);
+		const VerifiedStatus status = verified.Status(name, version == playbookVersions.end() ? std::string() : version->second);
+		if (status.verified)
+			StatusChip(theme, "Verified##playbookVerified", Token::Success);
+		else
+		{
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "Not verified \xC2\xB7 %s", status.reason.c_str());
+			ImGui::SameLine();
+			ImGui::BeginDisabled(status.greenInARow < VerifiedPlaybooks::kGreenRunsNeeded || status.approved);
+			if (ChipButton(theme, "Approve this version##approvePlaybook"))
+			{
+#ifdef _MSC_VER
+#pragma warning(suppress : 4996)   // getenv: read only
+#endif
+				const char* person = std::getenv("USERNAME");
+				if (person == nullptr)
+					person = "me";
+				std::string problem;
+				verified.Approve(name, version == playbookVersions.end() ? std::string() : version->second, person, LocalTimeText(), problem);
+				SaveVerified();
+				if (!problem.empty())
+				{
+					notice = problem;
+					noticeWarns = true;
+				}
+			}
+			ImGui::EndDisabled();
+		}
+		ImGui::SameLine();
+		if (ChipButton(theme, "Read it back##readPlaybookBack"))
+		{
+			shownAt->second.mainText.clear();   // the next look reads it again
+			playbookPolledAt = -10.0;
+		}
 	}
 
 	void GUI_RedSquirrelTestEditor::DrawDirtyBanner(const RedSquirrelTheme& theme)

@@ -46,6 +46,8 @@ namespace redsquirrel
 			openTestBench = open;
 			testEditor.SetOpenTestBench(std::move(open));
 		}
+		// Show as playbook (Integration): the generated playbook opens in the Playbooks editor by its name.
+		void SetOpenPlaybook(std::function<void(const std::string& name)> open) { testEditor.SetOpenPlaybook(std::move(open)); }
 		void Draw(const RedSquirrelTheme& theme, unsigned int dockTarget);
 		bool Running() const;   // a run is queued or going on in the task hub
 		std::string Progress() const;
