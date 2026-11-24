@@ -245,6 +245,16 @@ namespace redsquirrel
 		GUI_RedSquirrelTestProcesses processes;   // the APACE process catalog and Draft tests
 		int centreTab = 0;       // Canvas, Data Table, Expectations, Setup and Teardown
 		int resultRow = -1;      // the data table row whose result the Expectations tab shows; -1: the first failing one
+		// The Generate menu of the Data Table.
+		std::string generateColumn = "target";
+		std::string generateProblem;
+		std::string newColumnName;
+		double generateStart = 0.0;
+		double generateStop = 100.0;
+		double generateStep = 10.0;
+		double generateMinimum = 0.0;
+		double generateMaximum = 400.0;
+		double generateOutside = 0.0;   // 0: a thousandth of the span
 		int mode = 0;            // Sim, Real; Link (2) only in a build with the APACE link
 		int suiteIndex = 0;
 		int testIndex = 0;

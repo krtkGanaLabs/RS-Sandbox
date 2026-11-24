@@ -566,6 +566,30 @@ namespace redsquirrel
 			return defs;
 		}
 
+		// The suite's data table as the engine's DataTable (roles and row names included), and back after a generator changed it.
+		DataTable TableOf(const IntegrationSuite& suite)
+		{
+			DataTable table;
+			table.columns = ColumnDefsOf(suite);
+			table.rows = suite.rows;
+			for (std::vector<std::string>& row : table.rows)
+				row.resize(table.columns.size());
+			table.rowLabels = suite.rowLabels;
+			table.rowLabels.resize(table.rows.size());
+			return table;
+		}
+
+		void ApplyTable(IntegrationSuite& suite, const DataTable& table)
+		{
+			suite.columns.clear();
+			for (const DataColumn& column : table.columns)
+				suite.columns.push_back(column.name);
+			suite.columnDefs = table.columns;
+			suite.rows = table.rows;
+			suite.rowLabels = table.rowLabels;
+			suite.rowLabels.resize(suite.rows.size());
+		}
+
 		Json SuiteToJson(const IntegrationSuite& suite)
 		{
 			Json tests = Json::array();
@@ -2232,7 +2256,8 @@ namespace redsquirrel
 
 	void GUI_RedSquirrelTestEditor::DrawDataTable(const RedSquirrelTheme& theme, IntegrationSuite& suite)
 	{
-		NoteWrapped(theme, icons::Tip, "One run per row: a test reads a cell as row.<column>, e.g. row.target.");
+		NoteWrapped(theme, icons::Tip, "One run per row: a test reads a cell as row.<column>, e.g. row.target. Input columns are written to APACE before the run, "
+			"expected and tolerance columns are checked after it.");
 		if (suite.columns.empty())
 		{
 			EmptyState(theme, icons::Checks, "This suite has no data table.");
@@ -2240,21 +2265,68 @@ namespace redsquirrel
 				suite.columns.push_back("value");
 			return;
 		}
+		// The rows that failed in the newest run of this set are highlighted; a click on one opens that row's run.
+		std::vector<int> failedRows;
+		const bool hasRun = engineView && engineView->set.name == suite.name;
+		if (hasRun)
+			failedRows = FailedRows(engineView->run);
+		suite.columnDefs = ColumnDefsOf(suite);
+		suite.rowLabels.resize(suite.rows.size());
 		const int columns = static_cast<int>(suite.columns.size());
-		if (ImGui::BeginTable("##dataTable", columns + 1, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchSame))
+		if (ImGui::BeginTable("##dataTable", columns + 2, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchSame))
 		{
-			ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(36.0f));
-			for (const std::string& column : suite.columns)
-				ImGui::TableSetupColumn(column.c_str());
+			ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, theme.metrics.Scaled(52.0f));
+			for (const DataColumn& column : suite.columnDefs)
+				ImGui::TableSetupColumn((column.name + (column.unit.empty() ? std::string() : " (" + column.unit + ")")).c_str());
+			ImGui::TableSetupColumn("Row name");
 			ImGui::TableHeadersRow();
+			// The role of every column: input (written to APACE), expected, tolerance (checked after the run) or a note for people.
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn();
+			ImGui::TextDisabled("role");
+			static const char* const roles[] = { "input", "expected", "tolerance", "note" };
+			for (std::size_t column = 0; column < suite.columnDefs.size(); ++column)
+			{
+				ImGui::TableNextColumn();
+				ImGui::PushID(static_cast<int>(column));
+				DataColumn& definition = suite.columnDefs[column];
+				int roleIndex = static_cast<int>(definition.role);
+				ImGui::SetNextItemWidth(-1.0f);
+				if (ImGui::Combo("##role", &roleIndex, roles, static_cast<int>(IM_ARRAYSIZE(roles))))
+					definition.role = static_cast<ColumnRole>(roleIndex);
+				InputString("##binds", definition.binds, definition.role == ColumnRole::Input ? "Module/Name" : definition.role == ColumnRole::Note ? "" : "expectation label");
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("An input column is written to this APACE parameter before the run and put back after it. An expected or tolerance "
+						"column fills the expectation with this label.");
+				ImGui::PopID();
+			}
+			ImGui::TableNextColumn();
 			// More than 200 rows: only the rows in view are drawn (ClippedRows). Up to 200, every row as before.
 			const auto drawSuiteRow = [&](std::size_t index)
 			{
 				const std::size_t row = index;
 				suite.rows[row].resize(suite.columns.size());
+				const bool failed = std::find(failedRows.begin(), failedRows.end(), static_cast<int>(row)) != failedRows.end();
 				ImGui::TableNextRow();
+				if (failed)
+				{
+					ImVec4 tint = ToVec4(theme.Get(Token::Error));
+					tint.w = 0.22f;
+					ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, ImGui::GetColorU32(tint));
+					ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(tint));
+				}
 				ImGui::TableNextColumn();
-				ImGui::TextDisabled("%zu", row + 1);
+				ImGui::PushID(static_cast<int>(row * 64 + 63));
+				const std::string rowText = std::to_string(row + 1) + (failed ? "  " ICON_FA_XMARK : "");
+				if (ImGui::Selectable((rowText + "##openRow").c_str(), false) && hasRun)
+				{
+					// The run of this row: the Run page shows it (its expectations with expected and actual values, its step log).
+					resultRow = static_cast<int>(row);
+					page = 1;
+				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip(hasRun ? "Open the run of this row" : "Run the set to see this row's result");
+				ImGui::PopID();
 				for (std::size_t column = 0; column < suite.columns.size(); ++column)
 				{
 					ImGui::TableNextColumn();
@@ -2262,17 +2334,92 @@ namespace redsquirrel
 					InputString("##cell", suite.rows[row][column], "");
 					ImGui::PopID();
 				}
+				ImGui::TableNextColumn();
+				ImGui::PushID(static_cast<int>(row * 64 + 62));
+				InputString("##rowName", suite.rowLabels[row], "");
+				ImGui::PopID();
 			};
 			ClippedRows(suite.rows.size(), drawSuiteRow);
 			ImGui::EndTable();
 		}
 		if (ChipButton(theme, ICON_FA_PLUS "  Row"))
+		{
 			suite.rows.push_back(std::vector<std::string>(suite.columns.size()));
+			suite.rowLabels.resize(suite.rows.size());
+		}
 		ImGui::SameLine();
 		ImGui::BeginDisabled(suite.rows.empty());
 		if (ChipButton(theme, ICON_FA_XMARK "  Last row"))
+		{
 			suite.rows.pop_back();
+			suite.rowLabels.resize(suite.rows.size());
+		}
 		ImGui::EndDisabled();
+		ImGui::SameLine();
+		if (ChipButton(theme, ICON_FA_PLUS "  Column##addColumnMenuButton"))
+			ImGui::OpenPopup("##addColumnMenu");
+		if (ImGui::BeginPopup("##addColumnMenu"))
+		{
+			InputString("##newColumn", newColumnName, "Column name");
+			ImGui::BeginDisabled(newColumnName.empty() || std::find(suite.columns.begin(), suite.columns.end(), newColumnName) != suite.columns.end());
+			if (ChipButton(theme, "Add the column##addColumnConfirm"))
+			{
+				suite.columns.push_back(newColumnName);
+				for (std::vector<std::string>& row : suite.rows)
+					row.resize(suite.columns.size());
+				newColumnName.clear();
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::EndDisabled();
+			ImGui::EndPopup();
+		}
+		ImGui::SameLine();
+		if (ChipButton(theme, ICON_FA_WAND_MAGIC_SPARKLES "  Generate##generateRows"))
+			ImGui::OpenPopup("##generateMenu");
+		if (ImGui::BeginPopup("##generateMenu"))
+		{
+			SectionLabel(theme, "Fill rows for a column");
+			InputString("##generateColumn", generateColumn, "Column (a new name makes an input column)", theme.metrics.Scaled(260.0f));
+			SectionLabel(theme, "Range: start, stop, step (both ends included)");
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(80.0f));
+			ImGui::InputDouble("##generateStart", &generateStart, 0.0, 0.0, "%.6g");
+			ImGui::SameLine();
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(80.0f));
+			ImGui::InputDouble("##generateStop", &generateStop, 0.0, 0.0, "%.6g");
+			ImGui::SameLine();
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(80.0f));
+			ImGui::InputDouble("##generateStep", &generateStep, 0.0, 0.0, "%.6g");
+			if (ChipButton(theme, "Add the range##generateRange"))
+			{
+				DataTable table = TableOf(suite);
+				AddRowsFromRange(table, generateColumn, generateStart, generateStop, generateStep, generateProblem);
+				if (generateProblem.empty())
+					ApplyTable(suite, table);
+			}
+			SectionLabel(theme, "Edge values: min, max, zero and just outside");
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(80.0f));
+			ImGui::InputDouble("##generateMinimum", &generateMinimum, 0.0, 0.0, "%.6g");
+			ImGui::SameLine();
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(80.0f));
+			ImGui::InputDouble("##generateMaximum", &generateMaximum, 0.0, 0.0, "%.6g");
+			ImGui::SameLine();
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(80.0f));
+			ImGui::InputDouble("##generateOutside", &generateOutside, 0.0, 0.0, "%.6g");
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("How far outside the limits the negative rows go; 0 is a thousandth of the span");
+			if (ChipButton(theme, "Add the edge values##generateEdges"))
+			{
+				DataTable table = TableOf(suite);
+				const double outside = (generateOutside > 0.0) ? generateOutside : DefaultOutsideStep(generateMinimum, generateMaximum);
+				AddRowsFromEdges(table, generateColumn, generateMinimum, generateMaximum, outside, generateProblem);
+				if (generateProblem.empty())
+					ApplyTable(suite, table);
+			}
+			TextDisabledWrapped("Edge rows fill the column expectedEnd (Done inside the limits, Error outside): an End state expectation of row.expectedEnd turns the outside rows into negative tests.");
+			if (!generateProblem.empty())
+				TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", generateProblem.c_str());
+			ImGui::EndPopup();
+		}
 	}
 
 	const TestRunResult* GUI_RedSquirrelTestEditor::ResultFor(const IntegrationSuite& suite, const std::string& testName) const
