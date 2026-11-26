@@ -235,7 +235,8 @@ namespace redsquirrel
 			const std::optional<nlohmann::json> saved = ReadJsonWithBackup(UserDataFolder() / "flow-runs.json");
 			if (!saved || !saved->is_object())
 				return found;
-			for (const auto& [key, value] : saved->value("runs", nlohmann::json::object()).items())
+			const nlohmann::json runs = saved->value("runs", nlohmann::json::object());   // keep it alive: items() only refers to it
+			for (const auto& [key, value] : runs.items())
 				if (value.is_object())
 					found[key] = { value.value("result", ""), value.value("at", ""), value.value("failed", false) };
 			return found;
