@@ -325,6 +325,7 @@ namespace redsquirrel
 		bool running = false;
 		std::string signature;
 		std::chrono::steady_clock::time_point started{};
+		std::chrono::steady_clock::duration lastTook{};   // how long the last read took: a slow repository is read less often
 	};
 
 	// The focus on show: the branch's own commits, or why there are none.
@@ -365,7 +366,8 @@ namespace redsquirrel
 		std::set<std::string> names;
 		{
 			std::lock_guard<std::mutex> lock(ownCommits->mutex);
-			const bool stale = ownCommits->ready && std::chrono::steady_clock::now() - ownCommits->started > std::chrono::seconds(15);
+			const auto refreshAfter = (std::max)(std::chrono::steady_clock::duration(std::chrono::seconds(60)), ownCommits->lastTook * 4);
+			const bool stale = ownCommits->ready && std::chrono::steady_clock::now() - ownCommits->started > refreshAfter;
 			if (!ownCommits->running && !repoRootFolder.empty() && (ownCommits->signature != signature || stale))
 			{
 				ownCommits->running = true;
@@ -384,6 +386,7 @@ namespace redsquirrel
 			options.lane = firstRead ? TaskLane::Interactive : TaskLane::Normal;   // the page waits for the first read; a refresh does not
 			TaskHub::Instance().Submit("Own commits per branch", TaskKind::Git, [state = ownCommits, root = repoRootFolder, names](TaskContext&)
 				{
+					const auto readStarted = std::chrono::steady_clock::now();
 					const ProcessEnvironment environment = { { "LC_ALL", "C" } };
 					std::string base = ResolveFocusBase(root, "master");
 					if (base.empty())
@@ -416,7 +419,11 @@ namespace redsquirrel
 					}
 					if (!base.empty() && !counted)
 					{
-						// Older git: one rev-list per branch.
+						// Older git: one rev-list per branch, for the newest branches only and within a time budget, so a big
+						// repository with many branches still shows its list in seconds.
+						constexpr std::size_t maxBranches = 20;
+						const auto budget = std::chrono::seconds(10);
+						std::size_t asked = 0;
 						const ProcessResult order = RunProcess("git", { "for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads" }, root, {}, std::chrono::seconds(30), environment);
 						std::string line;
 						for (std::size_t at = 0; at <= order.output.size(); ++at)
@@ -427,9 +434,10 @@ namespace redsquirrel
 									line += order.output[at];
 								continue;
 							}
-							if (!line.empty() && names.count(line) != 0)
+							if (!line.empty() && names.count(line) != 0 && asked < maxBranches && std::chrono::steady_clock::now() - readStarted < budget)
 							{
-								const ProcessResult counted = RunProcess("git", { "rev-list", "--count", base + ".." + line }, root, {}, std::chrono::seconds(30), environment);
+								++asked;
+								const ProcessResult counted = RunProcess("git", { "rev-list", "--count", base + ".." + line }, root, {}, std::chrono::seconds(10), environment);
 								const int count = counted.Succeeded() ? std::atoi(counted.output.c_str()) : 0;
 								if (count > 0)
 									rows.emplace_back(line, count);
@@ -442,6 +450,7 @@ namespace redsquirrel
 					state->ready = true;
 					state->running = false;
 					state->started = std::chrono::steady_clock::now();
+					state->lastTook = state->started - readStarted;
 				}, options);
 		}
 		std::lock_guard<std::mutex> lock(ownCommits->mutex);
