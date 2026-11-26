@@ -1434,8 +1434,8 @@ namespace redsquirrel
 		if (place == 5 && RedSquirrelCapabilities::ChatPanel())
 		{
 			// Connected, the reader is a narrow column beside the chat: Flows takes the centre instead, the Atlas stays.
-			if (frontPanel == 6 || frontPanel == 7)
-				frontPanel = 0;   // leaving Tests or Git: its full page would stay over Flows
+			if (frontPanel >= 6 && frontPanel <= 9)
+				frontPanel = 0;   // leaving Tests, Git, Jobs or APACE: its full page would stay over Flows
 			showFlows = true;
 			flowsInCentre = true;
 			homeActive = false;
