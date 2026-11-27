@@ -84,6 +84,7 @@ add_library(RSCore STATIC
     Agent/RedSquirrelAgentLoop.cpp
     Agent/RedSquirrelAgentLoopNode.cpp
     Agent/RedSquirrelAgentPacket.cpp
+    Agent/RedSquirrelAgentParts.cpp
     Agent/RedSquirrelAgentExecutor.cpp
     Agent/RedSquirrelAgentBranch.cpp
     Agent/RedSquirrelAgentJobs.cpp
@@ -513,6 +514,7 @@ if(TARGET GTest::gtest_main)
         Tests/RedSquirrelModelNodesTests.cpp
         Tests/RedSquirrelAgentLoopTests.cpp
         Tests/RedSquirrelAgentPacketTests.cpp
+        Tests/RedSquirrelAgentPartsTests.cpp
         Tests/RedSquirrelAgentCopyLedgerTests.cpp
         Tests/RedSquirrelAgentBranchTests.cpp
         Tests/RedSquirrelAgentJobsTests.cpp
