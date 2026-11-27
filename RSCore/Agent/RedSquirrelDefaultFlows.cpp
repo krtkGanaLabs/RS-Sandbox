@@ -193,7 +193,7 @@ namespace redsquirrel
 			return flow;   // not placed: the flow editor lays it out side by side when it opens
 		}
 
-		constexpr const char* kGitRead = "Git, read only";
+		constexpr const char* kGitRead = "Git, reads and fetch";
 		constexpr const char* kGitChange = "Git, changes";
 		constexpr const char* kSearch = "Search";
 		constexpr const char* kAtlas = "Atlas and wiki";
@@ -321,7 +321,7 @@ namespace redsquirrel
 		add(MakeReviewFlow(registry), kModel);
 		add(MakeReviewPageFlow(registry), kGitRead);
 
-		// Git, read only: nothing here changes the repository. Plain tool text is shown as a block, so its lines stay lines.
+		// Git, reads and fetch: nothing here changes your branches or files (fetch only updates the remote branches over the network). Plain tool text is shown as a block, so its lines stay lines.
 		add(Chain(registry, kGitRead, "Get up to date", "Fetches the server's branches and lists them, newest first.", "question",
 			{ Tool("Fetch", "fetch", "{}", "fetched"), Tool("List the branches", "list_branches", "{}", "branches"), Show("branches") }), kGitRead);
 		add(Chain(registry, kGitRead, "Pull request review", "Gets up to date, then writes the review page of the chosen branch without a model.",
