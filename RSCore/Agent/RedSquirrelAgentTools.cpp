@@ -857,7 +857,7 @@ namespace redsquirrel
 				const std::string head = Str(arguments, "head");
 				if (!safeRev(base) || (!head.empty() && !safeRev(head)))
 					return Failure("base and head must be revisions");
-				git = { "diff", "--no-color", base };
+				git = { "diff", "--no-color", "--no-ext-diff", "--no-textconv", base };
 				if (!head.empty())
 					git.push_back(head);
 			}
@@ -866,7 +866,7 @@ namespace redsquirrel
 				const std::string rev = Str(arguments, "rev");
 				if (!safeRev(rev))
 					return Failure("rev must be a revision");
-				git = { "show", "--no-color" };
+				git = { "show", "--no-color", "--no-ext-diff", "--no-textconv" };
 				if (path.empty())
 					git.push_back(rev);
 				else

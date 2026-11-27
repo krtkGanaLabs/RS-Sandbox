@@ -285,3 +285,22 @@ TEST_F(GitTest, AChangeCanBeLeftUncommittedForTheIdesOwnDiff)
 	const CommandResult again = commands.Run("apply_diff", { { "diff", clampDiff } }, flow);   // Axis.cpp is now uncommitted
 	EXPECT_NE(again.error.find("uncommitted edits in motion/Axis.cpp"), std::string::npos);
 }
+
+TEST_F(GitTest, ABranchDiffNeverStartsADiffDriverFromTheLocalConfig)
+{
+	const std::filesystem::path marker = folder / "driver_ran.txt";
+	Write(".gitattributes", "*.cpp diff=evil\n");
+	Git({ "config", "diff.evil.command", "echo ran > \"" + marker.generic_string() + "\"" });
+	Git({ "config", "diff.evil.textconv", "echo converted >" });
+	Git({ "switch", "-q", "-c", "feature" });
+	Write("motion/Axis.cpp", "void Move(int target)\n{\n\tDrive(Clamp(target));\n}\n");
+	Git({ "commit", "-q", "-am", "fix(motion): clamp" });
+	Git({ "switch", "-q", "main" });
+
+	CommandRegistry commands(CommandScope{ "repo", folder / "repo" }, std::make_shared<ActivityLog>(folder / "activity"));
+	AddGitCommands(commands, folder / "repo");
+	const CommandCaller caller{ "mcp:claude", CommandTier::Navigate, {}, {} };
+	const CommandResult diff = commands.Run("branch_diff", { { "base", "main" }, { "head", "feature" } }, caller);
+	EXPECT_NE(diff.text.find("+\tDrive(Clamp(target));"), std::string::npos) << diff.text;
+	EXPECT_FALSE(std::filesystem::exists(marker));
+}

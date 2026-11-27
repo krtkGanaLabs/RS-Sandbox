@@ -100,7 +100,7 @@ namespace redsquirrel
 				if (const std::string problem = RefProblem(base) + RefProblem(head) + PathProblem(root, path); !problem.empty())
 					return CommandResult::Failed(problem);
 				// Three dots: what head added since it left base, as a pull request shows it.
-				std::vector<std::string> command = { "diff", "--no-color", "-M", arguments["stat"].get<bool>() ? "--stat=200" : "--unified=3",
+				std::vector<std::string> command = { "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", arguments["stat"].get<bool>() ? "--stat=200" : "--unified=3",
 					base + "..." + head, "--" };
 				if (!path.empty())
 					command.push_back(path);

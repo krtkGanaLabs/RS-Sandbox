@@ -300,7 +300,7 @@ namespace redsquirrel
 		{
 			if (hash.size() < 4 || hash.size() > 64 || !std::all_of(hash.begin(), hash.end(), [](char letter) { return std::isxdigit(static_cast<unsigned char>(letter)) != 0; }))
 				return std::nullopt;   // a commit is asked for by its hash only: never an option or a ref name
-			const AgentCommit commit = ParseGitShow(GitOut(root, { "show", "--no-color", "-M", "--format=%H%x1f%an%x1f%aI%x1f%s%x1f%b%x1e", "--patch", hash }));
+			const AgentCommit commit = ParseGitShow(GitOut(root, { "show", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--format=%H%x1f%an%x1f%aI%x1f%s%x1f%b%x1e", "--patch", hash }));
 			if (commit.hash.empty())
 				return std::nullopt;
 			return commit;
