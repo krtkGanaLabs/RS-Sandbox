@@ -81,7 +81,8 @@ TEST_F(ReviewJobFixture, TheReviewJobOnlyReadsAndLeavesTheFolderAsItWas)
 			continue;
 		++toolRows;
 		toolsUsed.insert(entry.tool);
-		EXPECT_EQ(entry.cls, "read") << entry.tool;
+		const bool startsPrograms = (entry.tool == "pr.checks" || entry.tool == "static.run" || entry.tool == "tests.targeted");
+		EXPECT_EQ(entry.cls, (startsPrograms ? "run" : "read")) << entry.tool;
 		EXPECT_EQ(entry.outcome, "allowed") << entry.tool;
 	}
 	EXPECT_GT(toolRows, 0);

@@ -113,8 +113,10 @@ TEST_F(AgentToolsTest, TheRegistryHasThreeClassesAndNoPushTool)
 	EXPECT_EQ(search->cls, AgentToolClass::Read);
 	EXPECT_EQ(write->cls, AgentToolClass::Change);
 	EXPECT_EQ(comment->cls, AgentToolClass::Approve);
-	EXPECT_EQ(targeted->cls, AgentToolClass::Read);
+	EXPECT_EQ(targeted->cls, AgentToolClass::Run);
 	EXPECT_EQ(AgentToolTier(AgentToolClass::Read), CommandTier::Navigate);
+	EXPECT_EQ(AgentToolTier(AgentToolClass::Run), CommandTier::Change);
+	EXPECT_EQ(std::string(AgentToolClassName(AgentToolClass::Run)), "run");
 	EXPECT_EQ(AgentToolTier(AgentToolClass::Change), CommandTier::Change);
 	EXPECT_EQ(AgentToolTier(AgentToolClass::Approve), CommandTier::Approve);
 	EXPECT_EQ(std::string(AgentToolClassName(AgentToolClass::Approve)), "approve");
@@ -329,7 +331,7 @@ TEST_F(AgentToolsTest, TheTargetedTestsToolUsesTheChangeOfTheWorktree)
 	ASSERT_EQ(session->Call("file.write", { { "path", "src/ToolsNote.cpp" }, { "content", "int Note() { return 1; }\n" } }).outcome, AgentToolOutcome::Allowed);
 	const AgentToolResult done = session->Call("tests.targeted", Json::object());
 	EXPECT_EQ(done.outcome, AgentToolOutcome::Allowed);
-	EXPECT_EQ(done.cls, AgentToolClass::Read);
+	EXPECT_EQ(done.cls, AgentToolClass::Run);
 	const std::vector<PickedTest> picked = session->LastPicked();
 	ASSERT_EQ(picked.size(), 3u);
 	for (const PickedTest& pick : picked)
@@ -519,4 +521,23 @@ TEST_F(AgentToolsTest, ACommitCardComesFromWhatTheToolsWrote)
 	EXPECT_EQ(record.commits[0].files, std::vector<std::string>{ "src/ToolsNote.cpp" });
 	EXPECT_EQ(AgentReadFacts(record).commitsBeyondBase, 1);
 	EXPECT_EQ(before, AgentReadUserState(repo));
+}
+
+TEST_F(AgentToolsTest, ToolsThatStartProgramsAreNotClassRead)
+{
+	for (const char* name : { "build", "tests.run", "tests.targeted", "static.run", "pr.checks" })
+	{
+		const AgentToolSpec* spec = AgentToolFind(name);
+		ASSERT_TRUE(spec) << name;
+		EXPECT_EQ(spec->cls, AgentToolClass::Run) << name;
+		EXPECT_NE(AgentToolTier(spec->cls), CommandTier::Navigate) << name;
+	}
+	const Json listed = AgentToolsMcpList(true);
+	for (const Json& tool : listed)
+	{
+		const std::string name = tool.value("name", std::string());
+		const AgentToolSpec* spec = AgentToolFromMcpName(name);
+		ASSERT_TRUE(spec) << name;
+		EXPECT_EQ(tool["annotations"].value("readOnlyHint", false), spec->cls == AgentToolClass::Read) << name;
+	}
 }

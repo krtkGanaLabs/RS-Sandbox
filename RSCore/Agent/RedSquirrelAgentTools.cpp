@@ -101,16 +101,16 @@ namespace redsquirrel
 				"unified diff", 10000, true, { "path" }, "AgentGit diff"));
 			specs.push_back(Spec("git.show", AgentToolClass::Read, "Show a commit, or a file at a revision.", { Param("rev", text, "revision", true), Param("path", text, "file at that revision", false) },
 				"commit or file", 5000, true, { "path" }, "AgentGit show"));
-			specs.push_back(Spec("pr.checks", AgentToolClass::Read, "Run the pull request rules on the change.", { Param("pr", text, "pull request", false) }, "rule hits", 20000, true, {},
+			specs.push_back(Spec("pr.checks", AgentToolClass::Run, "Run the pull request rules on the change.", { Param("pr", text, "pull request", false) }, "rule hits", 20000, true, {},
 				"pr_check"));
-			specs.push_back(Spec("static.run", AgentToolClass::Read, "Run the static checks.", { Param("files", ParameterKind::List, "default: the changed files", false) }, "findings", 60000, true,
+			specs.push_back(Spec("static.run", AgentToolClass::Run, "Run the static checks.", { Param("files", ParameterKind::List, "default: the changed files", false) }, "findings", 60000, true,
 				{ "files" }, "static_checks"));
-			specs.push_back(Spec("tests.targeted", AgentToolClass::Read, "Pick the tests that cover the change (changed code and its callers), with a reason each, then run them.", {},
+			specs.push_back(Spec("tests.targeted", AgentToolClass::Run, "Pick the tests that cover the change (changed code and its callers), with a reason each, then run them.", {},
 				"the tests picked with reasons, then results", 120000, true, {}, "RedSquirrelGraphQueries (functions of the changed files, callers), test_run"));
-			specs.push_back(Spec("tests.run", AgentToolClass::Read, "Run the gtest programs of the job's build with a filter.", { Param("filter", text, "gtest filter", true), Param("program", text, "one test program, default: all", false) }, "passed or failed with the failing lines", 900000, false, {},
+			specs.push_back(Spec("tests.run", AgentToolClass::Run, "Run the gtest programs of the job's build with a filter.", { Param("filter", text, "gtest filter", true), Param("program", text, "one test program, default: all", false) }, "passed or failed with the failing lines", 900000, false, {},
 				"AgentTestsRunTool (FindProgramFile, gtest)"));
 			specs.back().review = false;
-			specs.push_back(Spec("build", AgentToolClass::Read, "Build the worktree.", { Param("target", text, "build target", false) }, "ok or failed with the first errors", 1800000, false, {},
+			specs.push_back(Spec("build", AgentToolClass::Run, "Build the worktree.", { Param("target", text, "build target", false) }, "ok or failed with the first errors", 1800000, false, {},
 				"AgentBuildTool (the Nightly build command, in a build folder of the job)"));
 			specs.back().review = false;
 			specs.push_back(Spec("file.write", AgentToolClass::Change, "Write a file inside the job's worktree.", { Param("path", text, "relative to the worktree", true), Param("content", text, "the new content", true) },
@@ -320,6 +320,7 @@ namespace redsquirrel
 		switch (kind)
 		{
 		case AgentToolClass::Read: return "read";
+		case AgentToolClass::Run: return "run";
 		case AgentToolClass::Change: return "change";
 		case AgentToolClass::Approve: return "approve";
 		}
@@ -331,6 +332,7 @@ namespace redsquirrel
 		switch (kind)
 		{
 		case AgentToolClass::Read: return CommandTier::Navigate;
+		case AgentToolClass::Run: return CommandTier::Change;
 		case AgentToolClass::Change: return CommandTier::Change;
 		case AgentToolClass::Approve: return CommandTier::Approve;
 		}

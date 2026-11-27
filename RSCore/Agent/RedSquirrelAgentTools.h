@@ -24,9 +24,9 @@ namespace redsquirrel
 {
 	struct AgentBuildSettings;   // RedSquirrelAgentBuildTools.h
 
-	enum class AgentToolClass { Read, Change, Approve };
-	const char* AgentToolClassName(AgentToolClass kind);   // "read", "change", "approve"
-	CommandTier AgentToolTier(AgentToolClass kind);        // Navigate, Change, Approve: the same scale as commands and MCP hosts
+	enum class AgentToolClass { Read, Run, Change, Approve };   // Read changes nothing; Run starts programs (build, tests, checks) and writes build output
+	const char* AgentToolClassName(AgentToolClass kind);   // "read", "run", "change", "approve"
+	CommandTier AgentToolTier(AgentToolClass kind);        // Navigate, Change (Run too), Approve: the same scale as commands and MCP hosts
 
 	// One entry of the registry.
 	struct AgentToolSpec
