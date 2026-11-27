@@ -541,3 +541,17 @@ TEST_F(AgentToolsTest, ToolsThatStartProgramsAreNotClassRead)
 		EXPECT_EQ(tool["annotations"].value("readOnlyHint", false), spec->cls == AgentToolClass::Read) << name;
 	}
 }
+
+TEST_F(AgentToolsTest, ReadsRefuseGitsOwnFolderAndSecretNamedFiles)
+{
+	std::filesystem::create_directories(worktree / "src");
+	std::ofstream(worktree / ".env", std::ios::binary) << "TOKEN=abc\n";
+	std::ofstream(worktree / "src" / "server.pem", std::ios::binary) << "-----BEGIN-----\n";
+	const auto session = Session();
+	EXPECT_EQ(session->Call("file.read", { { "path", ".git/config" } }).outcome, AgentToolOutcome::Refused);
+	EXPECT_EQ(session->Call("file.read", { { "path", ".git/config" } }).reason, "git's own folder is not read");
+	EXPECT_EQ(session->Call("file.read", { { "path", ".env" } }).reason, "a file that looks like a secret is not read");
+	EXPECT_EQ(session->Call("file.read", { { "path", "src/server.pem" } }).outcome, AgentToolOutcome::Refused);
+	EXPECT_EQ(session->Call("git.show", { { "rev", "HEAD" }, { "path", ".env" } }).outcome, AgentToolOutcome::Refused);
+	EXPECT_EQ(session->Call("file.read", { { "path", "src/Axis.cpp" } }).outcome, AgentToolOutcome::Allowed);
+}

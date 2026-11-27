@@ -10,6 +10,7 @@
 
 #include "RedSquirrelAgentBranch.h"
 #include "RedSquirrelAgentBuildTools.h"
+#include "RedSquirrelAgentContext.h"
 #include "RedSquirrelAgentMerge.h"
 #include "RedSquirrelCodeGrepTool.h"
 #include "RedSquirrelPaths.h"
@@ -428,6 +429,20 @@ namespace redsquirrel
 			if (relative.empty() || relative == ".")
 			{
 				check.reason = "a tool needs a file, not the worktree folder";
+				return check;
+			}
+		}
+		if (!forChange)
+		{
+			// A read is not a free pass either: git's own folder holds the remote's address and the settings, and a secret-named file stays out of a tool reply.
+			if (HasGitName(relative))
+			{
+				check.reason = "git's own folder is not read";
+				return check;
+			}
+			if (LooksLikeSecretFile(relative.generic_string()))
+			{
+				check.reason = "a file that looks like a secret is not read";
 				return check;
 			}
 		}
