@@ -188,6 +188,7 @@ add_library(RedSquirrelUI STATIC
     RedSquirrel/GUI/GUI_RedSquirrelAgentBranch.cpp
     RedSquirrel/GUI/GUI_RedSquirrelJobs.cpp
     RedSquirrel/GUI/GUI_RedSquirrelReviewEval.cpp
+    RedSquirrel/GUI/GUI_RedSquirrelAgentCard.cpp
     RedSquirrel/GUI/GUI_RedSquirrelAgentCopy.cpp
     RedSquirrel/GUI/GUI_RedSquirrelAgentSend.cpp
     RedSquirrel/GUI/GUI_RedSquirrelAtlasDashboard.cpp

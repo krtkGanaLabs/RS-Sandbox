@@ -17,6 +17,7 @@
 #include <thread>
 #include <vector>
 
+#include "GUI_RedSquirrelAgentCard.h"
 #include "GUI_RedSquirrelAgentSend.h"
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelReviewKit.h"
@@ -456,6 +457,9 @@ namespace redsquirrel
 		Json state = Json::object();
 		if (!last.empty())
 			state["agent_copy_last"] = last;   // waiting, ok, or failed:<reason>
+		const Json card = AgentCardStateJson();   // agent_card_*: the Agent card on show
+		for (const auto& [name, value] : card.items())
+			state[name] = value;
 		return state;
 	}
 
