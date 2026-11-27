@@ -173,6 +173,9 @@ namespace redsquirrel
 		std::string openDiffFile;   // the PR page's file card whose side-by-side diff is open
 		// The local branches with commits of their own against the base (counted on a worker, newest first); false until the first count is in.
 		bool PollOwnCommits(const GitSnapshot& snapshot, std::vector<std::pair<std::string, int>>& rows);
+		// While the first count is not in: the waiting block (what, since when, the reason after 20 s, the ready parts) and Retry, which
+		// stops the stuck read and starts a new one.
+		void DrawOwnCommitsWait(const RedSquirrelTheme& theme, int lines, const std::vector<std::string>& ready);
 		void OpenReview(const std::string& branch);
 		void DrawFocusBlock(const RedSquirrelTheme& theme, const char* list, const std::string& branch);
 		void DrawMineList(const RedSquirrelTheme& theme, const GitSnapshot& snapshot);

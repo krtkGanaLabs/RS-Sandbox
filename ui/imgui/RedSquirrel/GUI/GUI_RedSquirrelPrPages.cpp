@@ -281,11 +281,17 @@ namespace redsquirrel
 					listed.insert(row.first);
 				}
 			// The local branches arrive after the pull request cards: grey bars hold their place so the groups below do not jump down.
-			if (!ownReady && LoadingPlaceholder(theme, anyMine ? 1 : 2))
+			if (!ownReady)
 			{
+				std::vector<std::string> readyParts;
+				if (!seeds.empty())
+					readyParts.push_back("Pull requests from Azure DevOps");
+				if (anyMine)
+					readyParts.push_back("The branch you are on");
+				DrawOwnCommitsWait(theme, anyMine ? 1 : 2, readyParts);
 			}
 			else if (!anyMine)
-				MutedNote(theme, ownReady ? icons::Branch : icons::Running, ownReady ? "No branch of your own with commits yet: make one and commit." : "Reading your branches...");
+				MutedNote(theme, icons::Branch, "No branch of your own with commits yet: make one and commit.");
 
 			GroupSeparator(theme);
 			LeadIcon(theme, icons::Me, Token::TextMuted);
@@ -323,6 +329,7 @@ namespace redsquirrel
 		std::vector<std::pair<std::string, int>> rows;   // newest first
 		bool ready = false;
 		bool running = false;
+		TaskId task = 0;   // the read on the hub: its age, its place in the queue, and what Retry cancels
 		std::string signature;
 		std::chrono::steady_clock::time_point started{};
 		std::chrono::steady_clock::duration lastTook{};   // how long the last read took: a slow repository is read less often
@@ -384,7 +391,7 @@ namespace redsquirrel
 			SubmitOptions options;
 			options.key = "pr.owncommits:" + repoRootFolder.generic_string();
 			options.lane = firstRead ? TaskLane::Interactive : TaskLane::Normal;   // the page waits for the first read; a refresh does not
-			TaskHub::Instance().Submit("Own commits per branch", TaskKind::Git, [state = ownCommits, root = repoRootFolder, names](TaskContext&)
+			const TaskId submitted = TaskHub::Instance().Submit("Own commits per branch", TaskKind::Git, [state = ownCommits, root = repoRootFolder, names](TaskContext&)
 				{
 					const auto readStarted = std::chrono::steady_clock::now();
 					const ProcessEnvironment environment = { { "LC_ALL", "C" } };
@@ -452,10 +459,35 @@ namespace redsquirrel
 					state->started = std::chrono::steady_clock::now();
 					state->lastTook = state->started - readStarted;
 				}, options);
+			std::lock_guard<std::mutex> lock(ownCommits->mutex);
+			ownCommits->task = submitted;
 		}
 		std::lock_guard<std::mutex> lock(ownCommits->mutex);
 		rows = ownCommits->rows;
 		return ownCommits->ready;
+	}
+
+	void GUI_RedSquirrelReviewPanel::DrawOwnCommitsWait(const RedSquirrelTheme& theme, int lines, const std::vector<std::string>& ready)
+	{
+		TaskId task = 0;
+		if (ownCommits)
+		{
+			std::lock_guard<std::mutex> lock(ownCommits->mutex);
+			task = ownCommits->task;
+		}
+		WaitingSpec spec;
+		spec.key = "ownBranchesWait";
+		spec.what = "Reading your branches";
+		spec.task = task;
+		spec.lines = lines;
+		spec.ready = ready;
+		if (WaitingBlock(theme, spec))
+		{
+			// A queued read is cancelled first: a new one with the same key would otherwise be dropped as the queued one's twin.
+			if (task != 0)
+				TaskHub::Instance().Cancel(task);
+			ownCommits.reset();   // the next frame counts again
+		}
 	}
 
 	bool GUI_RedSquirrelReviewPanel::PageLoaded() const
@@ -537,8 +569,10 @@ namespace redsquirrel
 				pageHistory.pop_back();
 			}
 		}
-		if (!any && (ready || !LoadingPlaceholder(theme)))
-			MutedNote(theme, ready ? icons::Branch : icons::Running, ready ? "No branch of your own with commits yet: make one and commit." : "Reading your branches...");
+		if (!any && ready)
+			MutedNote(theme, icons::Branch, "No branch of your own with commits yet: make one and commit.");
+		else if (!any)
+			DrawOwnCommitsWait(theme, 3, {});
 	}
 
 	void GUI_RedSquirrelReviewPanel::DrawForMe(const RedSquirrelTheme& theme, const GitSnapshot& snapshot)
