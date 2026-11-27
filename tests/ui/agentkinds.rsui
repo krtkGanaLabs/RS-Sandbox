@@ -9,14 +9,14 @@
 timeout 60
 wait ready index
 
-# PR > My PRs > the branch: Copy to agent under the title, Small.
+# PR > My PRs > the branch: the Agent card docked at the right, Small.
 click "PR"
 click "My PRs"
 click "story/1114-mine"
 expect text "PR › My PRs › story/1114-mine"
 expect item "Copy to agent"
+expect text "Copy to agent · Small · "
 click "Copy to agent"
-click "Copy now"
 expect clipboard "# Review story/1114-mine against its story"
 expect clipboard "## Answer format"
 expect clipboard "## Contents"
@@ -33,21 +33,21 @@ expect clipboard "Size: Large"
 expect clipboard "## Answer format"
 expect no clipboard "Small leaves out"
 
-# PR > Reviews > a branch of somebody else: the header button.
+# PR > Reviews > a branch of somebody else: the card docked at the right of the review.
 click "Reviews"
 do "pr.review_branch" branch=story/2201-retrigger-review
 expect item "Copy to agent"
+expect text "Copy to agent · Small · "
 click "Copy to agent"
-click "Copy now"
 expect clipboard "# Review story/2201-retrigger-review against its story"
 expect clipboard "Not included (budget)"
 screenshot "02-reviews"
 
-# PR > Reviews > Packet: the page-level button of the packet view.
+# PR > Reviews > Packet: the same card beside the packet view.
 do "pr.view" view=reviews page=packet
 expect item "Copy to agent"
+expect text "Copy to agent · Small · "
 click "Copy to agent"
-click "Copy now"
 expect clipboard "## Contents"
 expect clipboard "Content id:"
 
@@ -57,8 +57,8 @@ wait 2
 # The focus is the reviewed branch here, so its own commits are listed.
 click "feat(brake): retrigger the move"
 expect item "Copy to agent"
+expect text "Copy to agent · Small · "
 click "Copy to agent"
-click "Copy now"
 expect clipboard "# Review commit"
 expect clipboard "## Answer format"
 expect clipboard "Date: "

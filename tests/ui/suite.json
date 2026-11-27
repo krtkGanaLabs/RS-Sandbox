@@ -40,6 +40,14 @@
    "purpose": "The Log tab: timeline of actions, filters, export to the Reports folder, My runs cards."
   },
   {
+   "name": "agentcard",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 120,
+   "frozen": false,
+   "purpose": "The Agent card on PR, Git, Code and Tests: Ask and the split Copy to agent, the arrow with the parts and the route, a part switched off, Remember per page."
+  },
+  {
    "name": "agentcopy",
    "maker": "focus",
    "tier": "full",

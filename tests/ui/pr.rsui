@@ -25,9 +25,9 @@ expect text "Limit the brake start velocity"
 expect text "feat(brake): pass a hard limit to the position brake"
 expect item "Copy to agent"
 screenshot "10-my-prs"
-# Copy to agent at the right end of the page header: the pull request prompt (envelope, answer format, sections), offline.
+# The Agent card docked at the right of the page: Copy to agent copies the pull request prompt (envelope, answer format, sections), offline.
+expect text "Copy to agent · Small · "
 click "Copy to agent"
-click "Copy now"
 expect clipboard "against its story"
 expect clipboard "## Answer format"
 expect clipboard "Findings, one per line"

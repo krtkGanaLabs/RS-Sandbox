@@ -1,0 +1,129 @@
+# The Agent card: one widget on PR, Git, Code and Tests. Compact: the Ask field with Ask, and "Copy to agent · <size> · <tokens>" as a split
+# button; the arrow (tooltip "Advanced") opens level 1 Packet (Small, Large, Custom, every part with its size, the budget bar, the template, Preview)
+# and level 2 Route and build (Clipboard and Shared folder, the others greyed with their reason and "Settings ›", Remember for the page).
+# Size, parts and route are remembered per page. Offline: the packet is built from the index, git and the files; the clipboard is written.
+#   RedSquirrelApp.exe --script tests\ui\agentcard.rsui --shots out\ui-shots-agentcard
+# maker: focus
+# fixture: golden
+# fixture: branch story/1114-mine
+timeout 40
+wait ready index
+
+# PR > My PRs > the branch: the card is docked at the right of the page.
+click "PR"
+click "My PRs"
+click "story/1114-mine"
+expect text "PR › My PRs › story/1114-mine"
+expect text "Ask about this pull request"
+expect item "##agentAskButton"
+expect item "##agentAdvanced"
+expect text "Copy to agent · Small · "
+expect state agent_card_page=pr
+expect state agent_card_size=small
+expect state agent_card_open=no
+hover "##agentAdvanced"
+expect text "Advanced"
+screenshot "01-compact"
+
+# One click on the button copies the Small packet, with its id: nothing is left out.
+click "Copy to agent"
+expect clipboard "## Contents"
+expect clipboard "Content id:"
+
+# The arrow opens level 1: the parts, the budget, the template, Preview.
+click "##agentAdvanced"
+expect state agent_card_open=yes
+expect state agent_card_tab=packet
+expect text "Parts"
+expect text "Budget"
+expect text "Template"
+expect text "Preview packet"
+expect text "Not included (budget)"
+expect item "Answer format"
+expect state agent_card_shrunk=no
+screenshot "02-packet"
+
+# A part switched off makes the packet Custom and smaller; the copy leaves it out and no longer carries the Small id.
+click "Answer format"
+expect state agent_card_size=custom
+expect state agent_card_off=1
+expect text "Copy to agent · Custom · "
+expect state agent_card_shrunk=yes
+click "Copy to agent"
+expect no clipboard "## Answer format"
+expect clipboard "Left out on purpose by the sender: Answer format"
+expect no clipboard "Content id:"
+click "Answer format"
+expect state agent_card_off=0
+screenshot "03-custom"
+
+# Level 2: where it goes and what is not there yet.
+click "2 · Route and build"
+expect state agent_card_tab=route
+expect text "Clipboard"
+expect text "Shared folder"
+expect text "GitHub Copilot (MCP)"
+expect text "Approved API"
+expect text "Local model"
+expect text "Phase 2, GPU test machine"
+expect item "Settings ›"
+expect text "Playbook"
+screenshot "04-route"
+
+# The Shared folder writes the file and puts its path on the clipboard.
+click "Use"
+expect state agent_card_route=folder
+click "Copy to agent"
+expect clipboard "pr-story_1114-mine.md"
+click "Use"
+expect state agent_card_route=clipboard
+
+# Remember for this page: on at first, off and on again.
+expect state agent_card_remember=yes
+click "Remember for PR"
+expect state agent_card_remember=no
+click "Remember for PR"
+expect state agent_card_remember=yes
+
+# The same page remembers it: a review is the PR page too, so the card there starts from the same size and parts.
+click "1 · Packet"
+click "Large"
+expect state agent_card_size=large
+do "pr.review_branch" branch=story/2201-retrigger-review
+expect text "PR › Reviews"
+expect item "##agentAdvanced"
+expect state agent_card_page=pr
+expect state agent_card_size=large
+screenshot "05-review"
+
+# Git > History > a commit: one row in the commit header, its own page memory (Small again).
+do "git.page" page=history
+wait 2
+click "feat(brake): retrigger the move"
+expect item "Copy to agent"
+expect state agent_card_page=git
+expect state agent_card_size=small
+expect state agent_card_open=no
+screenshot "06-git-row"
+
+# Code: the file's card is a row under the toolbar.
+do "code.open" path=src/ruckig/brake.cpp
+expect item "Copy to agent"
+expect state agent_card_page=code
+screenshot "07-code-row"
+
+# Tests: the report's card.
+click "Tests"
+do "tests.static.run" level=3
+expect text "findings"
+expect item "Copy to agent"
+expect state agent_card_page=tests
+screenshot "08-tests-row"
+
+# Back on a review: put the PR page back to Small, then Ask hands the Large packet to Ask.
+do "pr.review_branch" branch=story/2201-retrigger-review
+click "Small"
+expect state agent_card_size=small
+click "##agentAdvanced"
+click "##agentAskButton"
+expect state agent_card_asked=1

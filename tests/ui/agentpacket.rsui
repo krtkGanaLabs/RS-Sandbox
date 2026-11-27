@@ -35,9 +35,10 @@ do "agent.stub_executor"
 do "pr.review_branch" branch=bugfix/1174-empty
 expect text "bugfix/1174-empty"
 expect item "Copy to agent"
-click "Copy to agent"
+expect text "Copy to agent · Small · "
+click "##agentAdvanced"
 expect text "Not included (budget)"
-click "Copy now"
+click "Copy to agent"
 expect clipboard "## Answer format"
 expect clipboard "Content id:"
 # The crisp look confirms with a toast drawn over the window, which a script cannot read; the clipboard checks above prove the copy.
