@@ -281,8 +281,11 @@ namespace redsquirrel
 
 	std::vector<std::string> GUI_RedSquirrelPrStudio::FlowNames()
 	{
-		if (!flowsLoaded)
-			LoadFlows();
+		if (!flowsLoaded)   // the UI state asks every frame: read on the background queue, never here (LoadPrFlows writes files)
+		{
+			StartLoadFlows();
+			return {};
+		}
 		std::vector<std::string> names;
 		for (const PrFlow& flow : flows)
 			names.push_back(flow.name);
