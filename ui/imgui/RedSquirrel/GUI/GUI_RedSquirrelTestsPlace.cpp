@@ -12,6 +12,7 @@
 #include <sstream>
 #include <utility>
 
+#include "GUI_RedSquirrelAgentCard.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelIcons.h"
@@ -1850,9 +1851,16 @@ namespace redsquirrel
 				ImGui::SetTooltip(whole ? "Keep this run as the baseline of %s (a branch run adds the files it scanned): later runs say what is new, fixed or unchanged."
 					: "Only a finished run of the repository or the branch can be the baseline (of %s).", BaselineBranch().c_str());
 		}
-		ImGui::SameLine();
-		CopyToAgentButton(theme, "##reportAgent", "report|" + run.scope + "|" + run.started + "|" + std::to_string(run.findings.size()),
-			[this, &run] { return ReportAgentArguments(run); });
+		{
+			// The Agent card of the report: Ask why it failed, Copy to agent, the parts and the route under its arrow. A report with thousands of
+			// findings makes its arguments only once the mouse is on the card (the old button did the same).
+			AgentCardOptions agentCard = AgentCardPage("tests", "report|" + run.scope + "|" + run.started + "|" + std::to_string(run.findings.size()), [this, &run] { return ReportAgentArguments(run); });
+			agentCard.layout = AgentCardLayout::Row;
+			agentCard.uiCall = uiCall;
+			agentCard.eager = (run.findings.size() <= 2000);
+			agentCard.saveName = "tests-report";
+			AgentCard(theme, "##reportAgent", agentCard);
+		}
 		if (!notice.empty())
 			TextDisabledWrapped("%s", notice.c_str());
 		ImGui::Spacing();
