@@ -1,0 +1,20 @@
+# The PR place never waits in silence: "Reading your branches" (and the slow card that follows after 20 s, "Still waiting: ...")
+# is gone again within the step timeout of 20 s, and no Retry is left on the page. A step that finds the text still there after
+# 20 s fails with "still there after 20 s".
+#   RedSquirrelApp.exe --script tests\ui\loadingpr.rsui --shots out\ui-shots-loadingpr
+# Repository: tests/ui/fixtures/focus_repo.sh (the golden one), with ado_replay_folder set.
+# maker: focus
+# fixture: golden
+timeout 20
+wait ready
+click "PR"
+expect text "Pull requests"
+# The branch rows come after the pull requests (a worker counts the commits): the sentence goes, the "Still waiting" card never stays.
+expect no text "Reading your branches"
+expect no text "Still waiting"
+expect no item "Retry"
+click "My PRs"
+expect no text "Reading your branches"
+expect no text "Still waiting"
+expect no item "Retry"
+screenshot "01-pr-ready"

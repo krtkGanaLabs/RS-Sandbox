@@ -1,0 +1,18 @@
+# The Git place never waits in silence: "Reading the history" (and the slow card after 20 s, "Still waiting: ...") is gone again
+# within the step timeout of 20 s, on the Overview and on History, and no Retry is left on the page.
+#   RedSquirrelApp.exe --script tests\ui\loadinggit.rsui --shots out\ui-shots-loadinggit
+# Repository: tests/ui/fixtures/focus_repo.sh (the golden one), as for agit.rsui.
+# maker: focus
+# fixture: golden
+timeout 20
+wait ready
+click "Git"
+click "Overview"
+expect text "Branches"
+expect no text "Reading the history"
+expect no text "Still waiting"
+click "History"
+expect no text "Reading the history"
+expect no text "Still waiting"
+expect no item "Retry"
+screenshot "01-history-ready"

@@ -1,0 +1,14 @@
+# Home never waits in silence: "Reading git" in the card "Changed since you were here" (and the slow card after 20 s,
+# "Still waiting: ...") is gone again within the step timeout of 20 s, and no Retry is left on the page.
+#   RedSquirrelApp.exe --script tests\ui\loadinghome.rsui --shots out\ui-shots-loadinghome
+# maker: focus
+timeout 20
+wait ready index
+do "place.open" place=home
+expect state place=home
+scroll down 30
+expect text "Changed since you were here"
+expect no text "Reading git"
+expect no text "Still waiting"
+expect no item "Retry"
+screenshot "01-home-ready"
