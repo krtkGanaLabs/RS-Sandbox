@@ -789,7 +789,7 @@ TEST(PrContext, TheAgentPacketOfAPrRunsPrContextThroughTheRegistry)
 	const auto log = std::make_shared<ActivityLog>(folder / "activity");
 	CommandRegistry commands(CommandScope{ repository.id, folder / "repo" }, log);
 	const PrContextSources sources{ core.GetDatabase(), repository.id, folder / "repo", 0.4, nullptr, std::filesystem::path() };
-	commands.Add({ "review", "pr_context", "A stand-in", {}, CommandTier::Navigate, [](const Json&) { CommandResult result; result.text = "the packet"; return result; } });
+	commands.Add({ "review", "pr_context", "A stand-in", { { "depth", ParameterKind::Choice, "small or full", false, "small", { "small", "full" }, {}, {} } }, CommandTier::Navigate, [](const Json&) { CommandResult result; result.text = "the packet"; return result; } });
 	const AgentSources agent = MakeAgentSources(sources, folder / "userdata", &commands);
 	ASSERT_TRUE(static_cast<bool>(agent.prPacket));
 	EXPECT_EQ(agent.prPacket(AgentDepth::Small), "the packet");
@@ -805,7 +805,7 @@ TEST(PrContext, TheAgentPacketOfAPrRunsPrContextThroughTheRegistry)
 	// A stand-in that needs more than Navigate is refused: the packet is empty and nothing ran.
 	CommandRegistry stricter(CommandScope{ repository.id, folder / "repo" }, nullptr);
 	bool ran = false;
-	stricter.Add({ "review", "pr_context", "A stand-in", {}, CommandTier::Change, [&ran](const Json&) { ran = true; return CommandResult{}; } });
+	stricter.Add({ "review", "pr_context", "A stand-in", { { "depth", ParameterKind::Choice, "small or full", false, "small", { "small", "full" }, {}, {} } }, CommandTier::Change, [&ran](const Json&) { ran = true; return CommandResult{}; } });
 	const AgentSources strict = MakeAgentSources(sources, folder / "userdata", &stricter);
 	EXPECT_EQ(strict.prPacket(AgentDepth::Small), "");
 	EXPECT_FALSE(ran);

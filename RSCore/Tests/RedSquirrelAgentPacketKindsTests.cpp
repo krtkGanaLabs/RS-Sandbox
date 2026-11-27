@@ -962,7 +962,8 @@ TEST(AgentPacketKinds, ThePacketReadsOnlyIndexedFilesInsideTheRepositoryNeverGit
 		EXPECT_EQ(read("src/linkdir/secret.txt"), "") << "a link to a folder outside the repository";
 		EXPECT_EQ(read("src/gitlink/config"), "") << "a link into .git";
 	}
-	fs::remove_all(folder);
+	std::error_code cleanupFailed;   // the index database may still be closing on Windows: cleanup is best effort
+	fs::remove_all(folder, cleanupFailed);
 }
 
 // ---- Goldens, for the owner to review -------------------------------------------------------------------------------------------
