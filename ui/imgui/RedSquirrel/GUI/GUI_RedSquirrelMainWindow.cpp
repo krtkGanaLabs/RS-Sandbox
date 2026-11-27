@@ -3,6 +3,7 @@
 #include "RedSquirrelFolderPicker.h"
 #include "GUI_RedSquirrelAgentBranch.h"
 #include "GUI_RedSquirrelAgentCopy.h"
+#include "GUI_RedSquirrelAgentCard.h"
 #include "GUI_RedSquirrelJobs.h"
 #include "RedSquirrelSlowScope.h"
 #include <charconv>
@@ -475,6 +476,7 @@ namespace redsquirrel
 		// The switches and the session chip run the registered actions, so a click and a tool call take one path.
 		const UiCall uiCall = [this](const std::string& id, const Json& arguments) { return RunUiAction(id, arguments).ok; };
 		sessions.SetUiCall(uiCall);
+		AgentCardSetUiCall(uiCall);
 		reviewPanel.SetUiCall(uiCall);
 		testsPlace.SetUiCall(uiCall);
 		gitPlace.SetUiCall(uiCall);
