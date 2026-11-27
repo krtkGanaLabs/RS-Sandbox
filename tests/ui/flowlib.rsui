@@ -1,4 +1,4 @@
-# The Flows place opens on its library: every flow as a card, stacked by section, with a search, a tag filter and New
+# The Flows place opens on its library: every flow as a row in a group (Pinned, Mine, Verified, PR, Tests, Git, Code, Agent jobs), with a search, quick filters and New
 # flow. A card opens a preview sheet (the steps, the input, Dry run, Run, Open in editor, the rating); the editor is a
 # page of its own with a way back, folding side panels and the loop rounds in its run view. A future preset is greyed
 # with what it needs; the presets also sit beside the packet flows in the PR place. Offline: dry runs stub every model
@@ -18,7 +18,29 @@ expect item "New chain"
 expect item "##flowSearch"
 screenshot "01-library"
 
-# A tag, then one preset by search, and its preview sheet.
+# The list is grouped (Pinned, Mine, Verified, PR, Tests, Git, Code, Agent jobs, Hidden): Pinned is open, the others are closed
+# (what a person left open is kept in UserData, so the script starts from Collapse all and an open Pinned);
+# a click on a header opens its group, Collapse all closes every one again.
+expect item "Collapse all"
+click "Collapse all"
+click "##grpPinned"
+expect text "Pinned"
+expect text "Nothing pinned yet"
+expect item "##grpPR"
+expect no text "Show all"
+click "##grpPR"
+expect text "Show all"
+screenshot "01b-group-open"
+click "##grpPR"
+expect no text "Show all"
+click "##grpPR"
+click "Collapse all"
+expect no text "Show all"
+expect no text "Nothing pinned yet"
+click "##grpPinned"
+expect text "Nothing pinned yet"
+
+# A tag, then one preset by search (a search or a filter opens every group that has a match), and its preview sheet.
 do "flowlib.filter" tag=loop
 expect state library_tag=loop
 do "flowlib.filter" tag=any search=analysis-per-file
@@ -62,6 +84,25 @@ expect text "Last run: dry run done"
 do "flowlib.rate" preset=analysis-per-file-overview rating=4 note=useful
 expect text "useful"
 screenshot "05-rated"
+
+# Pin and Hide from the preview: the playbook moves to Pinned, then to Hidden (listed with Show hidden), then comes back.
+do "flowlib.filter" tag=any search=
+do "flowlib.preview" preset=analysis-per-file-overview
+click "##sheetPin"
+expect no text "Nothing pinned yet"
+expect text "Changed files overview"
+click "##sheetHide"
+expect text "1 hidden"
+expect item "##showHidden"
+click "##showHidden"
+expect item "##grpHidden"
+expect item "##bulkHidden"
+screenshot "05b-hidden"
+click "##sheetHide"
+expect no item "##grpHidden"
+expect no text "1 hidden"
+click "##sheetPin"
+expect text "Nothing pinned yet"
 
 # A future preset: greyed, with what it still needs, and nothing to run.
 do "flowlib.filter" search=hotspot-ranking

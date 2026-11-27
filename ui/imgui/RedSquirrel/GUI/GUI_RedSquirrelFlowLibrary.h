@@ -25,6 +25,7 @@ namespace redsquirrel
 		std::string name;
 		std::string purpose;
 		std::string section;      // as shown: "PR", "Ask & Atlas", ..., "Built in", "Mine & Team"
+		std::string rawSection;   // the section as the preset names it ("Flow pack: Tests"), for the library's groups
 		std::string status;       // "ready", "beta", "future: git_churn", "built in", "mine", "team"
 		std::string needs;        // a future preset: what it still needs
 		std::vector<std::string> tags;
@@ -46,6 +47,23 @@ namespace redsquirrel
 	// With scrollTo given, the card with that key is scrolled into view once it is drawn, and *scrollTo is cleared.
 	int FlowCardGrid(const RedSquirrelTheme& theme, const char* id, const std::vector<FlowCardInfo>& cards, float minWidth, const std::string& selectedKey,
 		int* runClicked = nullptr, std::string* scrollTo = nullptr);
+
+	// The groups the library page lists the playbooks under, in this order: Pinned, Mine, Verified, PR, Tests, Git, Code,
+	// Agent jobs, Hidden. Every card is in exactly one group.
+	const std::vector<std::string>& PlaybookGroupNames();
+	// Verified: tagged "verified", or ready and its last run passed.
+	bool PlaybookIsVerified(const FlowCardInfo& card);
+	// The group of a card: Hidden before Pinned before Mine before Verified, then by its section and tags.
+	std::string PlaybookGroupOf(const FlowCardInfo& card, bool pinned, bool hidden);
+
+	// What the person set on the library page, kept in UserData/playbook-view.json: the playbooks pinned and hidden (by
+	// card key) and which groups are open (a group not named there is closed, except Pinned).
+	struct PlaybookViewData
+	{
+		std::set<std::string> pinned;
+		std::set<std::string> hidden;
+		std::map<std::string, bool> open;
+	};
 
 	// The last run of each flow and preset, kept in UserData/flow-runs.json so the cards can say how it went. UI thread.
 	// The file is read and written on a worker: the cards show what is known and gain the saved runs when they arrive.
@@ -127,8 +145,22 @@ namespace redsquirrel
 		const std::string& Tag() const { return tag; }
 		const std::string& Search() const { return search; }
 		void StartFromTemplate() { OpenNewPicker(true); }   // the template popup, drawn by DrawList
-		bool Filtered() const { return (!section.empty() || !tag.empty() || !search.empty()); }
-		void ClearFilters() { section.clear(); tag.clear(); search.clear(); }
+		bool Filtered() const { return (!section.empty() || !tag.empty() || !search.empty() || !quick.empty()); }
+		void ClearFilters() { section.clear(); tag.clear(); search.clear(); quick.clear(); }
+		// The quick filter chips: "" all, "verified", "nomodel" (no model step), "week" (ran in the last 7 days).
+		void SetQuickFilter(const std::string& name) { quick = name; }
+		const std::string& QuickFilter() const { return quick; }
+		// The library's groups: pinned and hidden playbooks, the groups that are open, and Show hidden. The state is read
+		// from the file on a worker and saved on one after each change.
+		bool IsPinned(const std::string& key) const { return (viewState.pinned.count(key) != 0); }
+		bool IsHidden(const std::string& key) const { return (viewState.hidden.count(key) != 0); }
+		void SetPinned(const std::string& key, bool on);
+		void SetHidden(const std::string& key, bool on);
+		bool GroupOpen(const std::string& group) const;
+		void SetGroupOpen(const std::string& group, bool open);
+		void CollapseAll();
+		bool ShowHidden() const { return showHidden; }
+		void SetShowHidden(bool on) { showHidden = on; }
 		std::vector<PresetEntry> Shown();   // the presets the filters let through, in library order
 		std::size_t ShownCards();           // every card the filters let through
 		std::string Rate(const std::string& id, int rating, const std::string& note);   // empty when saved, else why not
@@ -142,6 +174,8 @@ namespace redsquirrel
 
 	private:
 		bool Matches(const FlowCardInfo& card) const;
+		void LoadView();   // adopts playbook-view.json once the worker has read it (started on the first call)
+		void SaveView();   // writes it on a worker
 		void AskNew(const std::string& templateKey, const std::string& name);   // a new playbook from a card, or blank
 		void OpenNewPicker(bool fromTemplate);                                  // the popup: a name and what to start from
 		void DrawNewPicker(const RedSquirrelTheme& theme, const std::vector<FlowCardInfo>& all);
@@ -171,6 +205,15 @@ namespace redsquirrel
 		std::string section;                // "" all, else a shown section
 		std::string tag;                    // "" any
 		std::string search;
+		std::string quick;                  // "" all, "verified", "nomodel", "week"
+		PlaybookViewData viewState;         // pinned, hidden, open groups
+		bool viewLoaded = false;            // the read was started
+		bool viewTouched = false;           // changed here: the file's older copy never replaces it
+		bool showHidden = false;            // list the Hidden group
+		std::set<std::string> allRows;      // groups listed in full (the others stop after a dozen rows)
+		AsyncSnapshot<PlaybookViewData> viewRead;
+		std::uint64_t viewSeen = 0;
+		AsyncSnapshot<int> viewWrite;
 		std::string sheetKey;               // the card the preview sheet shows; "" none
 		std::string markKey;                // the card kept highlighted (the sheet's, or the one opened or saved); "" none
 		std::string scrollKey;              // the card to scroll to on the next draw; "" none

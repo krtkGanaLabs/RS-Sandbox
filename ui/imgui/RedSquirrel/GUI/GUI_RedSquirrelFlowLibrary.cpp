@@ -4,6 +4,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <ctime>
 #include <set>
 #include <utility>
@@ -86,6 +87,75 @@ namespace redsquirrel
 		}
 
 		bool IsPresetKey(const std::string& key) { return (key.rfind("preset:", 0) == 0); }
+
+		bool HasTag(const FlowCardInfo& card, const char* name)
+		{
+			return (std::find(card.tags.begin(), card.tags.end(), name) != card.tags.end());
+		}
+
+		// "2026-11-26 14:02" (local) is not older than `seconds`.
+		bool RanWithin(const std::string& at, double seconds)
+		{
+			if (at.size() < 16)
+				return false;
+			std::tm parsed{};
+			parsed.tm_year = std::atoi(at.substr(0, 4).c_str()) - 1900;
+			parsed.tm_mon = std::atoi(at.substr(5, 2).c_str()) - 1;
+			parsed.tm_mday = std::atoi(at.substr(8, 2).c_str());
+			parsed.tm_hour = std::atoi(at.substr(11, 2).c_str());
+			parsed.tm_min = std::atoi(at.substr(14, 2).c_str());
+			parsed.tm_isdst = -1;
+			const std::time_t then = std::mktime(&parsed);
+			return (then != static_cast<std::time_t>(-1) && std::difftime(std::time(nullptr), then) <= seconds);
+		}
+	}
+
+	const std::vector<std::string>& PlaybookGroupNames()
+	{
+		static const std::vector<std::string> names = { "Pinned", "Mine", "Verified", "PR", "Tests", "Git", "Code", "Agent jobs", "Hidden" };
+		return names;
+	}
+
+	bool PlaybookIsVerified(const FlowCardInfo& card)
+	{
+		return (HasTag(card, "verified") || (card.status == "ready" && card.lastRun == "passed"));
+	}
+
+	std::string PlaybookGroupOf(const FlowCardInfo& card, bool pinned, bool hidden)
+	{
+		if (hidden)
+			return "Hidden";
+		if (pinned)
+			return "Pinned";
+		if (card.section == "Mine & Team")
+			return "Mine";
+		if (PlaybookIsVerified(card))
+			return "Verified";
+		const std::string& raw = card.rawSection.empty() ? card.section : card.rawSection;
+		if (raw == "Agent" || HasTag(card, "agent") || HasTag(card, "phase2"))
+			return "Agent jobs";
+		const bool processPr = (raw == "Process" && (card.key.find("pr-") != std::string::npos || card.key.find("story") != std::string::npos));
+		if (HasTag(card, "git") || (raw == "Process" && !processPr))
+			return "Git";
+		if (raw == "PR" || raw == "Flow pack: PR" || processPr)
+			return "PR";
+		if (raw == "Tests" || raw == "Flow pack: Tests" || raw == "Flow pack: Integration")
+			return "Tests";
+		return "Code";
+	}
+
+	namespace
+	{
+		bool QuickMatches(const std::string& quick, const FlowCardInfo& card)
+		{
+			if (quick == "verified")
+				return PlaybookIsVerified(card);
+			if (quick == "nomodel")
+				return !card.needsModel;
+			if (quick == "week")
+				return RanWithin(card.lastRunAt, 7.0 * 24.0 * 3600.0);
+			return true;
+		}
 	}
 
 	bool DrawFlowCard(const RedSquirrelTheme& theme, const FlowCardInfo& card, float width, bool selected, bool* runClicked)
@@ -460,6 +530,7 @@ namespace redsquirrel
 				card.name = entry.name;
 				card.purpose = entry.purpose;
 				card.section = ShownSection(entry.section);
+				card.rawSection = entry.section;
 				card.status = StatusOf(entry);
 				card.future = IsFuture(entry);
 				card.unavailable = entry.unavailable;
@@ -480,6 +551,7 @@ namespace redsquirrel
 				card.purpose = entry.description;
 				const bool own = entry.origin != FlowOrigin::BuiltIn;
 				card.section = own ? "Mine & Team" : "Built in";
+				card.rawSection = card.section;
 				card.status = entry.origin == FlowOrigin::Team ? "team" : entry.origin == FlowOrigin::Personal ? "mine" : "built in";
 				card.needsModel = entry.needsModel;
 				if (!entry.section.empty())
@@ -519,6 +591,8 @@ namespace redsquirrel
 		if (!section.empty() && card.section != section)
 			return false;
 		if (!tag.empty() && std::find(card.tags.begin(), card.tags.end(), tag) == card.tags.end())
+			return false;
+		if (!quick.empty() && !QuickMatches(quick, card))
 			return false;
 		if (search.empty())
 			return true;
@@ -705,6 +779,13 @@ namespace redsquirrel
 			ImGui::SameLine();
 			StateChip(theme, "needs a model", ChipState::Info);
 		}
+		// Pin keeps it in the Pinned group at the top of the list; Hide takes it out of the list (Show hidden brings it back).
+		ImGui::SameLine();
+		if (ChipButton(theme, IsPinned(card.key) ? ICON_FA_THUMBTACK "  Unpin##sheetPin" : ICON_FA_THUMBTACK "  Pin##sheetPin"))
+			SetPinned(card.key, !IsPinned(card.key));
+		ImGui::SameLine();
+		if (ChipButton(theme, IsHidden(card.key) ? ICON_FA_EYE "  Show##sheetHide" : ICON_FA_EYE_SLASH "  Hide##sheetHide"))
+			SetHidden(card.key, !IsHidden(card.key));
 		ImGui::PushTextWrapPos(0.0f);
 		if (!card.purpose.empty())
 			TextColoredWrapped(ToVec4(theme.Get(Token::TextSecondary)), "%s", card.purpose.c_str());
@@ -944,6 +1025,386 @@ namespace redsquirrel
 		ImGui::EndPopup();
 	}
 
+	namespace
+	{
+		struct GroupRows
+		{
+			std::string name;
+			std::vector<const FlowCardInfo*> cards;
+		};
+
+		struct RowResult
+		{
+			bool open = false;
+			bool run = false;
+			bool hide = false;
+		};
+
+		struct HeaderResult
+		{
+			bool toggled = false;
+			bool bulk = false;
+		};
+
+		constexpr std::size_t kRowsBeforeMore = 12;   // a long group lists this many rows, then "Show all"
+
+		const char* GroupHint(const std::string& name)
+		{
+			if (name == "Pinned")
+				return "the ones you use";
+			if (name == "Mine")
+				return "made or saved by you";
+			if (name == "Verified")
+				return "green and ready";
+			if (name == "PR")
+				return "review, breaking changes, blast radius";
+			if (name == "Tests")
+				return "build, flaky, impacted tests";
+			if (name == "Git")
+				return "update, bisect, cherry-pick";
+			if (name == "Code")
+				return "explain, walkthrough, hotspots";
+			if (name == "Agent jobs")
+				return "need a model, Phase 2";
+			return "you hid these";
+		}
+
+		// "2 failed last run", "12 not run" or "all green", with the tone it is drawn in; empty for a group without runs to tell of.
+		std::string GroupStatus(const std::string& name, const std::vector<const FlowCardInfo*>& cards, bool modelsConnected, Token& tone)
+		{
+			tone = Token::TextMuted;
+			if (cards.empty() || name == "Hidden")
+				return {};
+			std::size_t failed = 0;
+			std::size_t notRun = 0;
+			std::size_t needModel = 0;
+			for (const FlowCardInfo* card : cards)
+			{
+				failed += card->lastRunFailed ? 1 : 0;
+				notRun += (card->lastRun.empty() && !card->future) ? 1 : 0;
+				needModel += card->needsModel ? 1 : 0;
+			}
+			if (failed > 0)
+			{
+				tone = Token::Error;
+				return (std::to_string(failed) + " failed last run");
+			}
+			if (name == "Agent jobs" && !modelsConnected && needModel == cards.size())
+			{
+				tone = Token::Warning;
+				return "greyed";
+			}
+			if (notRun > 0)
+				return (std::to_string(notRun) + " not run");
+			tone = Token::Success;
+			return "all green";
+		}
+
+		// The word on a row's chip: what matters most about the playbook.
+		std::string RowTag(const FlowCardInfo& card, Token& tone)
+		{
+			tone = Token::TextSecondary;
+			if (card.future)
+			{
+				tone = Token::Warning;
+				return "future";
+			}
+			if (!card.unavailable.empty())
+			{
+				tone = Token::Warning;
+				return "unavailable";
+			}
+			if (PlaybookIsVerified(card))
+			{
+				tone = Token::Success;
+				return "verified";
+			}
+			if (card.needsModel)
+			{
+				tone = Token::Info;
+				return "model";
+			}
+			return (card.status.size() > 14 ? card.status.substr(0, 14) : card.status);
+		}
+
+		// One line: name, a tag, the last run, then Hide (on hover) and Run. The row opens the preview; Hide and Run are
+		// buttons on it, so the row lets a later item take the mouse where they overlap.
+		RowResult DrawPlaybookRow(const RedSquirrelTheme& theme, const FlowCardInfo& card, float width, bool selected, bool hiddenNow)
+		{
+			RowResult result;
+			const float pad = theme.metrics.Scaled(8.0f);
+			const float gap = theme.metrics.Scaled(6.0f);
+			const float height = ImGui::GetFrameHeight();
+			const float line = ImGui::GetTextLineHeight();
+			const ImVec2 min = ImGui::GetCursorScreenPos();
+			const ImVec2 max(min.x + width, min.y + height);
+			const bool canRun = (!card.future && card.unavailable.empty());
+			const float runWidth = canRun ? theme.metrics.Scaled(30.0f) : 0.0f;
+			const float runHeight = height - theme.metrics.Scaled(4.0f);
+			const char* hideText = hiddenNow ? "Show" : "Hide";
+			const float hideWidth = ImGui::CalcTextSize(hideText).x + pad * 2.0f;
+			const float runLeft = max.x - pad * 0.5f - runWidth;
+			const float hideLeft = runLeft - (canRun ? gap * 0.5f : 0.0f) - hideWidth;
+			ImGui::PushID(card.key.c_str());
+			ImGui::SetNextItemAllowOverlap();
+			result.open = ImGui::InvisibleButton((card.name + "##row").c_str(), ImVec2(width, height));
+			const bool rowHovered = ImGui::IsItemHovered();
+			bool hideHovered = false;
+			bool runHovered = false;
+			if (rowHovered)
+			{
+				ImGui::SetCursorScreenPos(ImVec2(hideLeft, min.y + (height - runHeight) * 0.5f));
+				ImGui::SetNextItemAllowOverlap();
+				if (ImGui::InvisibleButton("##rowHide", ImVec2(hideWidth, runHeight)))
+				{
+					result.hide = true;
+					result.open = false;
+				}
+				hideHovered = ImGui::IsItemHovered();
+			}
+			if (canRun)
+			{
+				ImGui::SetCursorScreenPos(ImVec2(runLeft, min.y + (height - runHeight) * 0.5f));
+				if (ImGui::InvisibleButton("##rowRun", ImVec2(runWidth, runHeight)))
+				{
+					result.run = true;
+					result.open = false;
+				}
+				runHovered = ImGui::IsItemHovered();
+			}
+			ImGui::SetCursorScreenPos(min);
+			ImGui::Dummy(ImVec2(width, height));
+			ImGui::PopID();
+			const bool hot = (rowHovered || hideHovered || runHovered);
+			if (rowHovered && !hideHovered && !runHovered && !card.purpose.empty())
+				ImGui::SetTooltip("%s", card.purpose.c_str());
+			else if (runHovered)
+				ImGui::SetTooltip("Run it (the same as Run in the preview)");
+
+			ImDrawList* draw = ImGui::GetWindowDrawList();
+			const float rounding = theme.metrics.Scaled(6.0f);
+			if (selected)
+				draw->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Accent), 0.2f)), rounding);
+			else if (hot)
+				draw->AddRectFilled(min, max, ToU32(theme.Get(Token::Surface2)), rounding);
+			const float fade = (card.future || !card.unavailable.empty()) ? 0.55f : 1.0f;
+			const auto colour = [&](Token token) { Rgba tone = theme.Get(token); tone.alpha *= fade; return ToU32(tone); };
+			const float textY = min.y + (height - line) * 0.5f;
+
+			// Right to left: the last run, then the tag; the name gets the rest, and on a narrow row the last run and the tag give way.
+			const float rightEdge = hideLeft - gap;
+			float left = min.x + pad;
+			float room = rightEdge - left;
+			Token tagTone = Token::TextSecondary;
+			const std::string tag = RowTag(card, tagTone);
+			const float chipPad = theme.metrics.Scaled(7.0f);
+			const float tagWidth = ImGui::CalcTextSize(tag.c_str()).x + chipPad * 2.0f;
+			const float lastWidth = theme.metrics.Scaled(124.0f);
+			const bool showLast = (room - tagWidth - lastWidth - gap * 2.0f >= theme.metrics.Scaled(150.0f));
+			if (showLast)
+			{
+				const std::string last = card.lastRun.empty() ? std::string("not run yet") : card.lastRun + " \xC2\xB7 " + ShortTime(card.lastRunAt);
+				const std::string fitted = Fit(last, lastWidth);
+				const Token lastTone = card.lastRun.empty() ? Token::TextMuted : card.lastRunFailed ? Token::Error : Token::Success;
+				DrawLoggedText(draw, ImVec2(rightEdge - ImGui::CalcTextSize(fitted.c_str()).x, textY), colour(card.lastRun.empty() ? Token::TextMuted : lastTone), fitted.c_str());
+				room -= lastWidth + gap;
+			}
+			const bool showTag = (room - tagWidth - gap >= theme.metrics.Scaled(110.0f));
+			if (showTag)
+			{
+				const float chipRight = left + room;
+				const ImVec2 chipMin(chipRight - tagWidth, min.y + (height - line) * 0.5f - theme.metrics.Scaled(1.0f));
+				const ImVec2 chipMax(chipRight, chipMin.y + line + theme.metrics.Scaled(2.0f));
+				draw->AddRectFilled(chipMin, chipMax, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(tagTone), 0.22f * fade)), (chipMax.y - chipMin.y) * 0.5f);
+				DrawLoggedText(draw, ImVec2(chipMin.x + chipPad, textY), colour(tagTone), tag.c_str());
+				room -= tagWidth + gap;
+			}
+			const std::string name = Fit(card.name, (std::max)(room, 10.0f));
+			DrawLoggedText(draw, ImVec2(left, textY), colour(Token::Text), name.c_str());
+
+			if (hot)
+			{
+				const ImVec2 hideMin(hideLeft, min.y + (height - runHeight) * 0.5f);
+				const ImVec2 hideMax(hideLeft + hideWidth, hideMin.y + runHeight);
+				if (hideHovered)
+					draw->AddRectFilled(hideMin, hideMax, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Accent), 0.25f)), rounding);
+				draw->AddRect(hideMin, hideMax, ToU32(theme.Get(Token::Border)), rounding);
+				DrawLoggedText(draw, ImVec2(hideMin.x + pad, textY), ToU32(theme.Get(Token::TextSecondary)), hideText);
+			}
+			if (canRun)
+			{
+				const ImVec2 runMin(runLeft, min.y + (height - runHeight) * 0.5f);
+				const ImVec2 runMax(runLeft + runWidth, runMin.y + runHeight);
+				draw->AddRectFilled(runMin, runMax, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Accent), runHovered ? 0.55f : 0.0f)), rounding);
+				const ImVec2 iconSize = ImGui::CalcTextSize(ICON_FA_PLAY);
+				draw->AddText(ImVec2(runMin.x + (runWidth - iconSize.x) * 0.5f, runMin.y + (runHeight - iconSize.y) * 0.5f),
+					ToU32(theme.Get(runHovered ? Token::Text : Token::Accent)), ICON_FA_PLAY);
+			}
+			return result;
+		}
+
+		// A group's header across the page: a chevron, its name and count, what it holds, how its runs went, and Hide (Show in
+		// the Hidden group) for the whole group. The header toggles the group; the button at its end is a button of its own.
+		HeaderResult DrawGroupHeader(const RedSquirrelTheme& theme, const std::string& name, bool open, std::size_t count, const char* hint,
+			const std::string& status, Token statusTone, const char* bulkLabel, bool bulkEnabled)
+		{
+			HeaderResult result;
+			const float pad = theme.metrics.Scaled(10.0f);
+			const float gap = theme.metrics.Scaled(8.0f);
+			const float height = ImGui::GetFrameHeight() + theme.metrics.Scaled(6.0f);
+			const float width = ImGui::GetContentRegionAvail().x;
+			const ImVec2 min = ImGui::GetCursorScreenPos();
+			const ImVec2 max(min.x + width, min.y + height);
+			const float bulkHeight = ImGui::GetFrameHeight() - theme.metrics.Scaled(2.0f);
+			const float bulkWidth = ImGui::CalcTextSize(bulkLabel).x + pad * 2.0f;
+			const ImVec2 bulkMin(max.x - pad * 0.5f - bulkWidth, min.y + (height - bulkHeight) * 0.5f);
+			const std::string toggleId = "##grp" + name;
+			const std::string bulkId = "##bulk" + name;
+			result.toggled = ImGui::InvisibleButton(toggleId.c_str(), ImVec2((std::max)(bulkMin.x - gap - min.x, 20.0f), height));
+			const bool hovered = ImGui::IsItemHovered();
+			ImGui::SetCursorScreenPos(bulkMin);
+			ImGui::BeginDisabled(!bulkEnabled);
+			result.bulk = ImGui::InvisibleButton(bulkId.c_str(), ImVec2(bulkWidth, bulkHeight));
+			const bool bulkHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+			ImGui::EndDisabled();
+			ImGui::SetCursorScreenPos(min);
+			ImGui::Dummy(ImVec2(width, height));
+			if (hovered)
+				ImGui::SetTooltip(open ? "Close this group" : "Open this group");
+			else if (bulkHovered && bulkEnabled)
+				ImGui::SetTooltip("%s", std::string(bulkLabel) == "Show" ? "Put every playbook of this group back in the list" : "Hide every playbook of this group; Show hidden brings them back");
+
+			ImDrawList* draw = ImGui::GetWindowDrawList();
+			const float rounding = theme.metrics.Scaled(8.0f);
+			draw->AddRectFilled(min, max, ToU32(Mix(theme.Get(Token::Surface1), theme.Get(Token::Surface2), hovered ? 0.5f : 0.0f)), rounding);
+			draw->AddRect(min, max, ToU32(theme.Get(Token::Border)), rounding);
+			const float line = ImGui::GetTextLineHeight();
+			const float textY = min.y + (height - line) * 0.5f;
+			float x = min.x + pad;
+			const char* chevron = open ? ICON_FA_CHEVRON_DOWN : ICON_FA_CHEVRON_RIGHT;
+			DrawLoggedText(draw, ImVec2(x, textY), ToU32(theme.Get(Token::TextMuted)), chevron);
+			x += theme.metrics.Scaled(20.0f);
+			DrawLoggedText(draw, ImVec2(x, textY), ToU32(theme.Get(Token::Text)), name.c_str());
+			x += ImGui::CalcTextSize(name.c_str()).x + gap;
+			const std::string countText = std::to_string(count);
+			DrawLoggedText(draw, ImVec2(x, textY), ToU32(theme.Get(Token::TextMuted)), countText.c_str());
+			x += ImGui::CalcTextSize(countText.c_str()).x + gap;
+			const float statusWidth = status.empty() ? 0.0f : ImGui::CalcTextSize(status.c_str()).x;
+			const float hintRoom = bulkMin.x - gap - (status.empty() ? 0.0f : statusWidth + gap) - x;
+			if (hintRoom > theme.metrics.Scaled(60.0f))
+			{
+				const std::string fitted = Fit(std::string("\xC2\xB7 ") + hint, hintRoom);
+				DrawLoggedText(draw, ImVec2(x, textY), ToU32(theme.Get(Token::TextMuted)), fitted.c_str());
+			}
+			if (!status.empty() && bulkMin.x - gap - statusWidth > x)
+				DrawLoggedText(draw, ImVec2(bulkMin.x - gap - statusWidth, textY), ToU32(theme.Get(statusTone)), status.c_str());
+			const ImVec2 bulkMax(bulkMin.x + bulkWidth, bulkMin.y + bulkHeight);
+			if (bulkHovered && bulkEnabled)
+				draw->AddRectFilled(bulkMin, bulkMax, ToU32(Mix(theme.Get(Token::Surface2), theme.Get(Token::Accent), 0.25f)), theme.metrics.Scaled(6.0f));
+			draw->AddRect(bulkMin, bulkMax, ToU32(theme.Get(Token::Border)), theme.metrics.Scaled(6.0f));
+			DrawLoggedText(draw, ImVec2(bulkMin.x + pad, bulkMin.y + (bulkHeight - line) * 0.5f), ToU32(theme.Get(bulkEnabled ? Token::TextSecondary : Token::TextMuted)), bulkLabel);
+			return result;
+		}
+	}
+
+	bool GUI_RedSquirrelFlowLibrary::GroupOpen(const std::string& group) const
+	{
+		const auto found = viewState.open.find(group);
+		return (found != viewState.open.end() ? found->second : group == "Pinned");
+	}
+
+	void GUI_RedSquirrelFlowLibrary::SetGroupOpen(const std::string& group, bool open)
+	{
+		viewState.open[group] = open;
+		SaveView();
+	}
+
+	void GUI_RedSquirrelFlowLibrary::CollapseAll()
+	{
+		for (const std::string& name : PlaybookGroupNames())
+			viewState.open[name] = false;
+		allRows.clear();
+		SaveView();
+	}
+
+	void GUI_RedSquirrelFlowLibrary::SetPinned(const std::string& key, bool on)
+	{
+		if (on)
+			viewState.pinned.insert(key);
+		else
+			viewState.pinned.erase(key);
+		SaveView();
+	}
+
+	void GUI_RedSquirrelFlowLibrary::SetHidden(const std::string& key, bool on)
+	{
+		if (on)
+			viewState.hidden.insert(key);
+		else
+			viewState.hidden.erase(key);
+		if (viewState.hidden.empty())
+			showHidden = false;   // nothing left to show
+		SaveView();
+	}
+
+	namespace
+	{
+		PlaybookViewData ReadPlaybookView()
+		{
+			PlaybookViewData data;
+			const std::optional<nlohmann::json> saved = ReadJsonWithBackup(UserDataFolder() / "playbook-view.json");
+			if (!saved || !saved->is_object())
+				return data;
+			const nlohmann::json pinned = saved->value("pinned", nlohmann::json::array());   // copies: items() and ranges only refer to them
+			const nlohmann::json hidden = saved->value("hidden", nlohmann::json::array());
+			const nlohmann::json open = saved->value("open", nlohmann::json::object());
+			if (pinned.is_array())
+				for (const nlohmann::json& item : pinned)
+					if (item.is_string())
+						data.pinned.insert(item.get<std::string>());
+			if (hidden.is_array())
+				for (const nlohmann::json& item : hidden)
+					if (item.is_string())
+						data.hidden.insert(item.get<std::string>());
+			if (open.is_object())
+				for (const auto& [name, value] : open.items())
+					if (value.is_boolean())
+						data.open[name] = value.get<bool>();
+			return data;
+		}
+	}
+
+	void GUI_RedSquirrelFlowLibrary::LoadView()
+	{
+		if (!viewLoaded)
+		{
+			viewLoaded = true;
+			viewRead.Request([] { return std::make_shared<const PlaybookViewData>(ReadPlaybookView()); });   // the file is read on a worker
+		}
+		if (viewRead.Version() != viewSeen)
+		{
+			viewSeen = viewRead.Version();
+			if (!viewTouched)
+				if (const std::shared_ptr<const PlaybookViewData> fromFile = viewRead.Get())
+					viewState = *fromFile;   // a change made before the file arrived is newer than the file
+		}
+	}
+
+	void GUI_RedSquirrelFlowLibrary::SaveView()
+	{
+		viewTouched = true;
+		viewWrite.Request([copy = viewState]
+		{
+			nlohmann::json open = nlohmann::json::object();
+			for (const auto& [name, value] : copy.open)
+				open[name] = value;
+			const nlohmann::json document = { { "version", 1 }, { "pinned", copy.pinned }, { "hidden", copy.hidden }, { "open", open } };
+			std::string error;
+			WriteFileAtomic(UserDataFolder() / "playbook-view.json", document.dump(1), error);
+			return std::make_shared<const int>(1);
+		});
+	}
+
 	void GUI_RedSquirrelFlowLibrary::DrawList(const RedSquirrelTheme& theme)
 	{
 		FlowPresetLibrary* presets = Library();
@@ -952,10 +1413,16 @@ namespace redsquirrel
 			EmptyState(theme, ICON_FA_FOLDER_OPEN, LibraryLoading() ? "Reading the playbooks..." : "Open a repository first: the playbooks come with it.");
 			return;
 		}
+		LoadView();
 		const std::vector<FlowCardInfo> all = Cards();
 		std::size_t shown = 0;
+		std::size_t hiddenTotal = 0;
 		for (const FlowCardInfo& card : all)
-			shown += Matches(card) ? 1 : 0;
+		{
+			const bool hidden = IsHidden(card.key);
+			hiddenTotal += hidden ? 1 : 0;
+			shown += (Matches(card) && (showHidden || !hidden)) ? 1 : 0;
+		}
 
 		const float gap = ImGui::GetStyle().ItemSpacing.x;
 		const char* newLabel = ICON_FA_PLUS "  New playbook";
@@ -970,20 +1437,36 @@ namespace redsquirrel
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("A blank playbook with Start and End; New from template below starts from a copy of a ready one");
 		DrawNewPicker(theme, all);
-		const float reloadWidth = ImGui::GetFrameHeight() + theme.metrics.Scaled(12.0f);
-		const float comboWidth = (ImGui::GetContentRegionAvail().x - reloadWidth - gap * 2.0f) * 0.5f;
-		ImGui::SetNextItemWidth(comboWidth);
-		if (ImGui::BeginCombo("##flowSection", section.empty() ? "All sections" : section.c_str()))
+
+		// The quick filters, wrapping when the list is narrow: one is on at a time; Show hidden is its own switch.
+		const float rowRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+		bool firstChip = true;
+		const auto filterChip = [&](const std::string& text, bool active, const char* id)
 		{
-			if (MotionSelectable("All sections", section.empty()))
-				section.clear();
-			for (const char* name : kShownSections)
-				if (std::any_of(all.begin(), all.end(), [&](const FlowCardInfo& card) { return (card.section == name); }) && MotionSelectable(name, section == name))
-					section = name;
-			ImGui::EndCombo();
-		}
-		ImGui::SameLine();
-		ImGui::SetNextItemWidth(comboWidth);
+			const std::string label = (active ? std::string(ICON_FA_CHECK "  ") : std::string()) + text + "##" + id;
+			const float width = ImGui::CalcTextSize(label.c_str(), nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+			if (!firstChip && ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <= rowRight)
+				ImGui::SameLine();
+			firstChip = false;
+			return ChipButton(theme, label.c_str());
+		};
+		if (filterChip("All", quick.empty(), "quickAll"))
+			quick.clear();
+		if (filterChip("Verified", quick == "verified", "quickVerified"))
+			quick = (quick == "verified" ? std::string() : std::string("verified"));
+		if (filterChip("No model", quick == "nomodel", "quickNoModel"))
+			quick = (quick == "nomodel" ? std::string() : std::string("nomodel"));
+		if (filterChip("Ran this week", quick == "week", "quickWeek"))
+			quick = (quick == "week" ? std::string() : std::string("week"));
+		if (hiddenTotal > 0 && filterChip("Show hidden " + std::to_string(hiddenTotal), showHidden, "showHidden"))
+			showHidden = !showHidden;
+		if (ImGui::IsItemHovered() && hiddenTotal > 0)
+			ImGui::SetTooltip("List the playbooks you hid, in a group of their own");
+
+		const float reloadWidth = ImGui::GetFrameHeight() + theme.metrics.Scaled(12.0f);
+		const char* collapseLabel = "Collapse all##collapseAll";
+		const float collapseWidth = ImGui::CalcTextSize(collapseLabel, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+		ImGui::SetNextItemWidth((std::max)(theme.metrics.Scaled(100.0f), ImGui::GetContentRegionAvail().x - reloadWidth - collapseWidth - gap * 3.0f));
 		if (ImGui::BeginCombo("##flowTag", tag.empty() ? "Any tag" : tag.c_str()))
 		{
 			if (MotionSelectable("Any tag", tag.empty()))
@@ -994,6 +1477,11 @@ namespace redsquirrel
 			ImGui::EndCombo();
 		}
 		ImGui::SameLine();
+		if (ChipButton(theme, collapseLabel))
+			CollapseAll();
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Close every group");
+		ImGui::SameLine();
 		if (ChipButton(theme, ICON_FA_ROTATE "##libraryReload"))
 		{
 			presetLoader.Reload(session);
@@ -1001,8 +1489,29 @@ namespace redsquirrel
 		}
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Read the playbooks again");
+
+		// Where the groups are drawn from the cards: one group per card, the empty ones left out.
+		std::vector<GroupRows> groups;
+		for (const std::string& name : PlaybookGroupNames())
+			groups.push_back({ name, {} });
+		for (const FlowCardInfo& card : all)
+		{
+			const bool hidden = IsHidden(card.key);
+			if (!Matches(card) || (hidden && !showHidden))
+				continue;
+			const std::string group = PlaybookGroupOf(card, IsPinned(card.key), hidden);
+			const auto found = std::find_if(groups.begin(), groups.end(), [&](const GroupRows& rows) { return (rows.name == group); });
+			if (found != groups.end())
+				found->cards.push_back(&card);
+		}
+		const std::size_t groupCount = static_cast<std::size_t>(std::count_if(groups.begin(), groups.end(), [](const GroupRows& rows) { return !rows.cards.empty(); }));
+
 		ImGui::AlignTextToFramePadding();
-		TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%zu of %zu playbooks", shown, all.size());
+		std::string summary = Filtered() ? std::to_string(shown) + " of " + std::to_string(all.size()) + " playbooks" : std::to_string(all.size()) + " playbooks";
+		summary += " \xC2\xB7 " + std::to_string(groupCount) + (groupCount == 1 ? " group" : " groups");
+		if (hiddenTotal > 0)
+			summary += " \xC2\xB7 " + std::to_string(hiddenTotal) + " hidden";
+		TextColoredWrapped(ToVec4(theme.Get(Token::TextMuted)), "%s", summary.c_str());
 		if (Filtered())
 		{
 			ImGui::SameLine();
@@ -1048,8 +1557,8 @@ namespace redsquirrel
 						const FlowCardInfo& card = *recent[index];
 						const std::string label = Fit(card.name, theme.metrics.Scaled(160.0f)) + "##recentChip" + std::to_string(index);
 						const float chipWidth = ImGui::CalcTextSize(label.c_str(), nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-						const float rowRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;   // the cursor is at the row's start
-						if (index > 0 && ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + chipWidth <= rowRight)
+						const float recentRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;   // the cursor is at the row's start
+						if (index > 0 && ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + chipWidth <= recentRight)
 							ImGui::SameLine();
 						if (ChipButton(theme, label.c_str()))
 							Preview(card.key == sheetKey ? std::string() : card.key);
@@ -1059,40 +1568,72 @@ namespace redsquirrel
 					GroupSeparator(theme);
 				}
 			}
-			std::vector<std::string> order(kShownSections.begin(), kShownSections.end());
-			for (const FlowCardInfo& card : all)
-				if (std::find(order.begin(), order.end(), card.section) == order.end())
-					order.insert(order.end() - 2, card.section);   // a team's own preset section, before the session's flows
-			bool first = true;
-			for (const std::string& name : order)
+
+			// A search or a filter opens every group that has a match, so nothing it found hides behind a closed header.
+			const bool narrowing = Filtered();
+			const bool modelsConnected = RedSquirrelCapabilities::Check(Feature::ModelChains).allowed;
+			const std::string selectedKey = markKey.empty() ? sheetKey : markKey;
+			for (GroupRows& group : groups)
 			{
-				std::vector<FlowCardInfo> cards;
-				for (const FlowCardInfo& card : all)
-					if (card.section == name && Matches(card))
-						cards.push_back(card);
-				if (cards.empty())
+				const bool pinnedHint = (group.name == "Pinned" && group.cards.empty() && !narrowing);
+				if (group.cards.empty() && !pinnedHint)
 					continue;
-				if (!first)
-					GroupSeparator(theme);
-				first = false;
-				SectionLabel(theme, (name + "  \xC2\xB7  " + std::to_string(cards.size())).c_str());
-				int runAt = -1;
-				const int clicked = FlowCardGrid(theme, ("##grid" + name).c_str(), cards, 250.0f, markKey.empty() ? sheetKey : markKey, &runAt, &scrollKey);
-				if (runAt >= 0)
+				ImGui::PushID(group.name.c_str());
+				const bool wanted = !scrollKey.empty() && std::any_of(group.cards.begin(), group.cards.end(), [&](const FlowCardInfo* card) { return (card->key == scrollKey); });
+				const bool open = (narrowing || wanted || GroupOpen(group.name));
+				Token statusTone = Token::TextMuted;
+				const std::string status = GroupStatus(group.name, group.cards, modelsConnected, statusTone);
+				const bool isHiddenGroup = (group.name == "Hidden");
+				const HeaderResult header = DrawGroupHeader(theme, group.name, open, group.cards.size(), GroupHint(group.name), status, statusTone,
+					isHiddenGroup ? "Show" : "Hide", !group.cards.empty());
+				if (header.toggled && !narrowing)
+					SetGroupOpen(group.name, !GroupOpen(group.name));
+				if (header.bulk)
+					for (const FlowCardInfo* card : group.cards)
+						SetHidden(card->key, !isHiddenGroup);
+				if (open)
 				{
-					// The same request as Run in the preview. When it cannot run, the preview opens and says why.
-					const std::string runKey = cards[static_cast<std::size_t>(runAt)].key;
-					const std::string problem = AskKey(Request::Run, runKey);
-					notice = problem;
-					noticeWarns = !problem.empty();
-					if (!problem.empty() && runKey != sheetKey)
-						Preview(runKey);
+					if (pinnedHint)
+						TextDisabledWrapped("Nothing pinned yet: open a playbook and press Pin to keep it here.");
+					const bool everything = (narrowing || wanted || allRows.count(group.name) != 0);
+					const std::size_t limit = everything ? group.cards.size() : (std::min)(group.cards.size(), kRowsBeforeMore);
+					const float rowWidth = ImGui::GetContentRegionAvail().x;
+					for (std::size_t index = 0; index < limit; ++index)
+					{
+						const FlowCardInfo& card = *group.cards[index];
+						const RowResult row = DrawPlaybookRow(theme, card, rowWidth, card.key == selectedKey, IsHidden(card.key));
+						if (!scrollKey.empty() && card.key == scrollKey)
+						{
+							ImGui::SetScrollHereY(0.5f);
+							scrollKey.clear();
+						}
+						if (row.run)
+						{
+							// The same request as Run in the preview. When it cannot run, the preview opens and says why.
+							const std::string problem = AskKey(Request::Run, card.key);
+							notice = problem;
+							noticeWarns = !problem.empty();
+							if (!problem.empty() && card.key != sheetKey)
+								Preview(card.key);
+						}
+						else if (row.hide)
+							SetHidden(card.key, !IsHidden(card.key));
+						else if (row.open)
+							Preview(card.key == sheetKey ? std::string() : card.key);
+					}
+					if (!narrowing && group.cards.size() > kRowsBeforeMore)
+					{
+						if (limit < group.cards.size())
+						{
+							if (ChipButton(theme, ("Show all " + std::to_string(group.cards.size()) + "##more").c_str()))
+								allRows.insert(group.name);
+						}
+						else if (ChipButton(theme, "Show fewer##less"))
+							allRows.erase(group.name);
+					}
 				}
-				if (clicked >= 0)
-				{
-					const std::string key = cards[static_cast<std::size_t>(clicked)].key;
-					Preview(key == sheetKey ? std::string() : key);
-				}
+				ImGui::PopID();
+				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1) * 0.5f));
 			}
 			ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
 			scrollKey.clear();   // not in the list (filtered out): no scrolling later, for a card that turns up
