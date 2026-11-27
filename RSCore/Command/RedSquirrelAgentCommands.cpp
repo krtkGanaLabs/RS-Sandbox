@@ -421,10 +421,11 @@ namespace redsquirrel
 				const Command* command = registry->Find("pr_context");
 				if (command == nullptr)
 					return std::string();
-				Json checked;
-				if (!CheckArguments(*command, { { "depth", depth == AgentDepth::Large ? "full" : "small" } }, checked).empty())
-					return std::string();
-				return command->run(checked).text;
+				// Through Run, so the tier check applies and the inner run is logged, as the caller's own (a Navigate caller when none is running).
+				const CommandCaller* running = CurrentCaller();
+				const CommandCaller inner = (running != nullptr ? *running : CommandCaller{ "agent_context", CommandTier::Navigate, {}, {} });
+				const CommandResult packet = registry->Run("pr_context", { { "depth", depth == AgentDepth::Large ? "full" : "small" } }, inner);
+				return (packet.error.empty() ? packet.text : std::string());
 			};
 		return agent;
 	}

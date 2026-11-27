@@ -10,6 +10,8 @@
 #include "RSCore.h"
 #include "RedSquirrelAdoDemo.h"
 #include "RedSquirrelAdoStore.h"
+#include "RedSquirrelActivityLog.h"
+#include "RedSquirrelAgentCommands.h"
 #include "RedSquirrelChangeSet.h"
 #include "RedSquirrelGitRunCache.h"
 #include "RedSquirrelReview.h"
@@ -749,4 +751,41 @@ TEST(RedSquirrelPrContext, TheDeliveryNoticeNamesEachFileAndTheExcludeOutcome)
 	EXPECT_EQ(DeliverNotice({ "a.md" }, "", false), "Wrote a.md");
 	EXPECT_EQ(DeliverNotice({ "a.md", "b.md" }, "", true), "Wrote a.md\nWrote b.md\nAdded to .git/info/exclude, so git does not list it.");
 	EXPECT_EQ(DeliverNotice({ "a.md" }, "No .git folder here", true), "Wrote a.md\nNo .git folder here");
+}
+
+TEST(PrContext, TheAgentPacketOfAPrRunsPrContextThroughTheRegistry)
+{
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "redsquirrel_prcontext_viaregistry";
+	std::filesystem::remove_all(folder);
+	std::filesystem::create_directories(folder / "repo");
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "redsquirrel.db";
+	RSCore& core = RSCore::Instance();
+	core.Start(settings);
+	const RepositoryRecord repository = core.Repositories().Upsert("demo", ToUtf8(folder / "repo"));
+	const auto log = std::make_shared<ActivityLog>(folder / "activity");
+	CommandRegistry commands(CommandScope{ repository.id, folder / "repo" }, log);
+	const PrContextSources sources{ core.GetDatabase(), repository.id, folder / "repo", 0.4, nullptr, std::filesystem::path() };
+	commands.Add({ "review", "pr_context", "A stand-in", {}, CommandTier::Navigate, [](const Json&) { CommandResult result; result.text = "the packet"; return result; } });
+	const AgentSources agent = MakeAgentSources(sources, folder / "userdata", &commands);
+	ASSERT_TRUE(static_cast<bool>(agent.prPacket));
+	EXPECT_EQ(agent.prPacket(AgentDepth::Small), "the packet");
+	bool logged = false;
+	for (const auto& file : std::filesystem::directory_iterator(folder / "activity"))
+	{
+		std::ifstream stream(file.path());
+		for (std::string line; std::getline(stream, line);)
+			logged = logged || line.find("pr_context") != std::string::npos;
+	}
+	EXPECT_TRUE(logged);
+
+	// A stand-in that needs more than Navigate is refused: the packet is empty and nothing ran.
+	CommandRegistry stricter(CommandScope{ repository.id, folder / "repo" }, nullptr);
+	bool ran = false;
+	stricter.Add({ "review", "pr_context", "A stand-in", {}, CommandTier::Change, [&ran](const Json&) { ran = true; return CommandResult{}; } });
+	const AgentSources strict = MakeAgentSources(sources, folder / "userdata", &stricter);
+	EXPECT_EQ(strict.prPacket(AgentDepth::Small), "");
+	EXPECT_FALSE(ran);
+	core.Stop();
+	std::filesystem::remove_all(folder);
 }
