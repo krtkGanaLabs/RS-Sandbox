@@ -3,6 +3,7 @@
 #include "RedSquirrelSlowScope.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -37,22 +38,7 @@ namespace redsquirrel
 	{
 		constexpr double kFreshSeconds = 30.0;
 
-		struct Slot
-		{
-			bool waiting = false;
-			bool ok = false;
-			std::string error;
-			std::string markdown;
-			std::string title;
-			std::string kind;   // symbol, pr, conflict, ...
-			int tokens = 0;
-			int budget = 0;
-			std::vector<std::string> notIncluded;
-			std::string depth;           // small, large
-			AgentOrigin origin;
-			std::string notes;
-			double asked = -1000.0;
-		};
+		using Slot = AgentCopySlot;
 
 		// One copy being made: the clipboard is written at once; the packet for Send to is built on the Interactive lane and adopted by
 		// AgentCopyPump on the UI thread when it is done. A newer copy replaces an older one that is still running.
@@ -262,6 +248,43 @@ namespace redsquirrel
 			state.putting = Pending();
 			AgentSendAdopt(std::move(pending.job->prepared));
 		}
+
+		// The slot of a thing at one size: made at once for a text the app builds itself (extras.local), else asked from agent_context when it
+		// is older than kFreshSeconds. The answer keeps showing while a newer one is on its way.
+		Slot& SlotFor(const std::string& cacheId, bool large, bool goalTest, const std::function<Json()>& arguments, const AgentCopyExtras& extras)
+		{
+			State& state = Shared();
+			const std::string key = cacheId + "|" + (large ? "large" : "small") + (goalTest ? "|test" : "");
+			Slot& slot = state.slots[key];
+			const double now = ImGui::GetTime();
+			if (!slot.waiting && now - slot.asked > kFreshSeconds && extras.local)
+			{
+				// A text the app makes itself: no command, so the slot is ready at once.
+				slot = Slot();
+				slot.asked = now;
+				slot.ok = true;
+				slot.markdown = extras.local(large);
+				slot.kind = extras.saveName.empty() ? std::string("local") : extras.saveName;
+				slot.depth = large ? "large" : "small";
+				slot.tokens = static_cast<int>(slot.markdown.size() / 4);
+			}
+			else if (!slot.waiting && now - slot.asked > kFreshSeconds)
+			{
+				Json asked = arguments();
+				asked["depth"] = large ? "large" : "small";
+				if (goalTest)
+					asked["goal"] = "test";
+				if (state.bridge != nullptr)
+				{
+					const std::string tag = "agentcopy:" + std::to_string(++state.serial);
+					state.tags[tag] = key;
+					slot.waiting = true;
+					slot.asked = now;
+					state.bridge->RunCommand("agent_context", asked, tag, true);
+				}
+			}
+			return slot;
+		}
 	}
 
 	namespace
@@ -441,6 +464,38 @@ namespace redsquirrel
 		return Shared().lastKind;
 	}
 
+	const AgentCopySlot& AgentCopySlotFor(const std::string& cacheId, bool large, bool goalTest, const std::function<Json()>& arguments, const AgentCopyExtras& extras)
+	{
+		return SlotFor(cacheId, large, goalTest, arguments, extras);
+	}
+
+	void AgentCopyPutText(const AgentCopySlot& slot, const std::string& markdown, const std::string& pageRequest)
+	{
+		Slot copy = slot;
+		copy.markdown = markdown;
+		Put(copy, copy.kind.empty() ? std::string("button") : copy.kind, 0, pageRequest);
+	}
+
+	std::string AgentCopySaveShared(const AgentCopySlot& slot, const std::string& markdown, const std::string& pageRequest, const std::string& name)
+	{
+		std::string safe;
+		for (const char letter : name)
+			safe += ((std::isalnum(static_cast<unsigned char>(letter)) != 0 || letter == '-' || letter == '_' || letter == '.') ? letter : '_');
+		const std::filesystem::path file = DefaultDataFolder() / "Share" / ((safe.empty() ? std::string("packet") : safe) + ".md");
+		const std::string text = ClipboardText(markdown, pageRequest);
+		SubmitOptions options;
+		options.lane = TaskLane::Interactive;
+		TaskHub::Instance().Submit("Save packet", TaskKind::Export, [file, text](TaskContext&)
+		{
+			std::error_code error;
+			std::filesystem::create_directories(file.parent_path(), error);
+			std::ofstream(file, std::ios::binary) << text;
+		}, options);
+		SetClipboard(ToUtf8(file));
+		Shared().lastKind = slot.kind.empty() ? std::string("shared_folder") : slot.kind;
+		return ToUtf8(file);
+	}
+
 	bool CopyToAgentButton(const RedSquirrelTheme& theme, const char* id, const std::string& cacheId, const std::function<Json()>& arguments, bool compact, const AgentCopyExtras& extras)
 	{
 		State& state = Shared();
@@ -450,39 +505,7 @@ namespace redsquirrel
 		int depth = state.depths[buttonId];
 		int goal = state.goals[buttonId];
 		const auto goalSuffix = [&] { return std::string(goal == 1 ? "|test" : ""); };
-		const auto slotFor = [&](int which) -> Slot&
-		{
-			const std::string key = cacheId + "|" + (which == 1 ? "large" : "small") + goalSuffix();
-			Slot& slot = state.slots[key];
-			const double now = ImGui::GetTime();
-			if (!slot.waiting && now - slot.asked > kFreshSeconds && extras.local)
-			{
-				// A text the app makes itself: no command, so the slot is ready at once.
-				slot = Slot();
-				slot.asked = now;
-				slot.ok = true;
-				slot.markdown = extras.local(which == 1);
-				slot.kind = extras.saveName.empty() ? std::string("local") : extras.saveName;
-				slot.depth = which == 1 ? "large" : "small";
-				slot.tokens = static_cast<int>(slot.markdown.size() / 4);
-			}
-			else if (!slot.waiting && now - slot.asked > kFreshSeconds)
-			{
-				Json asked = arguments();
-				asked["depth"] = which == 1 ? "large" : "small";
-				if (goal == 1)
-					asked["goal"] = "test";
-				if (state.bridge != nullptr)
-				{
-					const std::string tag = "agentcopy:" + std::to_string(++state.serial);
-					state.tags[tag] = key;
-					slot.waiting = true;
-					slot.asked = now;
-					state.bridge->RunCommand("agent_context", asked, tag, true);
-				}
-			}
-			return slot;
-		};
+		const auto slotFor = [&](int which) -> Slot& { return SlotFor(cacheId, which == 1, goal == 1, arguments, extras); };
 
 		const Slot* known = nullptr;
 		{

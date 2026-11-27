@@ -5,6 +5,7 @@
 #include <functional>
 #include <string>
 
+#include "RedSquirrelAgentContext.h"
 #include "RedSquirrelBridge.h"
 #include "RedSquirrelTheme.h"
 
@@ -35,6 +36,33 @@ namespace redsquirrel
 	// Returns true after a copy.
 	bool CopyToAgentButton(const RedSquirrelTheme& theme, const char* id, const std::string& cacheId, const std::function<Json()>& arguments, bool compact = false,
 		const AgentCopyExtras& extras = AgentCopyExtras());
+
+	// One answer of agent_context as the shared buttons keep it, by the arguments and the size. The Agent card reads these too, so a button and
+	// the card on one page never ask twice for the same packet. UI thread.
+	struct AgentCopySlot
+	{
+		bool waiting = false;
+		bool ok = false;
+		std::string error;
+		std::string markdown;        // with its "Content id:" line
+		std::string title;
+		std::string kind;            // symbol, pr, conflict, ...
+		int tokens = 0;
+		int budget = 0;
+		std::vector<std::string> notIncluded;
+		std::string depth;           // small, large
+		AgentOrigin origin;
+		std::string notes;
+		double asked = -1000.0;
+	};
+
+	// The slot of a thing at one size, asked in the background when it is older than half a minute (the same cache as CopyToAgentButton).
+	// goalTest: the pull request packet asks for tests, not for a review.
+	const AgentCopySlot& AgentCopySlotFor(const std::string& cacheId, bool large, bool goalTest, const std::function<Json()>& arguments, const AgentCopyExtras& extras);
+	// Puts `markdown` (the slot's text, or the same with parts left out) on the clipboard like the button does, with the page request at its end.
+	void AgentCopyPutText(const AgentCopySlot& slot, const std::string& markdown, const std::string& pageRequest);
+	// Writes it to RedSquirrel's Share folder as <name>.md (on the Interactive lane) and puts the file's path on the clipboard; returns the path.
+	std::string AgentCopySaveShared(const AgentCopySlot& slot, const std::string& markdown, const std::string& pageRequest, const std::string& name);
 
 	// The page header (Blocks PageHeader) with Copy to agent (Small | Large) at its right end: the pull request prompt of `branch`, with the
 	// person's notes. canCopy false draws the plain header (nothing to copy yet). cacheId names the content (see CopyToAgentButton).
