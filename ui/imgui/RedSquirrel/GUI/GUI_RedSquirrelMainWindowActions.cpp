@@ -465,6 +465,15 @@ namespace redsquirrel
 				chat.OpenConversation(id);
 				return done("Opened the chat " + id);
 			} });
+		hub.Register({ "ask.prefill", "Prefill the question", "Put a question in the chat box of the Ask view without sending it.", { argument("text", "text", true) },
+			UiActionClass::Navigate, {},
+			[this, done, no](const Json& arguments)
+			{
+				if (!OpenPlace("ask"))
+					return no("The Ask view is not available in this window");
+				chat.Prefill(Text(arguments, "text"));
+				return done("The question is in the chat box");
+			} });
 		hub.Register({ "ask.context_panel", "Ask context panel", "Show or fold the context panel beside the chat.", { argument("state", "choice", true, { "on", "off" }) },
 			UiActionClass::Change, {},
 			[this, done, no](const Json& arguments)
