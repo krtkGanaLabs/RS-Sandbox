@@ -88,11 +88,6 @@ namespace redsquirrel
 
 		bool IsPresetKey(const std::string& key) { return (key.rfind("preset:", 0) == 0); }
 
-		bool HasTag(const FlowCardInfo& card, const char* name)
-		{
-			return (std::find(card.tags.begin(), card.tags.end(), name) != card.tags.end());
-		}
-
 		// "2026-11-26 14:02" (local) is not older than `seconds`.
 		bool RanWithin(const std::string& at, double seconds)
 		{
@@ -110,38 +105,29 @@ namespace redsquirrel
 		}
 	}
 
-	const std::vector<std::string>& PlaybookGroupNames()
+	namespace
 	{
-		static const std::vector<std::string> names = { "Pinned", "Mine", "Verified", "PR", "Tests", "Git", "Code", "Agent jobs", "Hidden" };
-		return names;
+		PlaybookFacts FactsOf(const FlowCardInfo& card)
+		{
+			PlaybookFacts facts;
+			facts.key = card.key;
+			facts.section = card.section;
+			facts.rawSection = card.rawSection;
+			facts.status = card.status;
+			facts.lastRun = card.lastRun;
+			facts.tags = card.tags;
+			return facts;
+		}
 	}
 
 	bool PlaybookIsVerified(const FlowCardInfo& card)
 	{
-		return (HasTag(card, "verified") || (card.status == "ready" && card.lastRun == "passed"));
+		return PlaybookIsVerified(FactsOf(card));
 	}
 
 	std::string PlaybookGroupOf(const FlowCardInfo& card, bool pinned, bool hidden)
 	{
-		if (hidden)
-			return "Hidden";
-		if (pinned)
-			return "Pinned";
-		if (card.section == "Mine & Team")
-			return "Mine";
-		if (PlaybookIsVerified(card))
-			return "Verified";
-		const std::string& raw = card.rawSection.empty() ? card.section : card.rawSection;
-		if (raw == "Agent" || HasTag(card, "agent") || HasTag(card, "phase2"))
-			return "Agent jobs";
-		const bool processPr = (raw == "Process" && (card.key.find("pr-") != std::string::npos || card.key.find("story") != std::string::npos));
-		if (HasTag(card, "git") || (raw == "Process" && !processPr))
-			return "Git";
-		if (raw == "PR" || raw == "Flow pack: PR" || processPr)
-			return "PR";
-		if (raw == "Tests" || raw == "Flow pack: Tests" || raw == "Flow pack: Integration")
-			return "Tests";
-		return "Code";
+		return PlaybookGroupOf(FactsOf(card), pinned, hidden);
 	}
 
 	namespace

@@ -11,6 +11,7 @@
 
 #include "RedSquirrelAsyncSnapshot.h"
 #include "RedSquirrelCoreSession.h"
+#include "RedSquirrelPlaybookGroups.h"
 #include "RedSquirrelPresetLoader.h"
 #include "RedSquirrelPresetLibrary.h"
 #include "RedSquirrelTheme.h"
@@ -48,12 +49,9 @@ namespace redsquirrel
 	int FlowCardGrid(const RedSquirrelTheme& theme, const char* id, const std::vector<FlowCardInfo>& cards, float minWidth, const std::string& selectedKey,
 		int* runClicked = nullptr, std::string* scrollTo = nullptr);
 
-	// The groups the library page lists the playbooks under, in this order: Pinned, Mine, Verified, PR, Tests, Git, Code,
-	// Agent jobs, Hidden. Every card is in exactly one group.
-	const std::vector<std::string>& PlaybookGroupNames();
-	// Verified: tagged "verified", or ready and its last run passed.
+	// The groups the library page lists the playbooks under (PlaybookGroupNames: Pinned, Mine, Verified, PR, Tests, Git,
+	// Code, Agent jobs, Hidden; RedSquirrelPlaybookGroups.h). Every card is in exactly one group.
 	bool PlaybookIsVerified(const FlowCardInfo& card);
-	// The group of a card: Hidden before Pinned before Mine before Verified, then by its section and tags.
 	std::string PlaybookGroupOf(const FlowCardInfo& card, bool pinned, bool hidden);
 
 	// What the person set on the library page, kept in UserData/playbook-view.json: the playbooks pinned and hidden (by
