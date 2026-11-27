@@ -1,5 +1,6 @@
 #include "GUI_RedSquirrelCodeViewer.h"
 #include "RedSquirrelAtlasRules.h"
+#include "GUI_RedSquirrelAgentCard.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "RedSquirrelAgentContext.h"
 #include "GUI_RedSquirrelCodeOverlays.h"
@@ -444,7 +445,7 @@ namespace redsquirrel
 		const char* const atlasLabel = ICON_FA_MAP "  Show in Atlas";
 		const char* const askLabel = ICON_FA_COMMENTS "  Ask about this file";
 		const char* const pinLabel = ICON_FA_THUMBTACK "##pin";
-		const char* const agentLabel = ICON_FA_CLIPBOARD "  Copy to agent ≈ 99K";
+		const char* const agentLabel = ICON_FA_LAYER_GROUP "##ctx";   // the card has its own row under the toolbar; only the context toggle stays here
 		const char* const pathLabel = ICON_FA_LINK "##copyPath";
 		float actionsWidth = buttonWidth(pathLabel);
 		int actionCount = 1;
@@ -479,12 +480,8 @@ namespace redsquirrel
 		}
 		if (withHandoff)
 		{
-			// The one Copy to agent for the file: its Atlas page by agent_context; Large adds the code around it. The page to send back is asked for.
 			const std::string context = "File: " + tab.relPath + "\n\n" + FileStoryMarkdown(tab.map, tab.relPath);
 			const std::string relPath = tab.relPath;
-			CopyToAgentButton(theme, "##fileCopy", "file|" + relPath + "|" + std::to_string(tab.rows.size()),
-				[relPath] { return Json{ { "kind", "symbol" }, { "key", "file:" + relPath } }; }, false,
-				AgentCopyExtras{ [relPath] { return PageRequest("the file `" + relPath + "`"); }, "file", nullptr });
 			placeOnRow(0.0f);
 			ContextCardButton(theme, "##fileContext", "file:" + relPath, relPath, [context] { return context; });
 			placeOnRow(0.0f);
@@ -496,6 +493,18 @@ namespace redsquirrel
 		ImGui::PopStyleVar(2);
 		ImGui::SetCursorScreenPos(ImVec2(ImGui::GetWindowPos().x + ImGui::GetCursorStartPos().x, toolbarTop + toolbarHeight + theme.metrics.Space(2)));
 		ImGui::Dummy(ImVec2(0.0f, 0.0f));
+		if (RedSquirrelCapabilities::Handoff())
+		{
+			// The one Agent card for the file: its Atlas page by agent_context; Large adds the code around it. The page to send back is asked for.
+			const std::string relPath = tab.relPath;
+			AgentCardOptions agentCard = AgentCardPage("code", "file|" + relPath + "|" + std::to_string(tab.rows.size()), [relPath] { return Json{ { "kind", "symbol" }, { "key", "file:" + relPath } }; });
+			agentCard.layout = AgentCardLayout::Row;
+			agentCard.subject = "file";
+			agentCard.saveName = "file";
+			agentCard.extras = AgentCopyExtras{ [relPath] { return PageRequest("the file `" + relPath + "`"); }, "file", nullptr };
+			agentCard.prefill = [this](const std::string& question) { chat.Prefill(question); };
+			AgentCard(theme, "##fileAgent", agentCard);
+		}
 
 		if (tab.loading)
 		{
