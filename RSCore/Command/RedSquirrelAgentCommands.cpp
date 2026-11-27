@@ -29,6 +29,8 @@ namespace redsquirrel
 {
 	namespace
 	{
+		constexpr int kMostCallersRead = 500;   // callers of one function the packet reads from the index (it was 12: a packet that shows 4 of 10 is believed)
+
 		std::string GitOut(const std::filesystem::path& root, std::vector<std::string> arguments)
 		{
 			arguments.insert(arguments.begin(), { "-c", "core.pager=", "-c", "core.quotePath=false" });
@@ -153,7 +155,7 @@ namespace redsquirrel
 			std::filesystem::path file;
 			return (ReadableRelPath(root, relPath, file) ? ReadFile(file) : std::string());
 		};
-		agent.index.callers = [graph, repositoryId, qualified](const std::string& name) { return Refs(graph->CallersOf(repositoryId, qualified(name), 12)); };
+		agent.index.callers = [graph, repositoryId, qualified](const std::string& name) { return Refs(graph->CallersOf(repositoryId, qualified(name), kMostCallersRead)); };   // all of them: the packet lists what the budget allows and counts the rest
 		agent.index.callees = [graph, repositoryId, qualified](const std::string& name) { return Refs(graph->CalleesOf(repositoryId, qualified(name), 12)); };
 		agent.index.locate = [graph, repositoryId](const std::string& name) -> std::optional<ContextSymbol>
 		{

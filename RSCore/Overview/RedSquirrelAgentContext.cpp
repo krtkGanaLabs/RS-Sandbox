@@ -355,6 +355,44 @@ namespace redsquirrel
 				return found->second;
 			}
 
+			// Every caller the index knows, one row each (file:line of the call); the first rows also carry the line of code that makes the call.
+			// GatherContext shows at most eight callers, and a reader who is shown four callers takes them for all of them: so the packet says how many
+			// there are, lists them all up to what the budget allows, and names how many rows it left out. `shownAbove` callers have an item of their own.
+			void AddAllCallers(const ContextFunction& function, int codeRows, int shownAbove)
+			{
+				if (!index.callers)
+					return;
+				const std::vector<ContextRef> callers = index.callers(function.name);
+				if (static_cast<int>(callers.size()) <= shownAbove)
+					return;
+				const int mostRows = (std::max)(20, context.budgetTokens / 80);
+				std::string text = std::to_string(callers.size()) + " callers of `" + function.name + "` in the index, the most certain first; each row is the place of the call:\n\n";
+				int rows = 0;
+				for (const ContextRef& caller : callers)
+				{
+					if (rows >= mostRows)
+						break;
+					text += "- " + Where(caller.relPath, caller.line) + " " + caller.name + " (" + ConfidenceLabel(caller.confidence) + ")";
+					if (rows < codeRows && caller.line > 0)
+					{
+						const std::vector<std::string>& lines = LinesOf(caller.relPath);
+						if (caller.line <= static_cast<int>(lines.size()))
+						{
+							std::string code = lines[static_cast<std::size_t>(caller.line - 1)];
+							code.erase(0, code.find_first_not_of(" \t"));
+							if (!code.empty())
+								text += ": `" + CapText(code, 160) + "`";
+						}
+					}
+					text += "\n";
+					++rows;
+				}
+				const int left = static_cast<int>(callers.size()) - rows;
+				if (left > 0)
+					extraNotIncluded.push_back(std::to_string(left) + " more callers of `" + function.name + "` (the list of " + std::to_string(callers.size()) + " is cut to " + std::to_string(rows) + " rows by the budget) [callers]");
+				Add(ContextGroup::Signature, "all callers of " + function.name + " (" + std::to_string(callers.size()) + ")", std::string(), 0, text);
+			}
+
 			// What GatherContext finds around one function, filtered to the groups the target wants.
 			void AddAround(const ContextFunction& function, const std::set<ContextGroup>& groups, bool callersOnly, int topRows)
 			{
@@ -389,6 +427,8 @@ namespace redsquirrel
 					copy.tokens = EstimateTokens(copy.text) + 12;
 					context.items.push_back(std::move(copy));
 				}
+				if (groups.count(ContextGroup::Signature) != 0)
+					AddAllCallers(fn, topRows, (std::min)(topRows, 8));
 			}
 
 			void Symbol(const AgentTarget& target)
@@ -462,6 +502,8 @@ namespace redsquirrel
 						Where(target.relPath, function->start) + "-" + std::to_string(function->end) + ":\n" + Fence(Slice(lines, function->start, function->end, 150)));
 				if (Large())
 					AddAround(*function, { ContextGroup::Signature, ContextGroup::CallSite, ContextGroup::TypeDeclaration, ContextGroup::TypeBody, ContextGroup::Test }, true, 8);
+				else
+					AddAllCallers(*function, 3, 0);
 			}
 
 			// A commit: its message, then the patch of each file (Small cuts a long patch to its first lines, Large keeps more).

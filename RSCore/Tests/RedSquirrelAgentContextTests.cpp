@@ -98,6 +98,22 @@ namespace
 		return sources;
 	}
 
+	// The index knows `count` callers of Axis::Move: Caller0 is the most certain; every call is on line 4 of Drive.cpp or AxisTest.cpp.
+	AgentSources ManyCallersSources(int count)
+	{
+		AgentSources sources = MakeSources();
+		sources.index.callers = [count](const std::string& name) -> std::vector<ContextRef>
+		{
+			std::vector<ContextRef> refs;
+			if (name != "Axis::Move")
+				return refs;
+			for (int number = 0; number < count; ++number)
+				refs.push_back({ "Caller" + std::to_string(1000 + number), (number % 2 == 0 ? "src/Drive.cpp" : "src/AxisTest.cpp"), 4, 0.95 - number * 0.0001 });
+			return refs;
+		};
+		return sources;
+	}
+
 	AgentTarget SymbolTarget()
 	{
 		AgentTarget target;
@@ -212,7 +228,7 @@ TEST(AgentContext, SelectionSmallIsSelectionAndEnclosingFunctionLargeAddsCallers
 	EXPECT_TRUE(Has(small.markdown, "int limited = Clamp(target);"));
 	EXPECT_TRUE(Has(small.markdown, "enclosing function Axis::Move"));
 	EXPECT_TRUE(Has(small.markdown, "return (limited * kScale);"));
-	EXPECT_FALSE(Has(small.markdown, "Drive::Run"));
+	EXPECT_TRUE(Has(small.markdown, "src/Drive.cpp:4 Drive::Run"));   // a selection lists every caller as file:line
 	const AgentContext large = BuildAgentContext(MakeSources(), AgentKind::Selection, target, AgentDepth::Large);
 	EXPECT_TRUE(Has(large.markdown, "Drive::Run"));
 	EXPECT_TRUE(Has(large.markdown, "Axis_Moves"));
@@ -461,4 +477,54 @@ TEST(AgentContext, CapTextNeverCutsInsideAUtf8Character)
 	EXPECT_EQ(CapText(text, 3), "ab ... cut");         // byte 3 is the second half of a character: back to its lead byte
 	EXPECT_EQ(CapText(text, 4), "ab\xC3\xA4 ... cut");
 	EXPECT_EQ(CapText(text, 5), "ab\xC3\xA4 ... cut");
+}
+
+TEST(AgentContext, SymbolPacketListsEveryCallerWithFileAndLineNotOnlyTheFirstFew)
+{
+	for (const AgentDepth depth : { AgentDepth::Small, AgentDepth::Large })
+	{
+		const AgentContext packet = BuildAgentContext(ManyCallersSources(10), AgentKind::Symbol, SymbolTarget(), depth);
+		ASSERT_TRUE(packet.error.empty());
+		EXPECT_TRUE(Has(packet.markdown, "10 callers of `Axis::Move`")) << AgentDepthName(depth);
+		for (int number = 0; number < 10; ++number)
+			EXPECT_TRUE(Has(packet.markdown, "Caller" + std::to_string(1000 + number))) << number << " " << AgentDepthName(depth);
+		EXPECT_TRUE(Has(packet.markdown, "- src/Drive.cpp:4 Caller1000 (resolved): `axis.Move(5);`"));   // the most certain ones carry their code line
+		EXPECT_TRUE(Has(packet.markdown, "- src/AxisTest.cpp:4 Caller1009 (resolved)\n"));   // the rest is file:line only
+		EXPECT_FALSE(Has(packet.markdown, "more callers of"));
+	}
+}
+
+TEST(AgentContext, SymbolPacketSaysHowManyCallersTheBudgetLeftOut)
+{
+	const AgentContext packet = BuildAgentContext(ManyCallersSources(400), AgentKind::Symbol, SymbolTarget(), AgentDepth::Small);
+	ASSERT_TRUE(packet.error.empty());
+	EXPECT_TRUE(Has(packet.markdown, "400 callers of `Axis::Move`"));
+	const auto note = std::find_if(packet.notIncluded.begin(), packet.notIncluded.end(), [](const std::string& line) { return Has(line, "more callers of `Axis::Move`"); });
+	ASSERT_NE(note, packet.notIncluded.end());
+	EXPECT_TRUE(Has(*note, std::to_string(400 - kSmallBudgetTokens / 80) + " more callers"));   // 75 rows fit the 6000 token budget
+	EXPECT_TRUE(Has(packet.markdown, "## Not included (budget)"));
+	EXPECT_TRUE(Has(packet.markdown, "Caller1074"));
+	EXPECT_FALSE(Has(packet.markdown, "Caller1075"));
+}
+
+TEST(AgentContext, SelectionPacketListsEveryCallerOfTheEnclosingFunction)
+{
+	AgentTarget target;
+	target.relPath = "src/Axis.cpp";
+	target.firstLine = 4;
+	target.lastLine = 4;
+	for (const AgentDepth depth : { AgentDepth::Small, AgentDepth::Large })
+	{
+		const AgentContext packet = BuildAgentContext(ManyCallersSources(10), AgentKind::Selection, target, depth);
+		ASSERT_TRUE(packet.error.empty());
+		EXPECT_TRUE(Has(packet.markdown, "10 callers of `Axis::Move`")) << AgentDepthName(depth);
+		EXPECT_TRUE(Has(packet.markdown, "Caller1009")) << AgentDepthName(depth);
+	}
+}
+
+TEST(AgentContext, FewCallersStayInTheirOwnItemsWithoutASecondList)
+{
+	const AgentContext packet = BuildAgentContext(MakeSources(), AgentKind::Symbol, SymbolTarget(), AgentDepth::Small);
+	ASSERT_TRUE(packet.error.empty());
+	EXPECT_FALSE(Has(packet.markdown, "all callers of"));
 }
