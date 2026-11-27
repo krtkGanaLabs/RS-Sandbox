@@ -348,6 +348,29 @@ TEST(PrContext, TheTestFallbackSearchesTheTestsNamedAfterTheChangedFileFirstAndS
 	EXPECT_TRUE(HasTestItemIn(first, "test/zz_brake_test.cpp"));
 }
 
+TEST(PrContext, TheTestFallbackStopsAtALimitOfLinesAndSaysSo)
+{
+	int wholeListReads = 0;
+	std::vector<std::string> fillers = FillerTests(350);   // 350 files of 1000 lines: more than one pass scans, and fewer than the file limit
+	ContextIndex index = BrakeIndexWithLookups(&wholeListReads, &fillers);
+	const auto base = index.readFile;
+	index.readFile = [base](const std::string& path)
+	{
+		if (path.rfind("test/test_a", 0) == 0)
+		{
+			std::string text;
+			for (int line = 0; line < 1000; ++line)
+				text += "int filler;\n";
+			return text;
+		}
+		return base(path);
+	};
+	const PrContext context = GatherNeighbours(ChangedHeader(), index);
+	EXPECT_FALSE(HasTestItemIn(context, "test/test_target.cpp"));
+	ASSERT_FALSE(context.leftOut.empty());
+	EXPECT_EQ(context.leftOut.back(), "the test search for BrakeProfile::finalize stopped at its limit of 300000 lines");
+}
+
 TEST(PrContext, SmallWithoutNeighboursAndFullLeaveThemOut)
 {
 	const PrContext none = GatherContext(ChangedHeader(), BrakeIndex(true), ContextDepth::Small, 0, std::chrono::seconds(25), false);

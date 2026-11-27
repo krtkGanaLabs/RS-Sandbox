@@ -493,6 +493,7 @@ namespace redsquirrel
 			return 0;
 		}
 
+		constexpr std::size_t kMostTestLinesSearched = 300000;   // lines of test files scanned for names in one neighbour pass (the scan runs on the caller's thread)
 		constexpr std::size_t kMostTestFilesSearched = 400;   // test files read for one changed file when the index links no test to a function (the likeliest first)
 
 		bool LooksLikeTestPath(const std::string& path)
@@ -703,6 +704,7 @@ namespace redsquirrel
 		int testItems = 0;
 		std::set<std::string> testKeys;
 		std::map<std::string, std::vector<std::string>> testPathsByStem;   // the test files to search for the functions of one changed file, the likeliest first
+		std::size_t testLinesSearched = 0;
 		for (const ContextChangedFile& file : files)
 			for (const ContextFunction& function : file.functions)
 			{
@@ -776,7 +778,13 @@ namespace redsquirrel
 				const std::string shortName = ShortName(function.name);
 				for (const std::string& path : testPaths)
 				{
+					if (testLinesSearched >= kMostTestLinesSearched)
+					{
+						addLeftOut("the test search for " + function.name + " stopped at its limit of " + std::to_string(kMostTestLinesSearched) + " lines");
+						break;
+					}
 					const std::vector<std::string>& lines = linesOf(path);
+					testLinesSearched += lines.size();
 					for (std::size_t at = 0; at < lines.size(); ++at)
 						if (HasWord(lines[at], shortName, true))
 						{
