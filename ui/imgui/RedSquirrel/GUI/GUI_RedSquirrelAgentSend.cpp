@@ -1,5 +1,6 @@
 #include "GUI_RedSquirrelAgentSend.h"
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -186,7 +187,11 @@ namespace redsquirrel
 		if (StatusChip(theme, ICON_FA_SHARE "  Send to", Token::Accent))
 			ImGui::OpenPopup("##sendToPopover");
 		const float width = theme.metrics.Scaled(480.0f);
-		ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, 560.0f));
+		// The chip may sit low on the screen (the card docked at the bottom): the popover keeps to the room under it and scrolls.
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		const float below = viewport->WorkPos.y + viewport->WorkSize.y - ImGui::GetItemRectMax().y - theme.metrics.Scaled(8.0f);
+		const float tallest = (std::max)(theme.metrics.Scaled(240.0f), (std::min)(theme.metrics.Scaled(560.0f), below));
+		ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, tallest));
 		if (!ImGui::BeginPopup("##sendToPopover"))
 			return;
 		ImGui::AlignTextToFramePadding();
