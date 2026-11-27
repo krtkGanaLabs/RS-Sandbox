@@ -259,3 +259,24 @@ TEST(RedSquirrelCli, ACallTheRateLimitRefusesDoesNotStartAnIndexRefresh)
 	EXPECT_EQ(refused, (std::vector<bool>{ false, false, true, true, true, true }));
 	EXPECT_EQ(refreshes, 2);
 }
+
+TEST(RedSquirrelCli, AChangeCallWithWrongArgumentsDoesNotUseUpTheSessionsChanges)
+{
+	CommandRegistry registry({ "repo", {} }, nullptr);
+	registry.Add({ "memory", "note", "Keeps a note", { { "text", ParameterKind::Text, "The note", true, {}, {}, {}, {} } }, CommandTier::Change,
+		[](const Json&) { return CommandResult{}; } });
+	McpLimits limits;
+	limits.changeCallsPerSession = 1;
+	McpServer server(registry, nullptr, std::chrono::seconds(5), limits);
+	server.Handle({ { "jsonrpc", "2.0" }, { "id", 1 }, { "method", "initialize" }, { "params", { { "clientInfo", { { "name", "claude-code" } } } } } });
+	const auto call = [&server](int id, const Json& arguments)
+	{
+		return (*server.Handle({ { "jsonrpc", "2.0" }, { "id", id }, { "method", "tools/call" }, { "params", { { "name", "note" }, { "arguments", arguments } } } }))["result"];
+	};
+	for (int id = 2; id < 6; ++id)
+		EXPECT_EQ(call(id, Json::object())["isError"], true);   // the text is missing
+	EXPECT_EQ(call(6, { { "text", "a" } })["isError"], false);
+	const Json second = call(7, { { "text", "b" } });
+	EXPECT_EQ(second["isError"], true);
+	EXPECT_NE(second["content"][0]["text"].get<std::string>().find("has made its 1 changes"), std::string::npos);
+}

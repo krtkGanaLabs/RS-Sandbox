@@ -127,7 +127,10 @@ namespace redsquirrel
 			}
 		}
 		const Command* command = commands.Find(name);
-		if (command != nullptr && command->tier >= CommandTier::Change && command->tier <= caller.maxTier)
+		// A call whose arguments are wrong changes nothing, so it does not use up one of the session's changes.
+		Json checkedArguments;
+		const bool argumentsFit = (command != nullptr && CheckArguments(*command, params.value("arguments", Json::object()), checkedArguments).empty());
+		if (command != nullptr && argumentsFit && command->tier >= CommandTier::Change && command->tier <= caller.maxTier)
 		{
 			if (changeCalls >= limits.changeCallsPerSession)
 				return refused("This session has made its " + std::to_string(limits.changeCallsPerSession)
