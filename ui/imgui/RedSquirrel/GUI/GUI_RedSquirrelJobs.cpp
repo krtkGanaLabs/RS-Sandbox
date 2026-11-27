@@ -1126,7 +1126,7 @@ namespace redsquirrel
 					if (!row.IsToolCall())
 						continue;
 					tools.insert(row.tool);
-					if (row.cls != "read")
+					if (row.cls != "read" && row.cls != "run")   // a run tool starts a program (checks, tests) but changes nothing
 					{
 						++changeCalls;
 						readOnly = false;
