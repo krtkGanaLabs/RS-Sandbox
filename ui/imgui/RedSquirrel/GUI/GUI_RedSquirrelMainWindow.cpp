@@ -954,6 +954,7 @@ namespace redsquirrel
 		const ScopedUiArea uiAreaOfEntry("Window");
 		{ const SlowScope slow("windows ui background"); UiBackground::Instance().PumpUi(); }   // what the background queue has to tell the screen (a save that failed)
 		PumpEvents();
+		WaitingSetIndexProgress(navigator.Index().running, navigator.Index().done, navigator.Index().total);   // for the waits that name the index
 		// A new mode shows a different set of windows: arrange them again.
 		if (RedSquirrelCapabilities::Mode() != lastMode)
 		{

@@ -723,6 +723,7 @@ namespace redsquirrel
 				// The whole page is on its way: nothing under it to keep in place.
 				WaitingSpec waiting;
 				waiting.key = "atlasPageWait";
+				waiting.needsIndex = true;
 				waiting.what = "Reading the index";
 				waiting.lines = 6;
 				waiting.retry = false;   // the index answers by itself; nothing here to start again
@@ -1451,6 +1452,7 @@ namespace redsquirrel
 			{
 				WaitingSpec waiting;
 				waiting.key = "atlasImpactWait";
+				waiting.needsIndex = true;
 				waiting.what = "Reading the callers";
 				waiting.lines = 3;
 				waiting.retry = false;   // the index answers by itself; nothing here to start again

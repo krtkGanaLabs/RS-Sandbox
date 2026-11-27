@@ -476,6 +476,22 @@ namespace redsquirrel
 		}
 	}
 
+	namespace
+	{
+		struct WaitingIndexState
+		{
+			bool running = false;
+			int done = 0;
+			int total = 0;
+		};
+		WaitingIndexState waitingIndex;   // written and read by the UI thread only
+	}
+
+	void WaitingSetIndexProgress(bool running, int done, int total)
+	{
+		waitingIndex = { running, done, total };
+	}
+
 	bool WaitingBlock(const RedSquirrelTheme& theme, const WaitingSpec& spec)
 	{
 		ImGui::PushID(spec.key);
@@ -484,6 +500,12 @@ namespace redsquirrel
 		facts.done = spec.done;
 		facts.total = spec.total;
 		facts.blocker = spec.blocker;
+		if (spec.needsIndex && spec.blocker.empty() && waitingIndex.running)
+		{
+			facts.blocker = "the index";
+			facts.done = waitingIndex.done;
+			facts.total = waitingIndex.total;
+		}
 		facts.reason = spec.reason;
 		facts.elapsed = WaitingElapsed(ImGui::GetID("##waitSince"));
 		if (spec.task != 0)

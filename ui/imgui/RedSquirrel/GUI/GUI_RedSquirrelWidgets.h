@@ -186,12 +186,15 @@ namespace redsquirrel
 		int done = 0;                        // progress when the caller knows it (the task's own wins when it has a total)
 		int total = 0;
 		std::string blocker;                 // "the index"
+		bool needsIndex = false;             // the wait is for the index: while the index runs the block says "Waiting for the index 63 %"
 		std::string reason;                  // a cause the page knows: "Azure DevOps not answering"
 		std::vector<std::string> ready;      // what is ready already, listed in the slow card
 		int lines = 3;                       // bars in the crisp look
 		bool retry = true;                   // false: the page has nothing to start again
 	};
 	bool WaitingBlock(const RedSquirrelTheme& theme, const WaitingSpec& spec);
+	// The main window tells every frame whether the index runs and how far it is (total 0 or less: no count). UI thread only.
+	void WaitingSetIndexProgress(bool running, int done, int total);
 	// Rows of one height, drawn by drawRow(index). Up to 200 rows every row is drawn, exactly as a plain loop would.
 	// Above that only the rows in view are drawn (ImGuiListClipper): a list of thousands costs what a screenful costs.
 	// A row must not depend on a row drawn before it; read what it needs from its index.

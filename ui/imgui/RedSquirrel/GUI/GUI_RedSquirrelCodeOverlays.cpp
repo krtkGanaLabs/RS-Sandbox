@@ -388,6 +388,7 @@ namespace redsquirrel
 		{
 			WaitingSpec waiting;
 			waiting.key = "codeCallersWait";
+			waiting.needsIndex = true;
 			waiting.what = "Reading the index";
 			waiting.lines = 1;
 			waiting.retry = false;   // the index answers by itself; nothing here to start again
