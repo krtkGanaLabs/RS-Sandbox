@@ -208,8 +208,10 @@ namespace redsquirrel
 				return result;
 			} });
 
-		registry.Add({ "git", "fetch", "Bring the server's branches up to date (git fetch --prune); the working copy is not touched.", {},
-			CommandTier::Navigate, [root](const Json&)
+		// Not Navigate: it reaches the network and --prune deletes remote-tracking branches. A host must not offer it as read-only, and an
+		// agent that may only read does not get it; the working copy is still not touched.
+		registry.Add({ "git", "fetch", "Bring the server's branches up to date (git fetch --prune: it uses the network and removes remote-tracking branches the server no longer has); the working copy is not touched.", {},
+			CommandTier::Change, [root](const Json&)
 			{
 				const ProcessResult run = RunGitNow(root, { "fetch", "--all", "--prune", "--quiet" });
 				if (!run.Succeeded())

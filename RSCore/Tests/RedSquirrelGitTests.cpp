@@ -10,6 +10,7 @@
 #include "RedSquirrelGitCommands.h"
 #include "RedSquirrelGitService.h"
 #include "RedSquirrelGitWorkspace.h"
+#include "RedSquirrelMcpServer.h"
 #include "RedSquirrelProcess.h"
 
 using namespace redsquirrel;
@@ -193,6 +194,39 @@ TEST_F(GitTest, ThePersonsOwnWorkAndPathsOutsideAreNeverTouched)
 	EXPECT_NE(workspace.Apply(stale).error.find("does not fit the code"), std::string::npos);
 	EXPECT_EQ(workspace.CurrentBranch(), "main");   // a refused diff makes no branch
 	EXPECT_NE(workspace.Undo().error.find("only move llmgen/"), std::string::npos);
+}
+
+TEST(GitCommands, FetchUsesTheNetworkAndPrunesRefsSoItIsNotOfferedAsReadOnly)
+{
+	CommandRegistry commands(CommandScope{ "repo", {} }, nullptr);
+	AddGitCommands(commands, std::filesystem::path());
+	const Command* fetch = commands.Find("fetch");
+	ASSERT_NE(fetch, nullptr);
+	EXPECT_EQ(fetch->tier, CommandTier::Change);
+	const CommandResult refused = commands.Run("fetch", Json::object(), { "agent:test", CommandTier::Navigate, {}, {} });
+	EXPECT_NE(refused.error.find("needs 'change' rights"), std::string::npos) << "a caller that may only read cannot fetch";
+
+	// Hosts take readOnlyHint at its word and run such a tool without asking.
+	McpServer server(commands);
+	server.Handle({ { "jsonrpc", "2.0" }, { "id", 1 }, { "method", "initialize" }, { "params", { { "clientInfo", { { "name", "claude-code" } } } } } });
+	const Json listed = *server.Handle({ { "jsonrpc", "2.0" }, { "id", 2 }, { "method", "tools/list" } });
+	bool found = false;
+	for (const Json& tool : listed["result"]["tools"])
+	{
+		if (tool["name"] == "fetch")
+		{
+			found = true;
+			EXPECT_EQ(tool["annotations"]["readOnlyHint"], false);
+			EXPECT_EQ(tool["annotations"]["idempotentHint"], false);
+		}
+		else if (tool["name"] == "git_status" || tool["name"] == "list_branches" || tool["name"] == "branch_grep")
+			EXPECT_EQ(tool["annotations"]["readOnlyHint"], true) << tool["name"];
+	}
+	EXPECT_TRUE(found);
+	// Whatever changes refs or the network is not Navigate.
+	for (const Command* command : commands.List("git"))
+		if (command->name == "fetch" || command->name == "create_branch" || command->name == "apply_diff")
+			EXPECT_NE(command->tier, CommandTier::Navigate) << command->name;
 }
 
 TEST_F(GitTest, OnlyAPersonOrAnApprovedFlowMayApply)
