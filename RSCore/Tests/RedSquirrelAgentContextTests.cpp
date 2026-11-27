@@ -488,10 +488,44 @@ TEST(AgentContext, SymbolPacketListsEveryCallerWithFileAndLineNotOnlyTheFirstFew
 		EXPECT_TRUE(Has(packet.markdown, "10 callers of `Axis::Move`")) << AgentDepthName(depth);
 		for (int number = 0; number < 10; ++number)
 			EXPECT_TRUE(Has(packet.markdown, "Caller" + std::to_string(1000 + number))) << number << " " << AgentDepthName(depth);
-		EXPECT_TRUE(Has(packet.markdown, "- src/Drive.cpp:4 Caller1000 (resolved): `axis.Move(5);`"));   // the most certain ones carry their code line
+		// The most certain ones carry their code line; rows with the same line of code are one line with a count, and every file:line stays.
+		const int withCode = (depth == AgentDepth::Large ? 8 : 5);
+		std::string driveRows;
+		std::string testRows;
+		int driveCount = 0;
+		int testCount = 0;
+		for (int number = 0; number < withCode; ++number)
+		{
+			std::string& rows = (number % 2 == 0 ? driveRows : testRows);
+			rows += (rows.empty() ? "" : ", ") + std::string(number % 2 == 0 ? "src/Drive.cpp:4 Caller" : "src/AxisTest.cpp:4 Caller") + std::to_string(1000 + number);
+			++(number % 2 == 0 ? driveCount : testCount);
+		}
+		EXPECT_TRUE(Has(packet.markdown, "- " + std::to_string(driveCount) + " callers (resolved) at " + driveRows + ": `axis.Move(5);`")) << AgentDepthName(depth);
+		EXPECT_TRUE(Has(packet.markdown, "- " + std::to_string(testCount) + " callers (resolved) at " + testRows + ": `axis.Move(1);`")) << AgentDepthName(depth);
+		EXPECT_FALSE(Has(packet.markdown, "- src/Drive.cpp:4 Caller1000 (resolved)"));
 		EXPECT_TRUE(Has(packet.markdown, "- src/AxisTest.cpp:4 Caller1009 (resolved)\n"));   // the rest is file:line only
 		EXPECT_FALSE(Has(packet.markdown, "more callers of"));
 	}
+}
+
+TEST(AgentContext, SameFunctionCallingAtSeveralPlacesIsOneCallerLineWithACount)
+{
+	AgentSources sources = MakeSources();
+	sources.index.callers = [](const std::string& name) -> std::vector<ContextRef>
+	{
+		if (name != "Axis::Move")
+			return {};
+		std::vector<ContextRef> refs;
+		for (int number = 0; number < 12; ++number)
+			refs.push_back({ "Runner::Step", "src/Runner.cpp", 10 + number, 0.5 });   // below the first rows: no code line is read for these
+		return refs;
+	};
+	const AgentContext packet = BuildAgentContext(sources, AgentKind::Symbol, SymbolTarget(), AgentDepth::Small);
+	ASSERT_TRUE(packet.error.empty());
+	EXPECT_TRUE(Has(packet.markdown, "12 callers of `Axis::Move`"));
+	for (int number = 0; number < 12; ++number)
+		EXPECT_TRUE(Has(packet.markdown, "src/Runner.cpp:" + std::to_string(10 + number))) << number;
+	EXPECT_FALSE(Has(packet.markdown, "- src/Runner.cpp:10 Runner::Step"));
 }
 
 TEST(AgentContext, SymbolPacketSaysHowManyCallersTheBudgetLeftOut)

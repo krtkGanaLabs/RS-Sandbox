@@ -368,24 +368,57 @@ namespace redsquirrel
 				const int mostRows = (std::max)(20, context.budgetTokens / 80);
 				std::string text = std::to_string(callers.size()) + " callers of `" + function.name + "` in the index, the most certain first; each row is the place of the call:\n\n";
 				int rows = 0;
+				// Rows that say the same thing are one line with a count and every file:line: the same line of code at the same certainty
+				// (many callers that only "run X here"), or, with no code shown, the same function at several places.
+				struct CallerGroup
+				{
+					std::string name;
+					std::string label;
+					std::string code;
+					std::vector<std::string> places;   // file:line, and with a code line the caller's name after it
+				};
+				std::vector<CallerGroup> groups;
 				for (const ContextRef& caller : callers)
 				{
 					if (rows >= mostRows)
 						break;
-					text += "- " + Where(caller.relPath, caller.line) + " " + caller.name + " (" + ConfidenceLabel(caller.confidence) + ")";
+					std::string code;
 					if (rows < codeRows && caller.line > 0)
 					{
 						const std::vector<std::string>& lines = LinesOf(caller.relPath);
 						if (caller.line <= static_cast<int>(lines.size()))
 						{
-							std::string code = lines[static_cast<std::size_t>(caller.line - 1)];
+							code = lines[static_cast<std::size_t>(caller.line - 1)];
 							code.erase(0, code.find_first_not_of(" \t"));
 							if (!code.empty())
-								text += ": `" + CapText(code, 160) + "`";
+								code = CapText(code, 160);
 						}
 					}
-					text += "\n";
+					const std::string label = ConfidenceLabel(caller.confidence);
+					const auto same = std::find_if(groups.begin(), groups.end(), [&](const CallerGroup& group)
+					{
+						return (group.label == label && group.code == code && (!code.empty() || group.name == caller.name));
+					});
+					const std::string place = Where(caller.relPath, caller.line) + (code.empty() ? std::string() : " " + caller.name);
+					if (same != groups.end())
+						same->places.push_back(place);
+					else
+						groups.push_back({ caller.name, label, code, { place } });
 					++rows;
+				}
+				for (const CallerGroup& group : groups)
+				{
+					if (group.places.size() == 1)
+						text += "- " + group.places.front() + (group.code.empty() ? " " + group.name : std::string()) + " (" + group.label + ")";
+					else
+					{
+						text += "- " + std::to_string(group.places.size()) + " callers (" + group.label + ")" + (group.code.empty() ? " of the same function " + group.name : std::string()) + " at ";
+						for (std::size_t place = 0; place < group.places.size(); ++place)
+							text += (place == 0 ? "" : ", ") + group.places[place];
+					}
+					if (!group.code.empty())
+						text += ": `" + group.code + "`";
+					text += "\n";
 				}
 				const int left = static_cast<int>(callers.size()) - rows;
 				if (left > 0)
