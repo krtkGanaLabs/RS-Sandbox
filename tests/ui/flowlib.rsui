@@ -55,6 +55,9 @@ click "Dry run"
 expect state view=editor
 expect state preset=analysis-per-file-overview
 expect state dry=true
+# The editor has the page to itself (the library is not beside it); "Library" on its first row goes back.
+expect no item "##flowSearch"
+expect item "##flowsBack"
 click "each.file"
 wait 1
 screenshot "03-dry-run"
@@ -87,6 +90,7 @@ expect state inspector=true
 # Back to the library: the card and its sheet tell how the run went; a rating and a note for the testers' feedback.
 click "##flowsBack"
 expect state view=library
+expect item "##flowSearch"
 expect text "Last run: dry run done"
 do "flowlib.rate" preset=analysis-per-file-overview rating=4 note=useful
 expect text "useful"

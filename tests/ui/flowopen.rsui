@@ -15,10 +15,13 @@ expect state sheet=preset=analysis-per-file-overview
 click "Open in editor"
 expect state view=editor
 expect state preset=analysis-per-file-overview
+# the editor has the whole page; Library (the arrow on its first row) goes back to the list as it was
+expect no item "##flowSearch"
 click "Palette"
 click "Palette"
 click "##flowsBack"
 expect state view=library
+expect item "##flowSearch"
 
 # A preset that asks a model; none is connected, so only the editor opens.
 do "flowlib.filter" tag=any search=pr-blast-model

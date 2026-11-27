@@ -607,9 +607,9 @@ namespace redsquirrel
 		ImGui::End();
 	}
 
-	// The Flows page: a header and, while no flow is open, a short card on what a flow is; then the library at the left
-	// (the cards) and at the right the editor of the flow that was opened, else the preview of the card that was chosen.
-	// On a narrow window one of the two takes the whole width, with a way back to the library.
+	// The Flows page: a header and a short card on what a playbook is; then the library at the left and the preview of the
+	// card that was chosen at the right. A playbook opened in the editor takes the whole page, with "Library" to go back
+	// (the list stays as it was: its groups, search and filters). On a narrow window the list or the preview takes the width.
 	void GUI_RedSquirrelFlowEditor::DrawFlowsPage(const RedSquirrelTheme& theme)
 	{
 		const bool editing = (page == View::Editor && flow != nullptr);
@@ -665,11 +665,15 @@ namespace redsquirrel
 				}
 			}
 		};
+		if (editing)
+		{
+			// The editor has the whole page, not a half beside the library; the way back is the arrow and "Library" on its first row.
+			drawRight();
+			return;
+		}
 		if (narrowLayout)
 		{
-			if (editing)
-				drawRight();
-			else if (previewing)
+			if (previewing)
 			{
 				if (SecondaryButton(theme, ICON_FA_CHEVRON_LEFT "  Back to library##flowsBack"))
 					library.Preview(std::string());
@@ -698,13 +702,13 @@ namespace redsquirrel
 			: openName.empty() ? FlowNeedsModel(*flow)
 			: std::any_of(entries.begin(), entries.end(), [&](const FlowEntry& entry) { return entry.name == openName && entry.needsModel; });
 
-		if (SecondaryButton(theme, narrowLayout ? ICON_FA_CHEVRON_LEFT "  Back to library##flowsBack" : ICON_FA_XMARK "  Close##flowsBack"))
+		if (SecondaryButton(theme, ICON_FA_ARROW_LEFT "  Library##flowsBack"))
 		{
 			page = View::Library;
 			return;
 		}
 		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip(narrowLayout ? "Back to the library" : "Close the editor; the library stays at the left");
+			ImGui::SetTooltip("Back to the library; this playbook stays open here until you open another");
 		ImGui::SameLine(0.0f, theme.metrics.Scaled(16.0f));
 		if (titleEditing)
 		{
