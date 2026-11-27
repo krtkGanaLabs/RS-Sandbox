@@ -13,6 +13,7 @@
 #include "RedSquirrelAgentContext.h"
 #include "RedSquirrelAgentPr.h"
 #include "RedSquirrelIndexPipeline.h"
+#include "RedSquirrelMigrations.h"
 #include "RedSquirrelPaths.h"
 
 using namespace redsquirrel;
@@ -901,6 +902,67 @@ TEST(AgentPacketKinds, PrPacketOutlinesChangedFilesWithNamesWhenSmallAndSignatur
 	EXPECT_NE(small.find("method `Axis::Move` :1"), std::string::npos);
 	EXPECT_EQ(small.find("void Axis::Move(double target)"), std::string::npos);
 	EXPECT_NE(large.find("method `void Axis::Move(double target)` :1"), std::string::npos);
+}
+
+TEST(AgentPacketKinds, ThePacketReadsOnlyIndexedFilesInsideTheRepositoryNeverGitSecretsOrLinksOutOfIt)
+{
+	namespace fs = std::filesystem;
+	const fs::path folder = fs::temp_directory_path() / "redsquirrel_agent_readable";
+	fs::remove_all(folder);
+	fs::create_directories(folder / "repo" / "src");
+	fs::create_directories(folder / "repo" / ".git");
+	fs::create_directories(folder / "outside");
+	const auto write = [&](const fs::path& file, const std::string& text) { std::ofstream(file, std::ios::binary) << text; };
+	write(folder / "repo" / "src" / "Axis.cpp", "void Axis::Move() {}\n");
+	write(folder / "repo" / "src" / "a..b.h", "int AB();\n");
+	write(folder / "repo" / "src" / "unindexed.cpp", "int Never();\n");
+	write(folder / "repo" / ".git" / "config", "[remote \"origin\"]\n\turl = https://user:tok3n@example.org/x.git\n");
+	write(folder / "repo" / ".env", "API_KEY=abcdef0123456789abcdef\n");
+	write(folder / "outside" / "secret.txt", "outside the repository\n");
+	bool linked = true;
+	try
+	{
+		fs::create_symlink(folder / "outside" / "secret.txt", folder / "repo" / "src" / "link.txt");
+		fs::create_directory_symlink(folder / "outside", folder / "repo" / "src" / "linkdir");
+		fs::create_directory_symlink(folder / "repo" / ".git", folder / "repo" / "src" / "gitlink");
+	}
+	catch (const fs::filesystem_error&)
+	{
+		linked = false;   // no right to make links here: the lexical cases below still run
+	}
+
+	Database database(folder / "readable.db");
+	ApplyMigrations(database.ForThisThread());
+	Connection& connection = database.ForThisThread();
+	connection.Execute("INSERT INTO repositories(id, name, root_path, created_at) VALUES ('r1', 'demo', '" + ToUtf8(folder / "repo") + "', 't')");
+	int number = 0;
+	for (const char* indexed : { "src/Axis.cpp", "src/a..b.h", ".git/config", ".env", "src/link.txt", "src/linkdir/secret.txt", "src/gitlink/config" })
+	{
+		Statement insert = connection.Prepare("INSERT INTO files(id, repo_id, rel_path, language, size_bytes, sha256, mtime_ns) VALUES (?1, 'r1', ?2, 'cpp', 0, '', 0)");
+		insert.Bind(1, "f" + std::to_string(number++)).Bind(2, std::string(indexed));
+		insert.Step();   // the index took all of these, so only the path rules keep some of them out
+	}
+
+	PrContextSources contextSources{ database, "r1", folder / "repo", 0.4, nullptr, fs::path() };
+	const AgentSources sources = MakeAgentSources(contextSources, folder / "userdata", nullptr);
+	const auto read = [&](const std::string& relPath) { return sources.index.readFile(relPath); };
+	EXPECT_EQ(read("src/Axis.cpp"), "void Axis::Move() {}\n");
+	EXPECT_EQ(read("src/a..b.h"), "int AB();\n") << "a name with two dots is not a parent folder";
+	EXPECT_EQ(read("src/unindexed.cpp"), "") << "a file the index never took";
+	EXPECT_EQ(read(".git/config"), "");
+	EXPECT_EQ(read(".GIT/config"), "");
+	EXPECT_EQ(read(".env"), "");
+	EXPECT_EQ(read("../outside/secret.txt"), "");
+	EXPECT_EQ(read("src/../src/Axis.cpp"), "");
+	EXPECT_EQ(read((folder / "repo" / "src" / "Axis.cpp").generic_string()), "") << "an absolute path";
+	EXPECT_EQ(read(""), "");
+	if (linked)
+	{
+		EXPECT_EQ(read("src/link.txt"), "") << "a link to a file outside the repository";
+		EXPECT_EQ(read("src/linkdir/secret.txt"), "") << "a link to a folder outside the repository";
+		EXPECT_EQ(read("src/gitlink/config"), "") << "a link into .git";
+	}
+	fs::remove_all(folder);
 }
 
 // ---- Goldens, for the owner to review -------------------------------------------------------------------------------------------

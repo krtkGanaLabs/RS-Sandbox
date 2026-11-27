@@ -4,7 +4,9 @@
 #include <cctype>
 #include <cstdint>
 #include <fstream>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <set>
 #include <sstream>
 
@@ -48,15 +50,41 @@ namespace redsquirrel
 			return text.substr(first);
 		}
 
-		// A path of the repository only: relative, inside the root, never a secrets file.
-		bool ReadableRelPath(const std::filesystem::path& root, const std::string& relPath, std::filesystem::path& file)
+		// True when a part of the path is ".." or the version control folder (any case): neither is ever read for a packet.
+		bool HasForbiddenPart(const std::filesystem::path& relative)
 		{
-			if (relPath.empty() || relPath.find("..") != std::string::npos || LooksLikeSecretFile(relPath))
+			for (const std::filesystem::path& part : relative)
+			{
+				std::string name = ToUtf8(part);
+				std::transform(name.begin(), name.end(), name.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+				if (name == ".." || name == ".git")
+					return true;
+			}
+			return false;
+		}
+
+		// A path of the repository only: relative, no ".." part (a name such as a..b.h is fine), nothing of .git, never a secrets file, and once
+		// symbolic links and junctions are followed it is still inside the root (and still not .git or a secrets file). `indexed`, when given,
+		// says whether the index took the file: a file it never took (ignored, generated, too big) is not read either. `file` gets the resolved path.
+		bool ReadableRelPath(const std::filesystem::path& root, const std::string& relPath, std::filesystem::path& file,
+			const std::function<bool(const std::string&)>& indexed = nullptr)
+		{
+			if (relPath.empty() || relPath.size() > 1024 || relPath.find('\0') != std::string::npos || LooksLikeSecretFile(relPath))
 				return false;
 			const std::filesystem::path relative = FromUtf8(relPath);
-			if (relative.is_absolute() || relative.has_root_name())
+			if (relative.is_absolute() || relative.has_root_name() || relative.has_root_directory() || HasForbiddenPart(relative))
 				return false;
-			file = root / relative;
+			const std::optional<std::filesystem::path> inside = InsideRoot(root, relPath);   // weakly_canonical: links are followed, the end must be inside the root
+			std::error_code error;
+			const std::filesystem::path base = std::filesystem::weakly_canonical(root, error);
+			if (!inside || error)
+				return false;
+			const std::filesystem::path resolved = inside->lexically_relative(base);
+			if (resolved.empty() || HasForbiddenPart(resolved) || LooksLikeSecretFile(ToUtf8(resolved)))
+				return false;
+			if (indexed && !indexed(ToUtf8(resolved)))
+				return false;
+			file = *inside;
 			return true;
 		}
 
@@ -150,10 +178,17 @@ namespace redsquirrel
 			const std::optional<GraphRow> found = graph->Locate(repositoryId, name);
 			return (found ? found->name : name);
 		};
-		agent.index.readFile = [root](const std::string& relPath)
+		agent.index.readFile = [root, database, repositoryId](const std::string& relPath)
 		{
 			std::filesystem::path file;
-			return (ReadableRelPath(root, relPath, file) ? ReadFile(file) : std::string());
+			// Only files the index took (the lower-case path has its own index in the files table).
+			const auto indexed = [database, repositoryId](const std::string& indexedPath)
+			{
+				Statement row = database->ForThisThread().Prepare("SELECT 1 FROM files WHERE repo_id = ?1 AND lower(rel_path) = lower(?2) LIMIT 1");
+				row.Bind(1, repositoryId).Bind(2, indexedPath);
+				return row.Step();
+			};
+			return (ReadableRelPath(root, relPath, file, indexed) ? ReadFile(file) : std::string());
 		};
 		agent.index.callers = [graph, repositoryId, qualified](const std::string& name) { return Refs(graph->CallersOf(repositoryId, qualified(name), kMostCallersRead)); };   // all of them: the packet lists what the budget allows and counts the rest
 		agent.index.callees = [graph, repositoryId, qualified](const std::string& name) { return Refs(graph->CalleesOf(repositoryId, qualified(name), 12)); };
