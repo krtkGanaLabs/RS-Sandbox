@@ -86,11 +86,6 @@ namespace redsquirrel
 
 	Json McpServer::CallTool(const Json& params)
 	{
-		if (refresh && std::chrono::steady_clock::now() - lastRefresh >= refreshEvery)
-		{
-			refresh();
-			lastRefresh = std::chrono::steady_clock::now();
-		}
 		const auto refused = [](const std::string& why)
 		{
 			return Json{ { "content", Json::array({ { { "type", "text" }, { "text", why } } }) }, { "isError", true } };
@@ -102,6 +97,12 @@ namespace redsquirrel
 		if (static_cast<int>(recentCalls.size()) >= limits.callsPerMinute)
 			return refused("Too many calls: at most " + std::to_string(limits.callsPerMinute) + " a minute. Wait, then go on.");
 		recentCalls.push_back(now);
+		// Only a call the rate limit let through may start an index refresh: a flood must not.
+		if (refresh && std::chrono::steady_clock::now() - lastRefresh >= refreshEvery)
+		{
+			refresh();
+			lastRefresh = std::chrono::steady_clock::now();
+		}
 		if (agentTools)
 		{
 			if (const AgentToolSpec* spec = AgentToolFromMcpName(name))

@@ -239,3 +239,23 @@ TEST(RedSquirrelCli, TheHostNameInTheLogAndInErrorsIsCleanedAndShort)
 	EXPECT_NE(refusalFor(std::string(200, 'a')).find("which mcp:" + std::string(40, 'a') + " does not have"), std::string::npos);
 	EXPECT_NE(refusalFor("\n\t ").find("which mcp:client does not have"), std::string::npos);
 }
+
+TEST(RedSquirrelCli, ACallTheRateLimitRefusesDoesNotStartAnIndexRefresh)
+{
+	CommandRegistry registry({ "repo", {} }, nullptr);
+	registry.Add(Lookup());
+	int refreshes = 0;
+	McpLimits limits;
+	limits.callsPerMinute = 2;
+	McpServer server(registry, [&refreshes] { ++refreshes; }, std::chrono::seconds(0), limits);
+	server.Handle({ { "jsonrpc", "2.0" }, { "id", 1 }, { "method", "initialize" }, { "params", { { "clientInfo", { { "name", "claude-code" } } } } } });
+	std::vector<bool> refused;
+	for (int id = 2; id < 8; ++id)
+	{
+		const Json reply = (*server.Handle({ { "jsonrpc", "2.0" }, { "id", id }, { "method", "tools/call" },
+			{ "params", { { "name", "lookup" }, { "arguments", { { "symbol", "Home" } } } } } }))["result"];
+		refused.push_back(reply["isError"].get<bool>());
+	}
+	EXPECT_EQ(refused, (std::vector<bool>{ false, false, true, true, true, true }));
+	EXPECT_EQ(refreshes, 2);
+}
