@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelGitPlace.h"
+#include "GUI_RedSquirrelAgentCard.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelCitation.h"
@@ -905,16 +906,19 @@ namespace redsquirrel
 		if (SecondaryButton(theme, ICON_FA_COPY " Copy hash"))
 			ImGui::SetClipboardText(data.commitHash.c_str());
 		ImGui::SameLine();
-		{
-			// Copy to agent: the message and the patch of each file; Small cuts a long patch, Large keeps more.
-			const AgentCopyRequest request = AgentCopyForCommit(data.commitHash);
-			CopyToAgentButton(theme, "##commitAgent", request.cacheId, [request] { return request.arguments; });
-		}
-		ImGui::SameLine();
 		ImGui::AlignTextToFramePadding();
 		ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextMuted)));
 		ImGui::TextUnformatted(data.commitHash.substr(0, 12).c_str());
 		ImGui::PopStyleColor();
+		{
+			// The Agent card as one row of the commit header: the message and the patch of each file; Small cuts a long patch, Large keeps more.
+			const AgentCopyRequest request = AgentCopyForCommit(data.commitHash);
+			AgentCardOptions agentCard = AgentCardPage("git", request.cacheId, [request] { return request.arguments; });
+			agentCard.layout = AgentCardLayout::Row;
+			agentCard.uiCall = uiCall;
+			agentCard.saveName = "commit-" + data.commitHash.substr(0, 12);
+			AgentCard(theme, "##commitAgent", agentCard);
+		}
 		GroupSeparator(theme);
 		if (codeFont != nullptr)
 			ImGui::PushFont(codeFont);
