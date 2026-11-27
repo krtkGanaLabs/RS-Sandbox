@@ -1004,10 +1004,13 @@ namespace redsquirrel
 		// The scroll bars keep a strip on the right and at the bottom, so the canvas never draws under them.
 		const float bar = ImGui::GetStyle().ScrollbarSize;
 		const ImVec2 room = ImGui::GetContentRegionAvail();
-		// Problems of the flow get a strip of their own under the canvas, not words over the drawing.
+		// Problems of the flow get a bar of their own under the canvas, not words over the drawing: the count and the first
+		// problem on one line, or every problem (to eight) one under the other; a click on one selects that step and centres it.
 		const std::vector<std::string> problems = flow->Problems();
-		const size_t problemLines = (std::min<size_t>)(problems.size(), 3);
-		const float stripHeight = problems.empty() ? 0.0f : static_cast<float>(problemLines + (problems.size() > problemLines ? 1 : 0)) * ImGui::GetTextLineHeightWithSpacing() + 10.0f;
+		const size_t problemLines = problemsOpen ? (std::min<size_t>)(problems.size(), 8) : 0;
+		const float problemRow = ImGui::GetFrameHeight();
+		const float stripHeight = problems.empty() ? 0.0f
+			: (1.0f + static_cast<float>(problemLines) + (problemsOpen && problems.size() > problemLines ? 1.0f : 0.0f)) * problemRow + 10.0f;
 		const ImVec2 size((std::max)(room.x - bar, 50.0f), (std::max)(room.y - bar - stripHeight, 50.0f));
 		canvasSize = size;
 		ImGui::InvisibleButton("##canvasInput", size,
@@ -2161,23 +2164,62 @@ namespace redsquirrel
 		DrawScrollBars(theme, corner, size);
 		if (!problems.empty())
 		{
-			// The strip under the canvas and its scroll bar: one line per problem, the rest counted.
+			// The bar under the canvas and its scroll bar.
 			const ImVec2 stripMin(corner.x, corner.y + size.y + bar);
 			const ImVec2 stripMax(corner.x + size.x + bar, stripMin.y + stripHeight);
 			ImDrawList* front = ImGui::GetWindowDrawList();
 			front->AddRectFilled(stripMin, stripMax, ToU32(theme.Get(Token::Surface1)));
 			front->AddLine(stripMin, ImVec2(stripMax.x, stripMin.y), ToU32(theme.Get(Token::Border)));
-			ImGui::SetCursorScreenPos(ImVec2(stripMin.x + 8.0f, stripMin.y + 5.0f));
-			ImGui::BeginGroup();
-			for (size_t index = 0; index < problemLines; ++index)
+			ImGui::PushID("##problemsBar");
+			const float left = stripMin.x + 8.0f;
+			const float rowsWidth = stripMax.x - stripMin.x - 16.0f;
+			const float top = stripMin.y + 5.0f;
+			// The first row: the count, then the first problem (closed) and the switch at the right.
+			const std::string countText = std::string(ICON_FA_TRIANGLE_EXCLAMATION "  ") + std::to_string(problems.size()) + (problems.size() == 1 ? " problem" : " problems");
+			const std::string moreText = problemsOpen ? std::string("Show less##problemsMore") : (problems.size() > 1 ? "Show all \xC2\xB7 " + std::to_string(problems.size()) + "##problemsMore" : std::string("Show all##problemsMore"));
+			const float moreWidth = ImGui::CalcTextSize(moreText.c_str(), nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f + 8.0f;
+			ImGui::SetCursorScreenPos(ImVec2(left, top));
+			ImGui::AlignTextToFramePadding();
+			ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::Warning)));
+			ImGui::TextUnformatted(countText.c_str());
+			ImGui::PopStyleColor();
+			const float countWidth = ImGui::CalcTextSize(countText.c_str()).x;
+			const auto problemRowAt = [&](size_t index, float x, float y, float width)
 			{
-				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::Warning)));
-				ImGui::TextUnformatted((std::string(ICON_FA_TRIANGLE_EXCLAMATION "  ") + problems[index]).c_str());
+				const std::string shown = Utf8Fit(problems[index], width - ImGui::GetStyle().FramePadding.x * 2.0f, [](const std::string& part) { return (ImGui::CalcTextSize(part.c_str()).x); });
+				ImGui::SetCursorScreenPos(ImVec2(x, y));
+				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::TextSecondary)));
+				const bool clicked = ImGui::Selectable((shown + "##problem" + std::to_string(index)).c_str(), false, 0, ImVec2(width, problemRow));
 				ImGui::PopStyleColor();
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s\nClick to select this step and put it in the middle", problems[index].c_str());
+				if (clicked)
+				{
+					if (const NodeId target = NodeOfProblem(problems[index]); target != 0)
+						JumpToNode(target);
+					else
+						Note("This problem is about the whole playbook, not one step");
+				}
+			};
+			if (!problemsOpen)
+			{
+				const float firstLeft = left + countWidth + theme.metrics.Scaled(14.0f);
+				const float firstWidth = stripMax.x - 8.0f - moreWidth - ImGui::GetStyle().ItemSpacing.x - firstLeft;
+				if (firstWidth > theme.metrics.Scaled(80.0f))
+					problemRowAt(0, firstLeft, top, firstWidth);
 			}
-			if (problems.size() > problemLines)
+			ImGui::SetCursorScreenPos(ImVec2(stripMax.x - 8.0f - moreWidth, top));
+			if (ChipButton(theme, moreText.c_str()))
+				problemsOpen = !problemsOpen;
+			for (size_t index = 0; index < problemLines; ++index)
+				problemRowAt(index, left, top + problemRow * static_cast<float>(index + 1), rowsWidth);
+			if (problemsOpen && problems.size() > problemLines)
+			{
+				ImGui::SetCursorScreenPos(ImVec2(left, top + problemRow * static_cast<float>(problemLines + 1)));
+				ImGui::AlignTextToFramePadding();
 				ImGui::TextDisabled("+%zu more", problems.size() - problemLines);
-			ImGui::EndGroup();
+			}
+			ImGui::PopID();
 			ImGui::SetCursorScreenPos(stripMin);
 			ImGui::Dummy(ImVec2(stripMax.x - stripMin.x, stripMax.y - stripMin.y));
 		}
@@ -2761,6 +2803,42 @@ namespace redsquirrel
 		const ImVec2 middle(canvasSize.x * 0.5f / zoom - pan.x, canvasSize.y * 0.5f / zoom - pan.y);
 		zoom = std::clamp(zoom * factor, kZoomLeast, kZoomMost);
 		pan = ImVec2(canvasSize.x * 0.5f / zoom - middle.x, canvasSize.y * 0.5f / zoom - middle.y);
+	}
+
+	NodeId GUI_RedSquirrelFlowEditor::NodeOfProblem(const std::string& problem) const
+	{
+		if (!flow)
+			return 0;
+		NodeId best = 0;
+		std::size_t bestScore = 0;
+		for (const auto& node : flow->Nodes())
+		{
+			if (node->name.empty())
+				continue;
+			const std::string quoted = "\"" + node->name + "\"";
+			const bool mentions = problem.find(quoted) != std::string::npos || problem.rfind(node->name + ": ", 0) == 0 || problem.rfind(node->name + " -> ", 0) == 0;
+			if (!mentions)
+				continue;
+			// Two steps with one name: the problem says which by its #id; the longest name wins otherwise (a pin's label can be a name too).
+			const bool numbered = problem.find(quoted + " (#" + std::to_string(node->id) + ")") != std::string::npos;
+			const std::size_t score = node->name.size() + (numbered ? 1000 : 0);
+			if (best == 0 || score > bestScore)
+			{
+				best = node->id;
+				bestScore = score;
+			}
+		}
+		return best;
+	}
+
+	void GUI_RedSquirrelFlowEditor::JumpToNode(NodeId target)
+	{
+		const FlowNode* node = flow ? flow->Find(target) : nullptr;
+		if (node == nullptr)
+			return;
+		SelectNode(target);
+		if (canvasSize.x > 0.0f)
+			pan = ImVec2(canvasSize.x * 0.5f / zoom - (node->position.x + kNodeWidth * 0.5f), canvasSize.y * 0.5f / zoom - (node->position.y + NodeHeight(*node) * 0.5f));
 	}
 
 	// A bar on the right and one at the bottom, each with a thumb for the part of the flow in view: drag the thumb, or

@@ -115,6 +115,10 @@ namespace redsquirrel
 		void FitView() { centerView = true; centerFrames = 0; fitAll = true; }
 		void ZoomBy(float factor);   // around the middle of the canvas, within the zoom limits
 		int ZoomPercent() const { return static_cast<int>(zoom * 100.0f + 0.5f); }
+		// The step a problem line is about (by the name it quotes, or its #id when names are shared); 0 when none.
+		NodeId NodeOfProblem(const std::string& problem) const;
+		// Selects a step and puts it in the middle of the canvas (a click on a problem in the bar under the canvas).
+		void JumpToNode(NodeId node);
 		void ScrollCanvasPage(float across, float down) { ScrollCanvas(across * canvasSize.x * 0.9f, down * canvasSize.y * 0.9f); }
 		// Puts a node in the middle of the canvas, with the pan the scroll bars move.
 		void RevealNode(const FlowNode& node) { if (canvasSize.x > 0.0f) pan = ImVec2(canvasSize.x * 0.5f / zoom - node.position.x, canvasSize.y * 0.5f / zoom - node.position.y); }
@@ -211,6 +215,7 @@ namespace redsquirrel
 		float zoom = 1.0f;
 		bool centerView = false;   // put the flow in view on the next frame (after opening or tidying)
 		bool fitAll = false;       // that fit may go down to the smallest zoom (the Fit button)
+		bool problemsOpen = false; // the bar under the canvas lists every problem, not just the first
 		int centerFrames = 0;
 		bool panning = false;            // Ctrl+left-drag (or Space+drag) moves the view
 		ImVec2 canvasSize{ 0.0f, 0.0f }; // the canvas as last drawn, without its scroll bars

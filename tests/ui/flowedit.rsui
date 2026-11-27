@@ -23,6 +23,14 @@ click "Branch"
 expect item "##canvasnode3"
 expect text "Links"
 
+# The problems sit in a bar under the canvas: the count and the first one; Show all lists them, a click on one selects that step.
+expect text "problems"
+click "##problemsMore"
+expect item "##problem1"
+click "##problem0"
+expect text "Links"
+click "##problemsMore"
+
 # Start to the Branch, from Start's links in the inspector.
 click "Start"
 click "##addLink1"
