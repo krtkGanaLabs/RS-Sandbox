@@ -708,6 +708,30 @@
    "limit": 200,
    "frozen": false,
    "purpose": "One screenshot per main page for checking a large display scale; run alone with scale = 1.25 or 1.5 in the template ui.toml."
+  },
+  {
+   "name": "loadingpr",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 60,
+   "frozen": false,
+   "purpose": "The PR place never waits in silence: the loading caption and the slow card go away within 20 s, no Retry left."
+  },
+  {
+   "name": "loadinggit",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 60,
+   "frozen": false,
+   "purpose": "The Git place never waits in silence on Overview and History: the loading caption goes away within 20 s, no Retry left."
+  },
+  {
+   "name": "loadinghome",
+   "maker": "focus",
+   "tier": "merge",
+   "limit": 60,
+   "frozen": false,
+   "purpose": "Home never waits in silence: \"Changed since you were here\" stops reading git within 20 s, no Retry left."
   }
  ]
 }
