@@ -601,6 +601,11 @@ namespace redsquirrel::grep
 		}
 	}
 
+	std::string RegexRefusal(const std::string& pattern)
+	{
+		return CheckRegex(pattern);
+	}
+
 	bool GlobMatch(const std::string& pattern, const std::string& path)
 	{
 		if (pattern.size() > kMaxGlobLength)

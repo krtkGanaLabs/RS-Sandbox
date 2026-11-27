@@ -22,6 +22,10 @@ namespace redsquirrel
 // See docs/plans/codesearch.md.
 namespace redsquirrel::grep
 {
+	// "" when `pattern` is a regular expression the guarded engine accepts: not too long, no back references, no repeated group that repeats inside
+	// (std::regex backtracks, so those shapes can take exponential time). Everything that runs a pattern of a caller's against text should ask this first.
+	std::string RegexRefusal(const std::string& pattern);
+
 	struct SearchQuery
 	{
 		std::string pattern;

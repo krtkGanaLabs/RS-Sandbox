@@ -8,6 +8,7 @@
 #include <set>
 #include <unordered_map>
 
+#include "RedSquirrelCodeSearch.h"
 #include "RedSquirrelLog.h"
 #include "RedSquirrelPaths.h"
 
@@ -17,6 +18,9 @@ namespace redsquirrel
 	{
 		constexpr int kCandidateFloor = 200;
 		constexpr std::uintmax_t kMaxGrepFileBytes = 2'000'000;
+		constexpr std::size_t kGrepTestedLineBytes = 1500;    // std::regex recurses per character and is quadratic: a longer line is tested on its first 1500 bytes
+		constexpr std::size_t kGrepShownLineBytes = 400;      // a matching line is shown cut at this many bytes
+		constexpr double kGrepMostSeconds = 10.0;
 
 		std::string Lower(std::string text)
 		{
@@ -186,6 +190,14 @@ namespace redsquirrel
 	GrepResult CodeSearch::Grep(const std::string& repositoryId, const std::filesystem::path& root, const GrepRequest& request)
 	{
 		GrepResult result;
+		// The pattern comes from a caller (an agent, an MCP host): the length and shape rules of the guarded search engine apply here too.
+		const std::string refusal = grep::RegexRefusal(request.pattern);
+		if (!refusal.empty())
+		{
+			result.refused = true;
+			result.patternNote = "Not searched: " + refusal + ".";
+			return result;
+		}
 		const auto flags = std::regex::ECMAScript | (request.ignoreCase ? std::regex::icase : std::regex::flag_type{});
 		std::regex expression;
 		try
@@ -211,10 +223,12 @@ namespace redsquirrel
 		if (candidates.empty())
 			for (const FileRecord& file : files.List(repositoryId, "", 20000))
 				candidates.push_back(file.relPath);
-		const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration<double>(request.timeLimitSeconds);
+		const double seconds = std::clamp(request.timeLimitSeconds, 0.05, kGrepMostSeconds);
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+		bool outOfTime = false;
 		for (const std::string& relPath : candidates)
 		{
-			if (static_cast<int>(result.matches.size()) >= maxMatches || std::chrono::steady_clock::now() > deadline)
+			if (static_cast<int>(result.matches.size()) >= maxMatches || outOfTime || std::chrono::steady_clock::now() > deadline)
 			{
 				result.truncated = true;
 				break;
@@ -235,7 +249,14 @@ namespace redsquirrel
 			int matchesInFile = 0;
 			for (std::size_t index = 0; index < lines.size(); ++index)
 			{
-				if (!std::regex_search(lines[index], expression))
+				if (std::chrono::steady_clock::now() > deadline)   // inside a file too, before each line: one line is the most a slow pattern can overrun by
+				{
+					outOfTime = true;   // a big file must not hold the search past its time
+					result.truncated = true;
+					break;
+				}
+				const std::string& tested = lines[index];
+				if (!std::regex_search(tested.begin(), tested.begin() + static_cast<std::ptrdiff_t>((std::min)(tested.size(), kGrepTestedLineBytes)), expression))
 					continue;
 				if (request.maxPerFile > 0 && matchesInFile >= request.maxPerFile)
 				{
@@ -250,7 +271,8 @@ namespace redsquirrel
 				{
 					char prefix[32];
 					std::snprintf(prefix, sizeof(prefix), "%c%6d | ", number == index ? '>' : ' ', static_cast<int>(number) + 1);
-					snippet += (snippet.empty() ? "" : "\n") + std::string(prefix) + lines[number];
+					snippet += (snippet.empty() ? "" : "\n") + std::string(prefix)
+						+ (lines[number].size() > kGrepShownLineBytes ? lines[number].substr(0, kGrepShownLineBytes) + " ..." : lines[number]);
 				}
 				result.matches.push_back({ relPath, static_cast<int>(index) + 1, std::move(snippet) });
 				if (static_cast<int>(result.matches.size()) >= maxMatches)

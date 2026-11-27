@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 
@@ -101,6 +102,64 @@ TEST_F(RetrievalTest, GrepReturnsSnippetsAndStaysInsideTheRepository)
 	result = Search().Grep(repository.id, folder / "repo", request);
 	ASSERT_EQ(result.matches.size(), 1u);
 	EXPECT_TRUE(result.truncated);
+}
+
+TEST_F(RetrievalTest, GrepRefusesPatternsThatAreTooLongOrCanTakeExponentialTimeAndSaysWhy)
+{
+	Write("motion/Long.cpp", std::string(60, 'a') + "!\n");
+	GrepRequest request;
+	request.paths = { "motion/Long.cpp" };
+	request.pattern = "(a+)+$";   // a repeated group that repeats inside: it never comes back on that line
+	GrepResult result = Search().Grep(repository.id, folder / "repo", request);
+	EXPECT_TRUE(result.refused);
+	EXPECT_TRUE(result.matches.empty());
+	EXPECT_EQ(result.filesSearched, 0);
+	EXPECT_NE(result.patternNote.find("Not searched"), std::string::npos);
+	EXPECT_NE(result.patternNote.find("exponential"), std::string::npos);
+	request.pattern = std::string(600, 'a');
+	result = Search().Grep(repository.id, folder / "repo", request);
+	EXPECT_TRUE(result.refused);
+	EXPECT_NE(result.patternNote.find("too long"), std::string::npos);
+	request.pattern = "(a)\\1";   // a back reference
+	EXPECT_TRUE(Search().Grep(repository.id, folder / "repo", request).refused);
+	request.pattern = "a{3}!";    // an ordinary pattern still runs
+	result = Search().Grep(repository.id, folder / "repo", request);
+	EXPECT_FALSE(result.refused);
+	EXPECT_EQ(result.matches.size(), 1u);
+}
+
+TEST_F(RetrievalTest, GrepTestsTheStartOfAVeryLongLineAndShowsItCut)
+{
+	Write("motion/Wide.cpp", "needle at the start " + std::string(100000, 'x') + " needle at the end\nsecond needle line\n");
+	GrepRequest request;
+	request.paths = { "motion/Wide.cpp" };
+	request.pattern = "needle at the end";
+	request.contextLines = 0;
+	GrepResult result = Search().Grep(repository.id, folder / "repo", request);
+	EXPECT_TRUE(result.matches.empty()) << "only the first 1500 bytes of a line are tested";
+	request.pattern = "needle";
+	result = Search().Grep(repository.id, folder / "repo", request);
+	ASSERT_EQ(result.matches.size(), 2u);
+	EXPECT_LT(result.matches[0].snippet.size(), 500u);
+	EXPECT_NE(result.matches[0].snippet.find("needle at the start"), std::string::npos);
+	EXPECT_EQ(result.matches[0].snippet.substr(result.matches[0].snippet.size() - 4), " ...");
+}
+
+TEST_F(RetrievalTest, GrepStopsInsideAFileWhenItsTimeIsUp)
+{
+	std::string text;
+	for (int line = 0; line < 5000; ++line)
+		text += std::string(100, 'a') + "\n";   // [a-z]+[0-9]+@ is quadratic on such a line: the whole file takes minutes
+	Write("motion/Big.cpp", text);
+	GrepRequest request;
+	request.paths = { "motion/Big.cpp" };
+	request.pattern = "[a-z]+[0-9]+@";
+	request.timeLimitSeconds = 0.05;
+	const auto started = std::chrono::steady_clock::now();
+	const GrepResult result = Search().Grep(repository.id, folder / "repo", request);
+	EXPECT_TRUE(result.truncated);
+	EXPECT_EQ(result.filesSearched, 1);
+	EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(5)) << "the whole file at this speed takes minutes";
 }
 
 TEST_F(RetrievalTest, GraphQueriesAnswerWhoCallsWhatAndWhatBreaks)
