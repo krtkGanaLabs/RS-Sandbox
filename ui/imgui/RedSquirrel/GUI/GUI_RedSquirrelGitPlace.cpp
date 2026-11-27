@@ -1001,8 +1001,19 @@ namespace redsquirrel
 			else if (!focused && !HistoryRead(data))
 			{
 				// Not read yet (or read again for a new filter): say so, instead of "No commits match" for a moment.
-				if (!LoadingPlaceholder(theme, 4))
-					TextDisabledWrapped(ICON_FA_SPINNER "  Reading the history...");
+				// After 20 s the block says what git is busy with and offers Retry (the same history read, asked for again).
+				WaitingSpec waiting;
+				waiting.key = "gitHistoryWait";
+				waiting.what = "Reading the history";
+				waiting.lines = 4;
+				if (!data.busy.empty())
+				{
+					waiting.reason = (data.busy == "history" ? std::string("Git still reading the history") : "Git is busy: " + data.busy);
+					std::lock_guard<std::mutex> lock(shared->mutex);
+					waiting.task = shared->task;
+				}
+				if (WaitingBlock(theme, waiting))
+					historyFor.clear();   // the page asks for the history again in its next frame (once git is free)
 			}
 			else if (focused ? focus.commits.empty() : data.history.empty())
 				EmptyState(theme, icons::History, baseName.empty() ? "No base: pick one on Overview." : "No commits of this branch match.");
