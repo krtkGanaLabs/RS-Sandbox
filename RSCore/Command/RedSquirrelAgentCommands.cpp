@@ -29,6 +29,13 @@
 
 namespace redsquirrel
 {
+	std::size_t AgentMostReportCharacters(const CommandCaller* caller)
+	{
+		constexpr std::size_t fromUi = 64 * 1024 * 1024;       // a whole-repository report (some 15 MB of JSON) from the UI
+		constexpr std::size_t fromOutside = 16 * 1024 * 1024;   // rs, MCP, agent tools and flows: the parse runs on their thread
+		return ((caller == nullptr || caller->client == "ui") ? fromUi : fromOutside);
+	}
+
 	namespace
 	{
 		constexpr int kMostCallersRead = 500;   // callers of one function the packet reads from the index (it was 12: a packet that shows 4 of 10 is believed)
@@ -461,8 +468,11 @@ namespace redsquirrel
 				StaticRun run;
 				// A whole-repository report can hold tens of thousands of findings (some 15 MB of JSON): the summary counts them all,
 				// the budget decides what is listed. Only a finding's "similar ones" are cut here, as more would not fit any budget.
-				if (report.size() > 64 * 1024 * 1024)
-					return CommandResult::Failed("The report is too large to copy");
+				// The UI's own lane may hand over the biggest whole-repository report; any other caller (rs, MCP, an agent tool, a flow) parses on its own
+				// thread and gets a smaller limit.
+				const std::size_t mostReportCharacters = AgentMostReportCharacters(CurrentCaller());
+				if (report.size() > mostReportCharacters)
+					return CommandResult::Failed("The report is too large to copy (at most " + std::to_string(mostReportCharacters / (1024 * 1024)) + " MB)");
 				const bool haveRun = !report.empty() && StaticRunFromJson(report, run);
 				if (kind != AgentKind::TestsReport && run.findings.size() > 2000)
 					run.findings.resize(2000);

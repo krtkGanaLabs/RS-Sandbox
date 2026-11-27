@@ -990,3 +990,15 @@ TEST(AgentPacketKinds, GoldenConflictLarge)
 {
 	ExpectGolden("agent_conflict_large", BuildAgentContext(MakeSources(), AgentKind::Conflict, TargetFor(AgentKind::Conflict), AgentDepth::Large).markdown);
 }
+
+TEST(AgentPacketKinds, TheReportLimitIsSmallerOutsideTheUi)
+{
+	const CommandCaller ui{ "ui", CommandTier::Approve, {}, {} };
+	const CommandCaller mcp{ "mcp:claude", CommandTier::Navigate, {}, {} };
+	const CommandCaller script{ "rs", CommandTier::Change, {}, {} };
+	EXPECT_EQ(AgentMostReportCharacters(&ui), 64u * 1024 * 1024);
+	EXPECT_EQ(AgentMostReportCharacters(nullptr), 64u * 1024 * 1024);
+	EXPECT_EQ(AgentMostReportCharacters(&mcp), 16u * 1024 * 1024);
+	EXPECT_EQ(AgentMostReportCharacters(&script), 16u * 1024 * 1024);
+	EXPECT_GE(AgentMostReportCharacters(&mcp), 15u * 1024 * 1024);   // the biggest real whole-repository report still fits
+}

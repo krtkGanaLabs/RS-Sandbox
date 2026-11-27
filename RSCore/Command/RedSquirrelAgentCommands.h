@@ -11,6 +11,10 @@ namespace redsquirrel
 	// conflicts. Used by the agent_context command; a test may build its own sources instead.
 	AgentSources MakeAgentSources(const PrContextSources& sources, const std::filesystem::path& userDataFolder, const CommandRegistry* registry);
 
+	// The most characters of the report argument that agent_context parses for this caller: the UI (and a call without a caller) 64 MB,
+	// any other client 16 MB. The check runs before the parse, on the caller's thread.
+	std::size_t AgentMostReportCharacters(const CommandCaller* caller);
+
 	// agent_context (area "view", Navigate): the context to paste into an external agent, as Markdown. Arguments: kind
 	// (symbol, selection, finding, tests_report, conflict, pr), depth (small, large), key (symbol:Name, file:path, or the
 	// branch of a pr), path with first_line and last_line (selection), check, path, line and message (finding; report
