@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelReviewPanel.h"
 #include "GUI_RedSquirrelJobs.h"
 #include "GUI_RedSquirrelAgentBranch.h"
+#include "GUI_RedSquirrelAgentCard.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 #include "GUI_RedSquirrelAgentSend.h"
 
@@ -713,12 +714,15 @@ namespace redsquirrel
 					ImportPage(shown);
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("Copy the agent's answer, then click: it is kept as a note and opens as the Agent page.");
-				ImGui::SameLine();
-				// The one Copy to agent: the pull request prompt of agent_context, Small | Large, the Atlas-page request and Save .md in its popover.
-				CopyToAgentButton(theme, "##prAgent", "pr|" + shown + "|" + found->second.when + "|" + notesHash,
-					[branch = shown, notes = agentNotes] { return Json{ { "kind", "pr" }, { "key", branch }, { "notes", notes } }; }, false,
-					AgentCopyExtras{ [branch = shown] { return PageRequest("this review of `" + branch + "`"); }, "review-" + shown, nullptr });
+				// The Agent card is docked at the right of the body: Ask, Copy to agent, and under its arrow the parts and the route.
+				AgentCardOptions agentCard = AgentCardPage("pr", "pr|" + shown + "|" + found->second.when + "|" + notesHash,
+					[branch = shown, notes = agentNotes] { return Json{ { "kind", "pr" }, { "key", branch }, { "notes", notes } }; });
+				agentCard.uiCall = uiCall;
+				agentCard.saveName = "review-" + shown;
+				agentCard.extras = AgentCopyExtras{ [branch = shown] { return PageRequest("this review of `" + branch + "`"); }, "review-" + shown, nullptr };
+				agentCard.chips = { std::to_string(ArrayOf(report, "files").size()) + (ArrayOf(report, "files").size() == 1 ? " file" : " files") };
 				ImGui::Separator();
+				const bool agentDocked = BeginAgentCardDock(theme, "##reviewAgent", agentCard, true);
 				if (ImGui::BeginChild("##prBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
 				{
 					if (view == 0)
@@ -778,6 +782,8 @@ namespace redsquirrel
 						prChecks.Draw(theme, shown, report);   // the static checks on the lines this branch changed
 				}
 				ImGui::EndChild();
+				if (agentDocked)
+					EndAgentCardDock(theme);
 			}
 		}
 		ImGui::EndChild();
