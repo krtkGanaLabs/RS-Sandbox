@@ -1,6 +1,7 @@
 #include "GUI_RedSquirrelWidgets.h"
 #include "GUI_RedSquirrelMotion.h"
 
+#include "GUI_RedSquirrelBlocks.h"
 #include "GUI_RedSquirrelGuideMe.h"
 #include "imgui_internal.h"
 
@@ -9,12 +10,15 @@
 #include <cstdarg>
 #include <cstring>
 #include <cfloat>
+#include <chrono>
 #include <functional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 #include "IconsFontAwesome7.h"
+#include "RedSquirrelTaskHub.h"
 #include "RedSquirrelUtf8.h"
+#include "RedSquirrelWaiting.h"
 
 namespace redsquirrel
 {
@@ -434,6 +438,131 @@ namespace redsquirrel
 		for (int line = 0; line < lines; ++line)
 			Skeleton(theme, width * shares[line % 5]);
 		return true;
+	}
+
+	namespace
+	{
+		// Seconds since the first frame of this wait (a wait not drawn for a few frames starts again).
+		double WaitingElapsed(ImGuiID id)
+		{
+			ImGuiStorage* storage = ImGui::GetStateStorage();
+			const int frame = ImGui::GetFrameCount();
+			const ImGuiID frameKey = id + 1;
+			if (storage->GetInt(frameKey, -100) < frame - 3)
+				storage->SetFloat(id, static_cast<float>(ImGui::GetTime()));
+			storage->SetInt(frameKey, frame);
+			return (ImGui::GetTime() - static_cast<double>(storage->GetFloat(id, static_cast<float>(ImGui::GetTime()))));
+		}
+
+		// The dashed frame of the slow card, drawn round the item rectangle just finished.
+		void DashedFrame(const RedSquirrelTheme& theme, ImVec2 min, ImVec2 max)
+		{
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			const ImU32 colour = ToU32(theme.Get(Token::Border));
+			const float dash = theme.metrics.Scaled(6.0f);
+			const float gap = theme.metrics.Scaled(4.0f);
+			for (float x = min.x; x < max.x; x += dash + gap)
+			{
+				const float end = (std::min)(x + dash, max.x);
+				drawList->AddLine(ImVec2(x, min.y), ImVec2(end, min.y), colour);
+				drawList->AddLine(ImVec2(x, max.y), ImVec2(end, max.y), colour);
+			}
+			for (float y = min.y; y < max.y; y += dash + gap)
+			{
+				const float end = (std::min)(y + dash, max.y);
+				drawList->AddLine(ImVec2(min.x, y), ImVec2(min.x, end), colour);
+				drawList->AddLine(ImVec2(max.x, y), ImVec2(max.x, end), colour);
+			}
+		}
+	}
+
+	bool WaitingBlock(const RedSquirrelTheme& theme, const WaitingSpec& spec)
+	{
+		ImGui::PushID(spec.key);
+		WaitingFacts facts;
+		facts.what = spec.what;
+		facts.done = spec.done;
+		facts.total = spec.total;
+		facts.blocker = spec.blocker;
+		facts.reason = spec.reason;
+		facts.elapsed = WaitingElapsed(ImGui::GetID("##waitSince"));
+		if (spec.task != 0)
+		{
+			TaskInfo info;
+			if (TaskHub::Instance().Find(spec.task, info) && !IsFinished(info.state))
+			{
+				const double nowSeconds = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+				if (info.queuedAt > 0.0)
+					facts.elapsed = (std::max)(facts.elapsed, nowSeconds - info.queuedAt);   // the job may have waited before this page drew it
+				facts.queued = (info.state == TaskState::Queued);
+				facts.stalled = info.stalled;
+				if (info.total > 0)
+				{
+					facts.done = info.done;
+					facts.total = info.total;
+				}
+				if (facts.queued && facts.elapsed >= kWaitingSlowSeconds)
+				{
+					std::vector<WaitingQueueEntry> entries;
+					for (const TaskInfo& entry : TaskHub::Instance().Snapshot().active)
+						entries.push_back({ entry.id, static_cast<int>(entry.lane), entry.queuedAt, entry.state == TaskState::Queued });
+					facts.ahead = WaitingAhead(entries, spec.task);
+				}
+			}
+		}
+		const WaitingText text = DescribeWaiting(facts);
+		const ImVec4 muted = ToVec4(theme.Get(Token::TextMuted));
+		bool retryClicked = false;
+		if (text.phase != WaitingPhase::Slow)
+		{
+			if (theme.Crisp())
+				LoadingPlaceholder(theme, spec.lines);
+			if (text.phase == WaitingPhase::Caption)
+				TextColoredWrapped(muted, "%s", text.caption.c_str());
+			else if (!theme.Crisp())
+				TextColoredWrapped(muted, "%s...", spec.what.c_str());
+		}
+		else
+		{
+			const float pad = theme.metrics.Space(2);
+			const ImVec2 min = ImGui::GetCursorScreenPos();
+			const float width = (std::min)(ImGui::GetContentRegionAvail().x, theme.metrics.Scaled(560.0f));
+			ImGui::BeginGroup();
+			ImGui::Dummy(ImVec2(width, pad));
+			ImGui::Indent(pad);
+			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - pad * 2.0f);
+			ImGui::TextColored(ToVec4(theme.Get(Token::Warning)), "%s", text.title.c_str());
+			TextColoredWrapped(muted, "%s  \xC2\xB7  %s", text.reason.c_str(), FormatWaitingElapsed(facts.elapsed).c_str());
+			if (!spec.ready.empty())
+			{
+				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+				ImGui::TextColored(muted, "What is ready");
+				for (std::size_t index = 0; index < spec.ready.size(); ++index)
+				{
+					ImGui::PushID(static_cast<int>(index));
+					ImGui::TextColored(ToVec4(theme.Get(Token::Success)), ICON_FA_CHECK);
+					ImGui::SameLine();
+					ImGui::TextUnformatted(spec.ready[index].c_str());
+					ImGui::PopID();
+				}
+			}
+			ImGui::PopTextWrapPos();
+			if (spec.retry)
+			{
+				ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
+				if (SecondaryButton(theme, "Retry##waitRetry"))
+				{
+					retryClicked = true;
+					ImGui::GetStateStorage()->SetInt(ImGui::GetID("##waitSince") + 1, -100);   // the clock starts again with the new try
+				}
+			}
+			ImGui::Unindent(pad);
+			ImGui::Dummy(ImVec2(width, pad));
+			ImGui::EndGroup();
+			DashedFrame(theme, min, ImVec2(min.x + width, ImGui::GetItemRectMax().y));
+		}
+		ImGui::PopID();
+		return retryClicked;
 	}
 
 	bool ChipButton(const RedSquirrelTheme& theme, const char* label, float width)

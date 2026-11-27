@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 
 #include <string>
@@ -172,6 +173,25 @@ namespace redsquirrel
 	// classic look nothing, and false, so the caller writes its sentence as before:
 	//   if (!LoadingPlaceholder(theme)) TextDisabledWrapped("Reading the callers...");
 	bool LoadingPlaceholder(const RedSquirrelTheme& theme, int lines = 3);
+	// A wait that says what it waits for. Where LoadingPlaceholder was: bars at first, from 2 s a line "<what>...  ·  5 s", and from
+	// 20 s a dashed card with the reason (queue position, the index's progress, a cause the page knows), what is ready, and Retry.
+	// `key` names the wait on its page (one per page spot); the clock starts when it is first drawn and starts again when it was
+	// not drawn for a few frames. With a task id the hub tells the age, the progress and the place in the queue. Returns true in
+	// the frame Retry was clicked: the caller starts its work again. Call it only while the thing is still being waited for.
+	struct WaitingSpec
+	{
+		const char* key = "waiting";
+		std::string what;                    // "Reading your branches"
+		std::uint64_t task = 0;              // TaskHub id of the work waited for; 0: none known
+		int done = 0;                        // progress when the caller knows it (the task's own wins when it has a total)
+		int total = 0;
+		std::string blocker;                 // "the index"
+		std::string reason;                  // a cause the page knows: "Azure DevOps not answering"
+		std::vector<std::string> ready;      // what is ready already, listed in the slow card
+		int lines = 3;                       // bars in the crisp look
+		bool retry = true;                   // false: the page has nothing to start again
+	};
+	bool WaitingBlock(const RedSquirrelTheme& theme, const WaitingSpec& spec);
 	// Rows of one height, drawn by drawRow(index). Up to 200 rows every row is drawn, exactly as a plain loop would.
 	// Above that only the rows in view are drawn (ImGuiListClipper): a list of thousands costs what a screenful costs.
 	// A row must not depend on a row drawn before it; read what it needs from its index.
