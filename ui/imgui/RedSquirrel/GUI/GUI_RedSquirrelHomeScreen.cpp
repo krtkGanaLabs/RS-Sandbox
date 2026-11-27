@@ -180,12 +180,14 @@ namespace redsquirrel
 			reading = slot;
 			SubmitOptions options;
 			options.key = "home.changes:" + data.repositoryId;
-			TaskHub::Instance().Submit("Home changes", TaskKind::Git, [slot, root, seenHash](TaskContext&)
+			const TaskId submitted = TaskHub::Instance().Submit("Home changes", TaskKind::Git, [slot, root, seenHash](TaskContext&)
 				{
 					HomeChanges read = ReadHomeChanges(root, seenHash);
 					std::lock_guard<std::mutex> lock(slot->mutex);
 					slot->result = std::move(read);
 				}, options);
+			std::lock_guard<std::mutex> lock(slot->mutex);
+			slot->task = submitted;
 		}
 		std::optional<HomeChanges> finished;
 		if (reading)
@@ -371,8 +373,23 @@ namespace redsquirrel
 				calm(ICON_FA_CODE_BRANCH, "Open a repository to see what came in.");
 			else if (!changes)
 			{
-				if (!LoadingPlaceholder(theme, 4))
-					EmptyState(theme, ICON_FA_CODE_BRANCH, "Reading git...");
+				WaitingSpec waiting;
+				waiting.key = "homeChangesWait";
+				waiting.what = "Reading git";
+				waiting.lines = 4;
+				if (reading)
+				{
+					std::lock_guard<std::mutex> lock(reading->mutex);
+					waiting.task = reading->task;
+				}
+				if (WaitingBlock(theme, waiting))
+				{
+					// A queued read is cancelled first: a new one with the same key would otherwise be dropped as the queued one's twin.
+					if (waiting.task != 0)
+						TaskHub::Instance().Cancel(waiting.task);
+					reading.reset();
+					changesFor.clear();   // ReadChanges starts the read again in this frame's next call
+				}
 			}
 			else if (!changes->error.empty())
 				calm(ICON_FA_TRIANGLE_EXCLAMATION, changes->error.c_str());

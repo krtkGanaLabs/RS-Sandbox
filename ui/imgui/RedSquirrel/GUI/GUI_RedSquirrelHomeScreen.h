@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -173,6 +174,7 @@ namespace redsquirrel
 		{
 			std::mutex mutex;
 			std::optional<HomeChanges> result;   // set by the task, taken by ReadChanges
+			std::uint64_t task = 0;              // the read on the task hub (its age and queue place; Retry cancels it)
 		};
 		std::shared_ptr<ChangesSlot> reading;     // non-null while a read is queued or running
 		std::optional<HomeChanges> changes;
