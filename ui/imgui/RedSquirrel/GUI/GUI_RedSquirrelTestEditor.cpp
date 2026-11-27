@@ -2047,16 +2047,63 @@ namespace redsquirrel
 			wanted = wanted.substr(4);
 		if (!wanted.empty() && wanted[0] == '#')
 			wanted = wanted.substr(1);
+		// What the suites hold, to say it before the list: how many tests, how many failed and how many were never run.
+		std::size_t totalTests = 0;
+		std::size_t failedTests = 0;
+		std::size_t notRunTests = 0;
+		for (const IntegrationSuite& suite : suites)
+			for (const IntegrationTest& test : suite.tests)
+			{
+				++totalTests;
+				failedTests += (test.status == "fail") ? 1 : 0;
+				notRunTests += (test.status == "not run") ? 1 : 0;
+			}
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%zu tests \xC2\xB7 %zu %s", totalTests, suites.size(), suites.size() == 1 ? "suite" : "suites");
+		const auto statusChip = [&](const std::string& text, const char* value, const char* id)
+		{
+			const bool active = (statusFilter == value);
+			ImGui::SameLine();
+			if (ChipButton(theme, ((active ? std::string(ICON_FA_CHECK "  ") : std::string()) + text + "##" + id).c_str()))
+				statusFilter = active ? std::string() : std::string(value);
+		};
+		statusChip("Failed " + std::to_string(failedTests), "fail", "statusFail");
+		statusChip("Not run " + std::to_string(notRunTests), "not run", "statusNotRun");
 		ImGui::Spacing();
+
 		const float dot = theme.metrics.Scaled(14.0f);
+		const bool filtering = (!wanted.empty() || !statusFilter.empty());   // a search or a filter opens the groups that have a match
+		constexpr std::size_t kGroupAbove = 12;                                // a suite with more tests than this is grouped by its first tag
 		int shownTests = 0;
 		if (suites.empty())
 			ImGui::TextWrapped("No suites yet. Put suite files in .redsquirrel/tests and they show up here.");
 		for (std::size_t suiteAt = 0; suiteAt < suites.size(); ++suiteAt)
 		{
 			IntegrationSuite& suite = suites[suiteAt];
+			// The tests this search and filter let through.
+			std::vector<std::size_t> matching;
+			for (std::size_t testAt = 0; testAt < suite.tests.size(); ++testAt)
+			{
+				const IntegrationTest& test = suite.tests[testAt];
+				bool match = wanted.empty() || Lower(test.name).find(wanted) != std::string::npos;
+				for (const std::string& tag : test.tags)
+					match = match || Lower(tag).find(wanted) != std::string::npos;
+				if (match && (statusFilter.empty() || test.status == statusFilter))
+					matching.push_back(testAt);
+			}
+			if (filtering && matching.empty())
+				continue;
+			shownTests += static_cast<int>(matching.size());
+			std::size_t suiteFailed = 0;
+			for (const IntegrationTest& test : suite.tests)
+				suiteFailed += (test.status == "fail") ? 1 : 0;
+			// Closed until opened, except the suite of the chosen test (once) and while a search or a filter is on.
+			if (filtering)
+				ImGui::SetNextItemOpen(true, ImGuiCond_Always);
+			else
+				ImGui::SetNextItemOpen(static_cast<int>(suiteAt) == suiteIndex, ImGuiCond_Once);
 			const std::string title = suite.name + (suite.source == "sample" ? "  (sample)" : "") + "##suite" + std::to_string(suiteAt);
-			const bool open = ImGui::TreeNodeEx(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth);
+			const bool open = ImGui::TreeNodeEx(title.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth);
 			ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize("99").x);
 			ImGui::TextDisabled("%zu", suite.tests.size());
 			// The badge of the set: how its last run ended and when.
@@ -2066,6 +2113,11 @@ namespace redsquirrel
 			{
 				ImGui::SameLine();
 				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "· %s", suite.lastRunAt.c_str());
+			}
+			if (suiteFailed > 0)
+			{
+				ImGui::SameLine();
+				ImGui::TextColored(ToVec4(theme.Get(Token::Error)), "· %zu failed", suiteFailed);
 			}
 			if (!open)
 				continue;
@@ -2077,15 +2129,10 @@ namespace redsquirrel
 				testIndex = (std::min)(testIndex, (std::max)(0, static_cast<int>(suite.tests.size()) - 1));
 				centreTab = 3;
 			}
-			for (std::size_t testAt = 0; testAt < suite.tests.size(); ++testAt)
+			// One line per test: its status dot and name, its tags at the right when they fit.
+			const auto drawTest = [&](std::size_t testAt)
 			{
 				IntegrationTest& test = suite.tests[testAt];
-				bool match = wanted.empty() || Lower(test.name).find(wanted) != std::string::npos;
-				for (const std::string& tag : test.tags)
-					match = match || Lower(tag).find(wanted) != std::string::npos;
-				if (!match)
-					continue;
-				++shownTests;
 				const ImVec2 at = ImGui::GetCursorScreenPos();
 				const float rowHeight = ImGui::GetTextLineHeight();
 				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + dot);
@@ -2096,15 +2143,52 @@ namespace redsquirrel
 					testIndex = static_cast<int>(testAt);
 					nodeIndex = 0;
 				}
-				if (ImGui::IsItemHovered())
-					ImGui::SetTooltip("%s · last run: %s", test.name.c_str(), test.status.c_str());
-				ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(at.x + dot * 0.45f, at.y + rowHeight * 0.55f), dot * 0.25f, ToU32(theme.Get(StatusTone(test.status))));
+				const ImVec2 rowMin = ImGui::GetItemRectMin();
+				const ImVec2 rowMax = ImGui::GetItemRectMax();
 				std::string tags;
 				for (const std::string& tag : test.tags)
-					tags += "#" + tag + "  ";
-				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + dot);
-				ImGui::TextColored(ToVec4(theme.Get(Token::TextMuted)), "%s", tags.c_str());
+					tags += (tags.empty() ? "#" : "  #") + tag;
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s · last run: %s%s%s", test.name.c_str(), test.status.c_str(), tags.empty() ? "" : "\n", tags.c_str());
+				ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(at.x + dot * 0.45f, at.y + rowHeight * 0.55f), dot * 0.25f, ToU32(theme.Get(StatusTone(test.status))));
+				const float nameWidth = ImGui::CalcTextSize(test.name.c_str()).x + dot + ImGui::GetStyle().FramePadding.x * 2.0f;
+				const float tagsWidth = ImGui::CalcTextSize(tags.c_str()).x;
+				if (!tags.empty() && nameWidth + tagsWidth + dot <= rowMax.x - rowMin.x)
+					DrawLoggedText(ImGui::GetWindowDrawList(), ImVec2(rowMax.x - tagsWidth - ImGui::GetStyle().FramePadding.x, at.y), ToU32(theme.Get(Token::TextMuted)), tags.c_str());
+			};
+			if (matching.size() > kGroupAbove)
+			{
+				// Many tests: under their first tag, each group closed until opened (or while a search or a filter is on).
+				std::vector<std::pair<std::string, std::vector<std::size_t>>> byTag;
+				for (const std::size_t testAt : matching)
+				{
+					const std::string key = suite.tests[testAt].tags.empty() ? std::string("untagged") : suite.tests[testAt].tags.front();
+					const auto found = std::find_if(byTag.begin(), byTag.end(), [&](const auto& entry) { return (entry.first == key); });
+					if (found == byTag.end())
+						byTag.push_back({ key, { testAt } });
+					else
+						found->second.push_back(testAt);
+				}
+				for (const auto& [key, members] : byTag)
+				{
+					const bool holdsChosen = static_cast<int>(suiteAt) == suiteIndex && std::find(members.begin(), members.end(), static_cast<std::size_t>(testIndex)) != members.end();
+					if (filtering)
+						ImGui::SetNextItemOpen(true, ImGuiCond_Always);
+					else
+						ImGui::SetNextItemOpen(holdsChosen, ImGuiCond_Once);
+					ImGui::SetCursorPosX(ImGui::GetCursorPosX() + dot);
+					const bool groupOpen = ImGui::TreeNodeEx(("#" + key + "  " + std::to_string(members.size()) + "##tag" + std::to_string(suiteAt) + "_" + key).c_str(), ImGuiTreeNodeFlags_SpanAvailWidth);
+					if (groupOpen)
+					{
+						for (const std::size_t testAt : members)
+							drawTest(testAt);
+						ImGui::TreePop();
+					}
+				}
 			}
+			else
+				for (const std::size_t testAt : matching)
+					drawTest(testAt);
 			// The fixed Teardown block at the bottom: it runs after every test and gives the clean state back.
 			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + dot);
 			if (MotionSelectable(("Teardown · " + std::to_string(suite.teardown.size()) + " steps##teardownBlock" + std::to_string(suiteAt)).c_str(), centreTab == 3 && static_cast<int>(suiteAt) == suiteIndex))
@@ -2115,8 +2199,8 @@ namespace redsquirrel
 			}
 			ImGui::TreePop();
 		}
-		if (!suites.empty() && shownTests == 0 && !wanted.empty())
-			ImGui::TextWrapped("No test matches \"%s\". Clear the filter to see every test.", tagFilter.c_str());
+		if (!suites.empty() && shownTests == 0 && filtering)
+			ImGui::TextWrapped("No test matches%s. Clear the filter to see every test.", wanted.empty() ? "" : (" \"" + tagFilter + "\"").c_str());
 		ImGui::Spacing();
 		if (ChipButton(theme, ICON_FA_PLUS "  Test") && !suites.empty())
 		{

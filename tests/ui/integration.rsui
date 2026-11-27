@@ -12,6 +12,10 @@ click "Integration"
 expect item "Editor"
 expect item "Open the suites"
 expect text "Test Sets"
+# The list says what it holds and has Failed / Not run filters; the suites are closed until opened (the chosen test's suite is open).
+expect text "tests ·"
+expect item "##statusFail"
+expect item "##statusNotRun"
 
 # A test from the tree, a node on its canvas and its keyword steps in the Inspector.
 click "MoveAbs X within tolerance"
@@ -34,6 +38,14 @@ expect state left=true,right
 screenshot "01b-canvas-scrolled"
 do "flow.scroll" to=left
 expect state left=false,right
+
+# Nothing ran yet: the Failed filter finds nothing and says so, Not run lists every test; each chip again clears its filter.
+click "##statusFail"
+expect text "No test matches"
+click "##statusFail"
+click "##statusNotRun"
+expect text "MoveAbs X within tolerance"
+click "##statusNotRun"
 
 # The Data Table beside the canvas.
 click "Data Table"
@@ -64,6 +76,12 @@ screenshot "05-real-plan"
 click "Editor"
 click "Sim"
 
+# After the run the Failed filter lists the failing tests (their suites open) and a suite header counts them; the chip again clears it.
+click "Editor"
+click "##statusFail"
+expect text "failed"
+click "##statusFail"
+
 # Coverage: verbs reached, tests the branch reaches, untested handlers, a test drafted from the template.
 click "Coverage"
 expect text "Verbs and handlers"
@@ -75,10 +93,10 @@ click "Editor"
 expect item "MoveRel · from template"
 screenshot "07-drafted"
 
-# A set that checks with expectations (the integration engine, on RedSquirrel's own simulator). The suite is the last one of the list: scroll to it.
+# A set that checks with expectations (the integration engine, on RedSquirrel's own simulator). Its suite is closed: the filter finds the test and opens it.
 click "Editor"
-hover "Valve open and close"
-scroll down
+click "##tagFilter"
+type "MoveX"
 click "MoveX reaches its target"
 click "Expectations · 5"
 expect text "Precondition"

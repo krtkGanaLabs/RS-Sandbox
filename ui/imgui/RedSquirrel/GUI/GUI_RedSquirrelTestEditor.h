@@ -298,6 +298,7 @@ namespace redsquirrel
 		int testIndex = 0;
 		int nodeIndex = 0;
 		std::string tagFilter;
+		std::string statusFilter;   // Test Sets: "" every test, "fail" the failed ones, "not run" the ones not run yet
 		std::string notice;
 		bool noticeWarns = false;
 		bool compareBaseline = false;
