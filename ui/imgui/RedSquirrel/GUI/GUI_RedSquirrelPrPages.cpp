@@ -1,4 +1,5 @@
 #include "GUI_RedSquirrelReviewPanel.h"
+#include "GUI_RedSquirrelAgentCard.h"
 #include "GUI_RedSquirrelAgentCopy.h"
 
 #include <algorithm>
@@ -603,14 +604,20 @@ namespace redsquirrel
 		const bool focusReady = focus.kind != FocusKind::Repo && focus.branch == branch;
 		const auto found = reviews.find(branch);
 		const std::string agentNotes = [&] { const SlowScope slowNotes("pr my prs: notes"); return NotesMarkdown(branch); }();
-		PageHeader(theme, ICON_FA_BOX_OPEN, "My PRs", (branch + ": a curated packet about your change, built without a model. Pick a playbook; its prompts wrap the packet when you copy it.").c_str());
-		// Copy to agent sits under the title, so it is in reach without scrolling past the packet.
+		// The Agent card is docked at the right of the page: the page up to its end sits in the column on its left.
+		bool agentDocked = false;
 		if (found != reviews.end())
 		{
-			const std::string cacheId = "pr|" + branch + "|" + found->second.when + "|" + std::to_string(std::hash<std::string>{}(agentNotes));
-			const SlowScope slowCopy("pr my prs: copy to agent");
-			CopyToAgentButton(theme, "##pageAgent", cacheId, [branch, agentNotes] { return Json{ { "kind", "pr" }, { "key", branch }, { "notes", agentNotes } }; });
+			const SlowScope slowCopy("pr my prs: agent card");
+			const std::size_t changedFiles = ArrayOf(found->second.report, "files").size();
+			AgentCardOptions agentCard = AgentCardPage("pr", "pr|" + branch + "|" + found->second.when + "|" + std::to_string(std::hash<std::string>{}(agentNotes)),
+				[branch, agentNotes] { return Json{ { "kind", "pr" }, { "key", branch }, { "notes", agentNotes } }; });
+			agentCard.uiCall = uiCall;
+			agentCard.saveName = "pr-" + branch;
+			agentCard.chips = { std::to_string(changedFiles) + (changedFiles == 1 ? " file" : " files") };
+			agentDocked = BeginAgentCardDock(theme, "##myPrAgent", agentCard);
 		}
+		PageHeader(theme, ICON_FA_BOX_OPEN, "My PRs", (branch + ": a curated packet about your change, built without a model. Pick a playbook; its prompts wrap the packet when you copy it.").c_str());
 
 		// Overview: what the change is for and how big it is.
 		if (BeginSectionCard(theme, "##prOverview", "Overview", {}, icons::Note))
@@ -743,6 +750,8 @@ namespace redsquirrel
 		}
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(4)));
+		if (agentDocked)
+			EndAgentCardDock(theme);
 		ImGui::EndChild();
 	}
 
