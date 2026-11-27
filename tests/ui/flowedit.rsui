@@ -25,6 +25,7 @@ expect text "Links"
 
 # The problems sit in a bar under the canvas: the count and the first one; Show all lists them, a click on one selects that step.
 expect text "problems"
+wait 1
 click "##problemsMore"
 expect item "##problem1"
 click "##problem0"
