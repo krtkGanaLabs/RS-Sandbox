@@ -296,7 +296,7 @@ namespace redsquirrel
 			ImGui::EndGroup();
 			ImGui::SameLine((std::max)(startX + right - actionWidth, ImGui::GetCursorPosX()));
 			ImGui::AlignTextToFramePadding();
-			const bool clicked = Link(theme, "##routeAction", action);
+			const bool clicked = Link(theme, (std::string(action) + "##routeAction").c_str(), action);   // the visible word is its label, so scripts can click it
 			ImGui::PopID();
 			return clicked;
 		}
