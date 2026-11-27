@@ -73,10 +73,11 @@ namespace redsquirrel
 				continue;   // a host never sees what it may not run
 			// Hints for the host: it asks the person before a call that is not read-only.
 			const bool readOnly = command->tier == CommandTier::Navigate;
+			// fetch is area git but talks to the server, so the host is told it reaches the open world.
 			tools.push_back({ { "name", command->name }, { "description", command->summary },
 				{ "inputSchema", ParameterSchema(command->parameters) },
 				{ "annotations", { { "title", command->name }, { "readOnlyHint", readOnly }, { "destructiveHint", !readOnly && command->tier >= CommandTier::Approve },
-					{ "idempotentHint", readOnly }, { "openWorldHint", command->area == "remote" } } } });
+					{ "idempotentHint", readOnly }, { "openWorldHint", (command->area == "remote" || command->name == "fetch") } } } });
 		}
 		if (agentTools)
 			for (Json& tool : AgentToolsMcpList(agentTask))
