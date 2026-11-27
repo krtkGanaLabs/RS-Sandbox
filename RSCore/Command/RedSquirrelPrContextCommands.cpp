@@ -366,6 +366,8 @@ namespace redsquirrel
 						paths.push_back(rows.Text(0));
 					return paths;
 				};
+				index.filesWithStem = [&](const std::string& stem) { return graph.FilesWithStem(sources.repositoryId, stem); };
+				index.testFiles = [&] { return graph.TestFiles(sources.repositoryId); };
 
 				const PrContext context = GatherContext(files, index, depth, arguments["budget"].get<int>());
 				const std::chrono::steady_clock::time_point contextDone = std::chrono::steady_clock::now();

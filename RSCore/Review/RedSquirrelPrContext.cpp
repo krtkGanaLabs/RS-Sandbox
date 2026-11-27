@@ -493,6 +493,8 @@ namespace redsquirrel
 			return 0;
 		}
 
+		constexpr std::size_t kMostTestFilesSearched = 400;   // test files read for one changed file when the index links no test to a function (the likeliest first)
+
 		bool LooksLikeTestPath(const std::string& path)
 		{
 			std::string lower = path;
@@ -650,7 +652,18 @@ namespace redsquirrel
 			last = BodyEnd(lines, symbol.line, maxLines);
 			return Slice(lines, first, last, maxLines);
 		};
-		const std::vector<std::string> allFiles = (index.listFiles ? index.listFiles() : index.referenceFiles ? index.referenceFiles() : std::vector<std::string>());
+		// The list of every file is read only when a lookup by name is not there to ask (and then once).
+		std::vector<std::string> allFiles;
+		bool allFilesRead = false;
+		const auto everyFile = [&]() -> const std::vector<std::string>&
+		{
+			if (!allFilesRead)
+			{
+				allFiles = (index.listFiles ? index.listFiles() : index.referenceFiles ? index.referenceFiles() : std::vector<std::string>());
+				allFilesRead = true;
+			}
+			return allFiles;
+		};
 		const auto addLeftOut = [&](const std::string& phrase)
 		{
 			if (context.leftOut.size() < 12 && std::find(context.leftOut.begin(), context.leftOut.end(), phrase) == context.leftOut.end())
@@ -660,7 +673,7 @@ namespace redsquirrel
 		std::set<std::string> pairsDone;
 		for (const ContextChangedFile& file : files)
 		{
-			const std::string pairPath = PairedPath(file.relPath, allFiles, changedFiles);
+			const std::string pairPath = PairedPath(file.relPath, (index.filesWithStem ? index.filesWithStem(FileStem(file.relPath)) : everyFile()), changedFiles);
 			if (pairPath.empty() || !pairsDone.insert(pairPath).second)
 				continue;
 			const std::vector<std::string>& pairLines = linesOf(pairPath);
@@ -689,8 +702,7 @@ namespace redsquirrel
 
 		int testItems = 0;
 		std::set<std::string> testKeys;
-		std::vector<std::string> testPaths;
-		bool testPathsMade = false;
+		std::map<std::string, std::vector<std::string>> testPathsByStem;   // the test files to search for the functions of one changed file, the likeliest first
 		for (const ContextChangedFile& file : files)
 			for (const ContextFunction& function : file.functions)
 			{
@@ -734,16 +746,33 @@ namespace redsquirrel
 				if (shown || !index.readFile)
 					continue;
 				// The index links no test to it: the first test file that calls it by name, from the enclosing test case on.
-				if (!testPathsMade)
+				const std::string fileStem = FileStem(file.relPath);
+				auto found = testPathsByStem.find(fileStem);
+				if (found == testPathsByStem.end())
 				{
-					for (const std::string& path : allFiles)
+					std::vector<std::string> testPaths;
+					const std::vector<std::string> candidates = (index.testFiles ? index.testFiles() : everyFile());
+					for (const std::string& path : candidates)
 						if (IsSourceFile(path) && LooksLikeTestPath(path) && changedFiles.count(path) == 0)
 							testPaths.push_back(path);
 					std::sort(testPaths.begin(), testPaths.end());
-					if (testPaths.size() > 40)
-						testPaths.resize(40);
-					testPathsMade = true;
+					// Tests named after the changed file come first; a big repository is searched as far as the limit, and the rest is said to be left.
+					std::string lowerStem = fileStem;
+					std::transform(lowerStem.begin(), lowerStem.end(), lowerStem.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+					std::stable_partition(testPaths.begin(), testPaths.end(), [&](const std::string& path)
+					{
+						std::string lower = path;
+						std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+						return (!lowerStem.empty() && lower.find(lowerStem) != std::string::npos);
+					});
+					if (testPaths.size() > kMostTestFilesSearched)
+					{
+						addLeftOut(std::to_string(testPaths.size() - kMostTestFilesSearched) + " more test files not searched for the name of " + function.name);
+						testPaths.resize(kMostTestFilesSearched);
+					}
+					found = testPathsByStem.emplace(fileStem, std::move(testPaths)).first;
 				}
+				const std::vector<std::string>& testPaths = found->second;
 				const std::string shortName = ShortName(function.name);
 				for (const std::string& path : testPaths)
 				{

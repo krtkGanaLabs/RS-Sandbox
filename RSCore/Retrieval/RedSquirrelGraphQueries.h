@@ -67,6 +67,11 @@ namespace redsquirrel
 		// Where a symbol is, by its qualified name, its end ("Axis::Home" finds "motion::Axis::Home")
 		// or its short name; the definition before a declaration.
 		std::optional<GraphRow> Locate(const std::string& repositoryId, const std::string& name);
+		// Every indexed file whose name without folders and extension is `stem` (the case as written), by path, with no limit: the other half of a
+		// header or source file. A list of "the first files by name" would miss any file late in the alphabet in a big repository.
+		std::vector<std::string> FilesWithStem(const std::string& repositoryId, const std::string& stem);
+		// Every indexed file with "test" in its path (any case), by path, with no limit.
+		std::vector<std::string> TestFiles(const std::string& repositoryId);
 		FileImpact ImpactOfFile(const std::string& repositoryId, const std::string& relPath, int limit = 50);
 
 		// The neighbourhood of each seed as facts, without repeats; neighbourNames gets the other ends.

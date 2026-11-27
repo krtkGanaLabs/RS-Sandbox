@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -243,6 +244,106 @@ TEST(PrContext, SmallTakesTheFileListFromTheReferenceFilesWhenThereIsNoOther)
 	index.referenceFiles = index.listFiles;
 	index.listFiles = nullptr;
 	EXPECT_NE(PrContextMarkdown(GatherContext(ChangedHeader(), index, ContextDepth::Small)).find("in the paired source src/ruckig/brake.cpp"), std::string::npos);
+}
+
+namespace
+{
+	// The lookups a big repository's index answers by name: no list of every file, no cap.
+	ContextIndex BrakeIndexWithLookups(int* wholeListReads, std::vector<std::string>* extraTestFiles)
+	{
+		ContextIndex index = BrakeIndex(false);
+		const std::vector<std::string> everyFile = index.listFiles();
+		index.listFiles = [wholeListReads]
+		{
+			++*wholeListReads;
+			return std::vector<std::string>();   // what a capped list would give for a late file: nothing
+		};
+		index.filesWithStem = [everyFile](const std::string& stem)
+		{
+			std::vector<std::string> found;
+			for (const std::string& path : everyFile)
+			{
+				const std::size_t slash = path.find_last_of('/');
+				const std::string name = path.substr(slash == std::string::npos ? 0 : slash + 1);
+				if (name.substr(0, name.find_last_of('.')) == stem)
+					found.push_back(path);
+			}
+			return found;
+		};
+		index.testFiles = [extraTestFiles, everyFile]
+		{
+			std::vector<std::string> found = *extraTestFiles;
+			for (const std::string& path : everyFile)
+				if (path.find("test") != std::string::npos)
+					found.push_back(path);
+			return found;
+		};
+		return index;
+	}
+
+	std::vector<std::string> FillerTests(int count)
+	{
+		std::vector<std::string> paths;
+		for (int number = 0; number < count; ++number)
+		{
+			char name[64];
+			std::snprintf(name, sizeof(name), "test/test_a%04d.cpp", number);
+			paths.push_back(name);
+		}
+		return paths;
+	}
+
+	bool HasTestItemIn(const PrContext& context, const std::string& relPath)
+	{
+		return std::any_of(context.items.begin(), context.items.end(), [&](const ContextItem& item) { return (item.group == ContextGroup::Test && item.relPath == relPath); });
+	}
+}
+
+TEST(PrContext, ThePairedFileIsFoundByStemWithoutReadingTheListOfEveryFile)
+{
+	int wholeListReads = 0;
+	std::vector<std::string> noExtraTests;
+	const ContextIndex index = BrakeIndexWithLookups(&wholeListReads, &noExtraTests);
+	const PrContext header = GatherNeighbours(ChangedHeader(), index);
+	EXPECT_NE(PrContextMarkdown(header).find("in the paired source src/ruckig/brake.cpp"), std::string::npos);
+	const PrContext source = GatherNeighbours(ChangedSource(), index);
+	EXPECT_NE(PrContextMarkdown(source).find("in the paired header include/ruckig/brake.hpp"), std::string::npos);
+	EXPECT_EQ(wholeListReads, 0);
+}
+
+TEST(PrContext, TheTestFallbackLooksPastTheFirstFortyTestFilesByName)
+{
+	int wholeListReads = 0;
+	std::vector<std::string> fillers = FillerTests(100);   // all sort before test/test_target.cpp
+	const ContextIndex index = BrakeIndexWithLookups(&wholeListReads, &fillers);
+	const PrContext context = GatherNeighbours(ChangedHeader(), index);
+	EXPECT_TRUE(HasTestItemIn(context, "test/test_target.cpp"));
+	EXPECT_EQ(wholeListReads, 0);
+}
+
+TEST(PrContext, TheTestFallbackSearchesTheTestsNamedAfterTheChangedFileFirstAndSaysWhatItLeftOut)
+{
+	int wholeListReads = 0;
+	std::vector<std::string> fillers = FillerTests(450);
+	const ContextIndex plain = BrakeIndexWithLookups(&wholeListReads, &fillers);
+	const PrContext tooMany = GatherNeighbours(ChangedHeader(), plain);
+	EXPECT_FALSE(HasTestItemIn(tooMany, "test/test_target.cpp")) << "451 test files are more than one search reads";
+	ASSERT_FALSE(tooMany.leftOut.empty());
+	EXPECT_EQ(tooMany.leftOut.back(), "51 more test files not searched for the name of BrakeProfile::finalize");
+
+	// The same repository, but a test file is named after the changed file: it is read first, wherever its name sorts.
+	ContextIndex named = BrakeIndexWithLookups(&wholeListReads, &fillers);
+	const auto base = named.readFile;
+	named.readFile = [base](const std::string& path) { return (path == "test/zz_brake_test.cpp" ? base("test/test_target.cpp") : base(path)); };
+	const auto testFiles = named.testFiles;
+	named.testFiles = [testFiles]
+	{
+		std::vector<std::string> found = testFiles();
+		found.push_back("test/zz_brake_test.cpp");
+		return found;
+	};
+	const PrContext first = GatherNeighbours(ChangedHeader(), named);
+	EXPECT_TRUE(HasTestItemIn(first, "test/zz_brake_test.cpp"));
 }
 
 TEST(PrContext, SmallWithoutNeighboursAndFullLeaveThemOut)

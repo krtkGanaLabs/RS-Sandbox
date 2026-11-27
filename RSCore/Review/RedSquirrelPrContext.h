@@ -74,6 +74,8 @@ namespace redsquirrel
 		std::function<std::vector<std::string>()> listFiles;                            // every indexed source file, for name-only hits
 		std::function<void(const std::vector<std::string>&)> prefetch;                  // optional: these files are read next, so read them together
 		std::function<std::vector<std::string>()> referenceFiles;                       // every indexed source file, to find what still mentions a name the change removed
+		std::function<std::vector<std::string>(const std::string&)> filesWithStem;      // every indexed file whose name without folders and extension is this stem, however big the repository: the paired header or source
+		std::function<std::vector<std::string>()> testFiles;                            // every indexed file that looks like a test, however big the repository: the fallback test search
 	};
 
 	enum class ContextDepth { Small, Full };

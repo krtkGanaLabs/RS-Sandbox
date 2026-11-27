@@ -207,10 +207,13 @@ namespace redsquirrel
 					commits.push_back(line);
 			return commits;
 		};
+		// The pair and test lookups ask the index by name: they see every file of a big repository, not the first 5000 by path.
+		agent.index.filesWithStem = [graph, repositoryId](const std::string& stem) { return graph->FilesWithStem(repositoryId, stem); };
+		agent.index.testFiles = [graph, repositoryId] { return graph->TestFiles(repositoryId); };
 		agent.index.referenceFiles = [database, repositoryId]
 		{
 			std::vector<std::string> paths;
-			Statement rows = database->ForThisThread().Prepare("SELECT rel_path FROM files WHERE repo_id = ? ORDER BY rel_path LIMIT 5000");
+			Statement rows = database->ForThisThread().Prepare("SELECT rel_path FROM files WHERE repo_id = ? ORDER BY rel_path");   // all of them: the caller says how many it searched
 			rows.Bind(1, repositoryId);
 			while (rows.Step())
 				paths.push_back(rows.Text(0));

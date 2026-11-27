@@ -120,6 +120,40 @@ TEST_F(RetrievalTest, GraphQueriesAnswerWhoCallsWhatAndWhatBreaks)
 	EXPECT_FALSE(graph.FactsAround(repository.id, { "Axis::Home" }, 10).empty());
 }
 
+TEST_F(RetrievalTest, FilesAreFoundByStemAndTestFilesAreListedWhateverTheSizeOfTheRepository)
+{
+	Connection& connection = RSCore::Instance().GetDatabase().ForThisThread();
+	{
+		// 6000 files that sort first, 5100 of them tests; the files looked for sort last.
+		Transaction transaction(connection);
+		Statement insert = connection.Prepare("INSERT INTO files(id, repo_id, rel_path, language, size_bytes, sha256, mtime_ns) VALUES (?1, ?2, ?3, 'cpp', 0, '', 0)");
+		int number = 0;
+		const auto add = [&](const std::string& relPath)
+		{
+			insert.Reset();
+			insert.Bind(1, "pad-" + std::to_string(number++)).Bind(2, repository.id).Bind(3, relPath);
+			insert.Step();
+		};
+		for (int pad = 0; pad < 900; ++pad)
+			add("pad/file_" + std::to_string(pad) + ".cpp");
+		for (int pad = 0; pad < 5100; ++pad)
+			add("pad/test_" + std::to_string(pad) + ".cpp");
+		for (const char* late : { "zzz/Late.h", "zzz/Late.cpp", "zzz/Late.test.cpp", "zzz/XLate.cpp", "zzz/Late_Test.cpp" })
+			add(late);
+		transaction.Commit();
+	}
+	GraphQueries graph = Graph();
+	EXPECT_EQ(graph.FilesWithStem(repository.id, "Late"), (std::vector<std::string>{ "zzz/Late.cpp", "zzz/Late.h" }));   // exact stem only, in path order
+	EXPECT_EQ(graph.FilesWithStem(repository.id, "Axis"), (std::vector<std::string>{ "motion/Axis.cpp", "motion/Axis.h" }));
+	EXPECT_TRUE(graph.FilesWithStem(repository.id, "Missing").empty());
+	EXPECT_TRUE(graph.FilesWithStem(repository.id, "").empty());
+	EXPECT_TRUE(graph.FilesWithStem(repository.id, "100%_").empty()) << "% and _ are text here, not wildcards";
+	const std::vector<std::string> tests = graph.TestFiles(repository.id);
+	EXPECT_EQ(tests.size(), 5102u);   // more than the old 5000-path list; "zzz/Late.test.cpp" and "zzz/Late_Test.cpp" are tests too
+	EXPECT_NE(std::find(tests.begin(), tests.end(), "zzz/Late_Test.cpp"), tests.end());
+	EXPECT_TRUE(std::is_sorted(tests.begin(), tests.end()));
+}
+
 TEST_F(RetrievalTest, ExcerptsStopAtTheNextSymbol)
 {
 	const auto symbols = RSCore::Instance().Symbols().ForFile(FileId(repository.id, "motion/Axis.cpp"));

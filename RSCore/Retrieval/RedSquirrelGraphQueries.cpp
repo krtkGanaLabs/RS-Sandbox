@@ -185,6 +185,49 @@ namespace redsquirrel
 			"WHERE e.type IN ('CALLS', 'INHERITS', 'CONTAINS') AND e.confidence >= ?3 LIMIT ?4", repositoryId, qualifiedName, limit, 6);
 	}
 
+	namespace
+	{
+		// A LIKE pattern that means the text itself: % and _ and the escape character are escaped (the query says ESCAPE '\').
+		std::string LikeText(const std::string& text)
+		{
+			std::string escaped;
+			for (const char letter : text)
+			{
+				if (letter == '%' || letter == '_' || letter == '\\')
+					escaped.push_back('\\');
+				escaped.push_back(letter);
+			}
+			return escaped;
+		}
+	}
+
+	std::vector<std::string> GraphQueries::FilesWithStem(const std::string& repositoryId, const std::string& stem)
+	{
+		std::vector<std::string> paths;
+		if (stem.empty())
+			return paths;
+		// The path ends in "<stem>.<extension>": LIKE finds the candidates (it also finds "xstem.cpp" and "stem.test.cpp"), the compare below keeps the exact ones.
+		for (const GraphRow& row : Rows("SELECT f.rel_path FROM files f WHERE f.repo_id = ?1 AND f.rel_path LIKE ?2 ESCAPE '\\' ORDER BY f.rel_path LIMIT ?4",
+			repositoryId, "%" + LikeText(stem) + ".%", -1, 1))
+		{
+			const std::size_t slash = row.name.find_last_of('/');
+			const std::string name = (slash == std::string::npos ? row.name : row.name.substr(slash + 1));
+			const std::size_t dot = name.find_last_of('.');
+			if ((dot == std::string::npos ? name : name.substr(0, dot)) == stem)
+				paths.push_back(row.name);
+		}
+		return paths;
+	}
+
+	std::vector<std::string> GraphQueries::TestFiles(const std::string& repositoryId)
+	{
+		std::vector<std::string> paths;
+		for (const GraphRow& row : Rows("SELECT f.rel_path FROM files f WHERE f.repo_id = ?1 AND lower(f.rel_path) LIKE ?2 ORDER BY f.rel_path LIMIT ?4",
+			repositoryId, "%test%", -1, 1))
+			paths.push_back(row.name);
+		return paths;
+	}
+
 	FileImpact GraphQueries::ImpactOfFile(const std::string& repositoryId, const std::string& relPath, int limit)
 	{
 		FileImpact impact;
