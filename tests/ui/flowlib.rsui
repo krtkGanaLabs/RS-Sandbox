@@ -65,6 +65,13 @@ expect state left=true,right
 screenshot "03b-scrolled"
 do "flow.scroll" to=left
 expect state left=false,right
+# Fit shows the whole playbook again, from any scroll.
+do "flow.scroll" to=right
+expect state left=true,right
+click "##fitView"
+wait 1
+expect state left=false
+screenshot "03c-fit"
 
 # The side panels fold away and come back.
 click "Palette"

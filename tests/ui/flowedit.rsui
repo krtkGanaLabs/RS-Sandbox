@@ -13,6 +13,11 @@ expect state view=editor
 expect item "Undo"
 expect item "Delete"
 
+# The palette's step groups start closed (Open all opens them; a search opens the groups that have a match).
+expect item "##palgroupLogic"
+click "##paletteOpenAll"
+expect item "##fitView"
+
 # A Branch from the palette: one input, Yes and No.
 click "Branch"
 expect item "##canvasnode3"
@@ -44,6 +49,12 @@ wait 1
 screenshot "01-branch-merge"
 # Golden picture of the canvas after the layout: Start, Branch, Merge and End with their links. No clock or counter on this page.
 expect screenshot "flowedit-canvas"
+
+# The zoom buttons and Fit: the whole flow in view again.
+click "##zoomIn"
+click "##zoomOut"
+click "##fitView"
+expect item "##canvasnode4"
 
 # A third way into the Merge is refused with the reason: both inputs are taken.
 click "Value"

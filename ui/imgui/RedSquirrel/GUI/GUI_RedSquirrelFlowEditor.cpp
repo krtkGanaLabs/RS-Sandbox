@@ -808,7 +808,7 @@ namespace redsquirrel
 					// A click adds the step in the middle of what the canvas shows.
 					const ImVec2 middle(canvasSize.x * 0.5f / zoom - pan.x, canvasSize.y * 0.5f / zoom - pan.y);
 					std::string about;
-					DrawStepPalette(theme, middle, about);
+					DrawStepPalette(theme, middle, about, true);
 					if (!about.empty())
 						TextDisabledWrapped("%s", about.c_str());
 				}
@@ -957,6 +957,25 @@ namespace redsquirrel
 			AutoLayout();
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Lay the nodes out in columns from Start to End (F)");
+		// Fit shows the whole playbook; the zoom buttons step around the middle (the wheel zooms around the mouse).
+		SameLineIfRoom(ButtonWidth(ICON_FA_EXPAND "  Fit##fitView"));
+		if (MotionButton(ICON_FA_EXPAND "  Fit##fitView"))
+			FitView();
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Show the whole playbook in the canvas");
+		SameLineIfRoom(ButtonWidth(ICON_FA_MINUS "##zoomOut") * 2.0f + theme.metrics.Scaled(48.0f));
+		if (MotionButton(ICON_FA_MINUS "##zoomOut"))
+			ZoomBy(1.0f / 1.25f);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Zoom out (the wheel zooms around the mouse)");
+		ImGui::SameLine();
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextDisabled("%d%%", ZoomPercent());
+		ImGui::SameLine();
+		if (MotionButton(ICON_FA_PLUS "##zoomIn"))
+			ZoomBy(1.25f);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Zoom in");
 		SameLineIfRoom(ButtonWidth(ICON_FA_OBJECT_GROUP "  Frame"));
 		// A titled frame behind the selected nodes.
 		if (MotionButton(ICON_FA_OBJECT_GROUP "  Frame"))
@@ -976,7 +995,6 @@ namespace redsquirrel
 			shortcutsRequest = true;
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Keyboard shortcuts (F1)");
-		(void)theme;
 	}
 
 	void GUI_RedSquirrelFlowEditor::DrawCanvas(const RedSquirrelTheme& theme)
@@ -1000,10 +1018,12 @@ namespace redsquirrel
 		{
 			// After opening or tidying: the whole flow in the middle, or its start in the top-left when it is bigger.
 			// Done again for a few frames, while a window that just opened still settles on its size.
+			const float lowestZoom = fitAll ? kZoomLeast : kZoomReadable;
 			if (++centerFrames >= 4)
 			{
 				centerView = false;
 				centerFrames = 0;
+				fitAll = false;
 			}
 			ImVec2 low(FLT_MAX, FLT_MAX);
 			ImVec2 high(-FLT_MAX, -FLT_MAX);
@@ -1014,26 +1034,27 @@ namespace redsquirrel
 			}
 			const float margin = 40.0f;
 			// Fit, but never so small the names cannot be read: a long flow then starts at Start and the rest is a pan away.
-			zoom = std::clamp((std::min)(size.x / (high.x - low.x + margin * 2), size.y / (high.y - low.y + margin * 2)), kZoomReadable, 1.4f);
+			zoom = std::clamp((std::min)(size.x / (high.x - low.x + margin * 2), size.y / (high.y - low.y + margin * 2)), lowestZoom, 1.4f);
 			const ImVec2 room(size.x / zoom, size.y / zoom);
 			pan.x = high.x - low.x + margin * 2 < room.x ? (room.x - (high.x - low.x)) * 0.5f - low.x : margin - low.x;
 			pan.y = high.y - low.y + margin * 2 < room.y ? (room.y - (high.y - low.y)) * 0.5f - low.y : margin - low.y;
 		}
-		// The wheel scrolls (Shift or a sideways wheel: left and right), Ctrl+wheel zooms around the mouse. The flow is
-		// drawn at full size and its vertices scaled afterwards, so the mouse is turned back into full-size coordinates
-		// for everything below.
+		// The wheel zooms around the mouse; Shift+wheel or a sideways wheel scrolls left and right, Alt+wheel up and down.
+		// The flow is drawn at full size and its vertices scaled afterwards, so the mouse is turned back into full-size
+		// coordinates for everything below.
 		if (hovered)
 		{
 			ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);   // the wheel moves the canvas, not the window around it
 			ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelX);
 		}
-		if (hovered && !io.KeyCtrl && (io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f))
+		if (hovered && (io.KeyShift || io.KeyAlt || io.MouseWheelH != 0.0f) && (io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f))
 		{
 			const bool sideways = io.KeyShift && io.MouseWheelH == 0.0f;
+			const bool upDown = io.KeyAlt && !io.KeyShift && io.MouseWheelH == 0.0f;
 			const float step = theme.metrics.Scaled(60.0f);
-			ScrollCanvas(-(sideways ? io.MouseWheel : io.MouseWheelH) * step, sideways ? 0.0f : -io.MouseWheel * step);
+			ScrollCanvas(upDown ? 0.0f : -(sideways ? io.MouseWheel : io.MouseWheelH) * step, upDown ? -io.MouseWheel * step : 0.0f);
 		}
-		if (hovered && io.KeyCtrl && io.MouseWheel != 0.0f)
+		else if (hovered && io.MouseWheel != 0.0f)
 		{
 			const ImVec2 pointed((io.MousePos.x - corner.x) / zoom - pan.x, (io.MousePos.y - corner.y) / zoom - pan.y);
 			zoom = std::clamp(zoom * (io.MouseWheel > 0.0f ? 1.1f : 1.0f / 1.1f), kZoomLeast, kZoomMost);
@@ -1401,8 +1422,9 @@ namespace redsquirrel
 		// Pins and nodes come before links: a link under a card is not what a click on the card means.
 		if (hoveredNode != 0 || hoveredInput != 0 || hoveredOutput != 0 || hoveredDataNode != 0)
 			linkHovered = false;
-		if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && io.KeyCtrl)
-			panning = true;   // Ctrl+drag moves the view, wherever it starts
+		const bool spaceHeld = (hovered && !io.WantTextInput && ImGui::IsKeyDown(ImGuiKey_Space));
+		if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && (io.KeyCtrl || spaceHeld))
+			panning = true;   // Ctrl+drag or Space+drag moves the view, wherever it starts
 		else if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && hoveredBreakpoint != 0)
 		{
 			ToggleBreakpoint(hoveredBreakpoint);
@@ -1585,6 +1607,8 @@ namespace redsquirrel
 			pan.y += io.MouseDelta.y / zoom;
 			ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
 		}
+		if (spaceHeld && !panning)
+			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);   // Space is held: a drag will move the view
 		if (hovered && hoveredNode != 0 && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
 			if (const FlowNode* node = flow->Find(hoveredNode); node != nullptr && node->Type() == "NodeSubflow" && !node->Text("flow").empty())
 			{
@@ -2257,37 +2281,66 @@ namespace redsquirrel
 	// The steps to add, grouped by category (from the node specs); a click adds one at `at` and selects it, hovering one
 	// says what it does in `about` and shows its card. A search box filters by title, summary and id. The add menu and the
 	// editor's palette panel share it.
-	void GUI_RedSquirrelFlowEditor::DrawStepPalette(const RedSquirrelTheme& theme, ImVec2 at, std::string& about)
+	void GUI_RedSquirrelFlowEditor::DrawStepPalette(const RedSquirrelTheme& theme, ImVec2 at, std::string& about, bool groups)
 	{
-		(void)theme;
 		ImGui::SetNextItemWidth(-1.0f);
 		ImGui::InputTextWithHint("##paletteSearch", ICON_FA_MAGNIFYING_GLASS "  Search steps", paletteFilter.data(), paletteFilter.capacity() + 1,
 			ImGuiInputTextFlags_CallbackResize, ResizeString, &paletteFilter);
-		std::string heading;
+		bool openAll = false;
+		bool closeAll = false;
+		if (groups)
+		{
+			openAll = ChipButton(theme, "Open all##paletteOpenAll");
+			ImGui::SameLine();
+			closeAll = ChipButton(theme, "Close all##paletteCloseAll");
+		}
+		// The matching steps by group, in the registry's order.
+		std::vector<std::pair<std::string, std::vector<const NodeSpec*>>> grouped;
 		for (const NodeSpec* spec : AddableSpecs())
 		{
 			if (!SpecMatches(*spec, paletteFilter))
 				continue;
-			if (spec->category != heading)
+			if (grouped.empty() || grouped.back().first != spec->category)
+				grouped.push_back({ spec->category, {} });
+			grouped.back().second.push_back(spec);
+		}
+		for (const auto& [heading, specs] : grouped)
+		{
+			if (groups)
 			{
-				heading = spec->category;
+				// Closed until opened; a search opens the groups that have a match, Open all and Close all do what they say.
+				if (!paletteFilter.empty() || openAll)
+					ImGui::SetNextItemOpen(true, ImGuiCond_Always);
+				else if (closeAll)
+					ImGui::SetNextItemOpen(false, ImGuiCond_Always);
+				const bool groupOpen = ImGui::TreeNodeEx((heading + "  " + std::to_string(specs.size()) + "##palgroup" + heading).c_str(), ImGuiTreeNodeFlags_SpanAvailWidth);
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s", CategoryTitle(heading).c_str());
+				if (!groupOpen)
+					continue;
+			}
+			else
 				ImGui::TextDisabled("%s", CategoryTitle(heading).c_str());
-			}
-			const std::string label = std::string(SpecIcon(*spec)) + "  " + spec->title;
-			// Run script is greyed while Allow scripts is off, with the reason on hover.
-			const bool scriptsOff = (spec->type == "NodeScript" && !ScriptsAllowed());
-			ImGui::BeginDisabled(scriptsOff);
-			if (MotionSelectable(label.c_str()))
-				AddFromSpec(*spec, at);
-			ImGui::EndDisabled();
-			if (ImGui::IsItemHovered(scriptsOff ? ImGuiHoveredFlags_AllowWhenDisabled : ImGuiHoveredFlags_None))
+			for (const NodeSpec* spec : specs)
 			{
-				about = scriptsOff ? ScriptsOffReason() : spec->summary;
-				if (scriptsOff)
-					ImGui::SetTooltip("%s", ScriptsOffReason().c_str());
-				else if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
-					SpecCard(*spec);
+				const std::string label = std::string(SpecIcon(*spec)) + "  " + spec->title;
+				// Run script is greyed while Allow scripts is off, with the reason on hover.
+				const bool scriptsOff = (spec->type == "NodeScript" && !ScriptsAllowed());
+				ImGui::BeginDisabled(scriptsOff);
+				if (MotionSelectable(label.c_str()))
+					AddFromSpec(*spec, at);
+				ImGui::EndDisabled();
+				if (ImGui::IsItemHovered(scriptsOff ? ImGuiHoveredFlags_AllowWhenDisabled : ImGuiHoveredFlags_None))
+				{
+					about = scriptsOff ? ScriptsOffReason() : spec->summary;
+					if (scriptsOff)
+						ImGui::SetTooltip("%s", ScriptsOffReason().c_str());
+					else if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+						SpecCard(*spec);
+				}
 			}
+			if (groups)
+				ImGui::TreePop();
 		}
 	}
 
@@ -2701,6 +2754,15 @@ namespace redsquirrel
 		pan.y -= y / zoom;
 	}
 
+	void GUI_RedSquirrelFlowEditor::ZoomBy(float factor)
+	{
+		if (canvasSize.x <= 0.0f)
+			return;
+		const ImVec2 middle(canvasSize.x * 0.5f / zoom - pan.x, canvasSize.y * 0.5f / zoom - pan.y);
+		zoom = std::clamp(zoom * factor, kZoomLeast, kZoomMost);
+		pan = ImVec2(canvasSize.x * 0.5f / zoom - middle.x, canvasSize.y * 0.5f / zoom - middle.y);
+	}
+
 	// A bar on the right and one at the bottom, each with a thumb for the part of the flow in view: drag the thumb, or
 	// click the track to move a page. The tracks are always there so the canvas keeps its size; a thumb only when
 	// part of the flow is out of view on that axis.
@@ -2765,7 +2827,7 @@ namespace redsquirrel
 			ImGui::TextWrapped("Drag a node to move it (Shift+click picks more), drag from a green pin to a blue one to link. Drag a link's end off a "
 				"blue pin to move it to another one, or let go of it on the canvas to remove it (Shift+drag from a green pin moves its start). "
 				"Click a link to select it; Del removes what is selected, Ctrl+Z and Ctrl+Y undo and redo. Right-click for more. Ctrl+drag or "
-				"middle-drag to pan, the wheel or the scroll bars to scroll (Shift for sideways), Ctrl+wheel to zoom. Tab or a double-click on empty "
+				"Space+drag or middle-drag to pan, the wheel to zoom (Shift+wheel scrolls sideways, Alt+wheel up and down), Fit shows it all. Tab or a double-click on empty "
 				"canvas adds a step by name; drag between two small data ports to wire a value; F1 lists the shortcuts.");
 			return;
 		}

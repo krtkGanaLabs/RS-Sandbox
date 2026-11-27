@@ -41,6 +41,8 @@ expect state script_step=greyed
 click "Chains"
 wait 1
 click "New chain"
+# the palette's groups start closed
+click "##paletteOpenAll"
 expect item "Script"
 expect state script_step=greyed
 
@@ -52,6 +54,7 @@ expect state scripts_allowed=yes
 expect state script_step=available
 click "Chains"
 wait 1
+click "##paletteOpenAll"
 click "Script"
 expect item "##canvasnode3"
 screenshot "03-script-added"

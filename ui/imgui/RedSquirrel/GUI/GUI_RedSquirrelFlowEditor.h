@@ -111,6 +111,10 @@ namespace redsquirrel
 		struct CanvasView { bool hiddenLeft = false; bool hiddenRight = false; bool hiddenTop = false; bool hiddenBottom = false; float zoom = 1.0f; };
 		CanvasView CanvasViewNow() const;
 		void ScrollCanvas(float x, float y);
+		// Fit: the whole playbook in view (down to the smallest zoom, where names no longer read), on the next frame.
+		void FitView() { centerView = true; centerFrames = 0; fitAll = true; }
+		void ZoomBy(float factor);   // around the middle of the canvas, within the zoom limits
+		int ZoomPercent() const { return static_cast<int>(zoom * 100.0f + 0.5f); }
 		void ScrollCanvasPage(float across, float down) { ScrollCanvas(across * canvasSize.x * 0.9f, down * canvasSize.y * 0.9f); }
 		// Puts a node in the middle of the canvas, with the pan the scroll bars move.
 		void RevealNode(const FlowNode& node) { if (canvasSize.x > 0.0f) pan = ImVec2(canvasSize.x * 0.5f / zoom - node.position.x, canvasSize.y * 0.5f / zoom - node.position.y); }
@@ -148,7 +152,8 @@ namespace redsquirrel
 		void DrawToolbar(const RedSquirrelTheme& theme);
 		void DrawFlowsPage(const RedSquirrelTheme& theme);
 		void DrawEditorPage(const RedSquirrelTheme& theme);
-		void DrawStepPalette(const RedSquirrelTheme& theme, ImVec2 at, std::string& about);
+		// groups: the steps in groups that start closed (the side palette); a search opens the groups that have a match.
+		void DrawStepPalette(const RedSquirrelTheme& theme, ImVec2 at, std::string& about, bool groups = false);
 		void NoteRunEnd();   // tells the library how a run of the open card ended, once
 		void DrawRun(const RedSquirrelTheme& theme, bool runnable);
 		void DrawCanvas(const RedSquirrelTheme& theme);
@@ -205,8 +210,9 @@ namespace redsquirrel
 		ImVec2 pan{ 40.0f, 80.0f };
 		float zoom = 1.0f;
 		bool centerView = false;   // put the flow in view on the next frame (after opening or tidying)
+		bool fitAll = false;       // that fit may go down to the smallest zoom (the Fit button)
 		int centerFrames = 0;
-		bool panning = false;            // Ctrl+left-drag moves the view
+		bool panning = false;            // Ctrl+left-drag (or Space+drag) moves the view
 		ImVec2 canvasSize{ 0.0f, 0.0f }; // the canvas as last drawn, without its scroll bars
 		// The enabled prompt contexts, drawn as caps on every model step: headers above, footers below. Read every few seconds.
 		std::string capHeaders;
