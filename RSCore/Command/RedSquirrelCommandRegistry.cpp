@@ -43,6 +43,19 @@ namespace redsquirrel
 	namespace
 	{
 		thread_local const CommandCaller* currentCaller = nullptr;
+
+		// Sets the caller of the running command for this thread and restores the one before it, also when something is thrown.
+		class CallerScope
+		{
+		public:
+			explicit CallerScope(const CommandCaller& caller) : outer(std::exchange(currentCaller, &caller)) {}
+			~CallerScope() { currentCaller = outer; }
+			CallerScope(const CallerScope&) = delete;
+			CallerScope& operator=(const CallerScope&) = delete;
+
+		private:
+			const CommandCaller* outer;
+		};
 	}
 
 	const CommandCaller* CurrentCaller() { return currentCaller; }
@@ -61,7 +74,7 @@ namespace redsquirrel
 			result = CommandResult::Failed(problem);
 		else
 		{
-			const CommandCaller* outer = std::exchange(currentCaller, &caller);
+			const CallerScope scope(caller);   // puts the previous caller back on every way out
 			try
 			{
 				result = command->run(checked);
@@ -70,7 +83,10 @@ namespace redsquirrel
 			{
 				result = CommandResult::Failed(name + " failed: " + problem.what());
 			}
-			currentCaller = outer;
+			catch (...)
+			{
+				result = CommandResult::Failed(name + " failed");
+			}
 		}
 
 		if (log)

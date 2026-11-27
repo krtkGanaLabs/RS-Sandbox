@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <stdexcept>
 
 #include "RSCore.h"
 #include "RedSquirrelCodeCommands.h"
@@ -299,4 +300,37 @@ TEST(RedSquirrelCommand, SettingsAreCheckedAndOnlyAPersonChangesThem)
 	EXPECT_EQ(ReadSetting(core.AppConfig(), "model_slot"), "");
 	core.Stop();
 	std::filesystem::remove_all(folder);
+}
+
+TEST(RedSquirrelCommand, TheCallerOfARunIsPutBackWhateverTheCommandThrows)
+{
+	CommandRegistry registry({ "repo", {} }, nullptr);
+	const CommandCaller* seenInside = nullptr;
+	const CommandCaller* seenAfterInner = nullptr;
+	registry.Add({ "machine", "boom_int", "Throws something that is not an exception", {}, CommandTier::Navigate, [](const Json&) -> CommandResult { throw 42; } });
+	registry.Add({ "machine", "boom_text", "Throws an exception", {}, CommandTier::Navigate, [](const Json&) -> CommandResult { throw std::runtime_error("no"); } });
+	registry.Add({ "machine", "inner", "Runs inside another command", {}, CommandTier::Navigate, [&seenInside](const Json&) { seenInside = CurrentCaller(); return CommandResult{}; } });
+	registry.Add({ "machine", "outer", "Runs another command, which fails", {}, CommandTier::Navigate, [&registry, &seenAfterInner](const Json&)
+		{
+			const CommandCaller nested{ "nested", CommandTier::Navigate, {}, {} };
+			registry.Run("inner", Json::object(), nested);
+			registry.Run("boom_int", Json::object(), nested);
+			seenAfterInner = CurrentCaller();
+			return CommandResult{};
+		} });
+	const CommandCaller person{ "ui", CommandTier::Approve, {}, {} };
+
+	EXPECT_EQ(CurrentCaller(), nullptr);
+	const CommandResult thrownInt = registry.Run("boom_int", Json::object(), person);
+	EXPECT_EQ(thrownInt.error, "boom_int failed");
+	EXPECT_EQ(CurrentCaller(), nullptr);
+	EXPECT_EQ(registry.Run("boom_text", Json::object(), person).error, "boom_text failed: no");
+	EXPECT_EQ(CurrentCaller(), nullptr);
+
+	EXPECT_EQ(registry.Run("outer", Json::object(), person).error, "");
+	ASSERT_NE(seenInside, nullptr);
+	EXPECT_EQ(seenInside->client, "nested");
+	ASSERT_NE(seenAfterInner, nullptr);
+	EXPECT_EQ(seenAfterInner->client, "ui");   // the nested runs gave the outer caller back
+	EXPECT_EQ(CurrentCaller(), nullptr);
 }
