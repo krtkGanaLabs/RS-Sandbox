@@ -499,8 +499,12 @@ namespace redsquirrel
 
 		if (tab.loading)
 		{
-			if (!LoadingPlaceholder(theme, 5))
-				TextColoredWrapped(muted, "Loading...");
+			WaitingSpec waiting;
+			waiting.key = "codeFileWait";
+			waiting.what = "Reading the file";
+			waiting.lines = 5;
+			waiting.retry = false;   // the index answers by itself; nothing here to start again
+			WaitingBlock(theme, waiting);
 			return;
 		}
 		if (tab.detailSkipped && !tab.detailPending)
@@ -1348,8 +1352,12 @@ namespace redsquirrel
 			"What this folder holds: its sub-folders, findings, main classes and biggest files.");
 		if (tab.loading)
 		{
-			if (!LoadingPlaceholder(theme))
-				TextColoredWrapped(muted, "Reading the folder...");
+			WaitingSpec waiting;
+			waiting.key = "codeFolderWait";
+			waiting.what = "Reading the folder";
+			waiting.lines = 3;
+			waiting.retry = false;   // the index answers by itself; nothing here to start again
+			WaitingBlock(theme, waiting);
 		}
 		else if (!tab.error.empty())
 			TextColoredWrapped(ToVec4(theme.Get(Token::Error)), "%s", tab.error.c_str());

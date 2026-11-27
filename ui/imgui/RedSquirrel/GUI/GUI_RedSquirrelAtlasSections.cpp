@@ -159,8 +159,12 @@ namespace redsquirrel
 		const AtlasPage* overview = Page(Key("overview", ""));
 		if (overview == nullptr)
 		{
-			if (!LoadingPlaceholder(theme, 6))
-				EmptyState(theme, ICON_FA_HOURGLASS_HALF, "Reading the index...");
+			WaitingSpec waiting;
+			waiting.key = "atlasWalkWait";
+			waiting.what = "Reading the index";
+			waiting.lines = 6;
+			waiting.retry = false;   // the index answers by itself; nothing here to start again
+			WaitingBlock(theme, waiting);
 			return;
 		}
 		const auto partsSection = std::find_if(overview->sections.begin(), overview->sections.end(), [](const AtlasSection& candidate) { return candidate.id == "parts"; });
@@ -246,8 +250,12 @@ namespace redsquirrel
 		{
 			if (reading)
 			{
-				if (!LoadingPlaceholder(theme, 6))
-					EmptyState(theme, ICON_FA_HOURGLASS_HALF, "Reading the first part...");
+				WaitingSpec waiting;
+				waiting.key = "atlasWalkPartWait";
+				waiting.what = "Reading the first part";
+				waiting.lines = 6;
+				waiting.retry = false;   // the index answers by itself; nothing here to start again
+				WaitingBlock(theme, waiting);
 				return;
 			}
 			view.shown = true;

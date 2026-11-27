@@ -385,7 +385,14 @@ namespace redsquirrel
 		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(1)));
 		ImGui::Separator();
 		if (page == nullptr)
-			TextColoredWrapped(muted, "Reading the index...");
+		{
+			WaitingSpec waiting;
+			waiting.key = "codeCallersWait";
+			waiting.what = "Reading the index";
+			waiting.lines = 1;
+			waiting.retry = false;   // the index answers by itself; nothing here to start again
+			WaitingBlock(theme, waiting);
+		}
 		else
 		{
 			std::vector<const AtlasRow*> callers;

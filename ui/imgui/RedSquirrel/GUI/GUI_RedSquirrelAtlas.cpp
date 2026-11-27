@@ -718,8 +718,16 @@ namespace redsquirrel
 			}
 			else if (const AtlasPage* page = Page(current))
 			{ const SlowScope slowPage("atlas page"); DrawPage(theme, *page); }
-			else if (!LoadingPlaceholder(theme, 6))   // the whole page is on its way: nothing under it to keep in place
-				EmptyState(theme, ICON_FA_HOURGLASS_HALF, "Reading the index...");
+			else
+			{
+				// The whole page is on its way: nothing under it to keep in place.
+				WaitingSpec waiting;
+				waiting.key = "atlasPageWait";
+				waiting.what = "Reading the index";
+				waiting.lines = 6;
+				waiting.retry = false;   // the index answers by itself; nothing here to start again
+				WaitingBlock(theme, waiting);
+			}
 			// Where each page of this tab was scrolled to: back and forward land there, a page opened by a link starts at the top.
 			if (Tab* shown = Active(); shown != nullptr && current.rfind("file:", 0) != 0)
 			{
@@ -1440,8 +1448,14 @@ namespace redsquirrel
 			TextColoredWrapped(ToVec4(theme.Get(Token::Warning)), "%s", message.c_str());
 		if (explaining)
 		{
-			if (!LoadingPlaceholder(theme))
-				TextDisabledWrapped("Reading the callers...");
+			{
+				WaitingSpec waiting;
+				waiting.key = "atlasImpactWait";
+				waiting.what = "Reading the callers";
+				waiting.lines = 3;
+				waiting.retry = false;   // the index answers by itself; nothing here to start again
+				WaitingBlock(theme, waiting);
+			}
 			return;
 		}
 		ImGui::TextWrapped("%s", explained.summary.c_str());
