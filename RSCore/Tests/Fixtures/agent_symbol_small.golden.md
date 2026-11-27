@@ -4,7 +4,7 @@ Goal: Explain this code so a colleague can change it safely. Use only what is be
 
 Repository: demo · branch story/1145-axis-limits · base master @ def5678 · abc1234
 Where: module `src`
-Size: Small · ≈510 tokens
+Size: Small · ≈602 tokens
 
 ## Answer format
 
@@ -23,6 +23,8 @@ Gaps: what this packet did not contain that you needed, at most 3 lines, or "non
 - C5 caller of Axis::Move: Axis::Home — src/Axis.cpp:20
 - C6 callee of Axis::Move: Clamp — src/Clamp.cpp:2
 - C7 callee of Axis::Move: Scale::Apply — src/Types.h:1
+- C8 pair of Axis::Move — src/Axis.h:4
+- C9 test Axis_Moves reaches Axis::Move — src/AxisTest.cpp:1
 
 Small leaves out on purpose: caller call sites, callee bodies, the types used, tests reaching it and recent commits. Copy Large to get them.
 
@@ -65,3 +67,21 @@ int Axis::Move(int target, int speed)
 ## C7 callee of Axis::Move: Scale::Apply
 
 - callee `struct Scale` src/Types.h:1 (resolved)
+
+## C8 pair of Axis::Move
+
+Declaration of `Axis::Move` in the paired header src/Axis.h:4:
+```cpp
+	int Move(int target);
+```
+
+## C9 test Axis_Moves reaches Axis::Move
+
+`Axis_Moves` src/AxisTest.cpp:1-5:
+```cpp
+TEST(Axis, Moves)
+{
+	Axis axis;
+	axis.Move(1, 1);
+}
+```

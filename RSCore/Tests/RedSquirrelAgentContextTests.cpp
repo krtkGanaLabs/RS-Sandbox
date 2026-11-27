@@ -528,3 +528,22 @@ TEST(AgentContext, FewCallersStayInTheirOwnItemsWithoutASecondList)
 	ASSERT_TRUE(packet.error.empty());
 	EXPECT_FALSE(Has(packet.markdown, "all callers of"));
 }
+
+TEST(AgentContext, SymbolAndSelectionSmallBringThePairedHeaderAndTheFirstTestThatReachesTheFunction)
+{
+	AgentSources sources = MakeSources();
+	const auto read = sources.index.readFile;
+	sources.index.readFile = [read](const std::string& path) { return (path == "src/Axis.h" ? std::string("struct Axis\n{\n\tint Move(int target);\n};\n") : read(path)); };
+	sources.index.filesWithStem = [](const std::string& stem) { return (stem == "Axis" ? std::vector<std::string>{ "src/Axis.cpp", "src/Axis.h" } : std::vector<std::string>()); };
+	AgentTarget selection;
+	selection.relPath = "src/Axis.cpp";
+	selection.firstLine = 4;
+	selection.lastLine = 4;
+	for (const AgentContext& packet : { BuildAgentContext(sources, AgentKind::Symbol, SymbolTarget(), AgentDepth::Small), BuildAgentContext(sources, AgentKind::Selection, selection, AgentDepth::Small) })
+	{
+		ASSERT_TRUE(packet.error.empty());
+		EXPECT_TRUE(Has(packet.markdown, "Declaration of `Axis::Move` in the paired header src/Axis.h:3")) << packet.markdown;
+		EXPECT_TRUE(Has(packet.markdown, "test Axis_Moves reaches Axis::Move"));
+		EXPECT_TRUE(Has(packet.markdown, "axis.Move(1);"));
+	}
+}

@@ -398,8 +398,12 @@ namespace redsquirrel
 			{
 				ContextFunction fn = function;
 				fn.isNew = true;
+				// Small brings the other half of the function's file and the first test that reaches it when the target asks for those groups.
+				const bool neighbours = (!Large() && (groups.count(ContextGroup::Pair) != 0 || groups.count(ContextGroup::Test) != 0));
 				const PrContext gathered = GatherContext({ ContextChangedFile{ fn.relPath, std::string(), 0, 0, { fn } } }, index,
-					Large() ? ContextDepth::Full : ContextDepth::Small, 1000000, std::chrono::seconds(25), false);
+					Large() ? ContextDepth::Full : ContextDepth::Small, 1000000, std::chrono::seconds(8), neighbours);
+				for (const std::string& phrase : gathered.leftOut)
+					extraNotIncluded.push_back(phrase + " [neighbours]");
 				int callers = 0;
 				int callees = 0;
 				for (const ContextItem& item : gathered.items)
@@ -463,7 +467,7 @@ namespace redsquirrel
 				if (function)
 				{
 					// The function's own code goes into Small too: an agent cannot explain code it was not shown.
-					std::set<ContextGroup> groups = { ContextGroup::Changed, ContextGroup::Signature };
+					std::set<ContextGroup> groups = { ContextGroup::Changed, ContextGroup::Signature, ContextGroup::Pair, ContextGroup::Test };
 					if (Large())
 						groups = { ContextGroup::Changed, ContextGroup::Signature, ContextGroup::CallSite, ContextGroup::CalleeBody, ContextGroup::TypeDeclaration,
 							ContextGroup::TypeBody, ContextGroup::Test, ContextGroup::Commits };
@@ -503,7 +507,10 @@ namespace redsquirrel
 				if (Large())
 					AddAround(*function, { ContextGroup::Signature, ContextGroup::CallSite, ContextGroup::TypeDeclaration, ContextGroup::TypeBody, ContextGroup::Test }, true, 8);
 				else
+				{
 					AddAllCallers(*function, 3, 0);
+					AddAround(*function, { ContextGroup::Pair, ContextGroup::Test }, true, 0);
+				}
 			}
 
 			// A commit: its message, then the patch of each file (Small cuts a long patch to its first lines, Large keeps more).
