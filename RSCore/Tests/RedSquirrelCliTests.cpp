@@ -222,3 +222,20 @@ TEST(RedSquirrelCli, TheMcpCommandsAreRefusedWhenTheServerIsNotInTheBuild)
 	EXPECT_FALSE(McpServerInThisBuild());
 #endif
 }
+
+TEST(RedSquirrelCli, TheHostNameInTheLogAndInErrorsIsCleanedAndShort)
+{
+	CommandRegistry registry({ "repo", {} }, nullptr);
+	registry.Add(Approve());
+	const auto refusalFor = [&registry](const std::string& hostName)
+	{
+		McpServer server(registry, nullptr);
+		server.Handle({ { "jsonrpc", "2.0" }, { "id", 1 }, { "method", "initialize" }, { "params", { { "clientInfo", { { "name", hostName } } } } } });
+		const Json reply = (*server.Handle({ { "jsonrpc", "2.0" }, { "id", 2 }, { "method", "tools/call" }, { "params", { { "name", "approve" }, { "arguments", Json::object() } } } }))["result"];
+		return reply["content"][0]["text"].get<std::string>();
+	};
+	EXPECT_NE(refusalFor("claude-code").find("which mcp:claude-code does not have"), std::string::npos);
+	EXPECT_NE(refusalFor("ui\n[x] fake line <b>").find("which mcp:uixfakelineb does not have"), std::string::npos);
+	EXPECT_NE(refusalFor(std::string(200, 'a')).find("which mcp:" + std::string(40, 'a') + " does not have"), std::string::npos);
+	EXPECT_NE(refusalFor("\n\t ").find("which mcp:client does not have"), std::string::npos);
+}

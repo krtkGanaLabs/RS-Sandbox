@@ -16,6 +16,22 @@ namespace redsquirrel
 			return { { "jsonrpc", "2.0" }, { "id", id }, { "result", std::move(result) } };
 		}
 
+		// What a host calls itself ends up in every log line and error sentence: letters, digits and . _ - only, at most 40 characters.
+		std::string SafeClientName(const std::string& name)
+		{
+			constexpr std::size_t mostCharacters = 40;
+			std::string safe;
+			for (const char letter : name)
+			{
+				if (safe.size() >= mostCharacters)
+					break;
+				const bool allowed = ((letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9') || letter == '.' || letter == '_' || letter == '-');
+				if (allowed)
+					safe.push_back(letter);
+			}
+			return (safe.empty() ? std::string("client") : safe);
+		}
+
 		Json Error(const Json& id, int code, const std::string& message)
 		{
 			return { { "jsonrpc", "2.0" }, { "id", id }, { "error", { { "code", code }, { "message", message } } } };
@@ -36,7 +52,7 @@ namespace redsquirrel
 	Json McpServer::Initialize(const Json& params)
 	{
 		const std::string clientName = params.value("clientInfo", Json::object()).value("name", std::string("client"));
-		caller.client = "mcp:" + clientName;
+		caller.client = "mcp:" + SafeClientName(clientName);
 		caller.maxTier = DefaultMaxTier(caller.client);
 		const std::string asked = params.value("protocolVersion", std::string());
 		const bool known = std::find(kProtocolVersions.begin(), kProtocolVersions.end(), asked) != kProtocolVersions.end();
