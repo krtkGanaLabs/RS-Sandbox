@@ -16,7 +16,7 @@ Then list its network activity (replace `1234` with the id from the first column
 netstat -ano | findstr 1234
 ```
 
-Expected: no line at all. RedSquirrel does not listen on any port and holds no connection. Git and Azure DevOps reads use
+Expected: no line at all. RedSquirrel does not listen on any port and holds no connection. One exception: a build with the APACE link holds a single connection to 127.0.0.1 (this PC only) while the APACE page is connected; it disappears when you disconnect or leave the page. Git and Azure DevOps reads use
 their own programs; a short-lived `git.exe` fetch, if you start one, shows under git's own id, not RedSquirrel's. RedSquirrel never pushes. It commits only on its own agent branches, after you confirm, and your git hooks run as usual.
 
 ## 2. What the program is linked against
@@ -39,7 +39,7 @@ rs about
 Prints the version and a "Build features" block, for example:
 
 ```
-rs 0.9.19
+rs 0.1.9.26
 Build features
   REDSQUIRREL_WITH_MCP_SERVER: OFF
   REDSQUIRREL_WITH_ADO_READER: ON
