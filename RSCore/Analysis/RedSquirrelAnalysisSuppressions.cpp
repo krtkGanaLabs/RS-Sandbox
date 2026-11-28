@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include "RedSquirrelPaths.h"
+#include "RedSquirrelTaskHub.h"
 
 namespace redsquirrel
 {
@@ -246,6 +247,22 @@ namespace redsquirrel
 			return false;
 		}
 		return true;
+	}
+
+	void AddAnalysisSuppressionAsync(const std::string& root, const AnalysisSuppression& suppression, std::function<void(bool, const std::string&)> done)
+	{
+		TaskHub::Instance().Submit("Save suppression", TaskKind::Checks, [&root, &suppression, done](TaskContext&)
+		{
+			try
+			{
+				std::string error;
+				const bool saved = AddAnalysisSuppression(root, suppression, error);
+				done(saved, error);
+			}
+			catch (...)
+			{
+			}
+		});
 	}
 
 	bool SuppressionMatches(const AnalysisSuppression& suppression, const StaticFinding& finding)

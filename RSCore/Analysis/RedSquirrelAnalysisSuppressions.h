@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,8 @@ namespace redsquirrel
 	std::string AnalysisSuppressionsJson(const AnalysisSuppressions& suppressions);
 	// Adds one (an existing entry for the same check, path and line is replaced) and writes the file; false when writing failed.
 	bool AddAnalysisSuppression(const std::string& root, const AnalysisSuppression& suppression, std::string& error);
+	// The same on the background pool, for the UI: done(saved, error) runs on a pool thread once the file is written.
+	void AddAnalysisSuppressionAsync(const std::string& root, const AnalysisSuppression& suppression, std::function<void(bool, const std::string&)> done);
 	bool SuppressionMatches(const AnalysisSuppression& suppression, const StaticFinding& finding);
 	// Splits findings into kept ones and suppressed ones (in order); suppressedOut may be null.
 	std::vector<StaticFinding> ApplyAnalysisSuppressions(const AnalysisSuppressions& suppressions, const std::vector<StaticFinding>& findings,
