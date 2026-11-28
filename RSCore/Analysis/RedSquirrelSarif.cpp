@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <fstream>
 #include <map>
+#include <sstream>
 
 #include <nlohmann/json.hpp>
 
@@ -439,6 +441,16 @@ namespace redsquirrel
 			out.warnings.push_back(std::string("SARIF read failed: ") + error.what());
 		}
 		return out;
+	}
+
+	SarifReadResult ReadSarifFile(const std::filesystem::path& file, const std::string& root)
+	{
+		std::ifstream f(file, std::ios::binary);
+		if (!f)
+			return {};
+		std::ostringstream text;
+		text << f.rdbuf();
+		return ReadSarif(text.str(), root);
 	}
 
 	std::vector<StaticFinding> ToStaticFindings(const std::vector<SarifFinding>& findings, const std::string& checkPrefix)
