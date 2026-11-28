@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <map>
+#include <string_view>
 
 #include <nlohmann/json.hpp>
 
@@ -277,6 +278,15 @@ namespace redsquirrel
 			return nullptr;
 		}
 
+		// MSVC names its driver "Microsoft (R) C/C++ Optimizing Compiler"; everywhere else RedSquirrel calls it msvc.
+		std::string_view ShortToolName(const std::string& tool)
+		{
+			const std::string lower = Lower(tool);
+			if (lower.find("microsoft") != std::string::npos)
+				return "msvc";
+			return lower;
+		}
+
 		void ReadResult(const Json& result, const Json& rules, const Json& artifacts, const std::string& tool, const std::string& toolVersion,
 			const std::map<std::string, std::string>& bases, const std::string& root, size_t runIndex, SarifReadResult& out)
 		{
@@ -396,7 +406,7 @@ namespace redsquirrel
 				const Json* rules = &noRules;
 				if (driver != nullptr)
 				{
-					toolName = StringOf(*driver, "name");
+					toolName = std::string(ShortToolName(StringOf(*driver, "name")));
 					toolVersion = StringOf(*driver, "version");
 					if (toolVersion.empty())
 					{
