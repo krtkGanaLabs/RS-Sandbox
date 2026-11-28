@@ -86,6 +86,27 @@ namespace redsquirrel
 		std::size_t Size() const { return waiting_.size(); }
 		const std::deque<Request>& Waiting() const { return waiting_; }
 
+		// Where a request waits: 1 for the one that starts next; 0 when no request with this title waits.
+		std::size_t PositionOf(const std::string& title) const
+		{
+			for (std::size_t index = 0; index < waiting_.size(); ++index)
+				if (waiting_[index].title == title)
+					return index;
+			return 0;
+		}
+
+		// Takes back a request that has not started; false when none with this title waits. A running one is not touched.
+		bool Withdraw(const std::string& title)
+		{
+			for (auto request = waiting_.begin(); request != waiting_.end(); ++request)
+				if (request->title == title)
+				{
+					waiting_.erase(request);
+					return true;
+				}
+			return false;
+		}
+
 	private:
 		static Result Refuse(std::string reason) { return { Verdict::Refused, std::move(reason) }; }
 
