@@ -178,6 +178,8 @@ namespace redsquirrel
 			text += (text.empty() ? "" : "; ") + ("search: " + filter.text);
 		if (filter.showDetail)
 			text += (text.empty() ? "" : "; ") + std::string("with detail");
+		if (filter.notOkOnly)
+			text += (text.empty() ? "" : "; ") + std::string("not ok only");
 		return text;
 	}
 
@@ -391,6 +393,27 @@ namespace redsquirrel
 						dirty = true;
 					}
 				ImGui::EndCombo();
+			}
+			ImGui::SameLine();
+			const bool notOkOnly = filter.notOkOnly;
+			if (notOkOnly)
+				ImGui::PushStyleColor(ImGuiCol_Text, ToVec4(theme.Get(Token::Error)));
+			ImGui::SetNextItemWidth(theme.metrics.Scaled(130.0f));
+			if (ImGui::BeginCombo("##logSource", notOkOnly ? "Not ok only" : "Every result"))
+			{
+				if (MotionSelectable("Every result", !notOkOnly))
+				{
+					filter.notOkOnly = false;
+					dirty = true;
+				}
+				if (MotionSelectable("Not ok only", notOkOnly))
+				{
+					filter.notOkOnly = true;
+					dirty = true;
+				}
+				ImGui::EndCombo();
+				if (notOkOnly)
+					ImGui::PopStyleColor();
 			}
 			ImGui::SameLine();
 			ImGui::SetNextItemWidth(theme.metrics.Scaled(260.0f));

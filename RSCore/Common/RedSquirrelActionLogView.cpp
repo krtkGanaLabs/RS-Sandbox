@@ -121,6 +121,8 @@ namespace redsquirrel
 			return false;
 		if (entry.level == ActionLevel::Detail && !filter.showDetail)
 			return false;
+		if (filter.notOkOnly && entry.result == "ok")
+			return false;
 		if (filter.text.empty())
 			return true;
 		const std::string wanted = Lowered(filter.text);

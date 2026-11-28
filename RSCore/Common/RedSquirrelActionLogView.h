@@ -16,6 +16,7 @@ namespace redsquirrel
 		std::uint32_t kinds = 0xFFFFFFFFu;      // bit per ActionKind
 		std::uint32_t sources = 0xFFFFFFFFu;    // bit per ActionSource
 		bool showDetail = false;                // housekeeping entries (ActionLevel::Detail) are hidden unless this is on
+		bool notOkOnly = false;                 // only entries whose result is not exactly "ok" (refusals, exit codes, HTTP answers)
 		std::string text;                       // case-insensitive, in target, result, note, kind and source; empty: everything
 	};
 
