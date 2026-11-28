@@ -180,7 +180,7 @@ namespace redsquirrel
 						const std::size_t count = end - index;
 						if (end < length && command[end] == '"')
 						{
-							token.append(count / 2, '\\');
+							token.append((count + 1) / 2, '\\');
 							index = end;
 							if (count % 2 == 1)
 							{
