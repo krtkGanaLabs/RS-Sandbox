@@ -36,7 +36,7 @@ namespace redsquirrel
 	{
 		SessionLinkTarget target;
 		target.group = query.currentSession;
-		if (!query.snippetSession.empty() && query.snippetSession != query.currentSession)
+		if (!query.snippetSession.empty())
 		{
 			target.group = query.snippetSession;
 			target.switchesSession = true;
