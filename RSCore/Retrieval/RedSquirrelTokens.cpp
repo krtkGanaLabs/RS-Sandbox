@@ -16,7 +16,7 @@ namespace redsquirrel
 				++word;
 				continue;
 			}
-			tokens += (word + 3) / 4;
+			tokens += word / 4;
 			word = 0;
 			if (character == '\n' || !std::isspace(code))
 				++tokens;
