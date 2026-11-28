@@ -163,6 +163,7 @@ namespace redsquirrel
 		void DrawFocusCommits(const RedSquirrelTheme& theme, const FocusData& focus);
 		void DrawBranches(const RedSquirrelTheme& theme, const Data& data);
 		void DrawRecentBranches(const RedSquirrelTheme& theme, const Data& data, const FocusData& focus);
+		void CountStaleBranches(const Data& data);
 		void DrawChecks(const RedSquirrelTheme& theme, const Data& data);
 		void DrawConnections(const RedSquirrelTheme& theme, const Data& data);
 
@@ -171,6 +172,8 @@ namespace redsquirrel
 		std::filesystem::path focusOpenedFor;   // the repository the focus hub was last asked to open
 		std::string branch;
 		int page = 0;
+		std::uint64_t staleFor = 0;   // the data revision staleCount was counted for
+		int staleCount = 0;           // local branches without a commit for a long time, for the Branches card
 		int announcedPage = -1;   // the page Guide me was told about, and the last frame this place drew
 		int lastDrawFrame = -10;
 		bool focusNext = false;
