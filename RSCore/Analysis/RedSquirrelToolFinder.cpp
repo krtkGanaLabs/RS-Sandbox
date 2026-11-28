@@ -113,10 +113,10 @@ namespace redsquirrel
 			return FirstMatch(text, "(\\d+\\.\\d+(?:\\.\\d+)*)");   // ninja prints just the number
 		}
 
-		// First existing candidate in PATH, empty when none.
+		// First existing candidate in REDSQUIRREL_TOOLS_DIR, then in PATH; empty when none.
 		std::string SearchPath(const std::vector<std::string>& names)
 		{
-			const std::string pathText = EnvironmentValue("PATH");
+			std::string pathText = EnvironmentValue("PATH");
 #ifdef _WIN32
 			const char separator = ';';
 			const std::vector<std::string> suffixes = { ".exe", ".bat", ".cmd", "" };
@@ -124,6 +124,10 @@ namespace redsquirrel
 			const char separator = ':';
 			const std::vector<std::string> suffixes = { "" };
 #endif
+			// A team can pin its analyser versions in one folder that is searched first.
+			const char* p = std::getenv("REDSQUIRREL_TOOLS_DIR");
+			if (p != nullptr && *p != '\0')
+				pathText = std::string(p) + separator + pathText;
 			std::stringstream stream(pathText);
 			std::string folder;
 			while (std::getline(stream, folder, separator))
