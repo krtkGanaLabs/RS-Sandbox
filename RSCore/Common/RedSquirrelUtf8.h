@@ -56,7 +56,7 @@ namespace redsquirrel
 		if (text.size() <= maxBytes)
 			return text;
 		std::size_t end = maxBytes;
-		while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80)
+		while (end > 0 && (static_cast<unsigned char>(text[end - 1]) & 0xC0) == 0x80)
 			--end;
 		return text.substr(0, end);
 	}
