@@ -31,7 +31,7 @@ namespace redsquirrel
 			encoded += kDigits[(chunk >> 18) & 63];
 			encoded += kDigits[(chunk >> 12) & 63];
 			encoded += left > 1 ? kDigits[(chunk >> 6) & 63] : '=';
-			encoded += left > 2 ? kDigits[chunk & 63] : '=';
+			encoded += left > 1 ? kDigits[chunk & 63] : '=';
 		}
 		return encoded;
 	}
