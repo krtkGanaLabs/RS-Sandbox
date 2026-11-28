@@ -729,6 +729,8 @@ namespace redsquirrel
 	void GUI_RedSquirrelGitPlace::DrawRecentBranches(const RedSquirrelTheme& theme, const Data& data, const FocusData& focus)
 	{
 		// The newest local branches (git lists them by date); a click focuses one, All branches opens the full page.
+		if (staleFor != data.revision)
+			CountStaleBranches(data);
 		std::vector<const GitBranchRow*> rows;
 		for (const GitBranchRow& row : data.branches)
 			if (!row.remote && row.current)
@@ -736,7 +738,7 @@ namespace redsquirrel
 		for (const GitBranchRow& row : data.branches)
 			if (!row.remote && !row.current && rows.size() < 8)
 				rows.push_back(&row);
-		if (BeginSectionCard(theme, "##gitRecentBranches", "Branches", { HeaderChip{ std::to_string(rows.size()), ChipState::Info } }, icons::Branch))
+		if (BeginSectionCard(theme, "##gitRecentBranches", "Branches", { HeaderChip{ std::to_string(rows.size()), ChipState::Info }, HeaderChip{ std::to_string(staleCount) + " stale", ChipState::Neutral } }, icons::Branch))
 		{
 			if (rows.empty())
 				EmptyState(theme, icons::Branch, "No local branches.");
@@ -751,6 +753,14 @@ namespace redsquirrel
 				ImGui::SameLine();
 				if (MotionSelectable(row.name.c_str(), focused))
 					RedSquirrelFocusHub::Instance().SelectBranch(row.name);
+				if (ImGui::IsItemHovered())
+				{
+					// The list can be minutes old: read ahead/behind fresh for the tooltip.
+					std::string error;
+					const std::vector<GitBranchRow> fresh = ReadGitBranches(root, error);
+					const auto match = std::find_if(fresh.begin(), fresh.end(), [&row](const GitBranchRow& candidate) { return (candidate.name == row.name); });
+					ImGui::SetTooltip("%s %s", row.name.c_str(), (match != fresh.end() ? match->track : row.track).c_str());
+				}
 				GuideMarkBranchRow(row.name, focused);
 				if (row.current)
 				{
@@ -774,6 +784,20 @@ namespace redsquirrel
 				ChooseVia(uiCall, "git.page", { { "page", "branches" } }, [&] { page = 4; });
 		}
 		EndSectionCard();
+	}
+
+	void GUI_RedSquirrelGitPlace::CountStaleBranches(const Data& data)
+	{
+		staleFor = data.revision;
+		const std::vector<GitBranchRow> branches = data.branches;
+		TaskHub::Instance().Submit("Git · stale branches", TaskKind::Git, [this, branches](TaskContext&)
+		{
+			int count = 0;
+			for (const GitBranchRow& row : branches)
+				if (!row.remote && !row.current && IsStale(row))
+					++count;
+			staleCount = count;
+		});
 	}
 
 	void GUI_RedSquirrelGitPlace::DrawOverview(const RedSquirrelTheme& theme, const Data& data)
