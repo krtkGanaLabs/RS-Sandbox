@@ -153,8 +153,12 @@ namespace redsquirrel
 		if (index.parseThreads == 0)
 		{
 			const std::string threads = ReadSetting(config, "index_threads");
-			const int half = static_cast<int>(cores == 0 ? std::thread::hardware_concurrency() : cores) / 2;
-			index.parseThreads = (threads == "auto" ? std::clamp(half, 1, 8) : std::stoi(threads));
+			const int available = static_cast<int>(cores == 0 ? std::thread::hardware_concurrency() : cores);
+			const int half = available / 2;
+			const int wanted = (threads == "auto" ? std::clamp(half, 1, 8) : std::stoi(threads));
+			// Never more parse threads than the machine has cores.
+			int n = (std::min)(wanted, available + 1);
+			index.parseThreads = (std::max)(n, 1);
 		}
 		index.belowNormalPriority = (ReadSetting(config, "background_priority") == "below_normal");
 		const std::string refresh = ReadSetting(config, "atlas_refresh");
