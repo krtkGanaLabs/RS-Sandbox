@@ -682,6 +682,22 @@ namespace redsquirrel
 		return snapshot;
 	}
 
+	int TaskHub::RunningCount() const
+	{
+		int count = 0;
+		for (const auto& [id, entry] : active)
+			if (entry->info.state == TaskState::Running)
+				++count;
+		return count;
+	}
+
+	const TaskInfo* TaskHub::Peek(TaskId id) const
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		const auto found = active.find(id);
+		return (found == active.end() ? nullptr : &found->second->info);
+	}
+
 	bool TaskHub::Find(TaskId id, TaskInfo& info) const
 	{
 		std::lock_guard<std::mutex> lock(mutex);
