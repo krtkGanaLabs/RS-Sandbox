@@ -163,6 +163,12 @@ namespace redsquirrel
 
 		TaskSnapshot Snapshot() const;
 		bool Find(TaskId id, TaskInfo& info) const;
+		// For the rail badge, which asks every frame: jobs that run now (queued ones are not counted), without building a snapshot.
+		int RunningCount() const;
+		// The info of an active task without copying it; null when it is unknown or over.
+		const TaskInfo* Peek(TaskId id) const;
+		// True when anything changed since `seen` (a Revision() read earlier).
+		bool Changed(std::uint64_t seen) const { return (revision.load() != seen); }
 		std::uint64_t Revision() const { return revision.load(); }
 		// Waits until no submitted job is queued or running; false on timeout. For tests and for quitting.
 		bool WaitForIdle(double timeoutSeconds);
