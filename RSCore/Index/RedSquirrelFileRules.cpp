@@ -195,7 +195,7 @@ namespace redsquirrel
 				return Wildcard(path, pattern);
 			if (MatchesFolderStars(path, pattern, star + 1, depth + 1))
 				return true;
-			const std::string collapsed = pattern.substr(0, star) + "/" + pattern.substr(star + 4);
+			const std::string collapsed = pattern.substr(0, star) + pattern.substr(star + 4);
 			return MatchesFolderStars(path, collapsed, star + 1, depth + 1);
 		}
 	}
