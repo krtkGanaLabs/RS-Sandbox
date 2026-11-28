@@ -45,7 +45,6 @@ namespace redsquirrel
 			if (!taken)
 			{
 				pending.reset();
-				state = State::Empty;   // withdrawn: the worker never saw it
 				return { Outcome::NotTaken, {} };
 			}
 			changed.wait(lock, [this] { return answer.has_value() || state == State::Closed; });
