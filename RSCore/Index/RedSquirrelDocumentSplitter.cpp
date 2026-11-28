@@ -123,7 +123,12 @@ namespace redsquirrel
 				body.append(lines[index]);
 				body.push_back('\n');
 			}
-			return std::string(Trim(body).substr(0, kMaxBodyCharacters));
+			const std::string trimmed(Trim(body));
+			if (trimmed.size() < kMaxBodyCharacters)
+				return trimmed;
+			// Cut at the last line end inside the limit, so a cited section never ends in the middle of a line.
+			const std::size_t lineEnd = trimmed.rfind('\n', kMaxBodyCharacters);
+			return (trimmed.substr(0, lineEnd == std::string::npos ? kMaxBodyCharacters : lineEnd));
 		}
 
 		std::string FileName(const std::string& relPath)
