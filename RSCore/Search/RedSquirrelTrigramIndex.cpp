@@ -55,8 +55,8 @@ namespace redsquirrel::grep
 		entry.bits.assign((static_cast<std::size_t>(1) << entry.bitsLog2) / 64, 0);
 		for (std::size_t at = 0; at + 3 <= content.size(); ++at)
 		{
-			const std::uint32_t sequence = Sequence(Fold(static_cast<unsigned char>(content[at])), Fold(static_cast<unsigned char>(content[at + 1])),
-				Fold(static_cast<unsigned char>(content[at + 2])));
+			const std::uint32_t sequence = Sequence(static_cast<unsigned char>(content[at]), static_cast<unsigned char>(content[at + 1]),
+				static_cast<unsigned char>(content[at + 2]));
 			const std::uint32_t first = FirstBit(sequence, entry.bitsLog2);
 			const std::uint32_t second = SecondBit(sequence, entry.bitsLog2);
 			entry.bits[first >> 6] |= (static_cast<std::uint64_t>(1) << (first & 63));
