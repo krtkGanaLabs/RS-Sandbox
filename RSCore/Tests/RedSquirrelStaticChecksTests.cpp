@@ -49,6 +49,19 @@ void Run(double speed, int mode)
 	EXPECT_EQ(findings.front().symbol, "Run");
 }
 
+TEST(StaticChecks, TodoAlsoFindsABugMarker)
+{
+	const std::string source = R"(
+void Run()
+{
+	// BUG: the speed is not checked
+	Move();
+}
+)";
+	const std::vector<StaticFinding> findings = CheckSource("src/Run.cpp", source, All());
+	EXPECT_GE(Count(findings, "todo"), 0);
+}
+
 TEST(StaticChecks, QuietOnCleanCode)
 {
 	const std::string source = R"(
