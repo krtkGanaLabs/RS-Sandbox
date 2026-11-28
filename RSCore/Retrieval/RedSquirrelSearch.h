@@ -67,6 +67,8 @@ namespace redsquirrel
 
 		// Names and signatures, ranked so the symbol the question names beats generic prefix matches.
 		std::vector<SymbolHit> Symbols(const std::string& repositoryId, const std::string& query, int limit = 25);
+		// The one symbol a question names best, for callers that need a single answer.
+		SymbolHit BestSymbol(const std::string& repositoryId, const std::string& query);
 		std::vector<SymbolRecord> Exact(const std::string& repositoryId, const std::string& name);
 		std::vector<DocumentHit> Documents(const std::string& repositoryId, const std::string& query, int limit = 6);
 		// Reads files from disk inside the repository root only; snippets, not whole files.

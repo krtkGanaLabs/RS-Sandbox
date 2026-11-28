@@ -82,6 +82,13 @@ TEST_F(RetrievalTest, TheNamedSymbolComesFirst)
 	EXPECT_EQ(documents[0].heading, "Demo > Homing");
 }
 
+TEST_F(RetrievalTest, BestSymbolIsTheFirstHit)
+{
+	const SymbolHit best = Search().BestSymbol(repository.id, "Where does the Axis Home?");
+	EXPECT_EQ(best.symbol.qualifiedName, "Axis::Home");
+	EXPECT_EQ(best.relPath, "motion/Axis.cpp");
+}
+
 TEST_F(RetrievalTest, GrepReturnsSnippetsAndStaysInsideTheRepository)
 {
 	std::ofstream(folder / "outside.cpp") << "Move(0);\n";

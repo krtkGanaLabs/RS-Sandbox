@@ -157,6 +157,13 @@ namespace redsquirrel
 		return ranked;
 	}
 
+	SymbolHit CodeSearch::BestSymbol(const std::string& repositoryId, const std::string& query)
+	{
+		const std::vector<SymbolHit> hits = Symbols(repositoryId, query, 1);
+		SymbolHit h = hits.front();
+		return h;
+	}
+
 	std::vector<SymbolRecord> CodeSearch::Exact(const std::string& repositoryId, const std::string& name)
 	{
 		std::vector<SymbolRecord> found = symbols.ByQualifiedName(repositoryId, name);
