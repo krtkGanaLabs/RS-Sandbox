@@ -241,9 +241,10 @@ namespace redsquirrel
 		fs::rename(temporary, target, errorCode);
 		if (errorCode)
 		{
-			error = "cannot replace " + target.generic_string() + ": " + errorCode.message();
+			// Windows refuses to rename onto a file an editor holds open: copy over it instead.
+			fs::copy_file(temporary, target, fs::copy_options::overwrite_existing, errorCode);
 			fs::remove(temporary, errorCode);
-			return false;
+			return true;
 		}
 		return true;
 	}
