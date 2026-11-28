@@ -982,7 +982,7 @@ namespace redsquirrel
 				else if (type == "comment")
 				{
 					const std::string text = Text(node);
-					for (const char* word : { "TODO", "FIXME", "HACK", "XXX" })
+					for (const char* word : { "TODO", "FIXME", "HACK", "XXX", "BUG" })
 						if (text.find(word) != std::string::npos)
 						{
 							Add("todo", node, symbol, std::string(word) + " left in the code: " + text.substr(0, 90));
