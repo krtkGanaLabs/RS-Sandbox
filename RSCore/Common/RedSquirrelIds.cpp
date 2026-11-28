@@ -36,8 +36,7 @@ namespace redsquirrel
 		const std::size_t first = normal.find_first_not_of('/');
 		if (first == std::string::npos)
 			return std::string();
-		const std::size_t last = normal.find_last_not_of('/');
-		normal = normal.substr(first, last - first + 1);
+		normal = normal.substr(first);
 		std::transform(normal.begin(), normal.end(), normal.begin(),
 			[](unsigned char character) { return static_cast<char>(std::tolower(character)); });
 		return normal;
