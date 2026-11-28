@@ -36,7 +36,6 @@ namespace redsquirrel
 			State& state = Current();
 			state.active = false;
 			const double total = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - state.started).count();
-			state.lastWait = Entry{};
 			for (const Entry& entry : state.entries)
 				if (entry.waiting && entry.milliseconds > state.lastWait.milliseconds)
 					state.lastWait = entry;
