@@ -1473,6 +1473,23 @@ LeadIcon(theme, icons::Note, Token::TextMuted);
 		SettingChoiceRow(theme, "##activityHistory", "Activity history", "Finished jobs the Activity drawer keeps in its history.",
 			"activity_history", { "10", "25", "50", "100" }, { "10 items", "25 items", "50 items", "100 items" });
 		EndSectionCard();
+
+		ImGui::Dummy(ImVec2(0.0f, theme.metrics.Space(2)));
+		BeginSectionCard(theme, "##perfSaved", "Saved data", {}, icons::History);
+		std::error_code sizeError;
+		std::uintmax_t bytes = 0;
+		for (const std::filesystem::directory_entry& entry : std::filesystem::recursive_directory_iterator(UserDataFolder(), sizeError))
+			if (entry.is_regular_file(sizeError))
+				bytes += entry.file_size(sizeError);
+		KeyValue(theme, "UserData folder", std::to_string(bytes / 1024) + " KB");
+		for (const std::string& name : FeedbackExportFiles())
+		{
+			ImGui::TextUnformatted(name.c_str());
+			ImGui::SameLine();
+			if (ImGui::SmallButton("Copy name"))
+				ImGui::SetClipboardText(name.c_str());
+		}
+		EndSectionCard();
 		ImGui::Spacing();
 		TextDisabledWrapped("Saved at once.");
 	}
