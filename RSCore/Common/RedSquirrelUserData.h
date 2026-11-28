@@ -76,6 +76,8 @@ namespace redsquirrel
 		void SaveIfDue(std::chrono::seconds every = std::chrono::seconds(30));
 		bool SaveAll();   // every dirty area now; false when one could not be written
 		bool Save(const std::string& area);
+		// Saves one area now when it changed; true when there was nothing to write.
+		bool SaveIfDirty(const std::string& area);
 		bool Dirty() const;
 		std::string LastSaved() const;   // "saved 12 s ago", for a status line
 

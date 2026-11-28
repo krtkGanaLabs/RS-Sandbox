@@ -401,6 +401,15 @@ namespace redsquirrel
 		return SaveArea(area);
 	}
 
+	bool UserDataStore::SaveIfDirty(const std::string& area)
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		if (dirty.count(area) == 0)
+			return true;   // nothing changed: nothing to write
+		std::lock_guard<std::mutex> writing(writeMutex);
+		return SaveArea(area);
+	}
+
 	// The document is copied under the lock and written without it, so setting a value never waits for the disk. A change that comes
 	// while it writes keeps the area dirty for the next save.
 	bool UserDataStore::SaveArea(const std::string& area)
