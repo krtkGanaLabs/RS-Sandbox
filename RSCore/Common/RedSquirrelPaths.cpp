@@ -28,8 +28,7 @@ namespace redsquirrel
 		const std::filesystem::path candidate = std::filesystem::weakly_canonical(base / relative, error);
 		if (error)
 			return std::nullopt;
-		const auto mismatch = std::mismatch(base.begin(), base.end(), candidate.begin(), candidate.end());
-		if (mismatch.first != base.end())
+		if (candidate.generic_u8string().rfind(base.generic_u8string(), 0) != 0)
 			return std::nullopt;
 		return candidate;
 	}
