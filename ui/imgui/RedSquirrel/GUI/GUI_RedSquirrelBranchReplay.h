@@ -56,6 +56,9 @@ namespace redsquirrel
 		bool Busy() const;
 		nlohmann::json StateJson() const;   // for the screen state
 		std::string LastOutcome() const;
+		std::size_t WaitingSteps() const;                 // steps queued behind the running one
+		bool PickInProgress() const;                      // a cherry-pick stopped for a conflict
+		const std::string& CurrentBranch() const;         // the branch the replay runs on
 
 	private:
 		// What the page shows; written by the hub's jobs, read by the UI, always under the mutex.

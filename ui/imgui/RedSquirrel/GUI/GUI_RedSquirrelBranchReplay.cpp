@@ -191,6 +191,23 @@ namespace redsquirrel
 		return !shared->view.busy.empty();
 	}
 
+	std::size_t GUI_RedSquirrelBranchReplay::WaitingSteps() const
+	{
+		std::lock_guard<std::mutex> lock(shared->mutex);
+		return (shared->queue.Size());
+	}
+
+	bool GUI_RedSquirrelBranchReplay::PickInProgress() const
+	{
+		return shared->view.pickInProgress;
+	}
+
+	const std::string& GUI_RedSquirrelBranchReplay::CurrentBranch() const
+	{
+		std::lock_guard<std::mutex> lock(shared->mutex);
+		return shared->view.currentBranch;
+	}
+
 	std::string GUI_RedSquirrelBranchReplay::LastOutcome() const
 	{
 		std::lock_guard<std::mutex> lock(shared->mutex);
