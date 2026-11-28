@@ -68,7 +68,7 @@ namespace redsquirrel
 			{ "lib", kBinary }, { "obj", kBinary }, { "a", kBinary }, { "so", kBinary }, { "zip", { "archive", "Archive", FileViewer::Binary } },
 			{ "pdf", { "pdf", "PDF", FileViewer::Binary } }, { "rc", { "resource", "Resource script", FileViewer::Code } },
 		};
-		const std::size_t dot = name.rfind('.');
+		const std::size_t dot = name.find('.');
 		if (dot != std::string::npos && dot + 1 < name.size())
 			if (const auto known = kExtensions.find(name.substr(dot + 1)); known != kExtensions.end())
 				return known->second;
