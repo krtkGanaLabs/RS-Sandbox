@@ -1,4 +1,5 @@
 #pragma once
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,8 @@ namespace redsquirrel
 
 	// Never throws: bad JSON gives ok=false and a warning.
 	SarifReadResult ReadSarif(const std::string& text, const std::string& root);
+	// Reads a .sarif file; a file that cannot be read gives ok=false and a warning that names it.
+	SarifReadResult ReadSarifFile(const std::filesystem::path& file, const std::string& root);
 
 	// check = checkPrefix + ruleId, severity = level; suppressed findings are skipped.
 	std::vector<StaticFinding> ToStaticFindings(const std::vector<SarifFinding>& findings, const std::string& checkPrefix);
