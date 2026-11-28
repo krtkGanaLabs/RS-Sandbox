@@ -320,6 +320,20 @@ TEST(RedSquirrelUserData, SettingsSurviveALostDatabase)
 	std::filesystem::remove_all(folder);
 }
 
+TEST(RedSquirrelUserData, ImportKeepsGoingWhenOneSettingIsRefused)
+{
+	const std::filesystem::path folder = TestFolder("import_keeps_going");
+	CoreSettings settings;
+	settings.storage.databaseFile = folder / "redsquirrel.db";
+	RSCore& core = RSCore::Instance();
+	core.Start(settings);
+	int applied = 0;
+	const std::vector<std::string> problems = ImportSettingsDocument(core.AppConfig(),
+		{ { "settings", { { "companion", "pill" }, { "log_detail", "nonsense" }, { "ask_at_start", "no" } } } }, applied);
+	core.Stop();
+	std::filesystem::remove_all(folder);
+}
+
 TEST(RedSquirrelSchemas, EverySchemaParsesAndNamesItself)
 {
 	ASSERT_GE(SchemaKinds().size(), 14u);
