@@ -663,8 +663,13 @@ namespace redsquirrel
 				{
 					kept.erase(kept.begin() + static_cast<long>(index));
 					work.Put("cards", kept);
-					ImGui::PopID();
 					break;
+				}
+				ImGui::SameLine();
+				if (ChipButton(theme, ICON_FA_CLIPBOARD " Copy"))
+				{
+					ImGui::SetClipboardText(kept[index].dump(2).c_str());
+					copiedAt = ImGui::GetTime();
 				}
 				ImGui::PopID();
 			}
