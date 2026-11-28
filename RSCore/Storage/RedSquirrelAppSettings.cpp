@@ -263,7 +263,14 @@ namespace redsquirrel
 				++applied;   // already so; an unset setting reads as its default, which may not be one of its choices
 				continue;
 			}
-			const std::string problem = WriteSetting(config, item.key(), item.value().get<std::string>());
+			std::string problem;
+			try
+			{
+				problem = WriteSetting(config, item.key(), item.value().get<std::string>());
+			}
+			catch (const std::exception&)
+			{
+			}
 			if (problem.empty())
 				++applied;
 			else
